@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GTIdle 3D · 单层等距重工厂</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230f1318'/%3E%3Crect x='3' y='5' width='10' height='6' fill='%23e0a13c'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="topbar">
+      <div class="brand">GT<span>IDLE</span> <em>3D</em></div>
+      <div class="stat" id="stat-power">电力 —</div>
+      <div class="stat" id="stat-hub">库存 —</div>
+      <div class="spacer"></div>
+      <button class="tb" data-open="recipes">配方图鉴</button>
+      <button class="tb" data-open="quests">任务</button>
+      <button class="tb" data-open="prospect">勘探</button>
+      <button class="tb" data-open="save">存档</button>
+    </header>
+
+    <aside id="left">
+      <div class="panel-title">区块地图</div>
+      <canvas id="minimap" width="220" height="220"></canvas>
+      <div class="hint" id="chunk-hint">左键点击相邻虚空可认领区块</div>
+      <div class="panel-title">下一步</div>
+      <div id="next-quest" class="next-quest"></div>
+      <div class="panel-title">报警</div>
+      <div id="alarms" class="list"></div>
+    </aside>
+
+    <main id="stage">
+      <canvas id="gl"></canvas>
+      <div id="overlay"></div>
+      <div id="toasts"></div>
+      <div id="mode-badge">选择</div>
+    </main>
+
+    <aside id="right">
+      <div id="inspector" class="inspector">
+        <div class="empty">点击任意机器查看详情</div>
+      </div>
+    </aside>
+
+    <footer id="bottombar">
+      <div class="modes">
+        <button class="mode active" data-mode="select">选择 <kbd>1</kbd></button>
+        <button class="mode" data-mode="build">建造 <kbd>2</kbd></button>
+        <button class="mode" data-mode="wire">连线 <kbd>3</kbd></button>
+      </div>
+      <div id="palette" class="palette"></div>
+      <div class="zoombox">
+        <button id="zoom-out">−</button>
+        <span id="zoom-label">0.5×</span>
+        <button id="zoom-in">+</button>
+      </div>
+    </footer>
+  </div>
+  <div id="modal-root"></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

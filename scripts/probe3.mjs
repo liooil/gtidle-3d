@@ -1,0 +1,21 @@
+import { chromium } from 'playwright-core';
+const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+page.on('pageerror', e => console.log('PAGEERROR', e.message));
+await page.goto('http://127.0.0.1:5173/', { waitUntil: 'networkidle' });
+await page.evaluate(() => localStorage.clear());
+await page.reload({ waitUntil: 'networkidle' });
+await page.waitForTimeout(900);
+await page.evaluate(() => {
+  const app = window.__gtidle;
+  const g = app.game;
+  g.deploy('miner', 3, 3);
+  g.deploy('stone_furnace', 5, 3);
+  app.renderer.center = [5, 5];
+  app.renderer.zoom = 2;
+  app.renderer.updateCamera();
+  app.selected = null;
+});
+await page.waitForTimeout(1200);
+await page.screenshot({ path: 'zoom2.png' });
+await browser.close();

@@ -1,0 +1,37 @@
+import { chromium } from 'playwright-core';
+const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+const errors = [];
+page.on('pageerror', e => errors.push(e.message));
+await page.goto('http://127.0.0.1:5173/', { waitUntil: 'networkidle' });
+await page.evaluate(async () => { localStorage.clear(); indexedDB.deleteDatabase('gtidle3d'); });
+await page.reload({ waitUntil: 'networkidle' });
+await page.waitForTimeout(1500);
+// 体验一下：勘探 + 放采矿机 + 连线
+await page.click('[data-open="prospect"]');
+await page.waitForTimeout(300);
+await page.click('[data-region="surface"]');
+await page.waitForTimeout(500);
+await page.click('.modal-close');
+await page.click('[data-mode="build"]');
+await page.waitForTimeout(200);
+const p = await page.evaluate(() => window.__gtidle.renderer.worldToScreen(4.5, 4.5, 0));
+await page.mouse.move(Math.round(p.x), Math.round(p.y));
+await page.mouse.click(Math.round(p.x), Math.round(p.y));
+await page.waitForTimeout(400);
+await page.click('[data-mode="wire"]');
+await page.waitForTimeout(150);
+const a = await page.evaluate(() => window.__gtidle.renderer.worldToScreen(4.5, 4.5, 1.3));
+const h = await page.evaluate(() => window.__gtidle.renderer.worldToScreen(7.5, 7.5, 1.3));
+await page.mouse.click(Math.round(a.x), Math.round(a.y));
+await page.waitForTimeout(200);
+await page.mouse.click(Math.round(h.x), Math.round(h.y));
+await page.waitForTimeout(600);
+// 悬停到中枢背面，验证高结构虚化
+await page.click('[data-mode="select"]');
+const behind = await page.evaluate(() => window.__gtidle.renderer.worldToScreen(7.5, 8.5, 0));
+await page.mouse.move(Math.round(behind.x), Math.round(behind.y));
+await page.waitForTimeout(700);
+await page.screenshot({ path: 'fresh.png' });
+console.log(JSON.stringify({ errors }));
+await browser.close();
