@@ -359,10 +359,24 @@ export class Renderer {
         const [x1, y1, z1] = path[i + 1];
         this.pipeSeg(pb, x0 + 0.5, y0 + 0.5, z0 + 0.1, x1 + 0.5, y1 + 0.5, z1 + 0.1, col);
       }
-      // 端点 riser
-      if (last && last[2] < 0) {
-        const a = s.machines.find(m => m.id === w.a);
-        if (a) this.pipeSeg(pb, a.x + 0.5, a.y + 0.5, 0.1, last[0] + 0.5, last[1] + 0.5, -0.9, col);
+      // 端点：把管线接到机器"身上"，消除半格缝隙
+      const first = path[0];
+      const aM = s.machines.find(m => m.id === w.a);
+      const bM = s.machines.find(m => m.id === w.b);
+      const nub = (m: Machine | undefined, cell: Cell | undefined) => {
+        if (!m || !cell) return;
+        const def = MACHINE_BY_ID[m.type];
+        if (!def) return;
+        const cx = m.x + def.w / 2, cy = m.y + def.d / 2;
+        this.pipeSeg(pb, cx, cy, cell[2] + 0.16, cell[0] + 0.5, cell[1] + 0.5, cell[2] + 0.16, col);
+      };
+      nub(aM, first);
+      nub(bM, last);
+      // 夹层：把 z=-1 的管线接到机器
+      if (last && last[2] < 0 && aM) {
+        const def = MACHINE_BY_ID[aM.type];
+        this.pipeSeg(pb, aM.x + def.w / 2, aM.y + def.d / 2, -0.9, last[0] + 0.5, last[1] + 0.5, -0.9, col);
+        this.pipeSeg(pb, aM.x + def.w / 2, aM.y + def.d / 2, 0.1, aM.x + def.w / 2, aM.y + def.d / 2, -0.9, col);
       }
     }
     this.pipes = this.upload(this.pipes, pb.data, pb.count);
