@@ -43,6 +43,18 @@
     "bronze_plated": {
       "side": "casing_bronze_plated_side.png",
       "top": "casing_bronze_plated_top.png"
+    },
+    "mc_chest": {
+      "side": "mc_chest_side.png",
+      "top": "mc_chest_top.png"
+    },
+    "mc_furnace": {
+      "side": "mc_furnace_side.png",
+      "top": "mc_furnace_top.png"
+    },
+    "mc_bench": {
+      "side": "mc_bench_side.png",
+      "top": "mc_bench_top.png"
     }
   },
   "machines": {
@@ -418,10 +430,10 @@
       "topActive": null
     },
     "chest": {
-      "casing": "lv",
-      "front": "ov_chest_front.png",
+      "casing": "mc_chest",
+      "front": "mc_chest_front.png",
       "frontActive": null,
-      "top": null,
+      "top": "mc_chest_top.png",
       "topActive": null
     },
     "battery_buffer": {
@@ -457,6 +469,20 @@
       "front": "ov_gt_drawer_front.png",
       "frontActive": null,
       "top": null,
+      "topActive": null
+    },
+    "stone_furnace": {
+      "casing": "mc_furnace",
+      "front": "mc_furnace_front.png",
+      "frontActive": "mc_furnace_front_active.png",
+      "top": "mc_furnace_top.png",
+      "topActive": null
+    },
+    "mc_bench": {
+      "casing": "mc_bench",
+      "front": "mc_bench_front.png",
+      "frontActive": null,
+      "top": "mc_bench_top.png",
       "topActive": null
     }
   },
@@ -516,5 +542,12 @@
   "items": {
     "lv_scanner": "item_lv_scanner.png"
   },
-  "extra": {}
+  "extra": {},
+  "vanilla": {
+    "dchest_front_l": "mc_dchest_front_l.png",
+    "dchest_front_r": "mc_dchest_front_r.png",
+    "dchest_top_l": "mc_dchest_top_l.png",
+    "dchest_top_r": "mc_dchest_top_r.png",
+    "chest_side": "mc_chest_side.png"
+  }
 }

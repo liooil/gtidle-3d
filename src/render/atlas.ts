@@ -29,6 +29,7 @@ export interface GtManifest {
   pipes: Record<string, string | null>;
   shapes: Record<string, string>;
   items: Record<string, string | null>;
+  vanilla?: Record<string, string | null>;
 }
 
 // ── 程序化兜底贴图（没有 GT 素材的物品/地板） ──────────────
@@ -380,6 +381,9 @@ export class Atlas {
       for (const [k, v] of Object.entries(m.items ?? {})) {
         if (typeof v === 'string') this.placeImage(k, this.img(v));
       }
+      for (const [k, v] of Object.entries(m.vanilla ?? {})) {
+        if (typeof v === 'string') this.placeImage(`vanilla:${k}`, this.img(v));
+      }
       for (const [k, v] of Object.entries(m.pipes)) {
         const img = this.img(v);
         if (!img) continue;
@@ -419,7 +423,7 @@ export class Atlas {
       if (item.kind === 'machine') {
         const tile = item.id === 'brick_blast_furnace' ? 'mb:brick_blast_furnace:ctrl'
           : item.id === 'coke_oven' ? 'mb:coke_oven:ctrl'
-          : item.id === 'stone_furnace' ? 'platform_furnace'
+          : item.id === 'stone_furnace' ? (this.uv.has('m:stone_furnace:item') ? 'm:stone_furnace:item' : 'platform_furnace')
           : `m:${item.id}:item`;
         const uv = this.uv.get(tile);
         if (uv) { this.uv.set(item.id, uv); continue; }

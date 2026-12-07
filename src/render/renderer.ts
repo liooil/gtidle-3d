@@ -387,6 +387,10 @@ export class Renderer {
         sb.box(m.x, m.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, 0);
         sb.box(m.x, m.y, def.w, def.d, def.h - 2, def.coilKey, def.coilKey, def.coilKey, this.atlas, tint, 1, 0);
         sb.box(m.x, m.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, tint, def.h - 1, 0);
+      } else if (key === 'chest' && def.w === 2 && def.d === 1 && this.atlas.has('vanilla:dchest_front_l')) {
+        // MC 原版 2×1 大箱子：左半 + 右半拼出居中的锁扣
+        sb.box(m.x, m.y, 1, 1, def.h, 'vanilla:dchest_top_l', 'vanilla:chest_side', 'vanilla:dchest_front_l', this.atlas, tint, 0, 0);
+        sb.box(m.x + 1, m.y, 1, 1, def.h, 'vanilla:dchest_top_r', 'vanilla:chest_side', 'vanilla:dchest_front_r', this.atlas, tint, 0, 0);
       } else {
         sb.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, rot);
       }
@@ -557,7 +561,7 @@ export class Renderer {
       const body = `mb:${type}:body`;
       return { top: body, side: body, front: body };
     }
-    if (type === 'stone_furnace') {
+    if (type === 'stone_furnace' && !a.has('m:stone_furnace:front')) {
       return {
         top: 'platform_furnace_side',
         side: 'platform_furnace_side',

@@ -30,7 +30,7 @@ const S = (
  */
 export const GTIDLE_SPECS: Record<string, GtIdleVisualSpec> = {
   // ── 石器 / 匠魂 / 基础 ──
-  bench: S('工作台', 'gt_drawer', 0, 'misc'),
+  bench: S('工作台', 'mc_bench', 0, 'misc'),
   furnace: S('熔炉', 'stone_furnace', 0, 'machine'),
   stencilTable: S('模具加工台', 'gt_drawer', 0, 'misc'),
   partBuilder: S('部件制造台', 'gt_drawer', 0, 'misc'),
@@ -39,7 +39,7 @@ export const GTIDLE_SPECS: Record<string, GtIdleVisualSpec> = {
   smeltery: S('匠魂冶炼炉', 'coke_oven', 1, 'multiblock', 3, 3, 3, { multiblock: true }),
   portal: S('下界传送门', 'gt_ebf', 1, 'misc', 2, 1, 3),
   gardenPortal: S('花园传送门', 'gt_cleanroom', 2, 'misc', 2, 1, 3),
-  trashItem: S('物品垃圾桶', 'chest', 1, 'container'),
+  trashItem: S('物品垃圾桶', 'gt_drawer', 1, 'container'),
   trashFluid: S('流体垃圾桶', 'gt_tank', 1, 'container'),
   trashGas: S('气体排放口', 'gt_tank', 2, 'container'),
   forestry_beehouse: S('蜂箱', 'gt_drawer', 1, 'misc'),

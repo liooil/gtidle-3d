@@ -42,7 +42,7 @@ export const MACHINES: MachineDef[] = [
   M({ id: 'battery_buffer', name: 'LV 电池缓冲', kind: 'battery', w: 1, d: 1, h: 1, tier: 2, power: 'none', speed: 1,
       desc: 'GT Battery Buffer 4×LV：4000 EU 缓冲，最大充放 4A @ 32V' }),
   M({ id: 'chest', name: '储物箱', kind: 'chest', w: 1, d: 1, h: 1, tier: 1, power: 'none', speed: 1,
-      desc: 'GT Chest Buffer：每格 4000 容量，可作产线中枢与缓冲；手搓/建造自动汇总所有箱子库存' }),
+      desc: '原版木箱：每格 4000 容量，可作产线中枢与缓冲；手搓/建造自动汇总所有箱子库存' }),
   M({ id: 'lv_macerator', name: 'LV 研磨机', kind: 'macerator', w: 1, d: 1, h: 1, tier: 2, power: 'eu', speed: 1.5,
       desc: 'GT Basic Macerator（LV 机壳），速度 1.5×' }),
   M({ id: 'lv_alloy_furnace', name: 'LV 合金炉', kind: 'alloy', w: 1, d: 1, h: 1, tier: 2, power: 'eu', speed: 1.5,
