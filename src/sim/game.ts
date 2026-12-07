@@ -218,8 +218,9 @@ export class Game {
     const m = this.machine(id);
     if (!m) return { ok: false, msg: '不存在' };
     if (m.type === 'hub') return { ok: false, msg: '中枢不可拆除' };
-    if (m.type === 'brick_blast_furnace') return { ok: false, msg: '砖高炉需要先拆解（暂不支持）' };
     this.state.machines = this.state.machines.filter(x => x.id !== id);
+    const removedWires = this.state.wires.filter(w => w.a === id || w.b === id);
+    for (const w of removedWires) this.addItem(w.material, 1);
     this.state.wires = this.state.wires.filter(w => w.a !== id && w.b !== id);
     this.addItem(m.type, 1);
     for (const [k, v] of Object.entries(m.inBuf)) if (v > 0 && !k.startsWith('__')) this.addItem(k, v);
@@ -237,8 +238,8 @@ export class Game {
     if (!medium) return { ok: false, msg: '未知介质' };
     if ((this.state.inventory[material] ?? 0) < 1) return { ok: false, msg: `缺少 ${material}` };
     const exists = this.state.wires.some(w =>
-      (w.a === aId && w.b === bId) || (w.a === bId && w.b === aId));
-    if (exists) return { ok: false, msg: '已存在连线' };
+      w.medium === medium && ((w.a === aId && w.b === bId) || (w.a === bId && w.b === aId)));
+    if (exists) return { ok: false, msg: '两台机器间已存在同类型连线' };
     this.state.inventory[material] -= 1;
     if (this.state.inventory[material] <= 0) delete this.state.inventory[material];
     const wire: Wire & { level?: number } = {
@@ -252,9 +253,10 @@ export class Game {
   }
 
   disconnect(wireId: string): ActionResult {
-    const before = this.state.wires.length;
+    const target = this.state.wires.find(w => w.id === wireId);
+    if (!target) return { ok: false, msg: '不存在' };
     this.state.wires = this.state.wires.filter(w => w.id !== wireId);
-    if (this.state.wires.length === before) return { ok: false, msg: '不存在' };
+    this.addItem(target.material, 1);
     this.invalidate();
     return { ok: true };
   }

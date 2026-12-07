@@ -156,3 +156,100 @@ describe('tick 速度', () => {
     void createGameState;
   });
 });
+describe('新增回归测试：储物箱 / 多介质连线 / 焦炭 / 跳闸复位 / 拆除', () => {
+  it('储物箱可作为中转缓冲（进货且可出货）', () => {
+    const g = new Game();
+    g.state.inventory['chest'] = 1;
+    g.state.inventory['item_pipe'] = 10;
+    g.deploy('miner', 2, 2);
+    g.deploy('chest', 4, 2);
+    g.deploy('stone_furnace', 6, 2);
+    const miner = g.state.machines.find(m => m.type === 'miner')!;
+    const chest = g.state.machines.find(m => m.type === 'chest')!;
+    const furnace = g.state.machines.find(m => m.type === 'stone_furnace')!;
+    const ironVein = g.state.veins.find(v => v.type === 'iron')!;
+    g.bindVein(miner.id, ironVein.id);
+    g.setRecipe(furnace.id, 'furnace.iron_ore');
+    g.connect(miner.id, chest.id, 'item_pipe');
+    g.connect(chest.id, furnace.id, 'item_pipe');
+    run(g, 900);
+    expect((g.state.stats.produced['iron_ingot'] ?? 0) > 0).toBe(true);
+  });
+
+  it('两台机器之间可同时连物品管与蒸汽管，且断线退还材料', () => {
+    const g = new Game();
+    g.state.inventory['steam_boiler'] = 1;
+    g.state.inventory['steam_furnace'] = 1;
+    g.state.inventory['item_pipe'] = 5;
+    g.state.inventory['steam_pipe'] = 5;
+    g.deploy('steam_boiler', 2, 2);
+    g.deploy('steam_furnace', 4, 2);
+    const b = g.state.machines.find(m => m.type === 'steam_boiler')!;
+    const f = g.state.machines.find(m => m.type === 'steam_furnace')!;
+    expect(g.connect(b.id, f.id, 'steam_pipe').ok).toBe(true);
+    expect(g.connect(b.id, f.id, 'item_pipe').ok).toBe(true);
+    expect(g.connect(b.id, f.id, 'steam_pipe').ok).toBe(false);
+    const wId = g.state.wires[0].id;
+    const before = g.state.inventory['steam_pipe'] ?? 0;
+    expect(g.disconnect(wId).ok).toBe(true);
+    expect(g.state.inventory['steam_pipe']).toBe(before + 1);
+  });
+
+  it('焦炉产出焦炭，且锅炉可直接烧焦炭', () => {
+    const g = new Game();
+    g.state.inventory['coke_oven'] = 1;
+    g.state.inventory['water_pump'] = 1;
+    g.state.inventory['steam_boiler'] = 1;
+    g.state.inventory['item_pipe'] = 10;
+    g.state.inventory['steam_pipe'] = 10;
+    g.state.inventory['coal_ore'] = 20;
+    g.deploy('coke_oven', 1, 1);
+    g.deploy('water_pump', 5, 1);
+    g.deploy('steam_boiler', 7, 1);
+    const coke = g.state.machines.find(m => m.type === 'coke_oven')!;
+    const pump = g.state.machines.find(m => m.type === 'water_pump')!;
+    const boiler = g.state.machines.find(m => m.type === 'steam_boiler')!;
+    g.connect(coke.id, 'm0', 'item_pipe');
+    g.connect(pump.id, boiler.id, 'steam_pipe');
+    g.connect(coke.id, boiler.id, 'item_pipe');
+    run(g, 1500);
+    expect((g.state.stats.produced['coal_coke'] ?? 0) > 0).toBe(true);
+    expect(g.state.stats.maxSteam).toBeGreaterThan(0);
+    // 多方块可正常拆除并返还物品
+    expect(g.removeMachine(coke.id).ok).toBe(true);
+    expect(g.state.inventory['coke_oven']).toBe(1);
+  });
+
+  it('1x 电缆过流触发跳闸，可手动复位', () => {
+    const g = new Game();
+    g.state.inventory['water_pump'] = 1;
+    g.state.inventory['steam_boiler'] = 2;
+    g.state.inventory['steam_turbine'] = 2;
+    g.state.inventory['lv_assembler'] = 2;
+    g.state.inventory['steam_pipe'] = 20;
+    g.state.inventory['item_pipe'] = 20;
+    g.state.inventory['tin_cable_1x'] = 10;
+    g.state.inventory['coal_ore'] = 64;
+    g.deploy('water_pump', 1, 1);
+    g.deploy('steam_boiler', 3, 1);
+    g.deploy('steam_turbine', 5, 1);
+    g.deploy('lv_assembler', 7, 1);
+    g.deploy('lv_assembler', 9, 1);
+    const pump = g.state.machines.find(m => m.type === 'water_pump')!;
+    const boiler = g.state.machines.find(m => m.type === 'steam_boiler')!;
+    const turbine = g.state.machines.find(m => m.type === 'steam_turbine')!;
+    const [a1, a2] = g.state.machines.filter(m => m.type === 'lv_assembler');
+    g.setRecipe(a1.id, 'assembler.basic_circuit'); // 24 EU/t
+    g.setRecipe(a2.id, 'assembler.basic_circuit'); // 24 EU/t => 总 48 EU/t = 2A > 1A
+    g.connect(pump.id, boiler.id, 'steam_pipe');
+    g.connect(boiler.id, turbine.id, 'steam_pipe');
+    g.connect(boiler.id, 'm0', 'item_pipe');
+    g.connect(turbine.id, a1.id, 'tin_cable_1x');
+    g.connect(a1.id, a2.id, 'tin_cable_1x');
+    run(g, 30);
+    const tripped = g.state.wires.find(w => w.tripped);
+    expect(tripped).toBeTruthy();
+    g.resetTrip(tripped!.id);
+    expect(tripped!.tripped).toBe(false);
+  });
+});

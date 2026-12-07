@@ -40,6 +40,8 @@ export const QUESTS: QuestDef[] = [
 
   { id: 'q.turbine', chapter: 3, title: '蒸汽涡轮', desc: '把蒸汽变成 LV 电力。', goal: { type: 'place', target: 'steam_turbine', count: 1 } },
   { id: 'q.power', chapter: 3, title: '第一度电', desc: '累计发电 1000 EU。', goal: { type: 'power', count: 1000 } },
+  { id: 'q.coke', chapter: 4, title: '焦炉', desc: '3×3×3 多方块，把煤炼成焦炭。', goal: { type: 'place', target: 'coke_oven', count: 1 } },
+  { id: 'q.coke_prod', chapter: 4, title: '第一块焦炭', desc: '2 煤 → 1 焦炭。', goal: { type: 'produce', target: 'coal_coke', count: 1 } },
   { id: 'q.blast', chapter: 4, title: '砖高炉', desc: '3×3×4 多方块，自动成型。', goal: { type: 'place', target: 'brick_blast_furnace', count: 1 } },
   { id: 'q.steel', chapter: 4, title: '第一炉钢', desc: '2 铁锭 + 1 煤 → 1 钢锭。', goal: { type: 'produce', target: 'steel_ingot', count: 1 } },
   { id: 'q.lv_casing', chapter: 4, title: 'LV 机壳', desc: '8 钢板 + 1 基础电路 → LV 机壳。', goal: { type: 'own', target: 'lv_casing', count: 1 } },

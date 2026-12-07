@@ -28,107 +28,127 @@ function run(g: Game, ticks: number): void {
   for (let i = 0; i < ticks; i++) g.tick(1);
 }
 
-/** 搭一条从矿石到基础电子电路的完整产线 */
-function buildLine(g: Game): { assembler: Machine; bender: Machine; wiremill: Machine } {
-  const vIron = addVein(g, 'iron', 'iron_ore', 60000);
-  const vCopper = addVein(g, 'copper', 'copper_ore', 60000);
-  const vTin = addVein(g, 'tin', 'tin_ore', 30000);
-  const vCoal = addVein(g, 'coal', 'coal_ore', 120000);
-  const vRed = addVein(g, 'redstone', 'redstone_ore', 30000);
-  const vClay = addVein(g, 'clay', 'clay', 20000);
-  const vSand = addVein(g, 'sand', 'sand', 20000);
-  const vRubber = addVein(g, 'rubber', 'resin', 30000);
-  const vStone = g.state.veins.find(v => v.infinite)!.id;
+/** 搭一条对齐 GTNH 真实电路链（电阻 + 真空管 + 电路板 + 红合金线 → 基础电子电路）的完整产线 */
+function buildLine(g: Game): void {
+  // 扩到 2×2 区块，避免单块拥挤并验证跨区连线
+  g.state.chunks.push('1,0', '0,1', '1,1');
 
-  let x = 1;
-  for (const v of [vIron, vCopper, vTin, vCoal, vRed, vClay, vSand, vStone]) {
-    const m = place(g, 'miner', x, 1);
-    g.bindVein(m.id, v);
+  const vIron = addVein(g, 'iron', 'iron_ore', 80000);
+  const vCopper = addVein(g, 'copper', 'copper_ore', 80000);
+  const vTin = addVein(g, 'tin', 'tin_ore', 40000);
+  const vCoal = addVein(g, 'coal', 'coal_ore', 160000);
+  const vRed = addVein(g, 'redstone', 'redstone_ore', 40000);
+  const vSand = addVein(g, 'sand', 'sand', 40000);
+  const vRubber = addVein(g, 'rubber', 'resin', 40000);
+
+  // ── 采矿 ──
+  const veins = [vIron, vCopper, vTin, vCoal, vCoal, vRed, vSand];
+  for (let i = 0; i < veins.length; i++) {
+    const m = place(g, 'miner', 1 + i, 1);
+    g.bindVein(m.id, veins[i]);
     link(g, m.id, 'm0', 'item_pipe');
-    x++;
   }
-  const rubber = place(g, 'rubber_extractor', x, 1);
+  const rubber = place(g, 'rubber_extractor', 9, 1);
   g.bindVein(rubber.id, vRubber);
   link(g, rubber.id, 'm0', 'item_pipe');
 
+  // ── 蒸汽与发电：6 台锅炉给 8 台 LV 蒸汽涡轮（256 EU/t），另 3 台锅炉给蒸汽加工线 ──
   const pump = place(g, 'water_pump', 1, 3);
-  const boilers = [
-    place(g, 'steam_boiler', 3, 3), place(g, 'steam_boiler', 5, 3),
-    place(g, 'steam_boiler', 7, 3), place(g, 'steam_boiler', 9, 3),
-  ];
-  for (const b of boilers) {
+  const pump2 = place(g, 'water_pump', 2, 3);
+  const genBoilers: Machine[] = [];
+  for (let i = 0; i < 6; i++) {
+    const b = place(g, 'steam_boiler', 4 + i, 3);
     link(g, pump.id, b.id, 'steam_pipe');
     link(g, b.id, 'm0', 'item_pipe');
+    genBoilers.push(b);
   }
-  const t1 = place(g, 'steam_turbine', 11, 3);
-  const t2 = place(g, 'steam_turbine', 13, 3);
-  link(g, boilers[0].id, t1.id, 'steam_pipe');
-  link(g, boilers[1].id, t1.id, 'steam_pipe');
-  link(g, boilers[2].id, t2.id, 'steam_pipe');
-  link(g, boilers[3].id, t2.id, 'steam_pipe');
+  const procBoilers: Machine[] = [];
+  for (let i = 0; i < 3; i++) {
+    const b = place(g, 'steam_boiler', 11 + i, 3);
+    link(g, pump2.id, b.id, 'steam_pipe');
+    link(g, b.id, 'm0', 'item_pipe');
+    procBoilers.push(b);
+  }
+  const turbines: Machine[] = [];
+  for (let i = 0; i < 8; i++) {
+    const t = place(g, 'steam_turbine', 17 + i, 3);
+    link(g, genBoilers[i % genBoilers.length].id, t.id, 'steam_pipe');
+    turbines.push(t);
+  }
+  // 涡轮并联成主母线 + 电池缓冲
+  const battery = place(g, 'battery_buffer', 17, 5);
+  for (const t of turbines) link(g, t.id, battery.id, 'tin_cable_4x');
 
-  const steamMachines: Machine[] = [];
-  const furnaceRecipes = [
-    'furnace.iron_ore', 'furnace.iron_ore', 'furnace.iron_dust',
-    'furnace.copper_ore', 'furnace.copper_ore', 'furnace.copper_dust',
-    'furnace.tin_ore', 'furnace.tin_ore',
+  // ── 蒸汽加工（4 台铜炉满足青铜/红合金/铜板/铜线四路需求）──
+  const steamSpecs: [string, string][] = [
+    ['steam_furnace', 'furnace.iron_ore'],
+    ['steam_furnace', 'furnace.iron_ore'],
+    ['steam_furnace', 'furnace.copper_ore'],
+    ['steam_furnace', 'furnace.copper_ore'],
+    ['steam_furnace', 'furnace.copper_ore'],
+    ['steam_furnace', 'furnace.copper_ore'],
+    ['steam_furnace', 'furnace.tin_ore'],
+    ['steam_furnace', 'furnace.sand'],
+    ['steam_macerator', 'macerator.coal'],
+    ['steam_macerator', 'macerator.redstone'],
+    ['steam_compressor', 'compressor.rubber'],
+    ['steam_alloy_furnace', 'alloy.bronze'],
+    ['steam_alloy_furnace', 'alloy.red_alloy'],
   ];
-  let fx = 1;
-  for (const recipe of furnaceRecipes) {
-    const m = place(g, 'steam_furnace', fx, 5);
+  for (let i = 0; i < steamSpecs.length; i++) {
+    const [type, recipe] = steamSpecs[i];
+    const m = place(g, type, 1 + i, 5);
     g.setRecipe(m.id, recipe);
-    steamMachines.push(m);
-    fx++;
-  }
-  const macIron = place(g, 'steam_macerator', 1, 13);
-  const macCopper = place(g, 'steam_macerator', 3, 13);
-  const macRed = place(g, 'steam_macerator', 5, 13);
-  const sc = place(g, 'steam_compressor', 7, 13);
-  const sa = place(g, 'steam_alloy_furnace', 9, 13);
-  g.setRecipe(macIron.id, 'macerator.iron');
-  g.setRecipe(macCopper.id, 'macerator.copper');
-  g.setRecipe(macRed.id, 'macerator.redstone');
-  g.setRecipe(sc.id, 'compressor.rubber');
-  g.setRecipe(sa.id, 'alloy.bronze');
-  steamMachines.push(macIron, macCopper, macRed, sc, sa);
-
-  for (const m of steamMachines) {
-    link(g, boilers[0].id, m.id, 'steam_pipe');
+    link(g, procBoilers[i % procBoilers.length].id, m.id, 'steam_pipe');
     link(g, m.id, 'm0', 'item_pipe');
   }
 
-  const blast = place(g, 'brick_blast_furnace', 1, 7);
+  // ── 焦炉 + 砖高炉 ──
+  const coke = place(g, 'coke_oven', 1, 9);
+  link(g, coke.id, 'm0', 'item_pipe');
+  const blast = place(g, 'brick_blast_furnace', 5, 9);
+  g.setRecipe(blast.id, 'blast.steel_coke');
   link(g, blast.id, 'm0', 'item_pipe');
 
-  const bender = place(g, 'lv_bender', 5, 11);
-  const wiremill = place(g, 'lv_wiremill', 7, 11);
-  const assembler = place(g, 'lv_assembler', 9, 11);
-  const battery = place(g, 'battery_buffer', 11, 11);
-  const assembler2 = place(g, 'lv_assembler', 11, 13);
-  for (const m of [bender, wiremill, assembler, battery, assembler2]) link(g, t1.id, m.id, 'tin_cable_4x');
-  link(g, t2.id, assembler.id, 'tin_cable_4x');
-  link(g, t2.id, assembler2.id, 'tin_cable_4x');
-  for (const m of [bender, wiremill, assembler, assembler2]) link(g, m.id, 'm0', 'item_pipe');
-  g.setRecipe(bender.id, 'bender.steel');
-  g.setRecipe(assembler.id, 'assembler.insulated_wire');
-  g.setRecipe(assembler2.id, 'assembler.basic_circuit');
-  return { assembler, bender, wiremill };
+  // ── LV 加工线：卷板机 + 线材轧机×3 + 组装机×4 ──
+  const lvSpecs: [string, string][] = [
+    ['lv_bender', 'bender.copper'],
+    ['lv_bender', 'bender.steel'],
+    ['lv_wiremill', 'wiremill.copper'],
+    ['lv_wiremill', 'wiremill.iron'],
+    ['lv_wiremill', 'wiremill.red'],
+    ['lv_assembler', 'assembler.resistor'],
+    ['lv_assembler', 'assembler.vacuum_tube'],
+    ['lv_assembler', 'assembler.circuit_board'],
+    ['lv_assembler', 'assembler.basic_circuit'],
+  ];
+  for (let i = 0; i < lvSpecs.length; i++) {
+    const [type, recipe] = lvSpecs[i];
+    const m = place(g, type, 17 + i, 7);
+    g.setRecipe(m.id, recipe);
+    link(g, m.id, 'm0', 'item_pipe');
+    // 分配到不同涡轮上，每根 4x 电缆负载远低于 4A (128 EU/t)
+    link(g, turbines[i % turbines.length].id, m.id, 'tin_cable_4x');
+  }
 }
 
-describe('完整产线：从矿石到基础电子电路', () => {
-  it('28 分钟内自动产出基础电子电路', () => {
+describe('完整产线：从矿石到基础电子电路（GTNH 配方链）', () => {
+  it('28 分钟内自动产出焦炭、钢、电阻/真空管/电路板与基础电子电路', () => {
     const g = new Game();
     buildLine(g);
 
     run(g, 20 * 60 * 8);
     const warm = g.state.stats.produced;
+    expect(warm['coal_coke'] ?? 0).toBeGreaterThan(0);
     expect(warm['bronze_ingot'] ?? 0).toBeGreaterThan(0);
     expect(warm['steel_ingot'] ?? 0).toBeGreaterThan(0);
 
     run(g, 20 * 60 * 20);
     const produced = g.state.stats.produced;
-    expect(produced['copper_wire'] ?? 0).toBeGreaterThan(0);
-    expect(produced['insulated_copper_wire'] ?? 0).toBeGreaterThan(0);
+    expect(produced['resistor'] ?? 0).toBeGreaterThan(0);
+    expect(produced['vacuum_tube'] ?? 0).toBeGreaterThan(0);
+    expect(produced['circuit_board'] ?? 0).toBeGreaterThan(0);
+    expect(produced['red_alloy_wire'] ?? 0).toBeGreaterThan(0);
     expect(produced['basic_circuit'] ?? 0).toBeGreaterThan(8);
 
     const perMin = (produced['basic_circuit'] ?? 0) / 28;
@@ -139,10 +159,9 @@ describe('完整产线：从矿石到基础电子电路', () => {
     const g = new Game();
     buildLine(g);
     run(g, 20 * 60 * 10);
-    const net = g.power.networks[0];
-    expect(net).toBeTruthy();
-    expect(net.trippedWires.length).toBe(0);
-    expect(net.generators).toBeGreaterThan(net.demand);
+    const tripped = g.state.wires.filter(w => w.tripped);
+    expect(tripped.length).toBe(0);
+    expect(g.power.generated).toBeGreaterThan(g.power.demand);
   }, 300000);
 
   it('存档往返后仍能继续生产', () => {
@@ -154,7 +173,7 @@ describe('完整产线：从矿石到基础电子电路', () => {
     const before = g2.state.stats.produced['basic_circuit'] ?? 0;
     run(g2, 20 * 60 * 5);
     const after = g2.state.stats.produced['basic_circuit'] ?? 0;
-    expect(after).toBeGreaterThanOrEqual(before);
+    expect(after).toBeGreaterThan(before);
     expect(g2.state.machines.length).toBe(g.state.machines.length);
   }, 300000);
 });

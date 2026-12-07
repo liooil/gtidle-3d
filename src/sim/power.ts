@@ -13,10 +13,10 @@ export const CABLES: Record<string, CableSpec> = {
   tin_cable_4x: { maxA: 4, lossPerBlock: 0.5, tier: 'LV' },
 };
 
-export const TURBINE_STEAM = 100;   // mB/t
-export const TURBINE_OUTPUT = 64;   // EU/t
-export const BATTERY_CAP = 2000;
-export const BATTERY_MAX_A = 2;
+export const TURBINE_STEAM = 64;    // mB/t（GTNH Basic Steam Turbine: 64 mB/t → 32 EU/t）
+export const TURBINE_OUTPUT = 32;   // EU/t（LV 1A @ 32V）
+export const BATTERY_CAP = 4000;
+export const BATTERY_MAX_A = 4;
 
 export interface NetworkReport {
   id: number;

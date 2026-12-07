@@ -75,13 +75,18 @@ class MeshBuilder {
 
   box(
     x: number, y: number, w: number, d: number, h: number,
-    top: string, side: string,
+    top: string, side: string, front: string,
     atlas: Atlas,
     tint: [number, number, number] = [1, 1, 1],
     y0 = 0,
+    rot: 0 | 1 | 2 | 3 = 0,
   ): void {
     const uvTop = atlas.uvOf(top);
     const uvSide = atlas.uvOf(side);
+    const uvFront = atlas.uvOf(front);
+    // rot: 0 => +y (南/左下可见), 1 => +x (东/右下可见), 2 => -y (背对), 3 => -x (背对)
+    const uvPlusY = rot === 0 ? uvFront : uvSide;
+    const uvPlusX = rot === 1 ? uvFront : uvSide;
     // 顶：按格平铺，避免贴图被拉伸
     for (let dx = 0; dx < w; dx++) {
       for (let dy = 0; dy < d; dy++) {
@@ -92,21 +97,25 @@ class MeshBuilder {
         );
       }
     }
-    // +x 面：按高度分层
-    for (let dz = 0; dz < h; dz++) {
-      this.quad(
-        [x + w, y, y0 + dz], [x + w, y + d, y0 + dz],
-        [x + w, y + d, y0 + dz + 1], [x + w, y, y0 + dz + 1],
-        uvSide, tint, SHADE_X,
-      );
+    // +x 面：按格平铺（w/d > 1 时砖块不横向拉伸）
+    for (let dy = 0; dy < d; dy++) {
+      for (let dz = 0; dz < h; dz++) {
+        this.quad(
+          [x + w, y + dy, y0 + dz], [x + w, y + dy + 1, y0 + dz],
+          [x + w, y + dy + 1, y0 + dz + 1], [x + w, y + dy, y0 + dz + 1],
+          uvPlusX, tint, SHADE_X,
+        );
+      }
     }
-    // +y 面
-    for (let dz = 0; dz < h; dz++) {
-      this.quad(
-        [x, y + d, y0 + dz], [x + w, y + d, y0 + dz],
-        [x + w, y + d, y0 + dz + 1], [x, y + d, y0 + dz + 1],
-        uvSide, tint, SHADE_Y,
-      );
+    // +y 面：按格平铺
+    for (let dx = 0; dx < w; dx++) {
+      for (let dz = 0; dz < h; dz++) {
+        this.quad(
+          [x + dx, y + d, y0 + dz], [x + dx + 1, y + d, y0 + dz],
+          [x + dx + 1, y + d, y0 + dz + 1], [x + dx, y + d, y0 + dz + 1],
+          uvPlusY, tint, SHADE_Y,
+        );
+      }
     }
   }
 }
@@ -148,6 +157,8 @@ export class Renderer {
   private cursorBuf: GLBuf | null = null;
 
   mezzanine = false;
+  highlightedWire: string | null = null;
+  selectedId: string | null = null;
   zoom = 0.5;
   center: [number, number] = [8, 8];
   private dpr = 1;
@@ -155,11 +166,11 @@ export class Renderer {
   private invVP: Mat4 = mat4Invert(this.vp);
   quadCount = 0;
 
-  constructor(private canvas: HTMLCanvasElement) {
+  constructor(private canvas: HTMLCanvasElement, atlas: Atlas) {
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true });
     if (!gl) throw new Error('需要 WebGL2');
     this.gl = gl;
-    this.atlas = new Atlas();
+    this.atlas = atlas;
     this.prog = this.link(VERT, FRAG);
     gl.useProgram(this.prog);
     this.uVP = gl.getUniformLocation(this.prog, 'uVP')!;
@@ -309,20 +320,51 @@ export class Renderer {
     for (const m of s.machines) {
       const def = MACHINE_BY_ID[m.type];
       if (!def) continue;
+      const active = m.status === 'running';
+      const tiles = this.tilesFor(m.type, active);
+      const isMulti = m.type === 'brick_blast_furnace' || m.type === 'coke_oven';
+      const rot = isMulti ? 0 : m.rot;
       if (ghostIds.has(m.id)) {
-        ghostB.box(m.x, m.y, def.w, def.d, def.h, m.type, m.type, this.atlas, [0.16, 0.2, 0.26]);
+        ghostB.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, [0.16, 0.2, 0.26], 0, rot);
         continue;
       }
-      const base = this.baseColor(m.type);
-      const topTex = m.type;
-      let sideTex = 'side_steam';
-      if (def.kind === 'hub') sideTex = 'side_hub';
-      else if (def.kind === 'blast') sideTex = 'side_brick';
-      else if (def.tier >= 2) sideTex = 'side_lv';
-      sb.box(m.x, m.y, def.w, def.d, def.h, topTex, sideTex, this.atlas, base);
+      const tint: [number, number, number] = m.id === this.selectedId ? [1.15, 1.15, 1.06] : [1, 1, 1];
+      sb.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, rot);
+      // 多方块的控制器：正面中央画一格炉口（运行时亮火）
+      if (isMulti) {
+        const activeCtrl = `mb:${m.type}:ctrl:active`;
+        const ctrl = active && this.atlas.has(activeCtrl) ? activeCtrl : `mb:${m.type}:ctrl`;
+        if (this.atlas.has(ctrl)) {
+          const cx = m.x + Math.floor(def.w / 2);
+          const cz = Math.max(0, Math.floor(def.h / 2) - 1);
+          if (m.rot === 1) {
+            const fx = m.x + def.w + 0.01;
+            const cy = m.y + Math.floor(def.d / 2);
+            sb.quad(
+              [fx, cy, cz], [fx, cy + 1, cz], [fx, cy + 1, cz + 1], [fx, cy, cz + 1],
+              this.atlas.uvOf(ctrl), [1, 1, 1], 0.92,
+            );
+          } else {
+            const fy = m.y + def.d + 0.01;
+            sb.quad(
+              [cx, fy, cz], [cx + 1, fy, cz], [cx + 1, fy, cz + 1], [cx, fy, cz + 1],
+              this.atlas.uvOf(ctrl), [1, 1, 1], 0.92,
+            );
+          }
+        }
+        // 砖高炉顶部中央 1×1 空心烟囱口（对齐 GTNH Bricked Blast Furnace）
+        if (m.type === 'brick_blast_furnace') {
+          const chimTex = active ? 'bbf_chimney_active' : 'bbf_chimney';
+          const cx = m.x + 1, cy = m.y + 1, zt = def.h + 0.012;
+          sb.quad(
+            [cx, cy, zt], [cx + 1, cy, zt], [cx + 1, cy + 1, zt], [cx, cy + 1, zt],
+            this.atlas.uvOf(chimTex), [1, 1, 1], 1.0,
+          );
+        }
+      }
       // 状态灯：顶面前缘一条细带，不遮住机器贴图
       const col = STATUS_COLOR[m.status] ?? [0.6, 0.6, 0.6];
-      const z = def.h + 0.015;
+      const z = def.h + 0.018;
       const pad = 0.18;
       sb.quad(
         [m.x + pad, m.y + def.d - 0.22, z], [m.x + def.w - pad, m.y + def.d - 0.22, z],
@@ -341,7 +383,14 @@ export class Renderer {
       if (level < 0 && !this.mezzanine) continue;
       if (level < 0 && this.mezzanine) { /* 夹层视图里照常画 */ }
       const path = paths[w.id] ?? [];
-      const col = PIPE_COLOR[w.medium] ?? [1, 1, 1];
+      const isTripped = !!w.tripped;
+      const isHighlighted = w.id === this.highlightedWire;
+      const col: [number, number, number] = isTripped
+        ? [1.0, 0.28, 0.28]
+        : isHighlighted
+          ? [0.55, 0.95, 1.0]
+          : (PIPE_COLOR[w.medium] ?? [1, 1, 1]);
+      const pipeTex = (isTripped || isHighlighted) ? '__white' : `pipe:${w.medium}`;
       const last = path[path.length - 1];
       if (!path.length) {
         const a = s.machines.find(m => m.id === w.a);
@@ -350,14 +399,14 @@ export class Renderer {
           const def = MACHINE_BY_ID[a.type], def2 = MACHINE_BY_ID[b.type];
           const ax = a.x + (def?.w ?? 1) / 2, ay = a.y + (def?.d ?? 1) / 2;
           const bx = b.x + (def2?.w ?? 1) / 2, by = b.y + (def2?.d ?? 1) / 2;
-          this.pipeSeg(pb, ax, ay, 0.1, bx, by, 0.1, col);
+          this.pipeSeg(pb, ax, ay, 0.1, bx, by, 0.1, col, pipeTex);
           continue;
         }
       }
       for (let i = 0; i < path.length - 1; i++) {
         const [x0, y0, z0] = path[i];
         const [x1, y1, z1] = path[i + 1];
-        this.pipeSeg(pb, x0 + 0.5, y0 + 0.5, z0 + 0.1, x1 + 0.5, y1 + 0.5, z1 + 0.1, col);
+        this.pipeSeg(pb, x0 + 0.5, y0 + 0.5, z0 + 0.1, x1 + 0.5, y1 + 0.5, z1 + 0.1, col, pipeTex);
       }
       // 端点：把管线接到机器"身上"，消除半格缝隙
       const first = path[0];
@@ -368,15 +417,15 @@ export class Renderer {
         const def = MACHINE_BY_ID[m.type];
         if (!def) return;
         const cx = m.x + def.w / 2, cy = m.y + def.d / 2;
-        this.pipeSeg(pb, cx, cy, cell[2] + 0.16, cell[0] + 0.5, cell[1] + 0.5, cell[2] + 0.16, col);
+        this.pipeSeg(pb, cx, cy, cell[2] + 0.16, cell[0] + 0.5, cell[1] + 0.5, cell[2] + 0.16, col, pipeTex);
       };
       nub(aM, first);
       nub(bM, last);
       // 夹层：把 z=-1 的管线接到机器
       if (last && last[2] < 0 && aM) {
         const def = MACHINE_BY_ID[aM.type];
-        this.pipeSeg(pb, aM.x + def.w / 2, aM.y + def.d / 2, -0.9, last[0] + 0.5, last[1] + 0.5, -0.9, col);
-        this.pipeSeg(pb, aM.x + def.w / 2, aM.y + def.d / 2, 0.1, aM.x + def.w / 2, aM.y + def.d / 2, -0.9, col);
+        this.pipeSeg(pb, aM.x + def.w / 2, aM.y + def.d / 2, -0.9, last[0] + 0.5, last[1] + 0.5, -0.9, col, pipeTex);
+        this.pipeSeg(pb, aM.x + def.w / 2, aM.y + def.d / 2, 0.1, aM.x + def.w / 2, aM.y + def.d / 2, -0.9, col, pipeTex);
       }
     }
     this.pipes = this.upload(this.pipes, pb.data, pb.count);
@@ -389,49 +438,59 @@ export class Renderer {
       const def = MACHINE_BY_ID[m.type];
       if (!def) continue;
       const col = STATUS_COLOR[m.status] ?? [0.8, 0.8, 0.8];
-      const cx = m.x + def.w / 2, cy = m.y + def.d / 2, z = def.h + 0.45;
-      const r = 0.22;
+      const cx = m.x + def.w / 2, cy = m.y + def.d / 2, z = def.h + 0.3;
+      const r = 0.16;
       // 菱形（两个三角形）朝上
       mb.quad(
         [cx, cy - r, z], [cx + r, cy, z], [cx, cy + r, z], [cx - r, cy, z],
         this.atlas.uvOf('__white'), col, 1.0,
       );
-      mb.line([cx, cy, z - 0.3], [cx, cy, z - 0.04], col);
+      mb.line([cx, cy, z - 0.24], [cx, cy, z - 0.03], col);
     }
     this.markers = this.upload(this.markers, mb.data, mb.count);
     this.quadCount += mb.count / 6;
   }
 
-  private pipeSeg(b: MeshBuilder, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: [number, number, number]): void {
+  private pipeSeg(b: MeshBuilder, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: [number, number, number], tex = '__white'): void {
     const dx = x1 - x0, dy = y1 - y0;
     const len = Math.hypot(dx, dy) || 1;
     const nx = (-dy / len) * 0.095, ny = (dx / len) * 0.095;
     b.quad(
       [x0 + nx, y0 + ny, z0], [x1 + nx, y1 + ny, z1], [x1 - nx, y1 - ny, z1], [x0 - nx, y0 - ny, z0],
-      this.atlas.uvOf('__white'), col, 1.0,
+      this.atlas.uvOf(tex), col, 1.0,
     );
   }
 
-  private baseColor(id: string): [number, number, number] {
-    const kind = MACHINE_BY_ID[id]?.kind;
-    const TINT: Partial<Record<string, [number, number, number]>> = {
-      furnace: [1, 0.95, 0.88],
-      macerator: [0.92, 1, 0.94],
-      compressor: [1, 0.9, 0.88],
-      alloy: [1, 0.86, 0.78],
-      bender: [0.86, 0.94, 1],
-      wiremill: [0.84, 0.96, 1],
-      assembler: [0.8, 0.92, 1],
-      boiler: [1, 0.9, 0.72],
-      turbine: [0.8, 0.94, 1],
-      miner: [1, 0.96, 0.78],
-      blast: [1, 0.82, 0.74],
-      pump: [0.82, 0.9, 1],
-      battery: [0.84, 1, 0.86],
-      rubber: [0.9, 1, 0.86],
-    };
-    return (kind && TINT[kind]) || [1, 1, 1];
+  /** 机器三面贴图：优先 GT 合成面（含运行态 ACTIVE），其次机壳，最后兜底 */
+  private tilesFor(type: string, active = false): { top: string; side: string; front: string } {
+    const a = this.atlas;
+    if ((type === 'brick_blast_furnace' || type === 'coke_oven') && a.has(`mb:${type}:body`)) {
+      const body = `mb:${type}:body`;
+      return { top: body, side: body, front: body };
+    }
+    if (type === 'hub') return { top: 'hub', side: 'hub', front: 'hub' };
+    if (type === 'stone_furnace') {
+      return {
+        top: 'platform_furnace_side',
+        side: 'platform_furnace_side',
+        front: active ? 'platform_furnace_active' : 'platform_furnace',
+      };
+    }
+    const tier = MACHINE_BY_ID[type]?.tier ?? 1;
+    const fb = tier >= 2 ? 'casing:lv' : 'casing:bronze';
+    const side = a.has(`m:${type}:side`) ? `m:${type}:side` : `${fb}:side`;
+    const topActive = `m:${type}:top:active`;
+    const frontActive = `m:${type}:front:active`;
+    const top = (active && a.has(topActive))
+      ? topActive
+      : (a.has(`m:${type}:top`) ? `m:${type}:top` : `${fb}:top`);
+    const front = (active && a.has(frontActive))
+      ? frontActive
+      : (a.has(`m:${type}:front`) ? `m:${type}:front` : side);
+    return { top, side, front };
   }
+
+
 
   setCursor(cell: { x: number; y: number; w: number; d: number; color: [number, number, number]; ok: boolean } | null): void {
     const b = new MeshBuilder();
@@ -549,6 +608,17 @@ export class Renderer {
       if (t !== null && t < 58) out.add(m.id);
     }
     return out;
+  }
+
+  /** 将屏幕像素位移正确换算到 z=0 地面平面上的世界坐标位移 */
+  screenDeltaToWorld(dx: number, dy: number): [number, number] {
+    const rect = this.canvas.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const p0 = rayPlaneZ(this.rayAt(cx, cy), 0);
+    const p1 = rayPlaneZ(this.rayAt(cx + dx, cy + dy), 0);
+    if (!p0 || !p1) return [0, 0];
+    return [p1[0] - p0[0], p1[1] - p0[1]];
   }
 
   worldToScreen(x: number, y: number, z: number): { x: number; y: number } {

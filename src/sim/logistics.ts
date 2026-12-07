@@ -19,9 +19,9 @@ export function desiredInputs(_state: GameState, m: Machine): Record<string, num
   const def = MACHINE_BY_ID[m.type];
   if (!def) return {};
   if (def.kind === 'hub' || def.kind === 'chest' || def.kind === 'pump' || def.kind === 'battery') return {};
-  if (def.kind === 'boiler') return { water: 2000, coal_ore: 16 };
+  if (def.kind === 'boiler') return { water: 2000, coal_coke: 16, coal_ore: 16 };
   if (def.kind === 'turbine') return { steam: 2400 };
-  if (def.kind === 'miner') return def.power === 'coal' ? { coal_ore: 8 } : {};
+  if (def.kind === 'miner') return def.power === 'coal' ? { coal_coke: 8, coal_ore: 8 } : {};
   if (def.kind === 'rubber') return {};
 
   let base: Record<string, number>;
@@ -61,9 +61,11 @@ export function outSpaceFor(_state: GameState, m: Machine, item: string): number
   return cap - (m.outBuf[item] ?? 0);
 }
 
-/** 拿一个物品/流体容器（hub 直接映射全局库存） */
+/** 拿一个物品/流体容器（hub 直接映射全局库存；chest 读写同一缓冲区 outBuf 作为中转箱） */
 export function bufferOf(state: GameState, m: Machine, which: 'in' | 'out'): Record<string, number> {
-  if (MACHINE_BY_ID[m.type]?.kind === 'hub') return state.inventory;
+  const kind = MACHINE_BY_ID[m.type]?.kind;
+  if (kind === 'hub') return state.inventory;
+  if (kind === 'chest') return m.outBuf;
   return which === 'in' ? m.inBuf : m.outBuf;
 }
 
@@ -71,9 +73,13 @@ export function bufferOf(state: GameState, m: Machine, which: 'in' | 'out'): Rec
 export function wantAmount(state: GameState, m: Machine, item: string): number {
   const def = MACHINE_BY_ID[m.type];
   if (!def) return 0;
-  if (def.kind === 'hub' || def.kind === 'chest') {
+  if (def.kind === 'hub') {
     const cap = capFor(m.type, item);
     return Math.max(0, cap - (state.inventory[item] ?? 0));
+  }
+  if (def.kind === 'chest') {
+    const cap = capFor(m.type, item);
+    return Math.max(0, cap - (m.outBuf[item] ?? 0));
   }
   const want = desiredInputs(state, m)[item];
   if (!want) return 0;
@@ -155,6 +161,10 @@ function collect(
   state: GameState, src: Machine, dst: Machine,
   fluid: boolean, budget: number, out: Transfer[],
 ): void {
+  const srcKind = MACHINE_BY_ID[src.type]?.kind;
+  const dstKind = MACHINE_BY_ID[dst.type]?.kind;
+  if (srcKind === 'hub' && dstKind === 'chest') return;
+  if (srcKind === 'chest' && dstKind === 'chest') return;
   const buf = bufferOf(state, src, 'out');
   for (const item of Object.keys(buf)) {
     const have = buf[item] ?? 0;

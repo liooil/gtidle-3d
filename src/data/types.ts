@@ -19,7 +19,7 @@ export interface ItemDef {
 export type MachineKind =
   | 'hub' | 'miner' | 'pump' | 'rubber' | 'furnace'
   | 'macerator' | 'compressor' | 'alloy' | 'bender'
-  | 'wiremill' | 'assembler' | 'blast'
+  | 'wiremill' | 'assembler' | 'blast' | 'coke'
   | 'boiler' | 'turbine' | 'battery' | 'chest';
 
 export type PowerType = 'none' | 'coal' | 'steam' | 'eu';

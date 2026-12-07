@@ -69,14 +69,14 @@ export const RECIPES: RecipeDef[] = [
   B('bench.cable_2x', { tin_wire: 4, rubber_sheet: 1 }, { tin_cable_2x: 2 }, 10),
   B('bench.cable_4x', { tin_wire: 8, rubber_sheet: 2 }, { tin_cable_4x: 2 }, 14),
 
-  // ══════════════ 手搓：绝缘 / 元件 ══════════════
+  // ══════════════ 手搓：绝缘 / 元件（对齐 GTNH 基础电路链）══════════════
   B('bench.insulated_wire', { copper_wire: 1, rubber_sheet: 1 }, { insulated_copper_wire: 1 }, 8),
-  B('bench.resistor',       { copper_wire: 1, coal_dust: 1 },    { resistor: 1 }, 8),
+  B('bench.resistor',       { copper_wire: 1, coal_dust: 1 },    { resistor: 2 }, 8),
   B('bench.capacitor',      { tin_plate: 1, redstone_dust: 1, rubber_sheet: 1 }, { capacitor: 1 }, 10),
-  B('bench.vacuum_tube',    { glass: 1, copper_wire: 2 },        { vacuum_tube: 1 }, 12),
+  B('bench.vacuum_tube',    { glass: 1, copper_wire: 2, iron_rod: 1 }, { vacuum_tube: 2 }, 12),
   B('bench.circuit_board',  { copper_plate: 1, rubber_sheet: 1 }, { circuit_board: 1 }, 10),
-  B('bench.basic_circuit',  { insulated_copper_wire: 2, redstone_dust: 2, rubber_sheet: 1 }, { basic_circuit: 1 }, 25),
-  B('bench.motor',          { iron_ingot: 2, copper_wire: 2, tin_ingot: 1 }, { motor: 1 }, 15),
+  B('bench.basic_circuit',  { circuit_board: 1, resistor: 2, vacuum_tube: 2, red_alloy_wire: 2 }, { basic_circuit: 1 }, 25),
+  B('bench.motor',          { iron_rod: 2, insulated_copper_wire: 2, iron_ingot: 1 }, { motor: 1 }, 15),
 
   // ══════════════ 手搓：机壳 ══════════════
   B('bench.bronze_casing', { bronze_plate: 8 }, { bronze_casing: 1 }, 10, { tool: 'hammer' }),
@@ -95,7 +95,8 @@ export const RECIPES: RecipeDef[] = [
   B('bench.steam_compressor', { bronze_casing: 1, bronze_gear: 1, iron_plate: 2, steam_pipe: 2 }, { steam_compressor: 1 }, 20, { tool: 'wrench' }),
   B('bench.steam_alloy', { bronze_casing: 1, bronze_gear: 1, firebrick: 4, steam_pipe: 2 }, { steam_alloy_furnace: 1 }, 20, { tool: 'wrench' }),
   B('bench.steam_turbine', { bronze_casing: 1, bronze_gear: 1, tin_cable_1x: 2, steam_pipe: 2 }, { steam_turbine: 1 }, 20, { tool: 'wrench' }),
-  B('bench.battery',      { bronze_casing: 1, red_alloy_plate: 2, tin_cable_1x: 2 }, { battery_buffer: 1 }, 20, { tool: 'wrench' }),
+  B('bench.battery',      { lv_casing: 1, capacitor: 2, tin_cable_1x: 2 }, { battery_buffer: 1 }, 20, { tool: 'wrench' }),
+  B('bench.coke_oven', { firebrick_block: 4, firebrick: 8, brick_block: 4 }, { coke_oven: 1 }, 30, { tool: 'hammer' }),
   B('bench.blast_furnace',{ firebrick_block: 8, firebrick: 8, iron_plate: 4, brick_block: 4 }, { brick_blast_furnace: 1 }, 30, { tool: 'hammer' }),
 
   // ══════════════ 手搓：LV 机器 ══════════════
@@ -139,8 +140,12 @@ export const RECIPES: RecipeDef[] = [
   R('alloy.bronze',    'alloy', 1, { copper_ingot: 3, tin_ingot: 1 }, { bronze_ingot: 4 }, 12, { steam: 25, eu: 20 }),
   R('alloy.red_alloy', 'alloy', 1, { copper_ingot: 4, redstone_dust: 1 }, { red_alloy_ingot: 2 }, 12, { steam: 25, eu: 20 }),
 
+  // ══════════════ 焦炉（GT Coke Oven）══════════════
+  R('coke.coal', 'coke', 1, { coal_ore: 1 }, { coal_coke: 1 }, 60),
+
   // ══════════════ 砖高炉（无可替代）══════════════
   R('blast.steel',      'blast', 2, { iron_ingot: 2, coal_ore: 1 }, { steel_ingot: 1 }, 60),
+  R('blast.steel_coke', 'blast', 2, { iron_ingot: 2, coal_coke: 1 }, { steel_ingot: 1 }, 40),
   R('blast.steel_dust', 'blast', 2, { steel_dust: 1, coal_ore: 1 }, { steel_ingot: 1 }, 20),
 
   // ══════════════ LV 卷板机 ══════════════
@@ -159,13 +164,14 @@ export const RECIPES: RecipeDef[] = [
 
   // ══════════════ LV 组装机 ══════════════
   R('assembler.insulated_wire', 'assembler', 2, { copper_wire: 1, rubber_sheet: 1 }, { insulated_copper_wire: 2 }, 6, { eu: 16 }),
-  R('assembler.resistor',  'assembler', 2, { copper_wire: 1, coal_dust: 1 }, { resistor: 2 }, 6, { eu: 16 }),
-  R('assembler.circuit_board', 'assembler', 2, { copper_plate: 1, rubber_sheet: 1 }, { circuit_board: 2 }, 8, { eu: 20 }),
-  R('assembler.basic_circuit', 'assembler', 2, { insulated_copper_wire: 1, redstone_dust: 1, rubber_sheet: 1 }, { basic_circuit: 1 }, 10, { eu: 30 }),
-  R('assembler.motor',     'assembler', 2, { iron_ingot: 2, copper_wire: 2, tin_ingot: 1 }, { motor: 1 }, 12, { eu: 30 }),
-  R('assembler.lv_casing', 'assembler', 2, { steel_plate: 8, basic_circuit: 1 }, { lv_casing: 1 }, 20, { eu: 30 }),
-  R('assembler.tin_cable_1x', 'assembler', 2, { tin_wire: 2, rubber_sheet: 1 }, { tin_cable_1x: 4 }, 8, { eu: 16 }),
-  R('assembler.item_pipe', 'assembler', 2, { tin_plate: 1 }, { item_pipe: 8 }, 6, { eu: 16 }),
+  R('assembler.resistor',       'assembler', 2, { copper_wire: 1, coal_dust: 1 }, { resistor: 4 }, 6, { eu: 16 }),
+  R('assembler.vacuum_tube',    'assembler', 2, { glass: 1, copper_wire: 2, iron_rod: 1 }, { vacuum_tube: 2 }, 8, { eu: 16 }),
+  R('assembler.circuit_board',  'assembler', 2, { copper_plate: 1, rubber_sheet: 1 }, { circuit_board: 2 }, 8, { eu: 16 }),
+  R('assembler.basic_circuit',  'assembler', 2, { circuit_board: 1, resistor: 2, vacuum_tube: 2, red_alloy_wire: 2 }, { basic_circuit: 1 }, 10, { eu: 24 }),
+  R('assembler.motor',          'assembler', 2, { iron_rod: 2, insulated_copper_wire: 2, iron_ingot: 1 }, { motor: 1 }, 12, { eu: 24 }),
+  R('assembler.lv_casing',      'assembler', 2, { steel_plate: 8, basic_circuit: 1 }, { lv_casing: 1 }, 20, { eu: 24 }),
+  R('assembler.tin_cable_1x',   'assembler', 2, { tin_wire: 2, rubber_sheet: 1 }, { tin_cable_1x: 4 }, 8, { eu: 16 }),
+  R('assembler.item_pipe',      'assembler', 2, { tin_plate: 1 }, { item_pipe: 8 }, 6, { eu: 16 }),
 ];
 
 export const RECIPE_BY_ID: Record<string, RecipeDef> = Object.fromEntries(RECIPES.map(r => [r.id, r]));

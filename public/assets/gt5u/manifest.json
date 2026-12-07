@@ -1,0 +1,172 @@
+{
+  "casings": {
+    "bronze": {
+      "side": "casing_bronze_side.png",
+      "top": "casing_bronze_top.png"
+    },
+    "bronze_bricks": {
+      "side": "casing_bronze_bricks_side.png",
+      "top": "casing_bronze_bricks_top.png"
+    },
+    "steel": {
+      "side": "casing_steel_side.png",
+      "top": "casing_steel_top.png"
+    },
+    "lv": {
+      "side": "casing_lv_side.png",
+      "top": "casing_lv_top.png"
+    }
+  },
+  "machines": {
+    "steam_furnace": {
+      "casing": "bronze",
+      "front": "ov_steam_furnace_front.png",
+      "frontActive": "ov_steam_furnace_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "steam_macerator": {
+      "casing": "bronze",
+      "front": "ov_steam_macerator_front.png",
+      "frontActive": "ov_steam_macerator_front_active.png",
+      "top": "ov_steam_macerator_top.png",
+      "topActive": "ov_steam_macerator_top_active.png"
+    },
+    "steam_compressor": {
+      "casing": "bronze",
+      "front": "ov_steam_compressor_front.png",
+      "frontActive": "ov_steam_compressor_front_active.png",
+      "top": "ov_steam_compressor_top.png",
+      "topActive": "ov_steam_compressor_top_active.png"
+    },
+    "steam_alloy_furnace": {
+      "casing": "bronze",
+      "front": "ov_steam_alloy_furnace_front.png",
+      "frontActive": "ov_steam_alloy_furnace_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "rubber_extractor": {
+      "casing": "bronze",
+      "front": "ov_rubber_extractor_front.png",
+      "frontActive": "ov_rubber_extractor_front_active.png",
+      "top": "ov_rubber_extractor_top.png",
+      "topActive": "ov_rubber_extractor_top_active.png"
+    },
+    "miner": {
+      "casing": "bronze",
+      "front": "ov_miner_front.png",
+      "frontActive": "ov_miner_front_active.png",
+      "top": "ov_miner_top.png",
+      "topActive": "ov_miner_top_active.png"
+    },
+    "lv_macerator": {
+      "casing": "lv",
+      "front": "ov_lv_macerator_front.png",
+      "frontActive": "ov_lv_macerator_front_active.png",
+      "top": "ov_lv_macerator_top.png",
+      "topActive": "ov_lv_macerator_top_active.png"
+    },
+    "lv_alloy_furnace": {
+      "casing": "lv",
+      "front": "ov_lv_alloy_furnace_front.png",
+      "frontActive": "ov_lv_alloy_furnace_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "lv_bender": {
+      "casing": "lv",
+      "front": "ov_lv_bender_front.png",
+      "frontActive": "ov_lv_bender_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "lv_wiremill": {
+      "casing": "lv",
+      "front": "ov_lv_wiremill_front.png",
+      "frontActive": "ov_lv_wiremill_front_active.png",
+      "top": "ov_lv_wiremill_top.png",
+      "topActive": "ov_lv_wiremill_top_active.png"
+    },
+    "lv_assembler": {
+      "casing": "lv",
+      "front": "ov_lv_assembler_front.png",
+      "frontActive": "ov_lv_assembler_front_active.png",
+      "top": "ov_lv_assembler_top.png",
+      "topActive": "ov_lv_assembler_top_active.png"
+    },
+    "lv_miner": {
+      "casing": "lv",
+      "front": "ov_lv_miner_front.png",
+      "frontActive": "ov_lv_miner_front_active.png",
+      "top": "ov_lv_miner_top.png",
+      "topActive": "ov_lv_miner_top_active.png"
+    },
+    "water_pump": {
+      "casing": "bronze",
+      "front": "ov_water_pump_front.png",
+      "frontActive": "ov_water_pump_front_active.png",
+      "top": "ov_water_pump_top.png",
+      "topActive": "ov_water_pump_top_active.png"
+    },
+    "steam_boiler": {
+      "casing": "bronze_bricks",
+      "front": "ov_steam_boiler_front.png",
+      "frontActive": "ov_steam_boiler_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "steam_turbine": {
+      "casing": "lv",
+      "front": "ov_steam_turbine_front.png",
+      "frontActive": "ov_steam_turbine_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "chest": {
+      "casing": "lv",
+      "front": "ov_chest_front.png",
+      "frontActive": null,
+      "top": null,
+      "topActive": null
+    },
+    "battery_buffer": {
+      "casing": "lv",
+      "front": "ov_battery_front.png",
+      "frontActive": null,
+      "top": null,
+      "topActive": null
+    }
+  },
+  "multiblocks": {
+    "brick_blast_furnace": {
+      "all": "mb_bbf.png",
+      "body": "mb_densebricks.png",
+      "active": "mb_bbf_active.png"
+    },
+    "coke_oven": {
+      "all": "mb_coke.png",
+      "body": "mb_coke_body.png",
+      "overlay": "mb_coke_ov.png",
+      "active": "mb_coke_ov_active.png"
+    }
+  },
+  "pipes": {
+    "item": "pipe_item.png",
+    "fluid": "pipe_fluid.png",
+    "power": "pipe_power.png"
+  },
+  "shapes": {
+    "ingot": "shape_ingot.png",
+    "plate": "shape_plate.png",
+    "dust": "shape_dust.png",
+    "dustFine": "shape_dustFine.png",
+    "nugget": "shape_nugget.png",
+    "oreRaw": "shape_oreRaw.png",
+    "gear": "shape_gear.png",
+    "gearOverlay": "shape_gear_overlay.png",
+    "stick": "shape_stick.png",
+    "gem": "shape_gem.png"
+  },
+  "items": {}
+}

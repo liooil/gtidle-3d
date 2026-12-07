@@ -88,11 +88,21 @@ export function tickMachine(state: GameState, m: Machine, dt: number, power: Pow
 
     case 'boiler': {
       const water = m.inBuf['water'] ?? 0;
+      const coke = m.inBuf['coal_coke'] ?? 0;
       const coal = m.inBuf['coal_ore'] ?? 0;
       if (m.burn <= 0) {
-        if (coal < 1) { m.status = 'no-input'; return; }
-        m.inBuf['coal_ore'] = coal - 1;
-        m.burn = BOILER_BURN_TICKS;
+        if (coke >= 1) {
+          m.inBuf['coal_coke'] = coke - 1;
+          if (m.inBuf['coal_coke'] <= 0) delete m.inBuf['coal_coke'];
+          m.burn = BOILER_BURN_TICKS * 2;
+        } else if (coal >= 1) {
+          m.inBuf['coal_ore'] = coal - 1;
+          if (m.inBuf['coal_ore'] <= 0) delete m.inBuf['coal_ore'];
+          m.burn = BOILER_BURN_TICKS;
+        } else {
+          m.status = 'no-input';
+          return;
+        }
       }
       if (water < BOILER_WATER * dt) { m.status = 'no-input'; m.burn = Math.max(0, m.burn - dt); return; }
       const steam = m.outBuf['steam'] ?? 0;
@@ -122,11 +132,21 @@ export function tickMachine(state: GameState, m: Machine, dt: number, power: Pow
       if (!vein) { m.status = 'no-vein'; return; }
       if (!vein.infinite && vein.remaining <= 0) { m.status = 'depleted'; return; }
       if (def.power === 'coal') {
+        const coke = m.inBuf['coal_coke'] ?? 0;
         const coal = m.inBuf['coal_ore'] ?? 0;
         if (m.counter >= MINER_ITEMS_PER_COAL) {
-          if (coal < 1) { m.status = 'no-input'; return; }
-          m.inBuf['coal_ore'] = coal - 1;
-          m.counter = 0;
+          if (coke >= 1) {
+            m.inBuf['coal_coke'] = coke - 1;
+            if (m.inBuf['coal_coke'] <= 0) delete m.inBuf['coal_coke'];
+            m.counter = -MINER_ITEMS_PER_COAL; // 焦炭双倍耐久（80 件）
+          } else if (coal >= 1) {
+            m.inBuf['coal_ore'] = coal - 1;
+            if (m.inBuf['coal_ore'] <= 0) delete m.inBuf['coal_ore'];
+            m.counter = 0;
+          } else {
+            m.status = 'no-input';
+            return;
+          }
         }
       } else {
         if ((power.ratio.get(m.id) ?? 0) <= 0) { m.status = 'no-power'; return; }

@@ -2,7 +2,7 @@ import { ITEM_BY_ID, ITEMS, REGIONS, VEIN_BY_ID } from '../data/items';
 import { MACHINE_BY_ID } from '../data/machines';
 import { CHAPTERS, QUESTS } from '../data/quests';
 import { RECIPES, RECIPE_BY_ID, RECIPES_FOR_OUTPUT } from '../data/recipes';
-import { Atlas } from '../render/atlas';
+import type { Atlas } from '../render/atlas';
 import { Renderer } from '../render/renderer';
 import { Game } from '../sim/game';
 import { canPlace, chunkOf } from '../sim/grid';
@@ -52,15 +52,13 @@ export class App {
   private dragging = false;
   private moved = false;
   private dragStart = { x: 0, y: 0, cx: 0, cy: 0 };
+  private inspectorSig = '';
 
-  constructor() {
+  constructor(atlas: Atlas) {
     this.game = new Game();
     const canvas = document.getElementById('gl') as HTMLCanvasElement;
-    this.renderer = new Renderer(canvas);
-    this.icons = new IconCache(new Atlas());
-    void this.icons;
-    // Renderer 自带 atlas；UI 图标复用同一份
-    this.icons = new IconCache(this.renderer.atlas);
+    this.renderer = new Renderer(canvas, atlas);
+    this.icons = new IconCache(atlas);
     this.centerOnChunks();
     this.bindEvents();
     void this.boot();
@@ -97,6 +95,7 @@ export class App {
     }
 
     if (this.needsRebuild || now - this.lastBuild > 260) {
+      this.renderer.selectedId = this.selected;
       this.renderer.build(this.game, this.ghost);
       this.lastBuild = now;
       this.needsRebuild = false;
@@ -243,10 +242,10 @@ export class App {
       const dy = e.clientY - this.dragStart.y;
       if (Math.abs(dx) > 3 || Math.abs(dy) > 3) this.moved = true;
       if (this.moved && (e.buttons & 4 || e.buttons & 1)) {
-        const ppu = (64 / Math.SQRT2) * this.renderer.zoom;
+        const [wdx, wdy] = this.renderer.screenDeltaToWorld(dx, dy);
         this.renderer.center = [
-          this.dragStart.cx - dx / ppu,
-          this.dragStart.cy - dy / ppu,
+          this.dragStart.cx - wdx,
+          this.dragStart.cy - wdy,
         ];
         this.renderer.updateCamera();
         this.needsRebuild = true;
@@ -437,8 +436,7 @@ export class App {
   }
 
   private refreshUI(force: boolean): void {
-    void force;
-    this.renderInspector();
+    this.renderInspector(force);
     this.renderNextQuest();
     this.renderAlarms();
     this.renderTopbar();
@@ -446,11 +444,11 @@ export class App {
 
   private renderTopbar(): void {
     const p = this.game.power;
-    const net = p.networks.find(n => n.machineIds.length > 0);
+    const hasTripped = this.game.state.wires.some(w => w.tripped);
     const gen = Math.round(p.generated);
     const dem = Math.round(p.demand);
     document.getElementById('stat-power')!.innerHTML =
-      `电力 <b>${gen}</b>/${dem} EU/t · 损耗 <b>${Math.round(p.loss)}</b>` + (net?.trippedWires.length ? ' · <b style="color:#e05a5a">跳闸</b>' : '');
+      `电力 <b>${gen}</b>/${dem} EU/t · 损耗 <b>${Math.round(p.loss)}</b>` + (hasTripped ? ' · <b style="color:#e05a5a">跳闸</b>' : '');
     const s = this.game.state;
     const kinds = Object.keys(s.inventory).length;
     const benignKinds = ['pump', 'boiler', 'turbine', 'chest', 'battery'];
@@ -535,24 +533,47 @@ export class App {
     this.needsRebuild = true;
   }
 
-  private renderInspector(): void {
+  private renderInspector(force = false): void {
     const el = document.getElementById('inspector')!;
-    const m = this.selected ? this.game.machine(this.selected) : null;
-    if (!m) {
-      el.innerHTML = '<div class="empty">点击任意机器查看详情</div>';
+    const activeEl = document.activeElement;
+    if (!force && activeEl && el.contains(activeEl) && activeEl.tagName === 'SELECT') {
       return;
     }
+
+    const m = this.selected ? this.game.machine(this.selected) : null;
+    if (!m) {
+      if (this.inspectorSig !== 'empty') {
+        this.inspectorSig = 'empty';
+        this.renderer.highlightedWire = null;
+        el.innerHTML = '<div class="empty">点击任意机器查看详情</div>';
+      }
+      return;
+    }
+
     const def = MACHINE_BY_ID[m.type];
     const recipe = m.recipe ? RECIPE_BY_ID[m.recipe] : null;
     const isProducer = ['miner', 'rubber', 'pump'].includes(def.kind);
     const vein = m.vein ? this.game.state.veins.find(v => v.id === m.vein) : null;
+    const wires = this.game.state.wires.filter(w => w.a === m.id || w.b === m.id);
+    const net = this.game.power.networks.find(n => n.machineIds.includes(m.id));
+
+    const sig = JSON.stringify([
+      m.id, m.status, m.recipe, m.auto, m.vein, Math.round(m.progress * 50),
+      m.inBuf, m.outBuf,
+      vein ? Math.round(vein.remaining) : null,
+      wires.map(w => [w.id, w.tripped, w.tripReason, w.level]),
+      net ? [Math.round(net.generators), Math.round(net.demand), Math.round(net.loss * 10), Math.round(net.batteryCharge), net.trippedWires.length] : null,
+      this.wireSource === m.id,
+    ]);
+    if (!force && sig === this.inspectorSig) return;
+    this.inspectorSig = sig;
 
     const bufHtml = (buf: Record<string, number>, title: string) => {
       const entries = Object.entries(buf).filter(([k, v]) => v > 0 && !k.startsWith('__'));
       if (!entries.length) return `<div class="sec"><h4>${title}</h4><div class="hint">空</div></div>`;
       return `<div class="sec"><h4>${title}</h4><div class="bufgrid">${entries.map(([k, v]) => {
         const it = ITEM_BY_ID[k];
-        return `<div class="buf">${this.icons.img(k, 16)}<span>${it?.fluid ? Math.round(v) + 'mB' : Math.round(v)}</span></div>`;
+        return `<div class="buf" title="${it?.name ?? k}">${this.icons.img(k, 16)}<span>${it?.fluid ? Math.round(v) + 'mB' : Math.round(v)}</span></div>`;
       }).join('')}</div></div>`;
     };
 
@@ -587,7 +608,6 @@ export class App {
       </div>`;
     }
 
-    const net = this.game.power.networks.find(n => n.machineIds.includes(m.id));
     const powerHtml = net ? `<div class="sec"><h4>电力网络</h4>
       <div class="row"><span>发电</span><span>${Math.round(net.generators)} EU/t</span></div>
       <div class="row"><span>需求</span><span>${Math.round(net.demand)} EU/t</span></div>
@@ -595,6 +615,27 @@ export class App {
       <div class="row"><span>电池</span><span>${Math.round(net.batteryCharge)} EU</span></div>
       ${net.trippedWires.length ? '<div class="row" style="color:#e05a5a"><span>跳闸</span><span>' + net.trippedWires.length + ' 段</span></div>' : ''}
     </div>` : '';
+
+    const mediumLabel: Record<string, string> = { item: '物品', fluid: '流体', power: '电力' };
+    const wiresHtml = `<div class="sec"><h4>连线（${wires.length}）</h4>${
+      wires.length
+        ? `<div class="wire-list">${wires.map(w => {
+            const otherId = w.a === m.id ? w.b : w.a;
+            const other = this.game.machine(otherId);
+            const otherName = other ? MACHINE_BY_ID[other.type].name : otherId;
+            const matName = ITEM_BY_ID[w.material]?.name ?? w.material;
+            const sub = w.tripped ? `<span style="color:#e05a5a">${w.tripReason ?? '跳闸'}</span>` : `${mediumLabel[w.medium] ?? w.medium} · ${matName}${(w.level ?? 0) < 0 ? ' · 夹层' : ''}`;
+            return `<div class="wire-row ${w.tripped ? 'tripped' : ''}" data-wid="${w.id}">
+              <div class="wire-meta">
+                <div>→ ${otherName}</div>
+                <div class="insp-sub">${sub}</div>
+              </div>
+              ${w.tripped ? `<button class="wire-btn" data-reset="${w.id}">复位</button>` : ''}
+              <button class="wire-btn danger" data-del="${w.id}" title="断开连线并退还管道/电缆">断</button>
+            </div>`;
+          }).join('')}</div>`
+        : '<div class="hint">暂无连线</div>'
+    }</div>`;
 
     el.innerHTML = `
       <div class="insp-head">
@@ -604,15 +645,16 @@ export class App {
           <div class="insp-sub">${def.w}×${def.d}×${def.h} · ${def.tier >= 2 ? 'LV' : '蒸汽'} · (${m.x}, ${m.y})</div>
         </div>
       </div>
+      <div class="insp-sub">${def.desc}</div>
       <div>
         <span class="status-chip"><i class="dot" style="background:${STATUS_COLOR[m.status]}"></i>${STATUS_TEXT[m.status]}</span>
       </div>
       ${m.progress > 0 ? `<div class="bar"><i style="width:${Math.min(100, m.progress * 100)}%"></i></div>` : ''}
       ${recipeHtml}
       ${veinHtml}
-      ${bufHtml(m.inBuf, '输入')}
-      ${bufHtml(m.outBuf, '输出')}
+      ${def.kind === 'chest' ? bufHtml(m.outBuf, '箱内物品') : (bufHtml(m.inBuf, '输入') + bufHtml(m.outBuf, '输出'))}
       ${powerHtml}
+      ${wiresHtml}
       <div class="sec">
         <div class="btn-row">
           <button id="btn-wire" class="${this.wireSource === m.id ? 'active' : ''}">${this.wireSource === m.id ? '连线起点…' : '从这里连线'}</button>
@@ -637,6 +679,38 @@ export class App {
       this.toast('已选择起点，点击目标机器', 'info');
     });
     document.getElementById('btn-remove')?.addEventListener('click', () => this.removeSelected());
+
+    el.querySelectorAll<HTMLElement>('.wire-row').forEach(row => {
+      const wid = row.dataset.wid!;
+      row.addEventListener('mouseenter', () => {
+        this.renderer.highlightedWire = wid;
+        this.needsRebuild = true;
+      });
+      row.addEventListener('mouseleave', () => {
+        if (this.renderer.highlightedWire === wid) {
+          this.renderer.highlightedWire = null;
+          this.needsRebuild = true;
+        }
+      });
+    });
+    el.querySelectorAll<HTMLButtonElement>('[data-reset]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.game.resetTrip(btn.dataset.reset!);
+        this.toast('已复位跳闸线路', 'info');
+        this.afterAction();
+      });
+    });
+    el.querySelectorAll<HTMLButtonElement>('[data-del]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const res = this.game.disconnect(btn.dataset.del!);
+        if (!res.ok) this.toast(res.msg ?? '断线失败', 'error');
+        else {
+          this.renderer.highlightedWire = null;
+          this.toast('已断开连线', 'info');
+          this.afterAction();
+        }
+      });
+    });
   }
 
   private removeSelected(): void {

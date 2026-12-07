@@ -59,11 +59,39 @@ npm test           # 13 个单元/集成测试（含完整产线 28 分钟模拟
 红石矿 → 研磨 → 红石粉 ─────────────────┘                          ├→ LV 组装机 → 基础电子电路
 ```
 
+## 与 GTNH 的对齐
+
+机器的**材质、尺寸、用途**都按 GT5U 源码对齐，素材直接从
+[`GTNewHorizons/GT5-Unofficial`](https://github.com/GTNewHorizons/GT5-Unofficial) 的源码包抽取（`scripts/fetch-gtnh.mjs` + `scripts/extract-assets.mjs`）。
+
+| 项目 | 做法 |
+|---|---|
+| 机壳 | `MACHINE_BRONZE/STEEL/LV_SIDE/TOP` —— 青铜 / 钢 / LV 三档 |
+| 机器正面 | `basicmachines/<机器>/OVERLAY_FRONT(.png / _ACTIVE)`，例如 macerator / compressor / alloy_smelter / bender / wiremill / assembler / miner / pump |
+| 锅炉 | `BOILER_FRONT` 覆盖层 |
+| 多方块 | 砖高炉 `MACHINE_CASING_BRICKEDBLASTFURNACE`，焦炉 `COKE_OVEN_CASING` + `COKE_OVEN_OVERLAY` |
+| 管道 | `MACHINE_CASING_ITEM_PIPE_TIN` / `MACHINE_CASING_PIPE_BRONZE` / `MACHINE_CASING_CABLE` |
+| 物品图标 | GT 的灰度形状遮罩（`materialicons/*/ingot.png`、`plate.png`、`dust.png`、`gearGt.png`…）按材质色着色，和 GT 的渲染方式一致 |
+| 尺寸 | 单方块机器 **1×1×1**；砖高炉 **3×3×4**；焦炉 **3×3×3** |
+
+### 明确保留的简化
+
+这几台机器在 GTNH 里不是这个样子，代码里 `desc` 也写了：
+
+| 机器 | 差异 |
+|---|---|
+| 燃煤采矿机 | GTNH 的 Miner 是 LV 机械；这里前置成烧煤的，好让蒸汽开局能起手 |
+| 水泵 | GT 的 Pump 要 EU；这里免费抽水，否则蒸汽循环没有水 |
+| 物流中枢 | 本作自有的全局库存锚点，GT 没有对应物 |
+| 橡胶采集器 | GTNH 靠橡胶树 + 提取机；这里抽象成"绑定橡胶矿脉" |
+
+素材版权归 GTNH 团队（LGPL-3.0），仅作个人学习用途；要商用请替换成自绘素材。
+
 ## 架构
 
 ```
 src/
-  data/      纯数据表：物品(86) / 配方(106) / 机器(20) / 矿脉(9) / 任务(20)
+  data/      纯数据表：物品(87) / 配方(108) / 机器(21) / 矿脉(9) / 任务(22)
   sim/       纯逻辑，无 DOM：
     state.ts     存档结构与缓冲区常量
     grid.ts      区块、占位、放置校验
@@ -72,7 +100,7 @@ src/
     tick.ts      机器 tick（采矿/锅炉/涡轮/加工）
     routing.ts   A* 自动走线（确定性、并束偏好、路径简化）
     game.ts      对外 API：tick / deploy / connect / craft / prospect / 存档
-  render/    WebGL2 等距渲染器：程序化图集、静态网格、射线拾取、遮挡虚化
+  render/    WebGL2 等距渲染器：GT5U 素材合成图集、静态网格、射线拾取、遮挡虚化
   ui/        原生 DOM：检查器、配方图鉴、任务书、勘探台账、小地图
   storage/   IndexedDB + JSON 导出
 ```
