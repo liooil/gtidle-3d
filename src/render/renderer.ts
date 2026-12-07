@@ -141,6 +141,8 @@ const PIPE_COLOR: Record<string, [number, number, number]> = {
   power: [0.86, 0.68, 0.28],
 };
 
+export type OverlayMode = 'normal' | 'power' | 'fluid' | 'item';
+
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
   readonly atlas: Atlas;
@@ -157,8 +159,11 @@ export class Renderer {
   private cursorBuf: GLBuf | null = null;
 
   mezzanine = false;
+  overlay: OverlayMode = 'normal';
   highlightedWire: string | null = null;
   selectedId: string | null = null;
+  animFrame = 0;
+  flowPhase = 0;
   zoom = 0.5;
   center: [number, number] = [8, 8];
   private dpr = 1;
@@ -321,14 +326,23 @@ export class Renderer {
       const def = MACHINE_BY_ID[m.type];
       if (!def) continue;
       const active = m.status === 'running';
-      const tiles = this.tilesFor(m.type, active);
+      const tiles = this.tilesFor(m.type, active, this.animFrame);
       const isMulti = m.type === 'brick_blast_furnace' || m.type === 'coke_oven';
       const rot = isMulti ? 0 : m.rot;
       if (ghostIds.has(m.id)) {
         ghostB.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, [0.16, 0.2, 0.26], 0, rot);
         continue;
       }
-      const tint: [number, number, number] = m.id === this.selectedId ? [1.15, 1.15, 1.06] : [1, 1, 1];
+      let tint: [number, number, number] = m.id === this.selectedId ? [1.15, 1.15, 1.06] : [1, 1, 1];
+      if (this.overlay === 'power') {
+        const isP = def.power === 'eu' || def.kind === 'turbine' || def.kind === 'battery';
+        tint = isP ? (m.status === 'no-power' ? [1.1, 0.55, 0.55] : [1.05, 1.12, 1.2]) : [0.42, 0.45, 0.5];
+      } else if (this.overlay === 'fluid') {
+        const isF = def.power === 'steam' || def.kind === 'pump' || def.kind === 'boiler' || def.kind === 'turbine';
+        tint = isF ? [0.95, 1.1, 1.2] : [0.42, 0.45, 0.5];
+      } else if (this.overlay === 'item') {
+        tint = def.kind === 'chest' ? [1.15, 1.12, 0.9] : [0.65, 0.68, 0.72];
+      }
       sb.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, rot);
       // 多方块的控制器：正面中央画一格炉口（运行时亮火）
       if (isMulti) {
@@ -385,11 +399,17 @@ export class Renderer {
       const path = paths[w.id] ?? [];
       const isTripped = !!w.tripped;
       const isHighlighted = w.id === this.highlightedWire;
-      const col: [number, number, number] = isTripped
+      const ovMatch = this.overlay === 'normal' || this.overlay === w.medium;
+      let col: [number, number, number] = isTripped
         ? [1.0, 0.28, 0.28]
         : isHighlighted
           ? [0.55, 0.95, 1.0]
           : (PIPE_COLOR[w.medium] ?? [1, 1, 1]);
+      if (!ovMatch && !isHighlighted && !isTripped) {
+        col = [col[0] * 0.28, col[1] * 0.28, col[2] * 0.28];
+      } else if (this.overlay !== 'normal' && ovMatch && !isTripped) {
+        col = [Math.min(1.2, col[0] * 1.28), Math.min(1.2, col[1] * 1.28), Math.min(1.2, col[2] * 1.28)];
+      }
       const pipeTex = (isTripped || isHighlighted) ? '__white' : `pipe:${w.medium}`;
       const last = path[path.length - 1];
       if (!path.length) {
@@ -421,6 +441,29 @@ export class Renderer {
       };
       nub(aM, first);
       nub(bM, last);
+      // 有向流向脉冲点（a → b）：让玩家一眼看清物品/流体往哪边流
+      if (w.medium !== 'power' && ovMatch && path.length >= 2) {
+        const pulseCol: [number, number, number] = w.medium === 'fluid' ? [0.78, 0.96, 1.0] : [1.0, 0.92, 0.55];
+        for (let i = 0; i < path.length - 1; i++) {
+          const [x0, y0, z0] = path[i];
+          const [x1, y1, z1] = path[i + 1];
+          const segLen = Math.hypot(x1 - x0, y1 - y0);
+          if (segLen < 0.5) continue;
+          const step = 3;
+          for (let d = (this.flowPhase * step) % step; d < segLen; d += step) {
+            const t = d / segLen;
+            const px = x0 + 0.5 + (x1 - x0) * t;
+            const py = y0 + 0.5 + (y1 - y0) * t;
+            const pz = z0 + (z1 - z0) * t + 0.16;
+            const r = 0.085;
+            pb.quad(
+              [px - r, py - r, pz], [px + r, py - r, pz],
+              [px + r, py + r, pz], [px - r, py + r, pz],
+              this.atlas.uvOf('__white'), pulseCol, 1.0,
+            );
+          }
+        }
+      }
       // 夹层：把 z=-1 的管线接到机器
       if (last && last[2] < 0 && aM) {
         const def = MACHINE_BY_ID[aM.type];
@@ -461,14 +504,13 @@ export class Renderer {
     );
   }
 
-  /** 机器三面贴图：优先 GT 合成面（含运行态 ACTIVE），其次机壳，最后兜底 */
-  private tilesFor(type: string, active = false): { top: string; side: string; front: string } {
+  /** 机器三面贴图：优先 GT 合成面（含 4 帧 ACTIVE 动画），其次机壳，最后兜底 */
+  private tilesFor(type: string, active = false, frame = 0): { top: string; side: string; front: string } {
     const a = this.atlas;
     if ((type === 'brick_blast_furnace' || type === 'coke_oven') && a.has(`mb:${type}:body`)) {
       const body = `mb:${type}:body`;
       return { top: body, side: body, front: body };
     }
-    if (type === 'hub') return { top: 'hub', side: 'hub', front: 'hub' };
     if (type === 'stone_furnace') {
       return {
         top: 'platform_furnace_side',
@@ -479,25 +521,40 @@ export class Renderer {
     const tier = MACHINE_BY_ID[type]?.tier ?? 1;
     const fb = tier >= 2 ? 'casing:lv' : 'casing:bronze';
     const side = a.has(`m:${type}:side`) ? `m:${type}:side` : `${fb}:side`;
+    const topAnim = `m:${type}:top:active:${frame % 4}`;
     const topActive = `m:${type}:top:active`;
+    const frontAnim = `m:${type}:front:active:${frame % 4}`;
     const frontActive = `m:${type}:front:active`;
-    const top = (active && a.has(topActive))
-      ? topActive
-      : (a.has(`m:${type}:top`) ? `m:${type}:top` : `${fb}:top`);
-    const front = (active && a.has(frontActive))
-      ? frontActive
-      : (a.has(`m:${type}:front`) ? `m:${type}:front` : side);
+    const top = active && a.has(topAnim)
+      ? topAnim
+      : (active && a.has(topActive))
+        ? topActive
+        : (a.has(`m:${type}:top`) ? `m:${type}:top` : `${fb}:top`);
+    const front = active && a.has(frontAnim)
+      ? frontAnim
+      : (active && a.has(frontActive))
+        ? frontActive
+        : (a.has(`m:${type}:front`) ? `m:${type}:front` : side);
     return { top, side, front };
   }
 
 
 
-  setCursor(cell: { x: number; y: number; w: number; d: number; color: [number, number, number]; ok: boolean } | null): void {
+  setCursor(cell: { x: number; y: number; w: number; d: number; color: [number, number, number]; ok: boolean; rot?: 0 | 1 | 2 | 3 } | null): void {
     const b = new MeshBuilder();
     if (cell) {
-      const { x, y, w, d, color } = cell;
+      const { x, y, w, d, color, rot } = cell;
       const z = 0.05;
       b.quad([x, y, z], [x + w, y, z], [x + w, y + d, z], [x, y + d, z], this.atlas.uvOf('__white'), color, 1.0);
+      if (rot !== undefined) {
+        const edge: [number, number, number] = [1, 0.96, 0.6];
+        const z2 = 0.08;
+        const t = 0.16;
+        if (rot === 0) b.quad([x, y + d - t, z2], [x + w, y + d - t, z2], [x + w, y + d, z2], [x, y + d, z2], this.atlas.uvOf('__white'), edge, 1.0);
+        else if (rot === 1) b.quad([x + w - t, y, z2], [x + w, y, z2], [x + w, y + d, z2], [x + w - t, y + d, z2], this.atlas.uvOf('__white'), edge, 1.0);
+        else if (rot === 2) b.quad([x, y, z2], [x + w, y, z2], [x + w, y + t, z2], [x, y + t, z2], this.atlas.uvOf('__white'), edge, 1.0);
+        else b.quad([x, y, z2], [x + t, y, z2], [x + t, y + d, z2], [x, y + d, z2], this.atlas.uvOf('__white'), edge, 1.0);
+      }
     }
     this.cursorBuf = this.upload(this.cursorBuf, b.data, b.count);
   }

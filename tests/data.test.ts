@@ -19,7 +19,7 @@ describe('数据完整性', () => {
   });
 
   it('所有机器 id 都是物品，且能造出来', () => {
-    const machineIds = MACHINES.filter(m => m.id !== 'hub').map(m => m.id);
+    const machineIds = MACHINES.map(m => m.id);
     const crafted = new Set(RECIPES.flatMap(r => Object.keys(r.output)));
     const missing = machineIds.filter(id => !itemIds.has(id) || !crafted.has(id));
     expect(missing).toEqual([]);
@@ -37,7 +37,7 @@ describe('数据完整性', () => {
   });
 
   it('每个机器 kind 至少有一个配方（采矿/水泵等特殊机器除外）', () => {
-    const special = new Set(['hub', 'miner', 'pump', 'rubber', 'boiler', 'turbine', 'battery', 'chest']);
+    const special = new Set(['miner', 'pump', 'rubber', 'boiler', 'turbine', 'battery', 'chest']);
     const kinds = new Set(MACHINES.map(m => m.kind));
     const withRecipes = new Set(RECIPES.map(r => r.machine));
     const missing = [...kinds].filter(k => !special.has(k) && !withRecipes.has(k));

@@ -3,7 +3,7 @@ import { MACHINE_BY_ID } from '../data/machines';
 import { CHAPTERS, QUESTS } from '../data/quests';
 import { RECIPES, RECIPE_BY_ID, RECIPES_FOR_OUTPUT } from '../data/recipes';
 import type { Atlas } from '../render/atlas';
-import { Renderer } from '../render/renderer';
+import { Renderer, type OverlayMode } from '../render/renderer';
 import { Game } from '../sim/game';
 import { canPlace, chunkOf } from '../sim/grid';
 import { CABLES } from '../sim/power';
@@ -94,7 +94,9 @@ export class App {
       steps++;
     }
 
-    if (this.needsRebuild || now - this.lastBuild > 260) {
+    if (this.needsRebuild || now - this.lastBuild > 180) {
+      this.renderer.animFrame = Math.floor(now / 260) % 4;
+      this.renderer.flowPhase = (now / 900) % 1;
       this.renderer.selectedId = this.selected;
       this.renderer.build(this.game, this.ghost);
       this.lastBuild = now;
@@ -150,13 +152,22 @@ export class App {
     document.querySelectorAll<HTMLButtonElement>('.mode').forEach(btn => {
       btn.addEventListener('click', () => this.setMode(btn.dataset.mode as Mode));
     });
+    document.querySelectorAll<HTMLButtonElement>('.ov').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const ov = btn.dataset.ov as OverlayMode;
+        this.renderer.overlay = ov;
+        document.querySelectorAll<HTMLButtonElement>('.ov').forEach(b => b.classList.toggle('active', b === btn));
+        this.needsRebuild = true;
+      });
+    });
     (document.getElementById('zoom-in') as HTMLButtonElement).addEventListener('click', () => this.stepZoom(1));
     (document.getElementById('zoom-out') as HTMLButtonElement).addEventListener('click', () => this.stepZoom(-1));
 
     document.querySelectorAll<HTMLButtonElement>('.tb').forEach(btn => {
       btn.addEventListener('click', () => {
         const which = btn.dataset.open!;
-        if (which === 'recipes') this.openRecipes();
+        if (which === 'stock') this.openStock();
+        else if (which === 'recipes') this.openRecipes();
         else if (which === 'quests') this.openQuests();
         else if (which === 'prospect') this.openProspect();
         else if (which === 'save') this.openSave();
@@ -285,7 +296,7 @@ export class App {
       if (!def) return;
       const filled = this.rotatedFootprint();
       const check = canPlace(this.game.state, this.buildItem, filled.x, filled.y);
-      this.renderer.setCursor({ x: filled.x, y: filled.y, w: def.w, d: def.d, ok: check.ok, color: check.ok ? [0.3, 0.85, 0.55] : [0.9, 0.3, 0.3] });
+      this.renderer.setCursor({ x: filled.x, y: filled.y, w: def.w, d: def.d, ok: check.ok, color: check.ok ? [0.3, 0.85, 0.55] : [0.9, 0.3, 0.3], rot: (this.ghostRot % 4) as 0 | 1 | 2 | 3 });
     } else if (this.mode === 'wire') {
       this.renderer.setCursor({ x: this.hoverCell.x, y: this.hoverCell.y, w: 1, d: 1, ok: true, color: [0.35, 0.7, 0.95] });
     } else {
@@ -395,12 +406,12 @@ export class App {
 
   // ── 面板 ─────────────────────────────────────────────
   private deployables(): string[] {
-    return ITEMS.filter(i => i.kind === 'machine' && (this.game.state.inventory[i.id] ?? 0) > 0).map(i => i.id);
+    return ITEMS.filter(i => i.kind === 'machine' && this.game.count(i.id) > 0).map(i => i.id);
   }
 
   private wireMaterials(): { id: string; count: number }[] {
     const ids = ['item_pipe', 'steam_pipe', 'tin_cable_1x', 'tin_cable_2x', 'tin_cable_4x'];
-    return ids.map(id => ({ id, count: this.game.state.inventory[id] ?? 0 }));
+    return ids.map(id => ({ id, count: this.game.count(id) }));
   }
 
   private refreshPalette(): void {
@@ -412,7 +423,7 @@ export class App {
         return;
       }
       el.innerHTML = list.map(id => {
-        const n = this.game.state.inventory[id] ?? 0;
+        const n = this.game.count(id);
         return `<div class="pal-item ${this.buildItem === id ? 'selected' : ''}" data-id="${id}">
           ${this.icons.img(id, 24)}<span>${ITEM_BY_ID[id].name}</span><span>×${n}</span></div>`;
       }).join('');
@@ -450,17 +461,18 @@ export class App {
     document.getElementById('stat-power')!.innerHTML =
       `电力 <b>${gen}</b>/${dem} EU/t · 损耗 <b>${Math.round(p.loss)}</b>` + (hasTripped ? ' · <b style="color:#e05a5a">跳闸</b>' : '');
     const s = this.game.state;
-    const kinds = Object.keys(s.inventory).length;
+    const stock = this.game.totalStock();
+    const kinds = Object.keys(stock).length;
+    const chests = s.machines.filter(m => MACHINE_BY_ID[m.type]?.kind === 'chest').length;
     const benignKinds = ['pump', 'boiler', 'turbine', 'chest', 'battery'];
     const alarms = s.machines.filter(m => {
-      if (m.type === 'hub') return false;
       if (m.status === 'running' || m.status === 'idle') return false;
       const kind = MACHINE_BY_ID[m.type]?.kind ?? '';
       if (m.status === 'output-full' && benignKinds.includes(kind)) return false;
       return true;
     }).length;
     document.getElementById('stat-hub')!.innerHTML =
-      `中枢 <b>${kinds}</b> 种 · 区块 <b>${s.chunks.length}</b> · 异常 <b style="color:${alarms ? '#e0a13c' : '#4fc98a'}">${alarms}</b>`;
+      `总库存 <b>${kinds}</b> 种 · 箱 <b>${chests}</b> · 区块 <b>${s.chunks.length}</b> · 异常 <b style="color:${alarms ? '#e0a13c' : '#4fc98a'}">${alarms}</b>`;
   }
 
   private renderNextQuest(): void {
@@ -491,7 +503,7 @@ export class App {
       'output-full': 5, 'no-input': 6, 'no-recipe': 7, off: 8,
     };
     const bad = this.game.state.machines
-      .filter(m => m.type !== 'hub' && !isBenign(m))
+      .filter(m => !isBenign(m))
       .sort((p, q) => (severity[p.status] ?? 9) - (severity[q.status] ?? 9));
     const tripped = this.game.state.wires.filter(w => w.tripped);
     if (!bad.length && !tripped.length) {
@@ -578,7 +590,7 @@ export class App {
     };
 
     let recipeHtml = '';
-    if (!isProducer && def.kind !== 'hub' && def.kind !== 'chest' && def.kind !== 'battery' && def.kind !== 'boiler' && def.kind !== 'turbine') {
+    if (!isProducer && def.kind !== 'chest' && def.kind !== 'battery' && def.kind !== 'boiler' && def.kind !== 'turbine') {
       const cands = RECIPES.filter(r => r.machine === def.kind && r.tier <= def.tier);
       recipeHtml = `<div class="sec"><h4>配方</h4>
         <select id="recipe-select">
@@ -620,22 +632,42 @@ export class App {
     const wiresHtml = `<div class="sec"><h4>连线（${wires.length}）</h4>${
       wires.length
         ? `<div class="wire-list">${wires.map(w => {
-            const otherId = w.a === m.id ? w.b : w.a;
+            const isOut = w.a === m.id;
+            const otherId = isOut ? w.b : w.a;
             const other = this.game.machine(otherId);
             const otherName = other ? MACHINE_BY_ID[other.type].name : otherId;
+            const arrow = w.medium === 'power' ? '⚡' : (isOut ? '→' : '←');
             const matName = ITEM_BY_ID[w.material]?.name ?? w.material;
             const sub = w.tripped ? `<span style="color:#e05a5a">${w.tripReason ?? '跳闸'}</span>` : `${mediumLabel[w.medium] ?? w.medium} · ${matName}${(w.level ?? 0) < 0 ? ' · 夹层' : ''}`;
             return `<div class="wire-row ${w.tripped ? 'tripped' : ''}" data-wid="${w.id}">
               <div class="wire-meta">
-                <div>→ ${otherName}</div>
+                <div>${arrow} ${otherName}</div>
                 <div class="insp-sub">${sub}</div>
               </div>
+              ${w.medium !== 'power' ? `<button class="wire-btn" data-rev="${w.id}" title="反转流向">⇄</button>` : ''}
               ${w.tripped ? `<button class="wire-btn" data-reset="${w.id}">复位</button>` : ''}
               <button class="wire-btn danger" data-del="${w.id}" title="断开连线并退还管道/电缆">断</button>
             </div>`;
           }).join('')}</div>`
         : '<div class="hint">暂无连线</div>'
     }</div>`;
+
+    let chestCtrlHtml = '';
+    if (def.kind === 'chest') {
+      const bagItems = Object.entries(this.game.state.inventory)
+        .filter(([k, v]) => v > 0 && !ITEM_BY_ID[k]?.fluid && ITEM_BY_ID[k]?.kind !== 'tool');
+      const chestItems = Object.entries(m.outBuf).filter(([, v]) => v > 0);
+      chestCtrlHtml = `<div class="sec"><h4>背包 ↔ 箱子</h4>
+        ${bagItems.length ? `<div class="chest-transfer">
+          <select id="chest-dep-sel">${bagItems.map(([k, v]) => `<option value="${k}">${ITEM_BY_ID[k]?.name ?? k} (背包 ${Math.round(v)})</option>`).join('')}</select>
+          <button id="chest-dep-btn">存入</button>
+        </div>` : '<div class="hint">背包无可存入物品</div>'}
+        ${chestItems.length ? `<div class="chest-transfer">
+          <select id="chest-take-sel">${chestItems.map(([k, v]) => `<option value="${k}">${ITEM_BY_ID[k]?.name ?? k} (箱内 ${Math.round(v)})</option>`).join('')}</select>
+          <button id="chest-take-btn">取出</button>
+        </div>` : ''}
+      </div>`;
+    }
 
     el.innerHTML = `
       <div class="insp-head">
@@ -652,13 +684,13 @@ export class App {
       ${m.progress > 0 ? `<div class="bar"><i style="width:${Math.min(100, m.progress * 100)}%"></i></div>` : ''}
       ${recipeHtml}
       ${veinHtml}
-      ${def.kind === 'chest' ? bufHtml(m.outBuf, '箱内物品') : (bufHtml(m.inBuf, '输入') + bufHtml(m.outBuf, '输出'))}
+      ${def.kind === 'chest' ? (bufHtml(m.outBuf, '箱内物品') + chestCtrlHtml) : (bufHtml(m.inBuf, '输入') + bufHtml(m.outBuf, '输出'))}
       ${powerHtml}
       ${wiresHtml}
       <div class="sec">
         <div class="btn-row">
           <button id="btn-wire" class="${this.wireSource === m.id ? 'active' : ''}">${this.wireSource === m.id ? '连线起点…' : '从这里连线'}</button>
-          ${def.kind !== 'hub' ? '<button id="btn-remove" class="danger">拆除</button>' : ''}
+          <button id="btn-remove" class="danger">拆除</button>
         </div>
       </div>`;
 
@@ -692,6 +724,29 @@ export class App {
           this.needsRebuild = true;
         }
       });
+    });
+    el.querySelectorAll<HTMLButtonElement>('[data-rev]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const res = this.game.reverseWire(btn.dataset.rev!);
+        if (!res.ok) this.toast(res.msg ?? '无法反转', 'error');
+        else { this.toast('已反转管道流向', 'info'); this.afterAction(); }
+      });
+    });
+    document.getElementById('chest-dep-btn')?.addEventListener('click', () => {
+      const selEl = document.getElementById('chest-dep-sel') as HTMLSelectElement | null;
+      if (!selEl?.value) return;
+      const n = this.game.state.inventory[selEl.value] ?? 0;
+      const res = this.game.depositToChest(m.id, selEl.value, n);
+      if (!res.ok) this.toast(res.msg ?? '存入失败', 'error');
+      else this.afterAction();
+    });
+    document.getElementById('chest-take-btn')?.addEventListener('click', () => {
+      const selEl = document.getElementById('chest-take-sel') as HTMLSelectElement | null;
+      if (!selEl?.value) return;
+      const n = m.outBuf[selEl.value] ?? 0;
+      const res = this.game.takeFromChest(m.id, selEl.value, n);
+      if (!res.ok) this.toast(res.msg ?? '取出失败', 'error');
+      else this.afterAction();
     });
     el.querySelectorAll<HTMLButtonElement>('[data-reset]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -779,7 +834,7 @@ export class App {
 
   private costHtml(input: Record<string, number>): string {
     return Object.entries(input).map(([k, v]) => {
-      const have = this.game.state.inventory[k] ?? 0;
+      const have = this.game.count(k);
       const ok = have >= v;
       const it = ITEM_BY_ID[k];
       return `<span class="cost-item ${ok ? 'ok' : 'lack'}">${this.icons.img(k, 16)}${it?.fluid ? Math.round(v) + 'mB' : v}${ok ? '' : `<em>(${Math.round(have)})</em>`}</span>`;
@@ -834,7 +889,7 @@ export class App {
     const lines: string[] = [];
     const walk = (id: string, depth: number, need: number): void => {
       if (depth > 4) return;
-      const have = this.game.state.inventory[id] ?? 0;
+      const have = this.game.count(id);
       const deficit = Math.max(0, need - have);
       const it = ITEM_BY_ID[id];
       const color = deficit > 0 ? (RECIPES_FOR_OUTPUT[id]?.length ? '#e0a13c' : '#e05a5a') : '#9fb0c4';
@@ -877,20 +932,71 @@ export class App {
       }).join('');
       return `<div class="chapter">${CHAPTERS[ch] ?? '第' + ch + '章'}</div>${items}`;
     }).join('');
-    this.modal('工业任务书', body);
+    this.modal('工业任务书（路线指引）', '<div class="hint">任务仅记录里程碑与指引进度，不提供奖励，也不限制制作或勘探解锁。</div>' + body);
+  }
+
+  private openStock(): void {
+    const total = this.game.totalStock();
+    const chests = this.game.state.machines.filter(m => MACHINE_BY_ID[m.type]?.kind === 'chest');
+    const entries = Object.entries(total).sort((a, b) => b[1] - a[1]);
+    const cards = entries.map(([id, n]) => {
+      const bag = Math.round(this.game.state.inventory[id] ?? 0);
+      const inChests = Math.round(n - bag);
+      const it = ITEM_BY_ID[id];
+      return `<div class="stock-card" data-item="${id}">
+        ${this.icons.img(id, 22)}
+        <div class="sname">
+          <div>${it?.name ?? id}</div>
+          <div class="insp-sub">背包 ${bag} · 箱内 ${inChests}</div>
+        </div>
+        <div class="scnt">${Math.round(n)}</div>
+      </div>`;
+    }).join('') || '<div class="hint">当前暂无物品</div>';
+
+    const chestRows = chests.map(c => {
+      const cnt = Object.values(c.outBuf).reduce((s, v) => s + v, 0);
+      const kinds = Object.keys(c.outBuf).filter(k => (c.outBuf[k] ?? 0) > 0).length;
+      return `<div class="vein" style="cursor:pointer" data-cid="${c.id}">
+        ${this.icons.img('chest', 22)}
+        <div style="flex:1">储物箱 (${c.x}, ${c.y})<div class="meta">${kinds} 种物品 · 共 ${Math.round(cnt)} 件</div></div>
+        <button data-focus="${c.id}">定位</button>
+      </div>`;
+    }).join('') || '<div class="hint">场上还没有储物箱——可手搓并在地面部署</div>';
+
+    this.modal('库存总览（背包 + 全部储物箱）', `
+      <div class="hint">手搓配方、建造机器与拉线均自动汇总背包与场上全部储物箱库存；工厂物流仍按有向管道物理运输。</div>
+      <div class="chapter">总库存（${entries.length} 种）</div>
+      <div class="stock-grid">${cards}</div>
+      <div class="chapter">场上储物箱（${chests.length} 个）</div>
+      ${chestRows}
+    `, body => {
+      body.querySelectorAll<HTMLElement>('[data-focus]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const m = this.game.machine(btn.dataset.focus!);
+          if (m) {
+            this.selected = m.id;
+            this.focusMachine(m);
+            this.refreshUI(true);
+            document.getElementById('modal-root')!.innerHTML = '';
+          }
+        });
+      });
+    });
   }
 
   private openProspect(): void {
     const s = this.game.state;
     const regions = REGIONS.map(r => {
       const st = s.regions.find(x => x.id === r.id)!;
+      const unlocked = this.game.isRegionUnlocked(r.id);
       const cd = Math.max(0, st.cooldownUntil - s.tick);
       const ready = this.game.canProspect(r.id);
-      return `<div class="region ${st.unlocked ? '' : 'locked'}">
+      const reqLabel = r.requireItem ? `需持有 ${ITEM_BY_ID[r.requireItem]?.name ?? r.requireItem}` : '无前置要求';
+      return `<div class="region ${unlocked ? '' : 'locked'}">
         <h4>${r.name}</h4>
         <p>${r.desc}</p>
-        <p>已勘探 ${st.prospects} 次 · 冷却 ${r.cooldown}s</p>
-        <button data-region="${r.id}" ${ready ? '' : 'disabled'}>${st.unlocked ? (cd > 0 ? `冷却 ${(cd / TPS).toFixed(0)}s` : '勘探') : '未解锁'}</button>
+        <p>${reqLabel} · 已勘探 ${st.prospects} 次 · 冷却 ${r.cooldown}s</p>
+        <button data-region="${r.id}" ${ready ? '' : 'disabled'}>${unlocked ? (cd > 0 ? `冷却 ${(cd / TPS).toFixed(0)}s` : '勘探') : reqLabel}</button>
       </div>`;
     }).join('');
 

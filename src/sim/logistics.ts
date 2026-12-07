@@ -4,7 +4,7 @@ import type { RecipeDef } from '../data/types';
 import { capFor, isFluidItem } from './state';
 import type { GameState, Machine } from './state';
 
-export const ITEM_PIPE_RATE = 8;    // 件/秒
+export const ITEM_PIPE_RATE = 8;    // 件/tick 预算上限（按 dt 缩放）
 export const FLUID_PIPE_RATE = 400; // mB/t
 
 /** 该机器可能跑的配方（已按 tier 过滤） */
@@ -18,7 +18,7 @@ export function candidateRecipes(m: Machine): RecipeDef[] {
 export function desiredInputs(_state: GameState, m: Machine): Record<string, number> {
   const def = MACHINE_BY_ID[m.type];
   if (!def) return {};
-  if (def.kind === 'hub' || def.kind === 'chest' || def.kind === 'pump' || def.kind === 'battery') return {};
+  if (def.kind === 'chest' || def.kind === 'pump' || def.kind === 'battery') return {};
   if (def.kind === 'boiler') return { water: 2000, coal_coke: 16, coal_ore: 16 };
   if (def.kind === 'turbine') return { steam: 2400 };
   if (def.kind === 'miner') return def.power === 'coal' ? { coal_coke: 8, coal_ore: 8 } : {};
@@ -50,9 +50,6 @@ export function hasInputs(m: Machine, recipe: RecipeDef): boolean {
   for (const [id, n] of Object.entries(recipe.input)) {
     if ((m.inBuf[id] ?? 0) < n) return false;
   }
-  if (recipe.tool) {
-    // 工具不在机器里，由全局库存持有（见 game.craft）
-  }
   return true;
 }
 
@@ -61,11 +58,9 @@ export function outSpaceFor(_state: GameState, m: Machine, item: string): number
   return cap - (m.outBuf[item] ?? 0);
 }
 
-/** 拿一个物品/流体容器（hub 直接映射全局库存；chest 读写同一缓冲区 outBuf 作为中转箱） */
-export function bufferOf(state: GameState, m: Machine, which: 'in' | 'out'): Record<string, number> {
-  const kind = MACHINE_BY_ID[m.type]?.kind;
-  if (kind === 'hub') return state.inventory;
-  if (kind === 'chest') return m.outBuf;
+/** 拿一个物品/流体容器（chest 读写同一缓冲 outBuf，可作为多级中枢/缓冲） */
+export function bufferOf(_state: GameState, m: Machine, which: 'in' | 'out'): Record<string, number> {
+  if (MACHINE_BY_ID[m.type]?.kind === 'chest') return m.outBuf;
   return which === 'in' ? m.inBuf : m.outBuf;
 }
 
@@ -73,10 +68,6 @@ export function bufferOf(state: GameState, m: Machine, which: 'in' | 'out'): Rec
 export function wantAmount(state: GameState, m: Machine, item: string): number {
   const def = MACHINE_BY_ID[m.type];
   if (!def) return 0;
-  if (def.kind === 'hub') {
-    const cap = capFor(m.type, item);
-    return Math.max(0, cap - (state.inventory[item] ?? 0));
-  }
   if (def.kind === 'chest') {
     const cap = capFor(m.type, item);
     return Math.max(0, cap - (m.outBuf[item] ?? 0));
@@ -96,19 +87,18 @@ interface Transfer {
   fluid: boolean;
 }
 
-/** 每 tick 推进所有物流连线：同源同物品按需求比例分配 */
+/** 每 tick 推进所有有向物流管线（a → b）：同源同物品按需求比例分配 + 反饿死保底 */
 export function tickLogistics(state: GameState, dt: number): void {
   const byId = new Map(state.machines.map(m => [m.id, m] as const));
   const transfers: Transfer[] = [];
 
   for (const wire of state.wires) {
     if (wire.medium === 'power') continue;
-    const a = byId.get(wire.a), b = byId.get(wire.b);
-    if (!a || !b) continue;
+    const src = byId.get(wire.a), dst = byId.get(wire.b);
+    if (!src || !dst) continue;
     const fluid = wire.medium === 'fluid';
     const budget = (fluid ? FLUID_PIPE_RATE : ITEM_PIPE_RATE) * dt;
-    collect(state, a, b, fluid, budget, transfers);
-    collect(state, b, a, fluid, budget, transfers);
+    collect(state, src, dst, fluid, budget, transfers);
   }
 
   const groups = new Map<string, Transfer[]>();
@@ -161,10 +151,6 @@ function collect(
   state: GameState, src: Machine, dst: Machine,
   fluid: boolean, budget: number, out: Transfer[],
 ): void {
-  const srcKind = MACHINE_BY_ID[src.type]?.kind;
-  const dstKind = MACHINE_BY_ID[dst.type]?.kind;
-  if (srcKind === 'hub' && dstKind === 'chest') return;
-  if (srcKind === 'chest' && dstKind === 'chest') return;
   const buf = bufferOf(state, src, 'out');
   for (const item of Object.keys(buf)) {
     const have = buf[item] ?? 0;

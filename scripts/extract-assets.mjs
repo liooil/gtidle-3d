@@ -162,6 +162,10 @@ for (const [key, [set, shape]] of Object.entries(SHAPES)) {
   if (fs.existsSync(ov)) manifest.shapes[key + 'Overlay'] = copy(ov, 'shape_' + key + '_overlay');
 }
 
+// ── 专用物品贴图（勘探扫描卡） ───────────────────────────
+const itemsTexDir = path.join(src, 'items');
+manifest.items.lv_scanner = copy(path.join(itemsTexDir, 'gt.sensorcard.png'), 'item_lv_scanner', true);
+
 fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(manifest, null, 2));
 console.log('missing:', missing.length ? missing : 'none');
 console.log('files:', fs.readdirSync(out).length);

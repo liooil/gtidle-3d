@@ -22,6 +22,9 @@ export const RECIPES: RecipeDef[] = [
   B('bench.wrench',   { iron_ingot: 4 },                      { wrench: 1 }, 5),
   B('bench.mortar',   { flint: 2, cobblestone: 4 },           { mortar: 1 }, 5),
   B('bench.file',     { iron_ingot: 2 },                      { file: 1 }, 5),
+  B('bench.bronze_prospector', { bronze_plate: 4, iron_rod: 2 }, { bronze_prospector: 1 }, 12, { tool: 'hammer' }),
+  B('bench.steel_prospector',  { steel_plate: 4, iron_rod: 2, redstone_dust: 4 }, { steel_prospector: 1 }, 18, { tool: 'hammer' }),
+  B('bench.lv_scanner',        { lv_casing: 1, basic_circuit: 1, copper_wire: 4, glass: 1 }, { lv_scanner: 1 }, 25, { tool: 'wrench' }),
 
   // ══════════════ 手搓：打火石（燧石打制）══════════════
   B('bench.flint',    { cobblestone: 3 },                     { flint: 1 }, 5, { tool: 'hammer' }),

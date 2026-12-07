@@ -72,7 +72,6 @@ export function tickMachine(state: GameState, m: Machine, dt: number, power: Pow
   m.throughput = 0;
 
   switch (def.kind) {
-    case 'hub':
     case 'chest':
     case 'battery':
       m.status = 'idle';

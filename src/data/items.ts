@@ -92,6 +92,9 @@ export const ITEMS: ItemDef[] = [
   D('wrench', '扳手', 'tool', '拆装与调整'),
   D('mortar', '研钵', 'tool', '手磨矿石'),
   D('file', '锉刀', 'tool', '手工拉线'),
+  D('bronze_prospector', '青铜地质锤', 'tool', '持有即可勘探浅层矿脉（锡/红石/橡胶）'),
+  D('steel_prospector', '钢制勘探锤', 'tool', '持有即可勘探湿地林区（高产橡胶与黏土）'),
+  D('lv_scanner', 'LV 矿脉扫描仪', 'tool', '持有即可勘探深层岩层（高储量矿脉）'),
 
   // ── 机器（可部署物） ──────────────────────────────────
   D('miner', '燃煤采矿机', 'machine', '烧煤挖矿，绑定已探明矿脉'),
@@ -142,11 +145,18 @@ export const VEIN_TYPES: VeinTypeDef[] = [
 
 export const VEIN_BY_ID: Record<string, VeinTypeDef> = Object.fromEntries(VEIN_TYPES.map(v => [v.id, v]));
 
-/** 勘探区 */
-export interface RegionDef { id: string; name: string; desc: string; unlockQuest?: string; cooldown: number; }
+/** 勘探区（遵循 GTNH 科技锁：持有对应勘探工具即可探索，不靠任务解锁） */
+export interface RegionDef {
+  id: string;
+  name: string;
+  desc: string;
+  /** 需要持有的勘探工具（背包或任意箱子内） */
+  requireItem?: string;
+  cooldown: number;
+}
 export const REGIONS: RegionDef[] = [
-  { id: 'surface', name: '表层丘陵', desc: '石、铁、铜、煤为主', cooldown: 20 },
-  { id: 'shallow', name: '浅层矿脉', desc: '锡、红石、橡胶开始出现', cooldown: 35 },
-  { id: 'wetland', name: '湿地林区', desc: '橡胶与黏土的高产区', cooldown: 50 },
-  { id: 'deep',     name: '深层岩层', desc: '高储量稀有矿脉', cooldown: 70 },
+  { id: 'surface', name: '表层丘陵', desc: '石、铁、铜、锡、煤为主（初始可探）', cooldown: 20 },
+  { id: 'shallow', name: '浅层矿脉', desc: '红石与橡胶开始出现', requireItem: 'bronze_prospector', cooldown: 35 },
+  { id: 'wetland', name: '湿地林区', desc: '橡胶与黏土的高产区', requireItem: 'steel_prospector', cooldown: 50 },
+  { id: 'deep',     name: '深层岩层', desc: '高储量稀有矿脉', requireItem: 'lv_scanner', cooldown: 70 },
 ];

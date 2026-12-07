@@ -1,18 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { ITEMS, VEIN_TYPES } from '../src/data/items';
+import { ITEMS, REGIONS, VEIN_TYPES } from '../src/data/items';
 import { MACHINES } from '../src/data/machines';
 import { RECIPES } from '../src/data/recipes';
 import { createGameState } from '../src/sim/state';
 
 /**
- * 科技树可达性：从矿脉产物 + 初始库存出发，
- * 反复应用"手搓配方"与"已有机器的配方"，检查所有物品是否最终可达。
- * 这条测试能抓出循环依赖（比如"合金炉需要青铜，青铜需要合金炉"）。
+ * 科技树可达性（严格模拟 GTNH 勘探科技锁）：
+ * 从初始背包 + 起始储物箱 + 无前置区域（surface）的矿脉出发，
+ * 只有在造出对应勘探工具（如青铜地质锤）后才加入该区域的新矿种（如红石/橡胶），
+ * 验证所有物品与勘探区均可无死锁到达。
  */
-function reachable(): Set<string> {
-  const have = new Set<string>();
-  for (const v of VEIN_TYPES) have.add(v.item);
-  for (const k of Object.keys(createGameState().inventory)) have.add(k);
+function reachableWithTechLocks(): { items: Set<string>; regions: Set<string> } {
+  const start = createGameState();
+  const have = new Set<string>(Object.keys(start.inventory));
+  for (const m of start.machines) {
+    have.add(m.type);
+    for (const k of Object.keys(m.outBuf)) have.add(k);
+  }
+  const unlockedRegions = new Set<string>();
 
   const machineByKind = new Map<string, string[]>();
   for (const m of MACHINES) {
@@ -21,10 +26,20 @@ function reachable(): Set<string> {
     machineByKind.set(m.kind, list);
   }
 
-  for (let pass = 0; pass < 40; pass++) {
-    const before = have.size;
+  for (let pass = 0; pass < 50; pass++) {
+    const before = have.size + unlockedRegions.size;
 
-    // 手搓配方：不需要机器
+    // 勘探区科技锁：持有 requireItem 即可勘探该区矿脉
+    REGIONS.forEach((reg, idx) => {
+      if (!reg.requireItem || have.has(reg.requireItem)) {
+        unlockedRegions.add(reg.id);
+        for (const v of VEIN_TYPES) {
+          if ((v.weights[idx] ?? 0) > 0) have.add(v.item);
+        }
+      }
+    });
+
+    // 手搓配方
     for (const rec of RECIPES) {
       if (!rec.bench) continue;
       if (!Object.keys(rec.input).every(k => have.has(k))) continue;
@@ -34,9 +49,9 @@ function reachable(): Set<string> {
 
     // 特殊机器产出
     if (have.has('water_pump')) have.add('water');
-    if (have.has('steam_turbine')) have.add('steam');
+    if (have.has('steam_boiler') && have.has('water') && have.has('coal_ore')) have.add('steam');
 
-    // 机器配方：需要该 kind 的某台机器已被造出来
+    // 机器配方
     for (const rec of RECIPES) {
       if (rec.bench) continue;
       const owners = machineByKind.get(rec.machine) ?? [];
@@ -45,28 +60,33 @@ function reachable(): Set<string> {
       for (const k of Object.keys(rec.output)) have.add(k);
     }
 
-    if (have.size === before) break;
+    if (have.size + unlockedRegions.size === before) break;
   }
-  return have;
+  return { items: have, regions: unlockedRegions };
 }
 
-describe('科技树可解性', () => {
-  const have = reachable();
+describe('科技树与勘探科技锁可解性', () => {
+  const { items, regions } = reachableWithTechLocks();
 
-  it('所有非流体物品都能造出来', () => {
+  it('所有非流体物品都能从初始状态按科技锁依次解锁造出', () => {
     const missing = ITEMS
       .filter(i => !i.fluid)
-      .filter(i => !have.has(i.id))
+      .filter(i => !items.has(i.id))
       .map(i => i.id);
     expect(missing).toEqual([]);
   });
 
+  it('全部 4 个勘探区都可通过勘探工具解锁', () => {
+    expect([...regions].sort()).toEqual(REGIONS.map(r => r.id).sort());
+  });
+
   it('关键节点可达', () => {
     for (const id of [
-      'steam_boiler', 'steam_turbine', 'brick_blast_furnace',
+      'bronze_prospector', 'steel_prospector', 'lv_scanner',
+      'steam_boiler', 'steam_turbine', 'coke_oven', 'brick_blast_furnace',
       'lv_bender', 'lv_wiremill', 'lv_assembler', 'basic_circuit', 'steel_ingot',
     ]) {
-      expect(have.has(id), id).toBe(true);
+      expect(items.has(id), id).toBe(true);
     }
   });
 });

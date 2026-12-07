@@ -25,7 +25,7 @@ describe('GT5U 素材', () => {
     const machines = manifest.machines as Record<string, { casing: string; front: string | null }>;
     const multiblocks = manifest.multiblocks as Record<string, { all: string | null; body?: string | null }>;
     const missing = MACHINES
-      .filter(m => m.id !== 'hub' && m.id !== 'stone_furnace')
+      .filter(m => m.id !== 'stone_furnace')
       .filter(m => !machines[m.id] && !multiblocks[m.id])
       .map(m => m.id);
     expect(missing).toEqual([]);

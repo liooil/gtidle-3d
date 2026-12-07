@@ -2,7 +2,7 @@ import { ITEMS } from '../data/items';
 import { MACHINE_BY_ID } from '../data/machines';
 import type { VeinType } from '../data/types';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export type Medium = 'item' | 'fluid' | 'power';
 
@@ -35,6 +35,7 @@ export interface Machine {
 
 export interface Wire {
   id: string;
+  /** 物品/流体管道为有向边 a → b；电力电缆为无向电网连接 */
   a: string;
   b: string;
   medium: Medium;
@@ -61,7 +62,6 @@ export interface Vein {
 
 export interface RegionState {
   id: string;
-  unlocked: boolean;
   cooldownUntil: number;
   prospects: number;
 }
@@ -72,6 +72,7 @@ export interface GameState {
   chunks: string[];
   machines: Machine[];
   wires: Wire[];
+  /** 玩家随身背包（手搓/建造同时自动汇总所有储物箱库存） */
   inventory: Record<string, number>;
   veins: Vein[];
   regions: RegionState[];
@@ -87,11 +88,8 @@ export interface GameState {
   nextId: number;
 }
 
-export const HUB_ID = 'm0';
-
 export const ITEM_CAP = 64;
 export const FLUID_CAP = 8000;
-export const HUB_CAP = 100000;
 export const CHEST_CAP = 4000;
 
 export function isFluidItem(id: string): boolean {
@@ -100,7 +98,6 @@ export function isFluidItem(id: string): boolean {
 
 export function capFor(type: string, item: string): number {
   const def = MACHINE_BY_ID[type];
-  if (def?.kind === 'hub') return HUB_CAP;
   if (def?.kind === 'chest') return CHEST_CAP;
   return isFluidItem(item) ? FLUID_CAP : ITEM_CAP;
 }
@@ -119,7 +116,10 @@ export function chunkKey(cx: number, cy: number): string {
 }
 
 export function createGameState(): GameState {
-  const machines: Machine[] = [newMachine(HUB_ID, 'hub', 7, 7)];
+  // 开局放置一个普通可拆的储物箱在 (7, 7)，玩家可自由用作初始缓冲或拆掉重排
+  const startChest = newMachine('m0', 'chest', 7, 7);
+  startChest.outBuf['coal_ore'] = 16;
+  const machines: Machine[] = [startChest];
   const veins: Vein[] = [
     { id: 'v1', type: 'stone', item: 'cobblestone', total: 0, remaining: 0, infinite: true, region: 'surface', discoveredAt: 0 },
     { id: 'v2', type: 'iron', item: 'iron_ore', total: 6000, remaining: 6000, infinite: false, region: 'surface', discoveredAt: 0 },
@@ -134,15 +134,15 @@ export function createGameState(): GameState {
     wires: [],
     inventory: {
       hammer: 1, wrench: 1, mortar: 1, file: 1,
-      cobblestone: 32, coal_ore: 16, iron_ingot: 4, item_pipe: 12,
-      miner: 1, stone_furnace: 1,
+      cobblestone: 32, iron_ingot: 4, item_pipe: 12,
+      miner: 1, stone_furnace: 1, chest: 1,
     },
     veins,
     regions: [
-      { id: 'surface', unlocked: true, cooldownUntil: 0, prospects: 0 },
-      { id: 'shallow', unlocked: false, cooldownUntil: 0, prospects: 0 },
-      { id: 'wetland', unlocked: false, cooldownUntil: 0, prospects: 0 },
-      { id: 'deep', unlocked: false, cooldownUntil: 0, prospects: 0 },
+      { id: 'surface', cooldownUntil: 0, prospects: 0 },
+      { id: 'shallow', cooldownUntil: 0, prospects: 0 },
+      { id: 'wetland', cooldownUntil: 0, prospects: 0 },
+      { id: 'deep', cooldownUntil: 0, prospects: 0 },
     ],
     quests: {},
     stats: { everOwned: {}, produced: {}, powerGenerated: 0, prospects: 0, wired: 0, maxSteam: 0 },

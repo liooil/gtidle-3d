@@ -27,7 +27,7 @@ export interface GtManifest {
   multiblocks: Record<string, MultiblockEntry>;
   pipes: Record<string, string | null>;
   shapes: Record<string, string>;
-  items: Record<string, { shape: string; color: [number, number, number] }>;
+  items: Record<string, string | null>;
 }
 
 // ── 程序化兜底贴图（没有 GT 素材的物品/地板） ──────────────
@@ -117,10 +117,16 @@ function paintTool(ctx: Ctx, kind: string): void {
   const steel: RGB = [196, 200, 208];
   rect(ctx, 6, 6, 2, 9, '#966e42');
   rect(ctx, 6, 6, 1, 9, '#aa8252');
-  if (kind === 'hammer') {
-    rect(ctx, 3, 2, 10, 5, rgb(steel, 1));
-    rect(ctx, 3, 2, 10, 1, rgb(steel, 1.3));
-    rect(ctx, 3, 6, 10, 1, rgb(steel, 0.7));
+  if (kind === 'hammer' || kind === 'bronze_prospector' || kind === 'steel_prospector') {
+    const head: RGB = kind === 'bronze_prospector' ? [204, 128, 60] : kind === 'steel_prospector' ? [146, 162, 180] : steel;
+    rect(ctx, 3, 2, 10, 5, rgb(head, 1));
+    rect(ctx, 3, 2, 10, 1, rgb(head, 1.3));
+    rect(ctx, 3, 6, 10, 1, rgb(head, 0.7));
+    if (kind !== 'hammer') {
+      // 勘探锤尖头
+      rect(ctx, 13, 3, 2, 2, rgb(head, 1.15));
+      if (kind === 'steel_prospector') rect(ctx, 7, 3, 2, 2, '#d83838');
+    }
   } else if (kind === 'wrench') {
     rect(ctx, 4, 2, 8, 3, rgb(steel, 1));
     rect(ctx, 3, 2, 2, 5, rgb(steel, 1));
@@ -225,17 +231,18 @@ export class Atlas {
     this.place(key, ctx => drawTileFrame(ctx, img));
   }
 
-  /** 先画机壳底图，再叠透明覆盖层（GT5U 真实合成方式） */
+  /** 先画机壳底图，再叠透明覆盖层（支持指定竖向动画条的帧号） */
   private placeLayered(
     key: string,
     base: HTMLImageElement | null,
     overlay: HTMLImageElement | null,
     fallbackColor: string,
+    frame = 0,
   ): void {
     this.place(key, ctx => {
-      if (base) drawTileFrame(ctx, base);
+      if (base) drawTileFrame(ctx, base, 0);
       else rect(ctx, 0, 0, TILE, TILE, fallbackColor);
-      if (overlay) drawTileFrame(ctx, overlay);
+      if (overlay) drawTileFrame(ctx, overlay, frame);
     });
   }
 
@@ -277,15 +284,7 @@ export class Atlas {
       rect(c, 4, 4, 8, 8, '#e87820');
       rect(c, 6, 6, 4, 4, '#ffd058');
     });
-    this.place('hub', c => {
-      const side = this.img(this.manifest?.casings['lv']?.side);
-      if (side) drawTileFrame(c, side);
-      else rect(c, 0, 0, 16, 16, '#2f4a5e');
-      c.fillStyle = 'rgba(90,200,255,0.85)';
-      c.fillRect(4, 4, 8, 8);
-      c.fillStyle = 'rgba(220,250,255,0.95)';
-      c.fillRect(6, 6, 4, 4);
-    });
+
 
     const m = this.manifest;
     if (m) {
@@ -306,12 +305,24 @@ export class Atlas {
         // 正面（待机/运行）：必须先画机壳底图再叠 OVERLAY_FRONT
         this.placeLayered(`m:${id}:front`, casingSide, front, '#6b6b72');
         if (frontActive) {
-          this.placeLayered(`m:${id}:front:active`, casingSide, frontActive, '#6b6b72');
+          const frames = Math.min(4, Math.max(1, Math.floor((frontActive.naturalHeight || TILE) / (frontActive.naturalWidth || TILE))));
+          this.placeLayered(`m:${id}:front:active`, casingSide, frontActive, '#6b6b72', 0);
+          if (frames > 1) {
+            for (let f = 0; f < frames; f++) {
+              this.placeLayered(`m:${id}:front:active:${f}`, casingSide, frontActive, '#6b6b72', f);
+            }
+          }
         }
         // 顶面（待机/运行）：先画机壳顶图再叠 OVERLAY_TOP
         this.placeLayered(`m:${id}:top`, casingTop, top, '#7a7a82');
         if (topActive) {
-          this.placeLayered(`m:${id}:top:active`, casingTop, topActive, '#7a7a82');
+          const frames = Math.min(4, Math.max(1, Math.floor((topActive.naturalHeight || TILE) / (topActive.naturalWidth || TILE))));
+          this.placeLayered(`m:${id}:top:active`, casingTop, topActive, '#7a7a82', 0);
+          if (frames > 1) {
+            for (let f = 0; f < frames; f++) {
+              this.placeLayered(`m:${id}:top:active:${f}`, casingTop, topActive, '#7a7a82', f);
+            }
+          }
         }
         // 物品图标 = 合成后的正面
         this.uv.set(`m:${id}:item`, this.uv.get(`m:${id}:front`)!);
@@ -331,6 +342,9 @@ export class Atlas {
           // coke_oven 的 active 是透明炉门叠加层；bbf 的 active 是完整贴图。先画 all 再叠 active 两者都正确
           this.placeLayered(`mb:${id}:ctrl:active`, all ?? body, active, '#a84e24');
         }
+      }
+      for (const [k, v] of Object.entries(m.items ?? {})) {
+        if (typeof v === 'string') this.placeImage(k, this.img(v));
       }
       for (const [k, v] of Object.entries(m.pipes)) {
         const img = this.img(v);

@@ -168,5 +168,7 @@
     "stick": "shape_stick.png",
     "gem": "shape_gem.png"
   },
-  "items": {}
+  "items": {
+    "lv_scanner": "item_lv_scanner.png"
+  }
 }

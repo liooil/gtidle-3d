@@ -15,6 +15,7 @@
       <div class="stat" id="stat-power">电力 —</div>
       <div class="stat" id="stat-hub">库存 —</div>
       <div class="spacer"></div>
+      <button class="tb" data-open="stock">库存总览</button>
       <button class="tb" data-open="recipes">配方图鉴</button>
       <button class="tb" data-open="quests">任务</button>
       <button class="tb" data-open="prospect">勘探</button>
@@ -51,6 +52,12 @@
         <button class="mode" data-mode="wire">连线 <kbd>3</kbd></button>
       </div>
       <div id="palette" class="palette"></div>
+      <div class="overlays" title="高亮视图过滤">
+        <button class="ov active" data-ov="normal">常规</button>
+        <button class="ov" data-ov="power">电力</button>
+        <button class="ov" data-ov="fluid">流体</button>
+        <button class="ov" data-ov="item">物流</button>
+      </div>
       <div class="zoombox">
         <button id="zoom-out">−</button>
         <span id="zoom-label">0.5×</span>
