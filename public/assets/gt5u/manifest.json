@@ -1,5 +1,9 @@
 {
   "casings": {
+    "ulv": {
+      "side": "casing_ulv_side.png",
+      "top": "casing_ulv_top.png"
+    },
     "bronze": {
       "side": "casing_bronze_side.png",
       "top": "casing_bronze_top.png"
@@ -15,6 +19,30 @@
     "lv": {
       "side": "casing_lv_side.png",
       "top": "casing_lv_top.png"
+    },
+    "mv": {
+      "side": "casing_mv_side.png",
+      "top": "casing_mv_top.png"
+    },
+    "hv": {
+      "side": "casing_hv_side.png",
+      "top": "casing_hv_top.png"
+    },
+    "solid_steel": {
+      "side": "casing_solid_steel_side.png",
+      "top": "casing_solid_steel_top.png"
+    },
+    "tank": {
+      "side": "casing_tank_side.png",
+      "top": "casing_tank_top.png"
+    },
+    "plascrete": {
+      "side": "casing_plascrete_side.png",
+      "top": "casing_plascrete_top.png"
+    },
+    "bronze_plated": {
+      "side": "casing_bronze_plated_side.png",
+      "top": "casing_bronze_plated_top.png"
     }
   },
   "machines": {
@@ -109,6 +137,230 @@
       "top": "ov_water_pump_top.png",
       "topActive": "ov_water_pump_top_active.png"
     },
+    "gt_centrifuge_lv": {
+      "casing": "lv",
+      "front": "ov_gt_centrifuge_lv_front.png",
+      "frontActive": "ov_gt_centrifuge_lv_front_active.png",
+      "top": "ov_gt_centrifuge_lv_top.png",
+      "topActive": "ov_gt_centrifuge_lv_top_active.png"
+    },
+    "gt_centrifuge_mv": {
+      "casing": "mv",
+      "front": "ov_gt_centrifuge_mv_front.png",
+      "frontActive": "ov_gt_centrifuge_mv_front_active.png",
+      "top": "ov_gt_centrifuge_mv_top.png",
+      "topActive": "ov_gt_centrifuge_mv_top_active.png"
+    },
+    "gt_electrolyzer_lv": {
+      "casing": "lv",
+      "front": "ov_gt_electrolyzer_lv_front.png",
+      "frontActive": "ov_gt_electrolyzer_lv_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "gt_electrolyzer_mv": {
+      "casing": "mv",
+      "front": "ov_gt_electrolyzer_mv_front.png",
+      "frontActive": "ov_gt_electrolyzer_mv_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "gt_chemical_reactor_lv": {
+      "casing": "lv",
+      "front": "ov_gt_chemical_reactor_lv_front.png",
+      "frontActive": "ov_gt_chemical_reactor_lv_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "gt_chemical_reactor_mv": {
+      "casing": "mv",
+      "front": "ov_gt_chemical_reactor_mv_front.png",
+      "frontActive": "ov_gt_chemical_reactor_mv_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "gt_fluid_extractor_lv": {
+      "casing": "lv",
+      "front": "ov_gt_fluid_extractor_lv_front.png",
+      "frontActive": "ov_gt_fluid_extractor_lv_front_active.png",
+      "top": "ov_gt_fluid_extractor_lv_top.png",
+      "topActive": "ov_gt_fluid_extractor_lv_top_active.png"
+    },
+    "gt_brewery_lv": {
+      "casing": "lv",
+      "front": "ov_gt_brewery_lv_front.png",
+      "frontActive": "ov_gt_brewery_lv_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "gt_electric_furnace_lv": {
+      "casing": "lv",
+      "front": "ov_gt_electric_furnace_lv_front.png",
+      "frontActive": "ov_gt_electric_furnace_lv_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "gt_distillery_lv": {
+      "casing": "lv",
+      "front": "ov_gt_distillery_lv_front.png",
+      "frontActive": "ov_gt_distillery_lv_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "gt_fluid_canner_lv": {
+      "casing": "lv",
+      "front": "ov_gt_fluid_canner_lv_front.png",
+      "frontActive": "ov_gt_fluid_canner_lv_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "gt_canner_lv": {
+      "casing": "lv",
+      "front": "ov_gt_canner_lv_front.png",
+      "frontActive": "ov_gt_canner_lv_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "gt_pump_lv": {
+      "casing": "lv",
+      "front": "ov_gt_pump_lv_front.png",
+      "frontActive": "ov_gt_pump_lv_front_active.png",
+      "top": "ov_gt_pump_lv_top.png",
+      "topActive": "ov_gt_pump_lv_top_active.png"
+    },
+    "gt_circuit_assembler_lv": {
+      "casing": "lv",
+      "front": "ov_gt_circuit_assembler_lv_front.png",
+      "frontActive": "ov_gt_circuit_assembler_lv_front_active.png",
+      "top": "ov_gt_circuit_assembler_lv_top.png",
+      "topActive": "ov_gt_circuit_assembler_lv_top_active.png"
+    },
+    "gt_polarizer_lv": {
+      "casing": "lv",
+      "front": "ov_gt_polarizer_lv_front.png",
+      "frontActive": "ov_gt_polarizer_lv_front_active.png",
+      "top": "ov_gt_polarizer_lv_top.png",
+      "topActive": "ov_gt_polarizer_lv_top_active.png"
+    },
+    "gt_extruder_mv": {
+      "casing": "mv",
+      "front": "ov_gt_extruder_mv_front.png",
+      "frontActive": "ov_gt_extruder_mv_front_active.png",
+      "top": "ov_gt_extruder_mv_top.png",
+      "topActive": "ov_gt_extruder_mv_top_active.png"
+    },
+    "gt_lathe_lv": {
+      "casing": "lv",
+      "front": "ov_gt_lathe_lv_front.png",
+      "frontActive": "ov_gt_lathe_lv_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "gt_ore_washer_lv": {
+      "casing": "lv",
+      "front": "ov_gt_ore_washer_lv_front.png",
+      "frontActive": "ov_gt_ore_washer_lv_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "gt_forge_hammer_lv": {
+      "casing": "lv",
+      "front": "ov_gt_forge_hammer_lv_front.png",
+      "frontActive": "ov_gt_forge_hammer_lv_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "gt_assembler_mv": {
+      "casing": "mv",
+      "front": "ov_gt_assembler_mv_front.png",
+      "frontActive": "ov_gt_assembler_mv_front_active.png",
+      "top": "ov_gt_assembler_mv_top.png",
+      "topActive": "ov_gt_assembler_mv_top_active.png"
+    },
+    "gt_assembler_hv": {
+      "casing": "hv",
+      "front": "ov_gt_assembler_hv_front.png",
+      "frontActive": "ov_gt_assembler_hv_front_active.png",
+      "top": "ov_gt_assembler_hv_top.png",
+      "topActive": "ov_gt_assembler_hv_top_active.png"
+    },
+    "gt_mixer_lv": {
+      "casing": "lv",
+      "front": "ov_gt_mixer_lv_front.png",
+      "frontActive": "ov_gt_mixer_lv_front_active.png",
+      "top": "ov_gt_mixer_lv_top.png",
+      "topActive": "ov_gt_mixer_lv_top_active.png"
+    },
+    "gt_mixer_mv": {
+      "casing": "mv",
+      "front": "ov_gt_mixer_mv_front.png",
+      "frontActive": "ov_gt_mixer_mv_front_active.png",
+      "top": "ov_gt_mixer_mv_top.png",
+      "topActive": "ov_gt_mixer_mv_top_active.png"
+    },
+    "gt_sifter_lv": {
+      "casing": "lv",
+      "front": "ov_gt_sifter_lv_front.png",
+      "frontActive": "ov_gt_sifter_lv_front_active.png",
+      "top": "ov_gt_sifter_lv_top.png",
+      "topActive": "ov_gt_sifter_lv_top_active.png"
+    },
+    "gt_cutter_lv": {
+      "casing": "lv",
+      "front": "ov_gt_cutter_lv_front.png",
+      "frontActive": "ov_gt_cutter_lv_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "gt_cutter_mv": {
+      "casing": "mv",
+      "front": "ov_gt_cutter_mv_front.png",
+      "frontActive": "ov_gt_cutter_mv_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "gt_laser_engraver_lv": {
+      "casing": "lv",
+      "front": "ov_gt_laser_engraver_lv_front.png",
+      "frontActive": "ov_gt_laser_engraver_lv_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "gt_laser_engraver_mv": {
+      "casing": "mv",
+      "front": "ov_gt_laser_engraver_mv_front.png",
+      "frontActive": "ov_gt_laser_engraver_mv_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "gt_chemical_bath_mv": {
+      "casing": "mv",
+      "front": "ov_gt_chemical_bath_mv_front.png",
+      "frontActive": "ov_gt_chemical_bath_mv_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "gt_compressor_lv": {
+      "casing": "lv",
+      "front": "ov_gt_compressor_lv_front.png",
+      "frontActive": "ov_gt_compressor_lv_front_active.png",
+      "top": "ov_gt_compressor_lv_top.png",
+      "topActive": "ov_gt_compressor_lv_top_active.png"
+    },
+    "gt_fluid_solidifier_lv": {
+      "casing": "lv",
+      "front": "ov_gt_fluid_solidifier_lv_front.png",
+      "frontActive": "ov_gt_fluid_solidifier_lv_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "gt_forming_press_lv": {
+      "casing": "lv",
+      "front": "ov_gt_forming_press_lv_front.png",
+      "frontActive": "ov_gt_forming_press_lv_front_active.png",
+      "top": "ov_gt_forming_press_lv_top.png",
+      "topActive": "ov_gt_forming_press_lv_top_active.png"
+    },
     "steam_boiler": {
       "casing": "bronze_bricks",
       "front": "ov_steam_boiler_front.png",
@@ -116,10 +368,52 @@
       "top": null,
       "topActive": null
     },
+    "gt_hp_solar": {
+      "casing": "steel",
+      "front": "ov_hp_solar_front.png",
+      "frontActive": null,
+      "top": "ov_hp_solar_top.png",
+      "topActive": null
+    },
     "steam_turbine": {
       "casing": "lv",
       "front": "ov_steam_turbine_front.png",
       "frontActive": "ov_steam_turbine_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "gt_steam_turbine_mv": {
+      "casing": "mv",
+      "front": "ov_steam_turbine_mv_front.png",
+      "frontActive": "ov_steam_turbine_mv_front_active.png",
+      "top": null,
+      "topActive": null
+    },
+    "gt_diesel_lv": {
+      "casing": "lv",
+      "front": "ov_gt_diesel_lv_front.png",
+      "frontActive": "ov_gt_diesel_lv_front_active.png",
+      "top": "ov_gt_diesel_lv_top.png",
+      "topActive": "ov_gt_diesel_lv_top_active.png"
+    },
+    "gt_diesel_mv": {
+      "casing": "mv",
+      "front": "ov_gt_diesel_mv_front.png",
+      "frontActive": "ov_gt_diesel_mv_front_active.png",
+      "top": "ov_gt_diesel_mv_top.png",
+      "topActive": "ov_gt_diesel_mv_top_active.png"
+    },
+    "gt_diesel_hv": {
+      "casing": "hv",
+      "front": "ov_gt_diesel_hv_front.png",
+      "frontActive": "ov_gt_diesel_hv_front_active.png",
+      "top": "ov_gt_diesel_hv_top.png",
+      "topActive": "ov_gt_diesel_hv_top_active.png"
+    },
+    "gt_gas_turbine_mv": {
+      "casing": "mv",
+      "front": "ov_gas_turbine_mv_front.png",
+      "frontActive": "ov_gas_turbine_mv_front_active.png",
       "top": null,
       "topActive": null
     },
@@ -136,6 +430,34 @@
       "frontActive": null,
       "top": null,
       "topActive": null
+    },
+    "gt_battery_mv": {
+      "casing": "mv",
+      "front": "ov_battery_mv_front.png",
+      "frontActive": null,
+      "top": null,
+      "topActive": null
+    },
+    "gt_transformer_mvlv": {
+      "casing": "mv",
+      "front": "ov_transformer_mvlv_front.png",
+      "frontActive": null,
+      "top": "ov_transformer_mvlv_top.png",
+      "topActive": null
+    },
+    "gt_tank": {
+      "casing": "tank",
+      "front": "ov_gt_tank_front.png",
+      "frontActive": null,
+      "top": null,
+      "topActive": null
+    },
+    "gt_drawer": {
+      "casing": "ulv",
+      "front": "ov_gt_drawer_front.png",
+      "frontActive": null,
+      "top": null,
+      "topActive": null
     }
   },
   "multiblocks": {
@@ -149,6 +471,29 @@
       "body": "mb_coke_body.png",
       "overlay": "mb_coke_ov.png",
       "active": "mb_coke_ov_active.png"
+    },
+    "gt_ebf": {
+      "all": "mb_ebf_body.png",
+      "body": "mb_ebf_body2.png",
+      "coil": "mb_ebf_coil.png",
+      "overlay": "mb_ebf_ov.png",
+      "active": "mb_ebf_ov_active.png"
+    },
+    "gt_cleanroom": {
+      "all": "mb_cleanroom_body.png",
+      "body": "mb_cleanroom_body2.png",
+      "overlay": "mb_cleanroom_ov.png"
+    },
+    "gt_steam_grinder": {
+      "all": "mb_grinder_body.png",
+      "body": "mb_grinder_body2.png",
+      "overlay": "mb_grinder_ov.png",
+      "active": "mb_grinder_ov_active.png"
+    },
+    "gt_rc_tank": {
+      "all": "mb_tank_body.png",
+      "body": "mb_tank_body2.png",
+      "overlay": "mb_tank_ov.png"
     }
   },
   "pipes": {
@@ -170,5 +515,6 @@
   },
   "items": {
     "lv_scanner": "item_lv_scanner.png"
-  }
+  },
+  "extra": {}
 }

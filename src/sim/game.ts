@@ -264,6 +264,35 @@ export class Game {
     m.vein = usable[0].id;
   }
 
+  /** 免费移动机器（自动校验越界与碰撞并重算路由） */
+  moveMachine(id: string, newX: number, newY: number): ActionResult {
+    const m = this.machine(id);
+    if (!m) return { ok: false, msg: '不存在' };
+    const def = MACHINE_BY_ID[m.type];
+    if (!def) return { ok: false, msg: '未知机器' };
+    const cx0 = chunkOf(newX), cy0 = chunkOf(newY);
+    for (let dx = 0; dx < def.w; dx++) {
+      for (let dy = 0; dy < def.d; dy++) {
+        const x = newX + dx, y = newY + dy;
+        const ck = `${chunkOf(x)},${chunkOf(y)}`;
+        if (!this.state.chunks.includes(ck)) return { ok: false, msg: '超出已认领区块' };
+        if (chunkOf(x) !== cx0 || chunkOf(y) !== cy0) return { ok: false, msg: '机器不能跨区块' };
+      }
+    }
+    for (const other of this.state.machines) {
+      if (other.id === id) continue;
+      const od = MACHINE_BY_ID[other.type];
+      if (!od) continue;
+      if (newX < other.x + od.w && newX + def.w > other.x && newY < other.y + od.d && newY + def.d > other.y) {
+        return { ok: false, msg: '目标位置已被占用' };
+      }
+    }
+    m.x = newX;
+    m.y = newY;
+    this.invalidate();
+    return { ok: true };
+  }
+
   removeMachine(id: string): ActionResult {
     const m = this.machine(id);
     if (!m) return { ok: false, msg: '不存在' };

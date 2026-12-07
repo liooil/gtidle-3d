@@ -3,7 +3,17 @@ import { MACHINE_BY_ID } from '../data/machines';
 import { CHAPTERS, QUESTS } from '../data/quests';
 import { RECIPES, RECIPE_BY_ID, RECIPES_FOR_OUTPUT } from '../data/recipes';
 import type { Atlas } from '../render/atlas';
-import { Renderer, type OverlayMode } from '../render/renderer';
+import { Renderer, type OverlayMode, type RenderVisual } from '../render/renderer';
+import {
+  buildGtIdleScene,
+  exportGtIdleSave,
+  isGtIdleSave,
+  moveGtIdleMachine,
+  type GtIdleSave,
+  type GtIdleScene,
+  type LayoutMode,
+} from '../gtidle/importer';
+import { computePaths, type Cell } from '../sim/routing';
 import { Game } from '../sim/game';
 import { canPlace, chunkOf } from '../sim/grid';
 import { CABLES } from '../sim/power';
@@ -12,7 +22,7 @@ import { TPS } from '../sim/tick';
 import { clearSave, loadGame, saveGame } from '../storage/db';
 import { IconCache } from './icons';
 
-type Mode = 'select' | 'build' | 'wire';
+type Mode = 'select' | 'build' | 'wire' | 'move';
 
 const STATUS_TEXT: Record<MachineStatus, string> = {
   idle: '待机', running: '运行中', stalled: '停滞', 'no-power': '缺电',
@@ -34,11 +44,18 @@ export class App {
 
   mode: Mode = 'select';
   selected: string | null = null;
+  movingId: string | null = null;
   buildItem: string | null = null;
   wireMaterial: string | null = null;
   wireSource: string | null = null;
   wireLevel: 0 | -1 = 0;
   mezzanine = false;
+
+  /** 非空时进入 GTIdle 存档渲染/编辑模式（支持自由移动机器、实时重算路由、导出 JSON） */
+  gtScene: GtIdleScene | null = null;
+  private gtPaths: Record<string, Cell[]> = {};
+  private gtPathsDirty = true;
+  private lastRouteMs = 0;
 
   private hoverCell: { x: number; y: number } | null = null;
   private ghost = new Set<string>();
@@ -79,6 +96,84 @@ export class App {
     this.loop(performance.now());
   }
 
+  private activeState() {
+    return this.gtScene ? this.gtScene.state : this.game.state;
+  }
+
+  private resolveVisual(m: Machine): RenderVisual | null {
+    if (this.gtScene) {
+      const nm = this.gtScene.meta.get(m.id);
+      if (!nm) return null;
+      const sp = nm.spec;
+      return {
+        w: sp.w,
+        d: sp.d,
+        h: sp.h,
+        tier: sp.tier,
+        tileKey: sp.tileKey,
+        multiblock: sp.multiblock,
+        coilKey: sp.coilKey,
+        isPowerNode: sp.category === 'generator' || sp.tier >= 2,
+        isFluidNode: sp.tileKey === 'gt_tank' || sp.tileKey === 'gt_rc_tank' || sp.category === 'generator',
+        isChest: sp.category === 'container',
+      };
+    }
+    const def = MACHINE_BY_ID[m.type];
+    if (!def) return null;
+    return {
+      w: def.w, d: def.d, h: def.h, tier: def.tier, tileKey: m.type,
+      multiblock: m.type === 'brick_blast_furnace' || m.type === 'coke_oven',
+      isPowerNode: def.power === 'eu' || def.kind === 'turbine' || def.kind === 'battery',
+      isFluidNode: def.power === 'steam' || def.kind === 'pump' || def.kind === 'boiler' || def.kind === 'turbine',
+      isChest: def.kind === 'chest',
+    };
+  }
+
+  private getGtPaths(): Record<string, Cell[]> {
+    if (this.gtScene && this.gtPathsDirty) {
+      const t0 = performance.now();
+      const scene = this.gtScene;
+      this.gtPaths = computePaths(scene.state, m => {
+        const sp = scene.meta.get(m.id)?.spec;
+        return { w: sp?.w ?? 1, d: sp?.d ?? 1 };
+      });
+      this.lastRouteMs = +(performance.now() - t0).toFixed(1);
+      this.gtPathsDirty = false;
+    }
+    return this.gtPaths;
+  }
+
+  /** 载入 GTIdle 存档 JSON（支持文件导入与脚本调用） */
+  loadGtIdleSave(raw: GtIdleSave, dim?: string, layout: LayoutMode = 'preserve'): void {
+    this.gtScene = buildGtIdleScene(raw, dim, layout);
+    this.gtPathsDirty = true;
+    this.selected = null;
+    this.movingId = null;
+    this.mode = 'move';
+    this.setMode('move');
+    this.centerOnChunks();
+    this.renderer.zoom = 0.5;
+    this.updateZoomLabel();
+    this.getGtPaths();
+    this.refreshPalette();
+    this.refreshUI(true);
+    this.needsRebuild = true;
+    const st = this.gtScene.stats;
+    this.toast(`已载入 GTIdle ${this.gtScene.dims.find(d => d.id === this.gtScene!.dim)?.label ?? this.gtScene.dim}：${st.nodes} 节点 / ${st.wires} 管线（布线 ${this.lastRouteMs}ms）`, 'quest');
+  }
+
+  exitGtIdleMode(): void {
+    this.gtScene = null;
+    this.selected = null;
+    this.movingId = null;
+    this.setMode('select');
+    this.centerOnChunks();
+    this.refreshPalette();
+    this.refreshUI(true);
+    this.needsRebuild = true;
+    this.toast('已返回本体工厂模式', 'info');
+  }
+
   // ── 主循环 ───────────────────────────────────────────
   private loop(now: number): void {
     requestAnimationFrame(t => this.loop(t));
@@ -86,19 +181,25 @@ export class App {
     const dt = Math.min(0.25, (now - this.lastFrame) / 1000);
     this.lastFrame = now;
 
-    this.acc += dt * TPS;
-    let steps = 0;
-    while (this.acc >= 1 && steps < 6) {
-      this.game.tick(1);
-      this.acc -= 1;
-      steps++;
+    if (!this.gtScene) {
+      this.acc += dt * TPS;
+      let steps = 0;
+      while (this.acc >= 1 && steps < 6) {
+        this.game.tick(1);
+        this.acc -= 1;
+        steps++;
+      }
     }
 
     if (this.needsRebuild || now - this.lastBuild > 180) {
       this.renderer.animFrame = Math.floor(now / 260) % 4;
       this.renderer.flowPhase = (now / 900) % 1;
-      this.renderer.selectedId = this.selected;
-      this.renderer.build(this.game, this.ghost);
+      this.renderer.selectedId = this.movingId ?? this.selected;
+      if (this.gtScene) {
+        this.renderer.buildScene(this.gtScene.state, this.getGtPaths(), this.ghost, m => this.resolveVisual(m));
+      } else {
+        this.renderer.build(this.game, this.ghost);
+      }
       this.lastBuild = now;
       this.needsRebuild = false;
     }
@@ -170,6 +271,7 @@ export class App {
         else if (which === 'recipes') this.openRecipes();
         else if (which === 'quests') this.openQuests();
         else if (which === 'prospect') this.openProspect();
+        else if (which === 'gtidle') this.openGtIdleModal();
         else if (which === 'save') this.openSave();
       });
     });
@@ -179,7 +281,8 @@ export class App {
       if (e.key === '1') this.setMode('select');
       else if (e.key === '2') this.setMode('build');
       else if (e.key === '3') this.setMode('wire');
-      else if (e.key === 'Escape') { this.wireSource = null; this.selected = null; this.refreshUI(true); this.needsRebuild = true; }
+      else if (e.key === '4') this.setMode('move');
+      else if (e.key === 'Escape') { this.wireSource = null; this.movingId = null; this.selected = null; this.renderer.setCursor(null); this.refreshUI(true); this.needsRebuild = true; }
       else if (e.key === 'u' || e.key === 'U') {
         this.mezzanine = !this.mezzanine;
         this.renderer.mezzanine = this.mezzanine;
@@ -220,7 +323,8 @@ export class App {
     document.querySelectorAll<HTMLButtonElement>('.mode').forEach(b => {
       b.classList.toggle('active', b.dataset.mode === m);
     });
-    const names: Record<Mode, string> = { select: '选择', build: '建造', wire: '连线' };
+    const names: Record<Mode, string> = { select: '选择', build: '建造', wire: '连线', move: '移动机器' };
+    if (m !== 'move') this.movingId = null;
     document.getElementById('mode-badge')!.textContent = names[m];
     if (m === 'build' && !this.buildItem) {
       this.buildItem = this.deployables()[0] ?? null;
@@ -241,7 +345,9 @@ export class App {
     this.dragStart = { x: e.clientX, y: e.clientY, cx: this.renderer.center[0], cy: this.renderer.center[1] };
     if (e.button === 2) {
       this.wireSource = null;
+      this.movingId = null;
       this.selected = null;
+      this.renderer.setCursor(null);
       this.refreshUI(true);
       this.needsRebuild = true;
     }
@@ -284,20 +390,28 @@ export class App {
       return;
     }
     if (!changed) return;
-    this.ghost = this.renderer.occluders(this.game.state, cell.x, cell.y);
+    this.ghost = this.renderer.occluders(this.activeState(), cell.x, cell.y, m => this.resolveVisual(m));
     this.updateCursor();
     this.needsRebuild = true;
   }
 
   private updateCursor(): void {
     if (!this.hoverCell) return;
-    if (this.mode === 'build' && this.buildItem) {
+    if (this.mode === 'move' && this.movingId) {
+      const m = this.activeState().machines.find(x => x.id === this.movingId);
+      const vis = m ? this.resolveVisual(m) : null;
+      if (!m || !vis) return;
+      const nx = this.hoverCell.x - Math.floor((vis.w - 1) / 2);
+      const ny = this.hoverCell.y - Math.floor((vis.d - 1) / 2);
+      const ok = this.canMovePreview(m.id, nx, ny, vis.w, vis.d);
+      this.renderer.setCursor({ x: nx, y: ny, w: vis.w, d: vis.d, ok, color: ok ? [0.32, 0.88, 0.65] : [0.95, 0.3, 0.3] });
+    } else if (this.mode === 'build' && this.buildItem && !this.gtScene) {
       const def = MACHINE_BY_ID[this.buildItem];
       if (!def) return;
       const filled = this.rotatedFootprint();
       const check = canPlace(this.game.state, this.buildItem, filled.x, filled.y);
       this.renderer.setCursor({ x: filled.x, y: filled.y, w: def.w, d: def.d, ok: check.ok, color: check.ok ? [0.3, 0.85, 0.55] : [0.9, 0.3, 0.3], rot: (this.ghostRot % 4) as 0 | 1 | 2 | 3 });
-    } else if (this.mode === 'wire') {
+    } else if (this.mode === 'wire' && !this.gtScene) {
       this.renderer.setCursor({ x: this.hoverCell.x, y: this.hoverCell.y, w: 1, d: 1, ok: true, color: [0.35, 0.7, 0.95] });
     } else {
       this.renderer.setCursor(null);
@@ -324,10 +438,69 @@ export class App {
     this.needsRebuild = true;
   }
 
+  private canMovePreview(id: string, x: number, y: number, w: number, d: number): boolean {
+    const st = this.activeState();
+    if (!this.gtScene) {
+      const cx0 = chunkOf(x), cy0 = chunkOf(y);
+      for (let dx = 0; dx < w; dx++) for (let dy = 0; dy < d; dy++) {
+        if (!st.chunks.includes(`${chunkOf(x + dx)},${chunkOf(y + dy)}`)) return false;
+        if (chunkOf(x + dx) !== cx0 || chunkOf(y + dy) !== cy0) return false;
+      }
+    }
+    for (const o of st.machines) {
+      if (o.id === id) continue;
+      const ov = this.resolveVisual(o);
+      if (!ov) continue;
+      if (x < o.x + ov.w && x + w > o.x && y < o.y + ov.d && y + d > o.y) return false;
+    }
+    return true;
+  }
+
   private handleClick(px: number, py: number): void {
-    const hit = this.renderer.pickMachine(this.game.state, px, py);
-    if (this.mode === 'select') {
-      if (!hit) {
+    const st = this.activeState();
+    const hit = this.renderer.pickMachine(st, px, py, m => this.resolveVisual(m));
+
+    if (this.mode === 'move') {
+      if (!this.movingId) {
+        if (!hit) { this.toast('请先点击一台要移动的机器', 'info'); return; }
+        this.movingId = hit.id;
+        this.selected = hit.id;
+        this.updateCursor();
+        this.refreshUI(true);
+        this.needsRebuild = true;
+        this.toast('已抓起机器，点击目标空地放下（右键或 Esc 取消）', 'info');
+        return;
+      }
+      const cell = this.renderer.pickCell(px, py);
+      if (!cell) return;
+      const m = st.machines.find(x => x.id === this.movingId);
+      const vis = m ? this.resolveVisual(m) : null;
+      if (!m || !vis) { this.movingId = null; return; }
+      const nx = cell.x - Math.floor((vis.w - 1) / 2);
+      const ny = cell.y - Math.floor((vis.d - 1) / 2);
+      if (this.gtScene) {
+        const res = moveGtIdleMachine(this.gtScene, this.movingId, nx, ny);
+        if (!res.ok) { this.toast(res.msg ?? '无法移动到此处', 'error'); return; }
+        this.gtPathsDirty = true;
+        this.getGtPaths();
+        this.movingId = null;
+        this.renderer.setCursor(null);
+        this.refreshUI(true);
+        this.needsRebuild = true;
+        this.toast(`已移动至 (${nx}, ${ny}) · 布线 ${this.lastRouteMs}ms`, 'info');
+      } else {
+        const res = this.game.moveMachine(this.movingId, nx, ny);
+        if (!res.ok) { this.toast(res.msg ?? '无法移动到此处', 'error'); return; }
+        this.movingId = null;
+        this.renderer.setCursor(null);
+        this.afterAction();
+        this.toast(`已移动至 (${nx}, ${ny})`, 'info');
+      }
+      return;
+    }
+
+    if (this.mode === 'select' || this.gtScene) {
+      if (!hit && !this.gtScene) {
         const cell = this.renderer.pickCell(px, py);
         if (cell && !this.isClaimed(cell.x, cell.y)) {
           const res = this.game.claimChunk(chunkOf(cell.x), chunkOf(cell.y));
@@ -383,7 +556,7 @@ export class App {
 
   private centerOnChunks(): void {
     let sx = 0, sy = 0, n = 0;
-    for (const key of this.game.state.chunks) {
+    for (const key of this.activeState().chunks) {
       const [cx, cy] = key.split(',').map(Number);
       sx += cx * 16 + 8; sy += cy * 16 + 8; n++;
     }
@@ -416,6 +589,34 @@ export class App {
 
   private refreshPalette(): void {
     const el = document.getElementById('palette')!;
+    if (this.gtScene) {
+      const sc = this.gtScene;
+      const dimBtns = sc.dims.map(d =>
+        `<button class="tb ${d.id === sc.dim ? 'active-pill' : ''}" data-gtdim="${d.id}">${d.label} (${d.count})</button>`
+      ).join('');
+      el.innerHTML = `
+        <div class="gt-bar">
+          <span class="tag" style="color:#e0a13c;border-color:#5a4522">GTIdle 编辑器</span>
+          ${dimBtns}
+          <button class="tb ${sc.layout === 'preserve' ? 'active-pill' : ''}" data-gtlayout="preserve" title="按原存档 2D 卡片坐标压缩保形映射">保形布局</button>
+          <button class="tb ${sc.layout === 'topology' ? 'active-pill' : ''}" data-gtlayout="topology" title="按连通图分层 + 弹簧松弛缩短总管线">拓扑重排</button>
+          <button class="tb" data-gtexport="1">导出 GTIdle JSON</button>
+          <button class="tb danger" data-gtexit="1">退出视图</button>
+        </div>`;
+      el.querySelectorAll<HTMLButtonElement>('[data-gtdim]').forEach(b => {
+        b.addEventListener('click', () => this.loadGtIdleSave(sc.raw, b.dataset.gtdim!, sc.layout));
+      });
+      el.querySelectorAll<HTMLButtonElement>('[data-gtlayout]').forEach(b => {
+        b.addEventListener('click', () => this.loadGtIdleSave(sc.raw, sc.dim, b.dataset.gtlayout as LayoutMode));
+      });
+      el.querySelector('[data-gtexport]')?.addEventListener('click', () => this.exportGtIdleDownload());
+      el.querySelector('[data-gtexit]')?.addEventListener('click', () => this.exitGtIdleMode());
+      return;
+    }
+    if (this.mode === 'move') {
+      el.innerHTML = '<div class="hint">移动模式：点一台机器抓起，再点目标空地放下（不花费用，管道自动重算）</div>';
+      return;
+    }
     if (this.mode === 'build') {
       const list = this.deployables();
       if (!list.length) {
@@ -454,6 +655,15 @@ export class App {
   }
 
   private renderTopbar(): void {
+    if (this.gtScene) {
+      const st = this.gtScene.stats;
+      const d = this.gtScene.dims.find(x => x.id === this.gtScene!.dim);
+      document.getElementById('stat-power')!.innerHTML =
+        `GTIdle · <b>${d?.label ?? this.gtScene.dim}</b> · 布局 <b>${this.gtScene.layout === 'preserve' ? '保形' : '拓扑'}</b>`;
+      document.getElementById('stat-hub')!.innerHTML =
+        `节点 <b>${st.nodes}</b> · 多方块 <b>${st.multiblocks}</b> · 管线 <b>${st.wires}</b>（均长 <b>${st.avgWireLen}</b> 格 · 路由 ${this.lastRouteMs}ms）`;
+      return;
+    }
     const p = this.game.power;
     const hasTripped = this.game.state.wires.some(w => w.tripped);
     const gen = Math.round(p.generated);
@@ -478,6 +688,13 @@ export class App {
   private renderNextQuest(): void {
     const el = document.getElementById('next-quest');
     if (!el) return;
+    if (this.gtScene) {
+      const st = this.gtScene.stats;
+      el.innerHTML = `<b>GTIdle 3D 编辑器</b>
+        <div>按 <kbd>4</kbd> 点选机器即可平移并实时重算布线；底部可切维度与「保形 / 拓扑」布局，改完一键导出原版 JSON。</div>
+        <div class="nq-prog">总曼哈顿线长 ${st.totalWireLen} 格 · ${st.chunks} 区块</div>`;
+      return;
+    }
     const q = QUESTS.find(x => (this.game.state.quests[x.id] ?? 0) < (x.goal.count ?? 1));
     if (!q) {
       el.innerHTML = '<b style="color:#4fc98a">全部任务完成</b>';
@@ -491,6 +708,29 @@ export class App {
 
   private renderAlarms(): void {
     const el = document.getElementById('alarms')!;
+    if (this.gtScene) {
+      const sc = this.gtScene;
+      const deg = new Map<string, number>();
+      for (const w of sc.state.wires) {
+        deg.set(w.a, (deg.get(w.a) ?? 0) + 1);
+        deg.set(w.b, (deg.get(w.b) ?? 0) + 1);
+      }
+      const hubs = [...deg.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+      el.innerHTML = hubs.map(([id, n]) => {
+        const nm = sc.meta.get(id);
+        return `<div class="alarm" data-mid="${id}">
+          <i class="dot" style="background:#4aa8d8"></i>
+          <span>${nm?.spec.name ?? id}</span>
+          <b class="count">${n} 线</b></div>`;
+      }).join('') || '<div class="hint">当前维度无连线</div>';
+      el.querySelectorAll<HTMLElement>('.alarm').forEach(node => {
+        node.addEventListener('click', () => {
+          const m = sc.state.machines.find(x => x.id === node.dataset.mid);
+          if (m) { this.selected = m.id; this.focusMachine(m); this.refreshUI(true); }
+        });
+      });
+      return;
+    }
     const benignKinds = ['pump', 'boiler', 'turbine', 'chest', 'battery'];
     const isBenign = (m: { type: string; status: string }) => {
       const kind = MACHINE_BY_ID[m.type]?.kind ?? '';
@@ -539,7 +779,7 @@ export class App {
   }
 
   private focusMachine(m: Machine): void {
-    const def = MACHINE_BY_ID[m.type];
+    const def = this.resolveVisual(m) ?? { w: 1, d: 1 };
     this.renderer.center = [m.x + def.w / 2, m.y + def.d / 2];
     this.renderer.updateCamera();
     this.needsRebuild = true;
@@ -552,6 +792,10 @@ export class App {
       return;
     }
 
+    if (this.gtScene) {
+      this.renderGtIdleInspector(el, force);
+      return;
+    }
     const m = this.selected ? this.game.machine(this.selected) : null;
     if (!m) {
       if (this.inspectorSig !== 'empty') {
@@ -779,7 +1023,7 @@ export class App {
   // ── 小地图 ───────────────────────────────────────────
   private mapBounds(): { x0: number; y0: number; span: number } {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const key of this.game.state.chunks) {
+    for (const key of this.activeState().chunks) {
       const [cx, cy] = key.split(',').map(Number);
       x0 = Math.min(x0, cx * 16); y0 = Math.min(y0, cy * 16);
       x1 = Math.max(x1, cx * 16 + 16); y1 = Math.max(y1, cy * 16 + 16);
@@ -796,15 +1040,17 @@ export class App {
     const s = canvas.width / span;
     ctx.fillStyle = '#080a0d';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    for (const key of this.game.state.chunks) {
+    const st = this.activeState();
+    for (const key of st.chunks) {
       const [cx, cy] = key.split(',').map(Number);
       ctx.fillStyle = '#1b2430';
       ctx.fillRect((cx * 16 - x0) * s, (cy * 16 - y0) * s, 16 * s, 16 * s);
       ctx.strokeStyle = '#2b3746';
       ctx.strokeRect((cx * 16 - x0) * s, (cy * 16 - y0) * s, 16 * s, 16 * s);
     }
-    for (const m of this.game.state.machines) {
-      const def = MACHINE_BY_ID[m.type];
+    for (const m of st.machines) {
+      const def = this.resolveVisual(m);
+      if (!def) continue;
       ctx.fillStyle = m.id === this.selected ? '#ffffff' : STATUS_COLOR[m.status];
       ctx.fillRect((m.x - x0) * s, (m.y - y0) * s, Math.max(2, def.w * s), Math.max(2, def.d * s));
     }
@@ -1025,6 +1271,133 @@ export class App {
           if (!res.ok) this.toast(res.msg ?? '勘探失败', 'error');
           else { this.toast(res.msg ?? '发现矿脉', 'quest'); this.openProspect(); }
         });
+      });
+    });
+  }
+
+  private renderGtIdleInspector(el: HTMLElement, force: boolean): void {
+    const sc = this.gtScene!;
+    const m = this.selected ? sc.state.machines.find(x => x.id === this.selected) ?? null : null;
+    if (!m) {
+      if (this.inspectorSig !== 'gt-empty') {
+        this.inspectorSig = 'gt-empty';
+        this.renderer.highlightedWire = null;
+        el.innerHTML = '<div class="empty">点击任意 GTIdle 机器查看拓扑，按 4 移动机器</div>';
+      }
+      return;
+    }
+    const nm = sc.meta.get(m.id)!;
+    const wires = sc.state.wires.filter(w => w.a === m.id || w.b === m.id);
+    const sig = `gt:${m.id}:${m.x}:${m.y}:${this.movingId === m.id}:${wires.length}`;
+    if (!force && sig === this.inspectorSig) return;
+    this.inspectorSig = sig;
+
+    const itemEntries = Object.entries(nm.items).slice(0, 12);
+    const fluidEntries = Object.entries(nm.fluids).slice(0, 8);
+    const mediumLabel: Record<string, string> = { item: '物品', fluid: '流体', power: '电力' };
+    const tierName = ['石器', '蒸汽', 'LV', 'MV', 'HV'][nm.spec.tier] ?? `T${nm.spec.tier}`;
+
+    el.innerHTML = `
+      <div class="insp-head">
+        <div>
+          <div class="insp-title">${nm.spec.name}</div>
+          <div class="insp-sub">${m.id} · ${nm.gtType} · ${nm.spec.w}×${nm.spec.d}×${nm.spec.h} · ${tierName}</div>
+        </div>
+      </div>
+      <div class="row"><span>3D 格坐标</span><span>(${m.x}, ${m.y})</span></div>
+      ${nm.origPos ? `<div class="row"><span>原 2D 画布</span><span>(${nm.origPos.x}, ${nm.origPos.y})</span></div>` : ''}
+      <div class="row"><span>状态</span><span>${nm.statusText}</span></div>
+      ${nm.energy > 0 ? `<div class="row"><span>电量缓冲</span><span>${Math.round(nm.energy)} EU</span></div>` : ''}
+      ${nm.lastRecipe ? `<div class="insp-sub" style="word-break:break-all">配方：${nm.lastRecipe}</div>` : ''}
+      ${itemEntries.length ? `<div class="sec"><h4>物品缓冲</h4>${itemEntries.map(([k, v]) => `<div class="row"><span>${k}</span><span>${Math.round(v)}</span></div>`).join('')}</div>` : ''}
+      ${fluidEntries.length ? `<div class="sec"><h4>流体缓冲</h4>${fluidEntries.map(([k, v]) => `<div class="row"><span>${k}</span><span>${Math.round(v)} mB</span></div>`).join('')}</div>` : ''}
+      <div class="sec"><h4>连线（${wires.length}）</h4>
+        <div class="wire-list">${wires.slice(0, 20).map(w => {
+          const isOut = w.a === m.id;
+          const otherId = isOut ? w.b : w.a;
+          const on = sc.meta.get(otherId)?.spec.name ?? otherId;
+          const arrow = w.medium === 'power' ? '⚡' : (isOut ? '→' : '←');
+          return `<div class="wire-row" data-wid="${w.id}" data-other="${otherId}">
+            <div class="wire-meta"><div>${arrow} ${on}</div><div class="insp-sub">${mediumLabel[w.medium]} · ${w.material}</div></div>
+          </div>`;
+        }).join('')}${wires.length > 20 ? `<div class="hint">其余 ${wires.length - 20} 条已折叠</div>` : ''}</div>
+      </div>
+      <div class="sec"><div class="btn-row">
+        <button id="gt-btn-move">${this.movingId === m.id ? '点击地图放下…' : '移动这台机器'}</button>
+      </div></div>`;
+
+    document.getElementById('gt-btn-move')?.addEventListener('click', () => {
+      this.setMode('move');
+      this.movingId = m.id;
+      this.updateCursor();
+      this.refreshUI(true);
+      this.toast('点击目标空地放下机器', 'info');
+    });
+    el.querySelectorAll<HTMLElement>('.wire-row').forEach(row => {
+      const wid = row.dataset.wid!;
+      row.addEventListener('mouseenter', () => { this.renderer.highlightedWire = wid; this.needsRebuild = true; });
+      row.addEventListener('mouseleave', () => { if (this.renderer.highlightedWire === wid) { this.renderer.highlightedWire = null; this.needsRebuild = true; } });
+      row.addEventListener('click', () => {
+        const other = sc.state.machines.find(x => x.id === row.dataset.other);
+        if (other) { this.selected = other.id; this.focusMachine(other); this.refreshUI(true); }
+      });
+    });
+  }
+
+  private exportGtIdleDownload(): void {
+    if (!this.gtScene) return;
+    const text = exportGtIdleSave(this.gtScene);
+    const blob = new Blob([text], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `gtidle-edited-${this.gtScene.dim}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    this.toast('已导出修改后的 GTIdle 存档 JSON', 'quest');
+  }
+
+  private openGtIdleModal(): void {
+    this.modal('导入 GTIdle 存档（3D 渲染器 / 布局编辑器）', `
+      <div class="hint">选择原版《放置格雷 GTIdle》导出的 JSON 存档，将在 3D 等距视图中还原多维度工厂拓扑、多方块体积与管线；支持「保形映射 / 拓扑重排」切换、移动机器实时重路由，并写回导出原版兼容 JSON。</div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <input type="file" id="gt-file" accept=".json,application/json" style="flex:1;padding:6px;background:#0d1116;border:1px solid #262d38;border-radius:4px;color:#d6dce6" />
+        <select id="gt-layout-sel" style="width:170px">
+          <option value="preserve">保形映射（沿用原 2D 方位）</option>
+          <option value="topology">拓扑重排（缩短总管线）</option>
+        </select>
+      </div>
+      <textarea id="gt-json" placeholder="或者直接粘贴 GTIdle 存档 JSON 文本…" style="width:100%;height:190px;background:#0d1116;color:#9fb0c4;border:1px solid #262d38;border-radius:4px;padding:8px;font-family:ui-monospace,monospace;font-size:11px"></textarea>
+      <div style="display:flex;gap:8px">
+        <button id="gt-parse-btn">载入并渲染</button>
+        ${this.gtScene ? '<button id="gt-exit-btn" class="danger">退出当前 GTIdle 视图</button>' : ''}
+      </div>
+    `, body => {
+      const fileInput = body.querySelector('#gt-file') as HTMLInputElement;
+      const layoutSel = body.querySelector('#gt-layout-sel') as HTMLSelectElement;
+      const ta = body.querySelector('#gt-json') as HTMLTextAreaElement;
+      const loadText = (text: string) => {
+        try {
+          const parsed = JSON.parse(text);
+          if (!isGtIdleSave(parsed)) { this.toast('不是有效的 GTIdle 存档（缺少 devices/containers/edges）', 'error'); return; }
+          document.getElementById('modal-root')!.innerHTML = '';
+          this.loadGtIdleSave(parsed, undefined, layoutSel.value as LayoutMode);
+        } catch {
+          this.toast('JSON 解析失败', 'error');
+        }
+      };
+      fileInput.addEventListener('change', async () => {
+        const f = fileInput.files?.[0];
+        if (!f) return;
+        loadText(await f.text());
+      });
+      body.querySelector('#gt-parse-btn')!.addEventListener('click', () => {
+        if (!ta.value.trim()) { this.toast('请先选择文件或粘贴 JSON', 'error'); return; }
+        loadText(ta.value);
+      });
+      body.querySelector('#gt-exit-btn')?.addEventListener('click', () => {
+        document.getElementById('modal-root')!.innerHTML = '';
+        this.exitGtIdleMode();
       });
     });
   }

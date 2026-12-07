@@ -17,6 +17,7 @@ interface MachineEntry {
 interface MultiblockEntry {
   all: string | null;
   body?: string | null;
+  coil?: string | null;
   active?: string | null;
   overlay?: string | null;
 }
@@ -289,8 +290,14 @@ export class Atlas {
     const m = this.manifest;
     if (m) {
       for (const [id, c] of Object.entries(m.casings)) {
-        this.placeImage(`casing:${id}:side`, this.img(c.side));
-        this.placeImage(`casing:${id}:top`, this.img(c.top));
+        const bg = id === 'tank' ? '#2c3948' : null;
+        if (bg) {
+          this.placeLayered(`casing:${id}:side`, null, this.img(c.side), bg);
+          this.placeLayered(`casing:${id}:top`, null, this.img(c.top), bg);
+        } else {
+          this.placeImage(`casing:${id}:side`, this.img(c.side));
+          this.placeImage(`casing:${id}:top`, this.img(c.top));
+        }
       }
       for (const [id, mg] of Object.entries(m.machines)) {
         const casingSide = this.img(m.casings[mg.casing]?.side);
@@ -300,10 +307,22 @@ export class Atlas {
         const top = this.img(mg.top);
         const topActive = this.img(mg.topActive);
 
+        const tankBg = mg.casing === 'tank' ? '#2c3948' : null;
         // 侧面：机壳
-        this.placeLayered(`m:${id}:side`, casingSide, null, '#6b6b72');
-        // 正面（待机/运行）：必须先画机壳底图再叠 OVERLAY_FRONT
-        this.placeLayered(`m:${id}:front`, casingSide, front, '#6b6b72');
+        if (tankBg) {
+          this.place(`m:${id}:side`, ctx => {
+            rect(ctx, 0, 0, TILE, TILE, tankBg);
+            if (casingSide) drawTileFrame(ctx, casingSide, 0);
+          });
+          this.place(`m:${id}:front`, ctx => {
+            rect(ctx, 0, 0, TILE, TILE, tankBg);
+            if (casingSide) drawTileFrame(ctx, casingSide, 0);
+            if (front) drawTileFrame(ctx, front, 0);
+          });
+        } else {
+          this.placeLayered(`m:${id}:side`, casingSide, null, '#6b6b72');
+          this.placeLayered(`m:${id}:front`, casingSide, front, '#6b6b72');
+        }
         if (frontActive) {
           const frames = Math.min(4, Math.max(1, Math.floor((frontActive.naturalHeight || TILE) / (frontActive.naturalWidth || TILE))));
           this.placeLayered(`m:${id}:front:active`, casingSide, frontActive, '#6b6b72', 0);
@@ -332,15 +351,30 @@ export class Atlas {
         const ov = this.img(mb.overlay ?? null);
         const active = this.img(mb.active ?? null);
         const body = this.img(mb.body ?? null);
+        const coil = this.img(mb.coil ?? null);
 
-        // 结构主体（耐火砖 / 焦炉砖）
-        this.placeLayered(`mb:${id}:body`, body ?? all, null, '#8a5a44');
-        // 控制器正面（待机）：底砖 + 覆盖层（bbf 的 all 自带完整底图，coke 需要 all + overlay）
-        this.placeLayered(`mb:${id}:ctrl`, all ?? body, ov, '#8a5a44');
+        // 结构主体（耐火砖 / 焦炉砖 / 蓄水池：蓄水池底纹带透明窗，需先铺不透明暗钢底）
+        if (id === 'gt_rc_tank') {
+          this.placeLayered(`mb:${id}:body`, null, body ?? all, '#2b3846');
+        } else {
+          this.placeLayered(`mb:${id}:body`, body ?? all, null, '#8a5a44');
+        }
+        // 控制器正面（待机）
+        if (id === 'gt_rc_tank') {
+          this.place(`mb:${id}:ctrl`, ctx => {
+            rect(ctx, 0, 0, TILE, TILE, '#2b3846');
+            if (all) drawTileFrame(ctx, all, 0);
+            if (ov) drawTileFrame(ctx, ov, 0);
+          });
+        } else {
+          this.placeLayered(`mb:${id}:ctrl`, all ?? body, ov, '#8a5a44');
+        }
         // 控制器正面（运行）
         if (active) {
-          // coke_oven 的 active 是透明炉门叠加层；bbf 的 active 是完整贴图。先画 all 再叠 active 两者都正确
           this.placeLayered(`mb:${id}:ctrl:active`, all ?? body, active, '#a84e24');
+        }
+        if (coil) {
+          this.placeImage(`mb:${id}:coil`, coil);
         }
       }
       for (const [k, v] of Object.entries(m.items ?? {})) {

@@ -432,3 +432,5 @@ select, input[type=text] {
 .chest-transfer { display: flex; gap: 5px; margin-top: 6px; }
 .chest-transfer select { flex: 1; min-width: 0; }
 .chest-transfer button { flex: none; padding: 3px 8px; font-size: 11px; }
+.gt-bar { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.active-pill { background: #2a394a !important; border-color: var(--accent) !important; color: #fff !important; }

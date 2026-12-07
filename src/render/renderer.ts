@@ -1,5 +1,6 @@
 import { MACHINE_BY_ID } from '../data/machines';
 import type { Game } from '../sim/game';
+import type { GtIdleVisualSpec } from '../gtidle/catalog';
 import type { Cell } from '../sim/routing';
 import type { GameState, Machine, MachineStatus, Wire } from '../sim/state';
 import { Atlas } from './atlas';
@@ -143,6 +144,21 @@ const PIPE_COLOR: Record<string, [number, number, number]> = {
 
 export type OverlayMode = 'normal' | 'power' | 'fluid' | 'item';
 
+/** 渲染器所需的最小场景描述（原生 Game 与 GTIdle 存档场景共用同一渲染管线） */
+export interface RenderVisual {
+  w: number;
+  d: number;
+  h: number;
+  tier: number;
+  tileKey: string;
+  multiblock?: boolean;
+  coilKey?: string;
+  isPowerNode?: boolean;
+  isFluidNode?: boolean;
+  isChest?: boolean;
+}
+export type VisualResolver = (m: Machine) => RenderVisual | null;
+
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
   readonly atlas: Atlas;
@@ -152,6 +168,8 @@ export class Renderer {
   private uTex: WebGLUniformLocation;
   private uAlpha: WebGLUniformLocation;
   private ground: GLBuf | null = null;
+  private groundSig = '';
+  private groundQuads = 0;
   private structures: GLBuf | null = null;
   private pipes: GLBuf | null = null;
   private markers: GLBuf | null = null;
@@ -276,81 +294,108 @@ export class Renderer {
     return b;
   }
 
+  private defaultVisual(m: Machine): RenderVisual | null {
+    const def = MACHINE_BY_ID[m.type];
+    if (!def) return null;
+    return {
+      w: def.w,
+      d: def.d,
+      h: def.h,
+      tier: def.tier,
+      tileKey: m.type,
+      multiblock: m.type === 'brick_blast_furnace' || m.type === 'coke_oven',
+      isPowerNode: def.power === 'eu' || def.kind === 'turbine' || def.kind === 'battery',
+      isFluidNode: def.power === 'steam' || def.kind === 'pump' || def.kind === 'boiler' || def.kind === 'turbine',
+      isChest: def.kind === 'chest',
+    };
+  }
+
   build(game: Game, ghostIds: Set<string>): void {
-    const s = game.state;
-    const paths = game.getPaths();
+    this.buildScene(game.state, game.getPaths(), ghostIds, m => this.defaultVisual(m));
+  }
+
+  buildScene(s: GameState, paths: Record<string, Cell[]>, ghostIds: Set<string>, resolveVisual: VisualResolver): void {
     this.quadCount = 0;
 
-    // ── 地面 ──
-    const gb = new MeshBuilder();
-    const uvGround = this.atlas.uvOf('platform_tile');
-    const claimed = new Set(s.chunks);
-    const SKIRT = 1.6;
-    for (const key of s.chunks) {
-      const [cx, cy] = key.split(',').map(Number);
-      const x0 = cx * 16, y0 = cy * 16, x1 = x0 + 16, y1 = y0 + 16;
-      for (let x = x0; x < x1; x++) {
-        for (let y = y0; y < y1; y++) {
-          const n = ((x * 73856093) ^ (y * 19349663)) & 255;
-          let shade = 0.92 + (n / 255) * 0.16;
-          if (x % 16 === 0 || y % 16 === 0) shade *= 1.35; // 区块分界线
-          const tint: [number, number, number] = (x % 16 === 0 || y % 16 === 0) ? [0.95, 1, 1.06] : [1, 1, 1];
-          gb.quad([x, y, 0], [x + 1, y, 0], [x + 1, y + 1, 0], [x, y + 1, 0], uvGround, tint, shade);
+    // ── 地面（静态 VBO 缓存：仅区块或机器位置变化时重建，避免每帧重复上传数千地板块）──
+    const gSig = s.chunks.join('|') + '#' + s.machines.map(m => `${m.id}:${m.x},${m.y}`).join(';');
+    if (gSig !== this.groundSig || !this.ground) {
+      this.groundSig = gSig;
+      const gb = new MeshBuilder();
+      const uvGround = this.atlas.uvOf('platform_tile');
+      const claimed = new Set(s.chunks);
+      const SKIRT = 1.6;
+      for (const key of s.chunks) {
+        const [cx, cy] = key.split(',').map(Number);
+        const x0 = cx * 16, y0 = cy * 16, x1 = x0 + 16, y1 = y0 + 16;
+        for (let x = x0; x < x1; x++) {
+          for (let y = y0; y < y1; y++) {
+            const n = ((x * 73856093) ^ (y * 19349663)) & 255;
+            let shade = 0.92 + (n / 255) * 0.16;
+            if (x % 16 === 0 || y % 16 === 0) shade *= 1.35;
+            const tint: [number, number, number] = (x % 16 === 0 || y % 16 === 0) ? [0.95, 1, 1.06] : [1, 1, 1];
+            gb.quad([x, y, 0], [x + 1, y, 0], [x + 1, y + 1, 0], [x, y + 1, 0], uvGround, tint, shade);
+          }
+        }
+        if (!claimed.has(`${cx + 1},${cy}`)) {
+          gb.quad([x1, y0, 0], [x1, y1, 0], [x1, y1, -SKIRT], [x1, y0, -SKIRT], uvGround, [0.62, 0.66, 0.72], 1.0);
+        }
+        if (!claimed.has(`${cx},${cy + 1}`)) {
+          gb.quad([x0, y1, 0], [x1, y1, 0], [x1, y1, -SKIRT], [x0, y1, -SKIRT], uvGround, [0.44, 0.48, 0.54], 1.0);
         }
       }
-      if (!claimed.has(`${cx + 1},${cy}`)) {
-        gb.quad([x1, y0, 0], [x1, y1, 0], [x1, y1, -SKIRT], [x1, y0, -SKIRT], uvGround, [0.62, 0.66, 0.72], 1.0);
+      for (const m of s.machines) {
+        const def = resolveVisual(m);
+        if (!def) continue;
+        const pad = 0.1;
+        gb.quad(
+          [m.x - pad, m.y - pad, 0.012], [m.x + def.w + pad, m.y - pad, 0.012],
+          [m.x + def.w + pad, m.y + def.d + pad, 0.012], [m.x - pad, m.y + def.d + pad, 0.012],
+          this.atlas.uvOf('__white'), [0.03, 0.035, 0.045], 1.0,
+        );
       }
-      if (!claimed.has(`${cx},${cy + 1}`)) {
-        gb.quad([x0, y1, 0], [x1, y1, 0], [x1, y1, -SKIRT], [x0, y1, -SKIRT], uvGround, [0.44, 0.48, 0.54], 1.0);
-      }
+      this.ground = this.upload(this.ground, gb.data, gb.count);
+      this.groundQuads = gb.count / 6;
     }
-    // 接触阴影
-    for (const m of s.machines) {
-      const def = MACHINE_BY_ID[m.type];
-      if (!def) continue;
-      const pad = 0.1;
-      gb.quad(
-        [m.x - pad, m.y - pad, 0.012], [m.x + def.w + pad, m.y - pad, 0.012],
-        [m.x + def.w + pad, m.y + def.d + pad, 0.012], [m.x - pad, m.y + def.d + pad, 0.012],
-        this.atlas.uvOf('__white'), [0.03, 0.035, 0.045], 1.0,
-      );
-    }
-    this.ground = this.upload(this.ground, gb.data, gb.count);
-    this.quadCount += gb.count / 6;
+    this.quadCount += this.groundQuads;
 
     // ── 建筑 ──
     const sb = new MeshBuilder();
     const ghostB = new MeshBuilder();
     for (const m of s.machines) {
-      const def = MACHINE_BY_ID[m.type];
+      const def = resolveVisual(m);
       if (!def) continue;
       const active = m.status === 'running';
-      const tiles = this.tilesFor(m.type, active, this.animFrame);
-      const isMulti = m.type === 'brick_blast_furnace' || m.type === 'coke_oven';
+      const key = def.tileKey;
+      const tiles = this.tilesFor(key, active, this.animFrame, def.tier);
+      const isMulti = !!def.multiblock;
       const rot = isMulti ? 0 : m.rot;
       if (ghostIds.has(m.id)) {
         ghostB.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, [0.16, 0.2, 0.26], 0, rot);
         continue;
       }
-      let tint: [number, number, number] = m.id === this.selectedId ? [1.15, 1.15, 1.06] : [1, 1, 1];
+      let tint: [number, number, number] = m.id === this.selectedId ? [1.22, 1.22, 1.06] : [1, 1, 1];
       if (this.overlay === 'power') {
-        const isP = def.power === 'eu' || def.kind === 'turbine' || def.kind === 'battery';
-        tint = isP ? (m.status === 'no-power' ? [1.1, 0.55, 0.55] : [1.05, 1.12, 1.2]) : [0.42, 0.45, 0.5];
+        tint = def.isPowerNode ? (m.status === 'no-power' ? [1.1, 0.55, 0.55] : [1.05, 1.12, 1.2]) : [0.42, 0.45, 0.5];
       } else if (this.overlay === 'fluid') {
-        const isF = def.power === 'steam' || def.kind === 'pump' || def.kind === 'boiler' || def.kind === 'turbine';
-        tint = isF ? [0.95, 1.1, 1.2] : [0.42, 0.45, 0.5];
+        tint = def.isFluidNode ? [0.95, 1.1, 1.2] : [0.42, 0.45, 0.5];
       } else if (this.overlay === 'item') {
-        tint = def.kind === 'chest' ? [1.15, 1.12, 0.9] : [0.65, 0.68, 0.72];
+        tint = def.isChest ? [1.15, 1.12, 0.9] : [0.65, 0.68, 0.72];
       }
-      sb.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, rot);
-      // 多方块的控制器：正面中央画一格炉口（运行时亮火）
+      // EBF 等带中间线圈层的多方块：底层底座 + 中间两层线圈 + 顶层外壳
+      if (isMulti && def.coilKey && def.h >= 4 && this.atlas.has(def.coilKey)) {
+        sb.box(m.x, m.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, 0);
+        sb.box(m.x, m.y, def.w, def.d, def.h - 2, def.coilKey, def.coilKey, def.coilKey, this.atlas, tint, 1, 0);
+        sb.box(m.x, m.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, tint, def.h - 1, 0);
+      } else {
+        sb.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, rot);
+      }
       if (isMulti) {
-        const activeCtrl = `mb:${m.type}:ctrl:active`;
-        const ctrl = active && this.atlas.has(activeCtrl) ? activeCtrl : `mb:${m.type}:ctrl`;
+        const activeCtrl = `mb:${key}:ctrl:active`;
+        const ctrl = active && this.atlas.has(activeCtrl) ? activeCtrl : `mb:${key}:ctrl`;
         if (this.atlas.has(ctrl)) {
           const cx = m.x + Math.floor(def.w / 2);
-          const cz = Math.max(0, Math.floor(def.h / 2) - 1);
+          const cz = def.coilKey ? 0 : Math.max(0, Math.floor(def.h / 2) - 1);
           if (m.rot === 1) {
             const fx = m.x + def.w + 0.01;
             const cy = m.y + Math.floor(def.d / 2);
@@ -366,8 +411,7 @@ export class Renderer {
             );
           }
         }
-        // 砖高炉顶部中央 1×1 空心烟囱口（对齐 GTNH Bricked Blast Furnace）
-        if (m.type === 'brick_blast_furnace') {
+        if (key === 'brick_blast_furnace') {
           const chimTex = active ? 'bbf_chimney_active' : 'bbf_chimney';
           const cx = m.x + 1, cy = m.y + 1, zt = def.h + 0.012;
           sb.quad(
@@ -416,7 +460,7 @@ export class Renderer {
         const a = s.machines.find(m => m.id === w.a);
         const b = s.machines.find(m => m.id === w.b);
         if (a && b) {
-          const def = MACHINE_BY_ID[a.type], def2 = MACHINE_BY_ID[b.type];
+          const def = resolveVisual(a), def2 = resolveVisual(b);
           const ax = a.x + (def?.w ?? 1) / 2, ay = a.y + (def?.d ?? 1) / 2;
           const bx = b.x + (def2?.w ?? 1) / 2, by = b.y + (def2?.d ?? 1) / 2;
           this.pipeSeg(pb, ax, ay, 0.1, bx, by, 0.1, col, pipeTex);
@@ -434,7 +478,7 @@ export class Renderer {
       const bM = s.machines.find(m => m.id === w.b);
       const nub = (m: Machine | undefined, cell: Cell | undefined) => {
         if (!m || !cell) return;
-        const def = MACHINE_BY_ID[m.type];
+        const def = resolveVisual(m);
         if (!def) return;
         const cx = m.x + def.w / 2, cy = m.y + def.d / 2;
         this.pipeSeg(pb, cx, cy, cell[2] + 0.16, cell[0] + 0.5, cell[1] + 0.5, cell[2] + 0.16, col, pipeTex);
@@ -466,9 +510,11 @@ export class Renderer {
       }
       // 夹层：把 z=-1 的管线接到机器
       if (last && last[2] < 0 && aM) {
-        const def = MACHINE_BY_ID[aM.type];
-        this.pipeSeg(pb, aM.x + def.w / 2, aM.y + def.d / 2, -0.9, last[0] + 0.5, last[1] + 0.5, -0.9, col, pipeTex);
-        this.pipeSeg(pb, aM.x + def.w / 2, aM.y + def.d / 2, 0.1, aM.x + def.w / 2, aM.y + def.d / 2, -0.9, col, pipeTex);
+        const def = resolveVisual(aM);
+        if (def) {
+          this.pipeSeg(pb, aM.x + def.w / 2, aM.y + def.d / 2, -0.9, last[0] + 0.5, last[1] + 0.5, -0.9, col, pipeTex);
+          this.pipeSeg(pb, aM.x + def.w / 2, aM.y + def.d / 2, 0.1, aM.x + def.w / 2, aM.y + def.d / 2, -0.9, col, pipeTex);
+        }
       }
     }
     this.pipes = this.upload(this.pipes, pb.data, pb.count);
@@ -478,7 +524,7 @@ export class Renderer {
     const mb = new MeshBuilder();
     for (const m of s.machines) {
       if (m.status === 'running' || m.status === 'idle') continue;
-      const def = MACHINE_BY_ID[m.type];
+      const def = resolveVisual(m);
       if (!def) continue;
       const col = STATUS_COLOR[m.status] ?? [0.8, 0.8, 0.8];
       const cx = m.x + def.w / 2, cy = m.y + def.d / 2, z = def.h + 0.3;
@@ -505,9 +551,9 @@ export class Renderer {
   }
 
   /** 机器三面贴图：优先 GT 合成面（含 4 帧 ACTIVE 动画），其次机壳，最后兜底 */
-  private tilesFor(type: string, active = false, frame = 0): { top: string; side: string; front: string } {
+  private tilesFor(type: string, active = false, frame = 0, tierHint?: number): { top: string; side: string; front: string } {
     const a = this.atlas;
-    if ((type === 'brick_blast_furnace' || type === 'coke_oven') && a.has(`mb:${type}:body`)) {
+    if (a.has(`mb:${type}:body`)) {
       const body = `mb:${type}:body`;
       return { top: body, side: body, front: body };
     }
@@ -518,8 +564,8 @@ export class Renderer {
         front: active ? 'platform_furnace_active' : 'platform_furnace',
       };
     }
-    const tier = MACHINE_BY_ID[type]?.tier ?? 1;
-    const fb = tier >= 2 ? 'casing:lv' : 'casing:bronze';
+    const tier = tierHint ?? MACHINE_BY_ID[type]?.tier ?? 1;
+    const fb = tier >= 4 ? 'casing:hv' : tier === 3 ? 'casing:mv' : tier === 2 ? 'casing:lv' : 'casing:bronze';
     const side = a.has(`m:${type}:side`) ? `m:${type}:side` : `${fb}:side`;
     const topAnim = `m:${type}:top:active:${frame % 4}`;
     const topActive = `m:${type}:top:active`;
@@ -623,11 +669,12 @@ export class Renderer {
     return { origin: near, dir: [dir[0] / len, dir[1] / len, dir[2] / len] };
   }
 
-  pickMachine(state: GameState, px: number, py: number): Machine | null {
+  pickMachine(state: GameState, px: number, py: number, resolveVisual?: VisualResolver): Machine | null {
     const ray = this.rayAt(px, py);
+    const getVis = resolveVisual ?? (m => this.defaultVisual(m));
     let best: { m: Machine; t: number } | null = null;
     for (const m of state.machines) {
-      const def = MACHINE_BY_ID[m.type];
+      const def = getVis(m);
       if (!def) continue;
       const t = rayAABB(ray, [m.x, m.y, 0], [m.x + def.w, m.y + def.d, def.h]);
       if (t !== null && (!best || t < best.t)) best = { m, t };
@@ -643,7 +690,7 @@ export class Renderer {
   }
 
   /** 找出遮挡住该格的高结构 */
-  occluders(state: GameState, cx: number, cy: number): Set<string> {
+  occluders(state: GameState, cx: number, cy: number, resolveVisual?: VisualResolver): Set<string> {
     const out = new Set<string>();
     const target: [number, number, number] = [cx + 0.5, cy + 0.5, 0.02];
     const eye: [number, number, number] = [
@@ -657,8 +704,9 @@ export class Renderer {
       origin: target,
       dir: [dir[0] / len, dir[1] / len, dir[2] / len] as [number, number, number],
     };
+    const getVis = resolveVisual ?? (m => this.defaultVisual(m));
     for (const m of state.machines) {
-      const def = MACHINE_BY_ID[m.type];
+      const def = getVis(m);
       if (!def || def.h < 2) continue;
       if (m.x === cx && m.y === cy) continue;
       const t = rayAABB(ray, [m.x, m.y, 0], [m.x + def.w, m.y + def.d, def.h]);
@@ -688,4 +736,4 @@ export class Renderer {
   }
 }
 
-export type { Cell };
+export type { Cell, GtIdleVisualSpec };
