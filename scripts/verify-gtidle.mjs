@@ -54,6 +54,7 @@ async function inspectScene(dim, layout) {
       dim: sc.dim,
       layout: sc.layout,
       stats: sc.stats,
+      route3d: app.lastRouteMetrics,
       overlaps,
       loadAndRouteMs: totalMs,
       quads: app.renderer.quadCount,

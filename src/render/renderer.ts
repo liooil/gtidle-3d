@@ -2,7 +2,7 @@ import { MACHINE_BY_ID } from '../data/machines';
 import type { Game } from '../sim/game';
 import type { GtIdleVisualSpec } from '../gtidle/catalog';
 import type { Cell } from '../sim/routing';
-import type { GameState, Machine, MachineStatus, Wire } from '../sim/state';
+import type { GameState, Machine, MachineStatus } from '../sim/state';
 import { Atlas } from './atlas';
 import { mat4Invert, mat4LookAt, mat4Multiply, mat4Ortho, rayAABB, rayPlaneZ, transformPoint, type Mat4 } from './math';
 
@@ -72,6 +72,21 @@ class MeshBuilder {
       [b[0] - nx, b[1] - ny, b[2]], [a[0] - nx, a[1] - ny, a[2]],
       [0, 0, 0, 0], color, alpha,
     );
+  }
+
+  /** 任意中心与尺寸的 3D 立方体（用于真实 3D 体积管道/弯头/接头，画顶、+x、+y 三可见面） */
+  prism(
+    x0: number, y0: number, z0: number,
+    x1: number, y1: number, z1: number,
+    uv: [number, number, number, number],
+    tint: [number, number, number],
+  ): void {
+    // 顶 (+z)
+    this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], uv, tint, SHADE_TOP);
+    // 右 (+x)
+    this.quad([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1], uv, tint, SHADE_X);
+    // 前 (+y)
+    this.quad([x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], uv, tint, SHADE_Y);
   }
 
   box(
@@ -438,13 +453,15 @@ export class Renderer {
     this.ghostBuf = this.upload(this.ghostBuf, ghostB.data, ghostB.count);
     this.quadCount += (sb.count + ghostB.count) / 6;
 
-    // ── 管线 ──
+    // ── 管线（真实 3D 体积方管 + 弯头接头 + 机器端口接驳 + 夹层/空中立体跨越）──
     const pb = new MeshBuilder();
+    const pipeHalfOf = (medium: string): number =>
+      medium === 'power' ? 0.085 : medium === 'fluid' ? 0.135 : 0.12;
+
     for (const w of s.wires) {
-      const level = (w as Wire & { level?: number }).level ?? 0;
-      if (level < 0 && !this.mezzanine) continue;
-      if (level < 0 && this.mezzanine) { /* 夹层视图里照常画 */ }
       const path = paths[w.id] ?? [];
+      if (!path.length) continue;
+
       const isTripped = !!w.tripped;
       const isHighlighted = w.id === this.highlightedWire;
       const ovMatch = this.overlay === 'normal' || this.overlay === w.medium;
@@ -459,65 +476,91 @@ export class Renderer {
         col = [Math.min(1.2, col[0] * 1.28), Math.min(1.2, col[1] * 1.28), Math.min(1.2, col[2] * 1.28)];
       }
       const pipeTex = (isTripped || isHighlighted) ? '__white' : `pipe:${w.medium}`;
-      const last = path[path.length - 1];
-      if (!path.length) {
-        const a = s.machines.find(m => m.id === w.a);
-        const b = s.machines.find(m => m.id === w.b);
-        if (a && b) {
-          const def = resolveVisual(a), def2 = resolveVisual(b);
-          const ax = a.x + (def?.w ?? 1) / 2, ay = a.y + (def?.d ?? 1) / 2;
-          const bx = b.x + (def2?.w ?? 1) / 2, by = b.y + (def2?.d ?? 1) / 2;
-          this.pipeSeg(pb, ax, ay, 0.1, bx, by, 0.1, col, pipeTex);
-          continue;
-        }
-      }
-      for (let i = 0; i < path.length - 1; i++) {
-        const [x0, y0, z0] = path[i];
-        const [x1, y1, z1] = path[i + 1];
-        this.pipeSeg(pb, x0 + 0.5, y0 + 0.5, z0 + 0.1, x1 + 0.5, y1 + 0.5, z1 + 0.1, col, pipeTex);
-      }
-      // 端点：把管线接到机器"身上"，消除半格缝隙
-      const first = path[0];
-      const aM = s.machines.find(m => m.id === w.a);
-      const bM = s.machines.find(m => m.id === w.b);
-      const nub = (m: Machine | undefined, cell: Cell | undefined) => {
-        if (!m || !cell) return;
-        const def = resolveVisual(m);
-        if (!def) return;
-        const cx = m.x + def.w / 2, cy = m.y + def.d / 2;
-        this.pipeSeg(pb, cx, cy, cell[2] + 0.16, cell[0] + 0.5, cell[1] + 0.5, cell[2] + 0.16, col, pipeTex);
+      const uv = this.atlas.uvOf(pipeTex);
+      const r = pipeHalfOf(w.medium);
+
+      // 整条线只含地下段且当前非夹层视图时隐藏；若同时有地上与地下段，地面段正常画，地下段仅夹层视图可见
+      const drawSeg = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => {
+        if (!this.mezzanine && z0 < 0 && z1 < 0) return;
+        const cz0 = !this.mezzanine && z0 < 0 ? 0.02 : z0 + 0.5;
+        const cz1 = !this.mezzanine && z1 < 0 ? 0.02 : z1 + 0.5;
+        const minX = Math.min(x0, x1) + 0.5 - r;
+        const maxX = Math.max(x0, x1) + 0.5 + r;
+        const minY = Math.min(y0, y1) + 0.5 - r;
+        const maxY = Math.max(y0, y1) + 0.5 + r;
+        const minZ = Math.min(cz0, cz1) - r;
+        const maxZ = Math.max(cz0, cz1) + r;
+        pb.prism(minX, minY, minZ, maxX, maxY, maxZ, uv, col);
       };
-      nub(aM, first);
-      nub(bM, last);
-      // 有向流向脉冲点（a → b）：让玩家一眼看清物品/流体往哪边流
-      if (w.medium !== 'power' && ovMatch && path.length >= 2) {
-        const pulseCol: [number, number, number] = w.medium === 'fluid' ? [0.78, 0.96, 1.0] : [1.0, 0.92, 0.55];
+
+      // 管段主体
+      if (path.length === 1) {
+        const [x, y, z] = path[0];
+        drawSeg(x, y, z, x, y, z);
+      } else {
         for (let i = 0; i < path.length - 1; i++) {
           const [x0, y0, z0] = path[i];
           const [x1, y1, z1] = path[i + 1];
-          const segLen = Math.hypot(x1 - x0, y1 - y0);
-          if (segLen < 0.5) continue;
-          const step = 3;
+          drawSeg(x0, y0, z0, x1, y1, z1);
+        }
+      }
+
+      // 拐点/垂直起落点加一圈略粗的接头法兰（让 3D 转折和立交层次一目了然）
+      const jr = r + 0.03;
+      for (let i = 1; i < path.length - 1; i++) {
+        const [jx, jy, jz] = path[i];
+        if (!this.mezzanine && jz < 0) continue;
+        pb.prism(
+          jx + 0.5 - jr, jy + 0.5 - jr, jz + 0.5 - jr,
+          jx + 0.5 + jr, jy + 0.5 + jr, jz + 0.5 + jr,
+          uv, [Math.min(1.2, col[0] * 1.12), Math.min(1.2, col[1] * 1.12), Math.min(1.2, col[2] * 1.12)],
+        );
+      }
+
+      // 端口短接：从起点/终点体素垂直插入相邻机器的对应面（消除 0.5 格悬空）
+      const aM = s.machines.find(m => m.id === w.a);
+      const bM = s.machines.find(m => m.id === w.b);
+      const drawPortStub = (m: Machine | undefined, cell: Cell | undefined) => {
+        if (!m || !cell) return;
+        const def = resolveVisual(m);
+        if (!def) return;
+        const [cx, cy, cz] = cell;
+        if (!this.mezzanine && cz < 0) return;
+        // 找到机器 AABB 上离 cell 中心最近的面点
+        const px = cx + 0.5, py = cy + 0.5, pz = cz + 0.5;
+        const tx = Math.max(m.x, Math.min(m.x + def.w, px));
+        const ty = Math.max(m.y, Math.min(m.y + def.d, py));
+        const tz = Math.max(0, Math.min(def.h, pz));
+        const minX = Math.min(px, tx) - r, maxX = Math.max(px, tx) + r;
+        const minY = Math.min(py, ty) - r, maxY = Math.max(py, ty) + r;
+        const minZ = Math.min(pz, tz) - r, maxZ = Math.max(pz, tz) + r;
+        pb.prism(minX, minY, minZ, maxX, maxY, maxZ, uv, col);
+      };
+      drawPortStub(aM, path[0]);
+      drawPortStub(bM, path[path.length - 1]);
+
+      // 有向流向脉冲方块（沿 3D 路径 a → b 移动）
+      if (w.medium !== 'power' && ovMatch && path.length >= 2) {
+        const pulseCol: [number, number, number] = w.medium === 'fluid' ? [0.78, 0.96, 1.0] : [1.0, 0.92, 0.55];
+        const pr = r * 0.55;
+        for (let i = 0; i < path.length - 1; i++) {
+          const [x0, y0, z0] = path[i];
+          const [x1, y1, z1] = path[i + 1];
+          if (!this.mezzanine && z0 < 0 && z1 < 0) continue;
+          const segLen = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
+          if (segLen < 0.8) continue;
+          const step = 3.5;
           for (let d = (this.flowPhase * step) % step; d < segLen; d += step) {
             const t = d / segLen;
             const px = x0 + 0.5 + (x1 - x0) * t;
             const py = y0 + 0.5 + (y1 - y0) * t;
-            const pz = z0 + (z1 - z0) * t + 0.16;
-            const r = 0.085;
+            const pz = z0 + 0.5 + (z1 - z0) * t + r + 0.025;
             pb.quad(
-              [px - r, py - r, pz], [px + r, py - r, pz],
-              [px + r, py + r, pz], [px - r, py + r, pz],
+              [px - pr, py - pr, pz], [px + pr, py - pr, pz],
+              [px + pr, py + pr, pz], [px - pr, py + pr, pz],
               this.atlas.uvOf('__white'), pulseCol, 1.0,
             );
           }
-        }
-      }
-      // 夹层：把 z=-1 的管线接到机器
-      if (last && last[2] < 0 && aM) {
-        const def = resolveVisual(aM);
-        if (def) {
-          this.pipeSeg(pb, aM.x + def.w / 2, aM.y + def.d / 2, -0.9, last[0] + 0.5, last[1] + 0.5, -0.9, col, pipeTex);
-          this.pipeSeg(pb, aM.x + def.w / 2, aM.y + def.d / 2, 0.1, aM.x + def.w / 2, aM.y + def.d / 2, -0.9, col, pipeTex);
         }
       }
     }
@@ -544,15 +587,6 @@ export class Renderer {
     this.quadCount += mb.count / 6;
   }
 
-  private pipeSeg(b: MeshBuilder, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: [number, number, number], tex = '__white'): void {
-    const dx = x1 - x0, dy = y1 - y0;
-    const len = Math.hypot(dx, dy) || 1;
-    const nx = (-dy / len) * 0.095, ny = (dx / len) * 0.095;
-    b.quad(
-      [x0 + nx, y0 + ny, z0], [x1 + nx, y1 + ny, z1], [x1 - nx, y1 - ny, z1], [x0 - nx, y0 - ny, z0],
-      this.atlas.uvOf(tex), col, 1.0,
-    );
-  }
 
   /** 机器三面贴图：优先 GT 合成面（含 4 帧 ACTIVE 动画），其次机壳，最后兜底 */
   private tilesFor(type: string, active = false, frame = 0, tierHint?: number): { top: string; side: string; front: string } {
@@ -622,12 +656,12 @@ export class Renderer {
 
     if (this.mezzanine) {
       gl.depthMask(false);
-      gl.uniform1f(this.uAlpha, 0.16);
+      gl.uniform1f(this.uAlpha, 0.14);
       if (this.ground) this.draw(this.ground);
-      gl.uniform1f(this.uAlpha, 0.4);
+      gl.uniform1f(this.uAlpha, 0.34);
       if (this.structures) this.draw(this.structures);
-      gl.uniform1f(this.uAlpha, 1);
       gl.depthMask(true);
+      gl.uniform1f(this.uAlpha, 1);
       if (this.pipes) this.draw(this.pipes);
       if (this.markers) this.draw(this.markers);
     } else {

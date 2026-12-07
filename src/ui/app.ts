@@ -13,7 +13,7 @@ import {
   type GtIdleScene,
   type LayoutMode,
 } from '../gtidle/importer';
-import { computePaths, type Cell } from '../sim/routing';
+import { computePaths3D, type Cell, type RouteMetrics } from '../sim/routing';
 import { Game } from '../sim/game';
 import { canPlace, chunkOf } from '../sim/grid';
 import { CABLES } from '../sim/power';
@@ -56,6 +56,7 @@ export class App {
   private gtPaths: Record<string, Cell[]> = {};
   private gtPathsDirty = true;
   private lastRouteMs = 0;
+  private lastRouteMetrics: RouteMetrics = { totalVoxels: 0, elevatedWires: 0, collisions: 0, fallbackWires: 0 };
 
   private hoverCell: { x: number; y: number } | null = null;
   private ghost = new Set<string>();
@@ -133,10 +134,12 @@ export class App {
     if (this.gtScene && this.gtPathsDirty) {
       const t0 = performance.now();
       const scene = this.gtScene;
-      this.gtPaths = computePaths(scene.state, m => {
+      const res = computePaths3D(scene.state, m => {
         const sp = scene.meta.get(m.id)?.spec;
-        return { w: sp?.w ?? 1, d: sp?.d ?? 1 };
+        return { w: sp?.w ?? 1, d: sp?.d ?? 1, h: sp?.h ?? 1 };
       });
+      this.gtPaths = res.paths;
+      this.lastRouteMetrics = res.metrics;
       this.lastRouteMs = +(performance.now() - t0).toFixed(1);
       this.gtPathsDirty = false;
     }
@@ -660,8 +663,9 @@ export class App {
       const d = this.gtScene.dims.find(x => x.id === this.gtScene!.dim);
       document.getElementById('stat-power')!.innerHTML =
         `GTIdle · <b>${d?.label ?? this.gtScene.dim}</b> · 布局 <b>${this.gtScene.layout === 'preserve' ? '保形' : '拓扑'}</b>`;
+      const rm = this.lastRouteMetrics;
       document.getElementById('stat-hub')!.innerHTML =
-        `节点 <b>${st.nodes}</b> · 多方块 <b>${st.multiblocks}</b> · 管线 <b>${st.wires}</b>（均长 <b>${st.avgWireLen}</b> 格 · 路由 ${this.lastRouteMs}ms）`;
+        `节点 <b>${st.nodes}</b> · 管线 <b>${st.wires}</b> · 立交 <b>${rm.elevatedWires}</b> · 3D碰撞 <b style="color:${rm.collisions ? '#e05a5a' : '#4fc98a'}">${rm.collisions}</b>（${this.lastRouteMs}ms）`;
       return;
     }
     const p = this.game.power;
