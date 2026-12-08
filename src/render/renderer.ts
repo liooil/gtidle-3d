@@ -179,12 +179,16 @@ export class Renderer {
   readonly atlas: Atlas;
   private prog: WebGLProgram;
   private tex: WebGLTexture;
+  private chunkTex: WebGLTexture;
   private uVP: WebGLUniformLocation;
   private uTex: WebGLUniformLocation;
   private uAlpha: WebGLUniformLocation;
   private ground: GLBuf | null = null;
   private groundSig = '';
   private groundQuads = 0;
+  private shadows: GLBuf | null = null;
+  private shadowSig = '';
+  private shadowQuads = 0;
   private structures: GLBuf | null = null;
   private pipes: GLBuf | null = null;
   private markers: GLBuf | null = null;
@@ -223,6 +227,10 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
+    // 预烘焙一张 256×256 的 16×16 区块地砖纹理（含逐格明度微抖与区块分界线），
+    // 让每个区块只需 1 个 quad + 1 次纯纹理采样（零片元分支、零 sin/mod 开销）
+    this.chunkTex = this.bakeChunkTexture();
+
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -246,6 +254,65 @@ export class Renderer {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('link: ' + gl.getProgramInfoLog(p));
     return p;
+  }
+
+  private bakeChunkTexture(): WebGLTexture {
+    const gl = this.gl;
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+
+    const uv = this.atlas.uvOf('platform_tile');
+    const S = this.atlas.size;
+    const sx = Math.floor(uv[0] * S);
+    const sy = Math.floor(uv[1] * S);
+    const sw = Math.max(1, Math.round((uv[2] - uv[0]) * S));
+    const sh = Math.max(1, Math.round((uv[3] - uv[1]) * S));
+
+    // 先把单格 platform_tile 读出像素，按格烘焙明度微抖和区块分界线
+    const tileCanvas = document.createElement('canvas');
+    tileCanvas.width = 16;
+    tileCanvas.height = 16;
+    const tctx = tileCanvas.getContext('2d')!;
+    tctx.imageSmoothingEnabled = false;
+    tctx.drawImage(this.atlas.canvas, sx, sy, sw, sh, 0, 0, 16, 16);
+    const srcImg = tctx.getImageData(0, 0, 16, 16).data;
+    const dstImg = ctx.createImageData(256, 256);
+    const dst = dstImg.data;
+
+    for (let gx = 0; gx < 16; gx++) {
+      for (let gy = 0; gy < 16; gy++) {
+        const n = ((gx * 73856093) ^ (gy * 19349663)) & 255;
+        let shade = 0.92 + (n / 255) * 0.16;
+        let tr = 1, tg = 1, tb = 1;
+        if (gx === 0 || gy === 0) {
+          shade *= 1.35;
+          tr = 0.95; tg = 1.0; tb = 1.06;
+        }
+        for (let py = 0; py < 16; py++) {
+          for (let px = 0; px < 16; px++) {
+            const si = (py * 16 + px) * 4;
+            const di = ((gy * 16 + py) * 256 + (gx * 16 + px)) * 4;
+            dst[di] = Math.min(255, Math.round(srcImg[si] * tr * shade));
+            dst[di + 1] = Math.min(255, Math.round(srcImg[si + 1] * tg * shade));
+            dst[di + 2] = Math.min(255, Math.round(srcImg[si + 2] * tb * shade));
+            dst[di + 3] = 255;
+          }
+        }
+      }
+    }
+    ctx.putImageData(dstImg, 0, 0);
+
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    return tex;
   }
 
   resize(): void {
@@ -332,47 +399,50 @@ export class Renderer {
   buildScene(s: GameState, paths: Record<string, Cell[]>, ghostIds: Set<string>, resolveVisual: VisualResolver): void {
     this.quadCount = 0;
 
-    // ── 地面（静态 VBO 缓存：仅区块或机器位置变化时重建，避免每帧重复上传数千地板块）──
-    const gSig = s.chunks.join('|') + '#' + s.machines.map(m => `${m.id}:${m.x},${m.y}`).join(';');
+    // ── 地面（每区块仅 1 个 quad，片元着色器做图集内平铺 + 逐格哈希 + 区块边界线）──
+    const gSig = s.chunks.join('|');
     if (gSig !== this.groundSig || !this.ground) {
       this.groundSig = gSig;
       const gb = new MeshBuilder();
-      const uvGround = this.atlas.uvOf('platform_tile');
       const claimed = new Set(s.chunks);
       const SKIRT = 1.6;
       for (const key of s.chunks) {
         const [cx, cy] = key.split(',').map(Number);
         const x0 = cx * 16, y0 = cy * 16, x1 = x0 + 16, y1 = y0 + 16;
-        for (let x = x0; x < x1; x++) {
-          for (let y = y0; y < y1; y++) {
-            const n = ((x * 73856093) ^ (y * 19349663)) & 255;
-            let shade = 0.92 + (n / 255) * 0.16;
-            if (x % 16 === 0 || y % 16 === 0) shade *= 1.35;
-            const tint: [number, number, number] = (x % 16 === 0 || y % 16 === 0) ? [0.95, 1, 1.06] : [1, 1, 1];
-            gb.quad([x, y, 0], [x + 1, y, 0], [x + 1, y + 1, 0], [x, y + 1, 0], uvGround, tint, shade);
-          }
-        }
+        // 1 区块 = 1 quad，直接映射 0..1 到预烘焙的 256×256 区块贴图
+        gb.quad([x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0], [0, 1, 1, 0], [1, 1, 1], 1.0);
+        // 暴露侧壁裙边：采样贴图内非边界行（0.0625..0.1625），水平铺满 16 格不拉伸
         if (!claimed.has(`${cx + 1},${cy}`)) {
-          gb.quad([x1, y0, 0], [x1, y1, 0], [x1, y1, -SKIRT], [x1, y0, -SKIRT], uvGround, [0.62, 0.66, 0.72], 1.0);
+          gb.quad([x1, y0, 0], [x1, y1, 0], [x1, y1, -SKIRT], [x1, y0, -SKIRT], [0, 0.0625, 1, 0.1625], [0.62, 0.66, 0.74], 1.0);
         }
         if (!claimed.has(`${cx},${cy + 1}`)) {
-          gb.quad([x0, y1, 0], [x1, y1, 0], [x1, y1, -SKIRT], [x0, y1, -SKIRT], uvGround, [0.44, 0.48, 0.54], 1.0);
+          gb.quad([x0, y1, 0], [x1, y1, 0], [x1, y1, -SKIRT], [x0, y1, -SKIRT], [0, 0.0625, 1, 0.1625], [0.44, 0.48, 0.56], 1.0);
         }
-      }
-      for (const m of s.machines) {
-        const def = resolveVisual(m);
-        if (!def) continue;
-        const pad = 0.1;
-        gb.quad(
-          [m.x - pad, m.y - pad, 0.012], [m.x + def.w + pad, m.y - pad, 0.012],
-          [m.x + def.w + pad, m.y + def.d + pad, 0.012], [m.x - pad, m.y + def.d + pad, 0.012],
-          this.atlas.uvOf('__white'), [0.03, 0.035, 0.045], 1.0,
-        );
       }
       this.ground = this.upload(this.ground, gb.data, gb.count);
       this.groundQuads = gb.count / 6;
     }
     this.quadCount += this.groundQuads;
+
+    // ── 接触阴影（与地面解耦，移动机器不触发地面重建）──
+    const shSig = s.machines.map(m => `${m.id}:${m.x},${m.y}`).join(';');
+    if (shSig !== this.shadowSig || !this.shadows) {
+      this.shadowSig = shSig;
+      const shb = new MeshBuilder();
+      for (const m of s.machines) {
+        const def = resolveVisual(m);
+        if (!def) continue;
+        const pad = 0.1;
+        shb.quad(
+          [m.x - pad, m.y - pad, 0.012], [m.x + def.w + pad, m.y - pad, 0.012],
+          [m.x + def.w + pad, m.y + def.d + pad, 0.012], [m.x - pad, m.y + def.d + pad, 0.012],
+          this.atlas.uvOf('__white'), [0.03, 0.035, 0.045], 1.0,
+        );
+      }
+      this.shadows = this.upload(this.shadows, shb.data, shb.count);
+      this.shadowQuads = shb.count / 6;
+    }
+    this.quadCount += this.shadowQuads;
 
     // ── 建筑 ──
     const sb = new MeshBuilder();
@@ -657,7 +727,9 @@ export class Renderer {
     if (this.mezzanine) {
       gl.depthMask(false);
       gl.uniform1f(this.uAlpha, 0.14);
+      gl.bindTexture(gl.TEXTURE_2D, this.chunkTex);
       if (this.ground) this.draw(this.ground);
+      gl.bindTexture(gl.TEXTURE_2D, this.tex);
       gl.uniform1f(this.uAlpha, 0.34);
       if (this.structures) this.draw(this.structures);
       gl.depthMask(true);
@@ -666,7 +738,10 @@ export class Renderer {
       if (this.markers) this.draw(this.markers);
     } else {
       gl.uniform1f(this.uAlpha, 1);
+      gl.bindTexture(gl.TEXTURE_2D, this.chunkTex);
       if (this.ground) this.draw(this.ground);
+      gl.bindTexture(gl.TEXTURE_2D, this.tex);
+      if (this.shadows) this.draw(this.shadows);
       if (this.structures) this.draw(this.structures);
       if (this.pipes) this.draw(this.pipes);
       if (this.markers) this.draw(this.markers);
