@@ -29,21 +29,21 @@ const S = (
  * GTIdle 设备与容器类型 → 3D 尺寸、材质、中文名映射表（对齐 GTNH 真实方块体积）。
  */
 export const GTIDLE_SPECS: Record<string, GtIdleVisualSpec> = {
-  // ── 石器 / 匠魂 / 基础 ──
+  // ── 石器 / 匠魂 / 基础（使用 MC 原版 & 非 GT 模组材质）──
   bench: S('工作台', 'mc_bench', 0, 'misc'),
   furnace: S('熔炉', 'stone_furnace', 0, 'machine'),
-  stencilTable: S('模具加工台', 'gt_drawer', 0, 'misc'),
-  partBuilder: S('部件制造台', 'gt_drawer', 0, 'misc'),
-  toolStation: S('工具装配台', 'gt_drawer', 0, 'misc'),
-  cauldron: S('炼药锅', 'gt_tank', 0, 'misc'),
-  smeltery: S('匠魂冶炼炉', 'coke_oven', 1, 'multiblock', 3, 3, 3, { multiblock: true }),
-  portal: S('下界传送门', 'gt_ebf', 1, 'misc', 2, 1, 3),
-  gardenPortal: S('花园传送门', 'gt_cleanroom', 2, 'misc', 2, 1, 3),
-  trashItem: S('物品垃圾桶', 'gt_drawer', 1, 'container'),
-  trashFluid: S('流体垃圾桶', 'gt_tank', 1, 'container'),
-  trashGas: S('气体排放口', 'gt_tank', 2, 'container'),
-  forestry_beehouse: S('蜂箱', 'gt_drawer', 1, 'misc'),
-  forestry_carpenter: S('木工机', 'gt_assembler_mv', 2, 'machine'),
+  stencilTable: S('模具加工台', 'mc_tinker_table', 0, 'misc'),
+  partBuilder: S('部件制造台', 'mc_tinker_table', 0, 'misc'),
+  toolStation: S('工具装配台', 'mc_tinker_table', 0, 'misc'),
+  cauldron: S('炼药锅', 'mc_cauldron', 0, 'misc'),
+  smeltery: S('匠魂冶炼炉', 'mc_smeltery', 1, 'multiblock', 3, 3, 3, { multiblock: true }),
+  portal: S('下界传送门', 'mc_nether_portal', 1, 'misc', 2, 1, 3),
+  gardenPortal: S('花园传送门', 'mc_garden_portal', 2, 'misc', 2, 1, 3),
+  trashItem: S('物品垃圾桶', 'mc_trash_item', 1, 'container'),
+  trashFluid: S('流体垃圾桶', 'mc_trash_fluid', 1, 'container'),
+  trashGas: S('气体排放口', 'mc_trash_fluid', 2, 'container'),
+  forestry_beehouse: S('蜂箱', 'mc_beehouse', 1, 'misc'),
+  forestry_carpenter: S('木工机', 'mc_tinker_table', 2, 'machine'),
 
   // ── 蒸汽时代 ──
   boiler: S('小型燃煤锅炉', 'steam_boiler', 1, 'generator'),
@@ -112,15 +112,15 @@ export const GTIDLE_SPECS: Record<string, GtIdleVisualSpec> = {
   hvAssembler: S('HV 组装机', 'gt_assembler_hv', 4, 'machine'),
   cleanroom: S('洁净室', 'gt_cleanroom', 4, 'multiblock', 5, 5, 4, { multiblock: true }),
 
-  // ── 容器 ──
+  // ── 容器（原版箱子 / 橡木抽屉 / 玻璃与金储罐）──
   chest: S('木箱', 'chest', 1, 'container'),
-  patternChest: S('模具箱', 'chest', 1, 'container'),
+  patternChest: S('模具箱', 'mc_pattern_chest', 1, 'container'),
   largeChest: S('大箱子', 'chest', 2, 'container', 2, 1, 1),
-  oakDrawer: S('抽屉 (1×1)', 'gt_drawer', 1, 'container'),
-  oakDrawer2: S('抽屉 (1×2)', 'gt_drawer', 1, 'container'),
-  oakDrawer4: S('抽屉 (2×2)', 'gt_drawer', 1, 'container'),
-  glassTank: S('玻璃储罐', 'gt_tank', 1, 'container'),
-  mod_IronTanks_goldTank_0: S('金质储罐', 'gt_tank', 2, 'container'),
+  oakDrawer: S('橡木抽屉 (1×1)', 'mc_drawer_1', 1, 'container'),
+  oakDrawer2: S('橡木抽屉 (1×2)', 'mc_drawer_2', 1, 'container'),
+  oakDrawer4: S('橡木抽屉 (2×2)', 'mc_drawer_4', 1, 'container'),
+  glassTank: S('玻璃储罐', 'mc_glass_tank', 1, 'container'),
+  mod_IronTanks_goldTank_0: S('金质储罐', 'mc_gold_tank', 2, 'container'),
   rcTank_iron_3x4: S('RC 铁质蓄水器', 'gt_rc_tank', 2, 'multiblock', 3, 3, 4, { multiblock: true }),
 };
 

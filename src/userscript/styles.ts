@@ -210,4 +210,65 @@ export const USERSCRIPT_CSS = `
 .gt3d-sub { font: 10.5px ui-monospace, Consolas, monospace; color: #7e8798; }
 .gt3d-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
 .gt3d-actions .gt3d-btn { text-align: center; white-space: nowrap; }
+
+.gt3d-modal-back {
+  position: fixed;
+  inset: 0;
+  z-index: 99998;
+  background: rgba(5, 8, 12, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.gt3d-modal {
+  width: min(560px, 92vw);
+  max-height: 82vh;
+  background: #141920;
+  border: 1px solid #303d4d;
+  border-radius: 8px;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #dbe3ee;
+}
+.gt3d-modal-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  background: linear-gradient(180deg, #1b222c, #141920);
+  border-bottom: 1px solid #26303d;
+}
+.gt3d-modal-head img { width: 28px; height: 28px; image-rendering: pixelated; }
+.gt3d-modal-title { font-size: 15px; font-weight: 650; }
+.gt3d-modal-body { padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.gt3d-meter { height: 7px; background: #0c1015; border: 1px solid #232c37; border-radius: 4px; overflow: hidden; margin-top: 4px; }
+.gt3d-meter > i { display: block; height: 100%; background: linear-gradient(90deg, #4aa8d8, #7fd8ff); }
+.gt3d-meter.energy > i { background: linear-gradient(90deg, #b873d4, #e1a8f5); }
+.gt3d-slot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 6px; }
+.gt3d-slot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  background: #0f141a;
+  border: 1px solid #232c38;
+  border-radius: 4px;
+  font-size: 11.5px;
+}
+.gt3d-slot img { width: 18px; height: 18px; image-rendering: pixelated; flex: none; }
+.gt3d-slot .sn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gt3d-slot .sq { font: 11px ui-monospace, Consolas, monospace; color: #e0a13c; }
+.gt3d-port-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.gt3d-port-chip {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid #2c3846;
+  background: #10161d;
+  color: #b7c4d4;
+  cursor: pointer;
+}
+.gt3d-port-chip:hover { border-color: #e0a13c; color: #fff; }
 `;

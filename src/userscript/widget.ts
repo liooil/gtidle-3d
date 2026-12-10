@@ -12,6 +12,7 @@ import { chunkKey, type Machine } from '../sim/state';
 import { chunkOf } from '../sim/grid';
 import { BAKED_ATLAS } from './baked-atlas';
 import {
+  focusBoard2D,
   liveConnect,
   liveDisconnect,
   liveTogglePause,
@@ -56,6 +57,8 @@ export class GtIdle3DWidget {
   selectedId: string | null = null;
   movingId: string | null = null;
   wireSourceId: string | null = null;
+  private modalNodeId: string | null = null;
+  private modalEl: HTMLElement | null = null;
 
   private hoverCell: { x: number; y: number } | null = null;
   private ghost = new Set<string>();
@@ -113,7 +116,7 @@ export class GtIdle3DWidget {
       <aside class="gt3d-left">
         <div class="gt3d-title">区块小地图</div>
         <canvas class="gt3d-minimap" id="gt3d-minimap" width="210" height="210"></canvas>
-        <div class="gt3d-hint">左键拖拽平移 · 滚轮缩放 · U 键透视地下 3 层夹层</div>
+        <div class="gt3d-hint">左键拖拽平移 · 滚轮缩放 · 双击机器开详情窗 · U 键透视夹层</div>
         <div class="gt3d-title">高扇出枢纽 / 异常</div>
         <div class="gt3d-list" id="gt3d-hubs"></div>
       </aside>
@@ -222,6 +225,7 @@ export class GtIdle3DWidget {
 
     // 画布交互
     this.canvasEl.addEventListener('pointerdown', e => this.onDown(e));
+    this.canvasEl.addEventListener('dblclick', e => this.onDblClick(e));
     this.canvasEl.addEventListener('pointermove', e => this.onMove(e));
     window.addEventListener('pointerup', e => this.onUp(e));
     this.canvasEl.addEventListener('contextmenu', e => e.preventDefault());
@@ -273,7 +277,9 @@ export class GtIdle3DWidget {
         this.needsRebuild = true;
         this.toast(this.renderer.mezzanine ? '夹层透视：开（查看地下 3 层管网）' : '夹层透视：关', 'info');
       } else if (e.key === 'Escape') {
-        if (this.movingId || this.wireSourceId) {
+        if (this.modalNodeId) {
+          this.closeNodeModal();
+        } else if (this.movingId || this.wireSourceId) {
           this.movingId = null;
           this.wireSourceId = null;
           this.renderer?.setCursor(null);
@@ -315,6 +321,7 @@ export class GtIdle3DWidget {
   }
 
   close(): void {
+    this.closeNodeModal();
     this.open = false;
     this.rootEl.classList.remove('open');
     this.fabEl.style.display = '';
@@ -459,6 +466,7 @@ export class GtIdle3DWidget {
     }
     this.refreshHUD();
     this.refreshInspector(false);
+    if (this.modalNodeId) this.renderNodeModal();
   }
 
   private resolveVisual(m: Machine): RenderVisual | null {
@@ -695,6 +703,208 @@ export class GtIdle3DWidget {
     this.needsRebuild = true;
   }
 
+  private onDblClick(e: MouseEvent): void {
+    if (!this.open || !this.renderer || !this.scene) return;
+    const hit = this.renderer.pickMachine(this.scene.state, e.clientX, e.clientY, m => this.resolveVisual(m));
+    if (!hit) return;
+    this.selectedId = hit.id;
+    this.refreshInspector(true);
+    this.needsRebuild = true;
+    this.openNodeModal(hit.id);
+  }
+
+  /**
+   * 调起 GTIdle 原生 <dialog id="dialog">（位于 top-layer，天然浮在 3D 壳上方！），
+   * 用户配完关闭原生弹窗后无缝留在 3D 视图并立刻同步最新状态。
+   */
+  private openNativeDialog(trigger: () => void): void {
+    trigger();
+    const dlg = document.getElementById('dialog') as HTMLDialogElement | null;
+    if (dlg) {
+      dlg.addEventListener('close', () => {
+        this.rebuildFromLive(false);
+        if (this.modalNodeId) this.renderNodeModal();
+      }, { once: true });
+    }
+  }
+
+  openNodeModal(nodeId: string): void {
+    this.modalNodeId = nodeId;
+    if (!this.modalEl) {
+      const back = document.createElement('div');
+      back.className = 'gt3d-modal-back';
+      back.id = 'gt3d-node-modal';
+      back.addEventListener('click', e => {
+        if (e.target === back) this.closeNodeModal();
+      });
+      this.rootEl.appendChild(back);
+      this.modalEl = back;
+    }
+    this.renderNodeModal();
+  }
+
+  closeNodeModal(): void {
+    this.modalNodeId = null;
+    if (this.modalEl) {
+      this.modalEl.remove();
+      this.modalEl = null;
+    }
+  }
+
+  private renderNodeModal(): void {
+    if (!this.modalNodeId || !this.modalEl || !this.scene) return;
+    const id = this.modalNodeId;
+    const sc = this.scene;
+    const m = sc.state.machines.find(x => x.id === id);
+    const nm = sc.meta.get(id);
+    if (!m || !nm) { this.closeNodeModal(); return; }
+
+    const rawNode = this.bridge.Game.node(id) as Record<string, any> | null;
+    const isDevice = nm.entityKind === 'device';
+    const itemDef = this.bridge.ITEMS[nm.gtType] ?? {};
+    const title = (itemDef.name || nm.spec.name) + (this.bridge.Game.containerNumber && rawNode ? ` #${this.bridge.Game.containerNumber(rawNode)}` : '');
+    const iconHtml = this.bridge.itemImage ? this.bridge.itemImage(nm.gtType) : '';
+
+    // 进度与电量条
+    let progressPct = 0;
+    if (rawNode?.active && rawNode.active.total > 0) {
+      progressPct = Math.max(0, Math.min(100, (1 - rawNode.active.remaining / rawNode.active.total) * 100));
+    } else if (typeof rawNode?.progress === 'number') {
+      progressPct = Math.max(0, Math.min(100, rawNode.progress * 100));
+    }
+    const maxEu = (this.bridge.Game.energyCapacity && rawNode && itemDef.voltage)
+      ? this.bridge.Game.energyCapacity(rawNode)
+      : 0;
+    const euPct = maxEu > 0 ? Math.max(0, Math.min(100, ((nm.energy || 0) / maxEu) * 100)) : 0;
+
+    const itemSlots = Object.entries(nm.items).slice(0, 24);
+    const fluidSlots = Object.entries(nm.fluids).slice(0, 12);
+    const ports = this.bridge.Game.ports ? this.bridge.Game.ports(id) : [];
+    const filterablePorts = ports.filter(p => p.kind === 'item' || p.kind === 'pipe');
+    const isDrawer = /^oakDrawer/.test(nm.gtType);
+    const hasCircuit = isDevice && rawNode?.config && typeof rawNode.config.circuit === 'number';
+
+    this.modalEl.innerHTML = `
+      <div class="gt3d-modal">
+        <div class="gt3d-modal-head">
+          ${iconHtml}
+          <div style="flex:1;min-width:0">
+            <div class="gt3d-modal-title">${title}</div>
+            <div class="gt3d-sub">${id} · ${nm.gtType} · ${nm.spec.w}×${nm.spec.d}×${nm.spec.h} · 状态：${nm.statusText}</div>
+          </div>
+          <button class="gt3d-btn" id="gt3d-m-close">关闭</button>
+        </div>
+        <div class="gt3d-modal-body">
+          ${isDevice ? `
+            <div>
+              <div class="gt3d-row"><span>当前进度</span><span>${progressPct.toFixed(0)}%</span></div>
+              <div class="gt3d-meter"><i style="width:${progressPct}%"></i></div>
+              ${maxEu > 0 ? `
+                <div class="gt3d-row" style="margin-top:6px"><span>内部电量</span><span>${Math.round(nm.energy)} / ${Math.round(maxEu)} EU</span></div>
+                <div class="gt3d-meter energy"><i style="width:${euPct}%"></i></div>
+              ` : ''}
+              ${nm.lastRecipe ? `<div class="gt3d-sub" style="margin-top:6px">当前/最近配方：${nm.lastRecipe}</div>` : ''}
+            </div>
+          ` : ''}
+
+          <div class="gt3d-actions" style="grid-template-columns:repeat(3, 1fr)">
+            ${isDevice ? `<button class="gt3d-btn" id="gt3d-m-pause">${rawNode?.paused ? '启动机器' : '暂停机器'}</button>` : ''}
+            ${isDevice && this.bridge.machineInputDialog ? '<button class="gt3d-btn" id="gt3d-m-input">放入物品</button>' : ''}
+            ${isDevice && (this.bridge.factoryRecipePicker || this.bridge.recipeDialog) ? '<button class="gt3d-btn" id="gt3d-m-recipe">配方 / 下单</button>' : ''}
+            ${this.bridge.configDialog ? '<button class="gt3d-btn" id="gt3d-m-cfg">端口与配置</button>' : ''}
+            ${isDrawer && this.bridge.drawerUpgradeDialog ? '<button class="gt3d-btn" id="gt3d-m-drawer">抽屉升级</button>' : ''}
+            <button class="gt3d-btn" id="gt3d-m-board2d">2D连接画布</button>
+            ${this.bridge.focusEntity ? '<button class="gt3d-btn" id="gt3d-m-2d">设备/存储页</button>' : ''}
+          </div>
+
+          ${hasCircuit ? `
+            <div class="gt3d-row" style="align-items:center">
+              <span>编程电路编号</span>
+              <span style="display:flex;gap:6px;align-items:center">
+                <input id="gt3d-m-circuit" type="number" min="0" max="24" value="${rawNode!.config.circuit}" style="width:68px;background:#0c1015;color:#eef3fa;border:1px solid #2b3644;border-radius:4px;padding:3px 6px" />
+                <button class="gt3d-btn" id="gt3d-m-circuit-apply">应用</button>
+              </span>
+            </div>
+          ` : ''}
+
+          ${fluidSlots.length ? `
+            <div class="gt3d-sec" style="margin-top:0">
+              <h4>流体缓冲</h4>
+              ${fluidSlots.map(([k, v]) => `<div class="gt3d-row"><span>${this.itemLabel(k)}</span><span>${Math.round(v)} mB</span></div>`).join('')}
+            </div>
+          ` : ''}
+
+          <div class="gt3d-sec" style="margin-top:0">
+            <h4>物品缓冲（${itemSlots.length} 种）</h4>
+            ${itemSlots.length ? `<div class="gt3d-slot-grid">${itemSlots.map(([k, v]) => `
+              <div class="gt3d-slot" title="${this.itemLabel(k)}">
+                ${this.bridge.itemImage ? this.bridge.itemImage(k) : ''}
+                <span class="sn">${this.itemLabel(k)}</span>
+                <span class="sq">${Math.round(v)}</span>
+              </div>
+            `).join('')}</div>` : '<div class="gt3d-hint" style="margin:0">空</div>'}
+          </div>
+
+          ${filterablePorts.length && this.bridge.filterDialog ? `
+            <div class="gt3d-sec" style="margin-top:0">
+              <h4>端口过滤（点击打开原版过滤弹窗）</h4>
+              <div class="gt3d-port-list">${filterablePorts.slice(0, 12).map(p => `
+                <button class="gt3d-port-chip" data-pkey="${p.key}">${p.kind === 'item' ? '物品' : (p.fluid ? this.itemLabel(p.fluid) : '流体')} · ${p.direction === 'in' ? '入口' : '出口'} (${p.key})</button>
+              `).join('')}</div>
+            </div>
+          ` : ''}
+        </div>
+      </div>
+    `;
+
+    this.modalEl.querySelector('#gt3d-m-close')?.addEventListener('click', () => this.closeNodeModal());
+    this.modalEl.querySelector('#gt3d-m-pause')?.addEventListener('click', () => {
+      const paused = liveTogglePause(this.bridge, id);
+      this.syncLiveState();
+      this.renderNodeModal();
+      this.toast(paused ? '已暂停' : '已启动', 'info');
+    });
+    this.modalEl.querySelector('#gt3d-m-input')?.addEventListener('click', () => {
+      this.openNativeDialog(() => this.bridge.machineInputDialog?.(id));
+    });
+    this.modalEl.querySelector('#gt3d-m-recipe')?.addEventListener('click', () => {
+      this.openNativeDialog(() => {
+        if (this.bridge.factoryRecipePicker) this.bridge.factoryRecipePicker(id, false, false);
+        else this.bridge.recipeDialog?.(id);
+      });
+    });
+    this.modalEl.querySelector('#gt3d-m-cfg')?.addEventListener('click', () => {
+      this.openNativeDialog(() => this.bridge.configDialog?.(id));
+    });
+    this.modalEl.querySelector('#gt3d-m-drawer')?.addEventListener('click', () => {
+      this.openNativeDialog(() => this.bridge.drawerUpgradeDialog?.(id));
+    });
+    this.modalEl.querySelector('#gt3d-m-board2d')?.addEventListener('click', () => {
+      this.close();
+      focusBoard2D(this.bridge, id);
+    });
+    this.modalEl.querySelector('#gt3d-m-2d')?.addEventListener('click', () => {
+      this.close();
+      this.bridge.focusEntity?.(id);
+    });
+    this.modalEl.querySelector('#gt3d-m-circuit-apply')?.addEventListener('click', () => {
+      const inp = this.modalEl?.querySelector('#gt3d-m-circuit') as HTMLInputElement | null;
+      const val = Number(inp?.value);
+      if (!Number.isInteger(val) || val < 0 || val > 24) { this.toast('电路号须在 0–24 之间', 'err'); return; }
+      this.bridge.attempt(() => {
+        if (this.bridge.Game.setCircuit) this.bridge.Game.setCircuit(id, val);
+        else if (rawNode?.config) rawNode.config.circuit = val;
+      });
+      this.toast(`已设置编程电路 #${val}`, 'ok');
+      this.renderNodeModal();
+    });
+    this.modalEl.querySelectorAll<HTMLButtonElement>('[data-pkey]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.openNativeDialog(() => this.bridge.filterDialog?.(id, btn.dataset.pkey!));
+      });
+    });
+  }
+
   private renderDimButtons(): void {
     if (!this.scene) return;
     this.dimsEl.innerHTML = this.scene.dims.map(d =>
@@ -790,10 +1000,12 @@ export class GtIdle3DWidget {
         ${nm.lastRecipe ? `<div class="gt3d-sub" style="margin-top:4px;word-break:break-all">配方：${nm.lastRecipe}</div>` : ''}
       </div>
       <div class="gt3d-actions">
+        <button class="gt3d-btn" id="gt3d-act-modal">打开详情窗</button>
         <button class="gt3d-btn" id="gt3d-act-move">${this.movingId === m.id ? '点地图放下…' : '移动'}</button>
         ${isDevice ? `<button class="gt3d-btn" id="gt3d-act-pause">${rawDev?.paused ? '启动' : '暂停'}</button>` : ''}
         ${this.bridge.configDialog ? '<button class="gt3d-btn" id="gt3d-act-cfg">原版配置</button>' : ''}
-        ${this.bridge.focusEntity ? '<button class="gt3d-btn" id="gt3d-act-2d">切到2D定位</button>' : ''}
+        <button class="gt3d-btn" id="gt3d-act-board2d" title="切换到 工厂/连接 2D 画布并居中选中该卡片">2D连接画布</button>
+        ${this.bridge.focusEntity ? '<button class="gt3d-btn" id="gt3d-act-2d" title="切换到 工厂/设备 或 库存/容器 列表定位">设备/存储页</button>' : ''}
       </div>
       ${itemRows.length ? `<div class="gt3d-sec"><h4>物品</h4>${itemRows.map(([k, v]) => `<div class="gt3d-row"><span>${this.itemLabel(k)}</span><span>${Math.round(v)}</span></div>`).join('')}</div>` : ''}
       ${fluidRows.length ? `<div class="gt3d-sec"><h4>流体</h4>${fluidRows.map(([k, v]) => `<div class="gt3d-row"><span>${this.itemLabel(k)}</span><span>${Math.round(v)} mB</span></div>`).join('')}</div>` : ''}
@@ -825,9 +1037,15 @@ export class GtIdle3DWidget {
       this.syncLiveState();
       this.toast(paused ? '已暂停机器' : '已启动机器', 'info');
     });
+    this.inspectorEl.querySelector('#gt3d-act-modal')?.addEventListener('click', () => {
+      this.openNodeModal(m.id);
+    });
     this.inspectorEl.querySelector('#gt3d-act-cfg')?.addEventListener('click', () => {
+      this.openNativeDialog(() => this.bridge.configDialog?.(m.id));
+    });
+    this.inspectorEl.querySelector('#gt3d-act-board2d')?.addEventListener('click', () => {
       this.close();
-      this.bridge.configDialog?.(m.id);
+      focusBoard2D(this.bridge, m.id);
     });
     this.inspectorEl.querySelector('#gt3d-act-2d')?.addEventListener('click', () => {
       this.close();

@@ -6,7 +6,7 @@
   "description": "单层等距 3D 重工厂放置游戏",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/build-userscript.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -18,19 +18,37 @@ export interface GtIdleLiveBridge {
     save: () => unknown;
     setDimension?: (dim: string) => void;
     dimensions?: () => { id: string; name: string }[];
+    energyCapacity?: (d: unknown) => number;
+    setCircuit?: (id: string, n: number) => unknown;
+    setAutoRecipe?: (id: string, on: boolean) => unknown;
+    autoRecipeEnabled?: (d: unknown) => boolean;
+    containerNumber?: (d: unknown) => number | string;
+    takeFromMachine?: (id: string, side: string, item: string, count?: number) => unknown;
+    transfer?: (from: string, to: string, item: string, count: number, dim?: string) => unknown;
   };
   ui: {
     dim: string;
     tab?: string;
     factorySub?: string;
+    boardExpanded?: boolean;
+    selectedPort?: unknown;
     [k: string]: unknown;
   };
-  ITEMS: Record<string, { name?: string; [k: string]: unknown }>;
+  ITEMS: Record<string, { name?: string; container?: boolean; device?: boolean; volume?: number; voltage?: number; [k: string]: unknown }>;
   render: () => void;
   attempt: (fn: () => unknown) => unknown;
   notify?: (msg: string) => void;
   configDialog?: (id: string) => void;
   focusEntity?: (id: string) => void;
+  camera?: () => { x: number; y: number; z: number };
+  applyCamera?: () => unknown;
+  BoardTools?: { select?: (ids: string[]) => void };
+  recipeDialog?: (id: string) => void;
+  factoryRecipePicker?: (id: string, edit?: boolean, group?: boolean) => void;
+  machineInputDialog?: (id: string) => void;
+  filterDialog?: (id: string, key: string) => void;
+  drawerUpgradeDialog?: (id: string) => void;
+  itemImage?: (id: string) => string;
 }
 
 declare global {
@@ -49,7 +67,6 @@ export function probeGtIdleBridge(): GtIdleLiveBridge | null {
     return window.__GTIDLE_3D_BRIDGE__;
   }
 
-  // 在页面上下文注入一次性探针，把顶层 const/let 词法绑定暴露到 window.__GTIDLE_3D_BRIDGE__
   try {
     const s = document.createElement('script');
     s.textContent = `(function(){
@@ -64,6 +81,15 @@ export function probeGtIdleBridge(): GtIdleLiveBridge | null {
             notify: typeof notify === 'function' ? notify : undefined,
             configDialog: typeof configDialog === 'function' ? configDialog : undefined,
             focusEntity: typeof focusEntity === 'function' ? focusEntity : undefined,
+            camera: typeof camera === 'function' ? camera : undefined,
+            applyCamera: typeof applyCamera === 'function' ? applyCamera : undefined,
+            BoardTools: typeof BoardTools !== 'undefined' ? BoardTools : undefined,
+            recipeDialog: typeof recipeDialog === 'function' ? recipeDialog : undefined,
+            factoryRecipePicker: typeof factoryRecipePicker === 'function' ? factoryRecipePicker : undefined,
+            machineInputDialog: typeof machineInputDialog === 'function' ? machineInputDialog : undefined,
+            filterDialog: typeof filterDialog === 'function' ? filterDialog : undefined,
+            drawerUpgradeDialog: typeof drawerUpgradeDialog === 'function' ? drawerUpgradeDialog : undefined,
+            itemImage: typeof itemImage === 'function' ? itemImage : undefined,
           };
         }
       } catch (e) {}
@@ -71,26 +97,7 @@ export function probeGtIdleBridge(): GtIdleLiveBridge | null {
     (document.head || document.documentElement).appendChild(s);
     s.remove();
   } catch {
-    // ignore CSP edge case, try direct indirect eval as fallback
-    try {
-      const fn = (0, eval)(`(function(){
-        if (typeof Game !== 'undefined' && Game && Game.state) {
-          return {
-            Game, ui: typeof ui !== 'undefined' ? ui : { dim: 'overworld' },
-            ITEMS: typeof ITEMS !== 'undefined' ? ITEMS : {},
-            render: typeof render === 'function' ? render : function(){},
-            attempt: typeof attempt === 'function' ? attempt : function(f){ return f(); },
-            notify: typeof notify === 'function' ? notify : undefined,
-            configDialog: typeof configDialog === 'function' ? configDialog : undefined,
-            focusEntity: typeof focusEntity === 'function' ? focusEntity : undefined,
-          };
-        }
-        return null;
-      })()`);
-      if (fn) window.__GTIDLE_3D_BRIDGE__ = fn;
-    } catch {
-      /* not ready yet */
-    }
+    /* fallback */
   }
 
   return window.__GTIDLE_3D_BRIDGE__?.Game?.state ? window.__GTIDLE_3D_BRIDGE__ : null;
@@ -115,6 +122,35 @@ export function waitForGtIdleBridge(timeoutMs = 20000): Promise<GtIdleLiveBridge
   });
 }
 
+/**
+ * 真正的「切到 2D 连接画布定位」：
+ * 切换到 工厂 -> 连接 视图，展开画布，把 2D 相机平滑居中到该卡片坐标并高亮选中。
+ */
+export function focusBoard2D(bridge: GtIdleLiveBridge, nodeId: string): boolean {
+  const node = bridge.Game.node(nodeId) as { id: string; dim: string } | null;
+  if (!node) return false;
+  bridge.ui.dim = node.dim;
+  bridge.ui.tab = 'factory';
+  bridge.ui.factorySub = '连接';
+  bridge.ui.boardExpanded = true;
+  bridge.ui.selectedPort = null;
+  bridge.Game.setDimension?.(node.dim);
+  bridge.render();
+
+  const p = bridge.Game.state.positions?.[`connection:${node.dim}:${node.id}`];
+  const frame = document.querySelector('.board-scroll') as HTMLElement | null;
+  if (p && frame && bridge.camera && bridge.applyCamera) {
+    const cam = bridge.camera();
+    const z = Math.max(0.55, Math.min(1, (frame.clientWidth - 40) / (p.w || 300)));
+    cam.z = z;
+    cam.x = (frame.clientWidth - (p.w || 300) * z) / 2 - p.x * z;
+    cam.y = Math.max(80, (frame.clientHeight - (p.h || 480) * z) / 2) - p.y * z;
+    bridge.applyCamera();
+  }
+  bridge.BoardTools?.select?.([node.id]);
+  return true;
+}
+
 /** 根据两端可用端口自动为 GTIdle 的 Game.connect 挑选兼容端口并执行连接 */
 export function liveConnect(
   bridge: GtIdleLiveBridge,
@@ -131,7 +167,6 @@ export function liveConnect(
       const aPorts = Game.ports(fromId).filter(p => p.kind === kind && p.direction === 'out');
       const bPorts = Game.ports(toId).filter(p => p.kind === kind && p.direction === 'in');
       if (kind === 'pipe') {
-        // 流体按介质匹配，找不到再回退任意口
         const match = aPorts.find(ap => bPorts.some(bp => !ap.fluid || !bp.fluid || ap.fluid === bp.fluid));
         if (match) {
           fromPort = match.key;

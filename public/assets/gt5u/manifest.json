@@ -55,6 +55,46 @@
     "mc_bench": {
       "side": "mc_bench_side.png",
       "top": "mc_bench_top.png"
+    },
+    "mc_obsidian": {
+      "side": "mc_obsidian.png",
+      "top": "mc_obsidian.png"
+    },
+    "mc_garden_portal": {
+      "side": "mc_garden_portal_side.png",
+      "top": "mc_leaves_oak.png"
+    },
+    "mc_drawer": {
+      "side": "mc_drawer_side.png",
+      "top": "mc_drawer_side.png"
+    },
+    "mc_gold_tank": {
+      "side": "mc_gold_tank.png",
+      "top": "mc_gold_block.png"
+    },
+    "mc_glass_tank": {
+      "side": "mc_glass_tank.png",
+      "top": "mc_glass_tank.png"
+    },
+    "mc_cauldron": {
+      "side": "mc_cauldron_side.png",
+      "top": "mc_cauldron_top.png"
+    },
+    "mc_trash_item": {
+      "side": "mc_trash_item.png",
+      "top": "mc_trash_item.png"
+    },
+    "mc_trash_fluid": {
+      "side": "mc_trash_fluid.png",
+      "top": "mc_trash_fluid.png"
+    },
+    "mc_beehouse": {
+      "side": "mc_beehouse.png",
+      "top": "mc_planks_oak.png"
+    },
+    "mc_oak": {
+      "side": "mc_planks_oak.png",
+      "top": "mc_planks_oak.png"
     }
   },
   "machines": {
@@ -484,6 +524,97 @@
       "frontActive": null,
       "top": "mc_bench_top.png",
       "topActive": null
+    },
+    "mc_nether_portal": {
+      "casing": "mc_obsidian",
+      "front": "mc_nether_portal_front.png",
+      "frontActive": null,
+      "top": "mc_obsidian.png",
+      "topActive": null
+    },
+    "mc_garden_portal": {
+      "casing": "mc_garden_portal",
+      "front": "mc_garden_portal_front.png",
+      "frontActive": null,
+      "top": "mc_leaves_oak.png",
+      "topActive": null
+    },
+    "mc_drawer_1": {
+      "casing": "mc_drawer",
+      "front": "mc_drawer_1_front.png",
+      "frontActive": null,
+      "top": "mc_drawer_side.png",
+      "topActive": null
+    },
+    "mc_drawer_2": {
+      "casing": "mc_drawer",
+      "front": "mc_drawer_2_front.png",
+      "frontActive": null,
+      "top": "mc_drawer_side.png",
+      "topActive": null
+    },
+    "mc_drawer_4": {
+      "casing": "mc_drawer",
+      "front": "mc_drawer_4_front.png",
+      "frontActive": null,
+      "top": "mc_drawer_side.png",
+      "topActive": null
+    },
+    "mc_gold_tank": {
+      "casing": "mc_gold_tank",
+      "front": "mc_gold_tank.png",
+      "frontActive": null,
+      "top": "mc_gold_block.png",
+      "topActive": null
+    },
+    "mc_glass_tank": {
+      "casing": "mc_glass_tank",
+      "front": "mc_glass_tank.png",
+      "frontActive": null,
+      "top": "mc_glass_tank.png",
+      "topActive": null
+    },
+    "mc_cauldron": {
+      "casing": "mc_cauldron",
+      "front": "mc_cauldron_side.png",
+      "frontActive": null,
+      "top": "mc_cauldron_top.png",
+      "topActive": null
+    },
+    "mc_trash_item": {
+      "casing": "mc_trash_item",
+      "front": "mc_trash_item.png",
+      "frontActive": null,
+      "top": "mc_trash_item.png",
+      "topActive": null
+    },
+    "mc_trash_fluid": {
+      "casing": "mc_trash_fluid",
+      "front": "mc_trash_fluid.png",
+      "frontActive": null,
+      "top": "mc_trash_fluid.png",
+      "topActive": null
+    },
+    "mc_beehouse": {
+      "casing": "mc_beehouse",
+      "front": "mc_beehouse.png",
+      "frontActive": null,
+      "top": "mc_planks_oak.png",
+      "topActive": null
+    },
+    "mc_pattern_chest": {
+      "casing": "mc_chest",
+      "front": "mc_pattern_chest.png",
+      "frontActive": null,
+      "top": "mc_chest_top.png",
+      "topActive": null
+    },
+    "mc_tinker_table": {
+      "casing": "mc_oak",
+      "front": "mc_bench_side.png",
+      "frontActive": null,
+      "top": "mc_bench_top.png",
+      "topActive": null
     }
   },
   "multiblocks": {
@@ -520,6 +651,11 @@
       "all": "mb_tank_body.png",
       "body": "mb_tank_body2.png",
       "overlay": "mb_tank_ov.png"
+    },
+    "mc_smeltery": {
+      "all": "mc_seared_ctrl.png",
+      "body": "mc_seared_brick.png",
+      "active": "mc_seared_ctrl.png"
     }
   },
   "pipes": {
