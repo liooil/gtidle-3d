@@ -113,6 +113,22 @@ src/
 - **路由不做增量**：拓扑一变就按 wire.id 顺序全量重算，确定性、无幽灵弯。
 - **夹层（z = -1）不是楼层**：只是管线夹层，不改变单层玩法。
 
+## Tampermonkey 油猴插件（直接寄生在原版 GTIdle 上）
+
+可以把本项目的 3D 工厂渲染 + 3D 体积布线 + 交互编辑器打包成**单个零外链油猴脚本**（内联 512×512 GT5U+MC 预烘焙图集，约 250 KB），直接运行在 B 站线上版 GTIdle 或本地离线版 `classic.html` 上：
+
+```bash
+npm run bake:atlas        # 如更新了 public/assets/gt5u 贴图，重新预烘焙内联图集
+npm run build:userscript  # 产出 dist/gtidle-3d.user.js
+```
+
+安装后打开 GTIdle，点击右下角 **「3D 工厂视图」** 或按 `F9` 打开常驻 3D 工作层：
+- **实时同步**：每 250ms 同步活体 `Game.state` 的机器状态、进度、物品/流体缓冲、连线与维度；
+- **无损编辑**：`4` 移动机器（3D 坐标独立存于 `localStorage`，不破坏原版 2D 卡片布局）、`3` 直接调用原版 `Game.connect` / `Game.disconnect` 拉线断线；
+- **原版双向联动**：右侧面板直接支持 **暂停/启动**、一键打开 **原版配置弹窗**、以及 **切回 2D 定位**。
+
+![油猴插件在原版 GTIdle 上实时运行的 3D 视图](docs/assets/userscript-3d-live.png)
+
 ## GTIdle 存档 3D 渲染器 / 编辑器
 
 点击顶栏 **「导入 GTIdle」** 可直接导入《放置格雷 GTIdle》导出的 JSON 存档，将所有维度的工厂拓扑还原为 3D 等距视图：

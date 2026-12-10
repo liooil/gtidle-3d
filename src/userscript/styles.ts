@@ -1,0 +1,213 @@
+/** 隔离前缀 gt3d-* 的内联样式，避免污染宿主 GTIdle 的 CSS */
+export const USERSCRIPT_CSS = `
+.gt3d-fab {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 99990;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1px solid #3c4d60;
+  background: linear-gradient(180deg, #1b2430, #121820);
+  color: #eef3fa;
+  font: 600 13px/1 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.55);
+  transition: transform 0.12s, border-color 0.12s, background 0.12s;
+}
+.gt3d-fab:hover {
+  transform: translateY(-1px);
+  border-color: #e0a13c;
+  background: linear-gradient(180deg, #243040, #171f2a);
+}
+.gt3d-fab b { color: #e0a13c; }
+.gt3d-fab kbd {
+  font: 10px ui-monospace, Consolas, monospace;
+  color: #8b98aa;
+  border: 1px solid #324050;
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+
+.gt3d-shell {
+  position: fixed;
+  inset: 0;
+  z-index: 99995;
+  display: none;
+  grid-template-columns: 230px 1fr 310px;
+  grid-template-rows: 44px 1fr 56px;
+  grid-template-areas:
+    "top top top"
+    "left stage right"
+    "bottom bottom bottom";
+  background: #0b0d10;
+  color: #d6dce6;
+  font: 13px/1.45 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  user-select: none;
+}
+.gt3d-shell.open { display: grid; }
+.gt3d-shell * { box-sizing: border-box; }
+
+.gt3d-top {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  background: linear-gradient(180deg, #161b22, #101419);
+  border-bottom: 1px solid #262d38;
+}
+.gt3d-brand { font-weight: 700; letter-spacing: 0.1em; font-size: 14px; color: #eef2f8; }
+.gt3d-brand span { color: #e0a13c; }
+.gt3d-stat {
+  font: 11.5px ui-monospace, Consolas, monospace;
+  color: #8994a5;
+  padding: 3px 8px;
+  border: 1px solid #262d38;
+  border-radius: 4px;
+  background: #0e1216;
+}
+.gt3d-stat b { color: #e2e8f0; }
+.gt3d-spacer { flex: 1; }
+
+.gt3d-btn {
+  font: inherit;
+  font-size: 12px;
+  color: #d6dce6;
+  background: #1b212a;
+  border: 1px solid #2a3340;
+  border-radius: 4px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.gt3d-btn:hover { background: #242d39; border-color: #3f4e60; }
+.gt3d-btn.active { background: #293848; border-color: #e0a13c; color: #fff; }
+.gt3d-btn.ov-active { background: #233344; border-color: #4aa8d8; color: #e8f6ff; }
+.gt3d-btn.danger { border-color: #633131; color: #f2a8a8; }
+.gt3d-btn.danger:hover { background: #3b1c1c; }
+.gt3d-shell kbd {
+  font: 10px ui-monospace, Consolas, monospace;
+  color: #8793a4;
+  border: 1px solid #2e3947;
+  border-radius: 3px;
+  padding: 0 3px;
+  margin-left: 3px;
+}
+
+.gt3d-left, .gt3d-right {
+  background: #14181e;
+  border-right: 1px solid #262d38;
+  overflow-y: auto;
+  padding: 10px;
+}
+.gt3d-right { border-right: none; border-left: 1px solid #262d38; }
+.gt3d-title {
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  color: #7e8798;
+  text-transform: uppercase;
+  margin: 4px 0 7px;
+}
+.gt3d-minimap {
+  width: 100%;
+  height: auto;
+  border: 1px solid #262d38;
+  border-radius: 4px;
+  background: #080a0d;
+  cursor: pointer;
+}
+.gt3d-hint { font-size: 11px; color: #6c7686; margin: 5px 0 10px; }
+
+.gt3d-list { display: flex; flex-direction: column; gap: 5px; }
+.gt3d-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 7px;
+  border-radius: 3px;
+  background: #191f27;
+  border-left: 2px solid #4aa8d8;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.gt3d-item.warn { border-left-color: #e0a13c; }
+.gt3d-item:hover { background: #212a36; }
+.gt3d-item .cnt { margin-left: auto; font: 10.5px ui-monospace, Consolas, monospace; color: #8c98a8; }
+
+.gt3d-stage {
+  grid-area: stage;
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 40%, #141a22 0%, #080a0d 78%);
+}
+.gt3d-gl { display: block; width: 100%; height: 100%; }
+.gt3d-badge {
+  position: absolute;
+  left: 12px;
+  top: 10px;
+  padding: 3px 9px;
+  border-radius: 3px;
+  background: rgba(10, 12, 16, 0.78);
+  border: 1px solid #2a3340;
+  font-size: 11.5px;
+  color: #a9b6c7;
+  pointer-events: none;
+}
+.gt3d-toasts {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: flex-end;
+  pointer-events: none;
+}
+.gt3d-toast {
+  background: rgba(20, 25, 32, 0.95);
+  border: 1px solid #2b3542;
+  border-left: 3px solid #e0a13c;
+  padding: 5px 11px;
+  border-radius: 3px;
+  font-size: 12px;
+}
+.gt3d-toast.ok { border-left-color: #4fc98a; }
+.gt3d-toast.err { border-left-color: #e05a5a; }
+
+.gt3d-bottom {
+  grid-area: bottom;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  background: #101419;
+  border-top: 1px solid #262d38;
+  overflow-x: auto;
+}
+.gt3d-group { display: flex; align-items: center; gap: 5px; flex: none; }
+.gt3d-sep { width: 1px; height: 22px; background: #262d38; flex: none; }
+
+.gt3d-sec { border-top: 1px solid #262d38; padding-top: 8px; margin-top: 8px; }
+.gt3d-sec h4 { margin: 0 0 6px; font-size: 10.5px; letter-spacing: 0.14em; color: #7e8798; text-transform: uppercase; }
+.gt3d-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 2px 0; }
+.gt3d-row span:last-child { font-family: ui-monospace, Consolas, monospace; color: #b9c3d1; }
+.gt3d-wire {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  background: #12171d;
+  border: 1px solid #252d38;
+  border-radius: 3px;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.gt3d-wire:hover { border-color: #4a6680; background: #18212b; }
+.gt3d-wire-meta { flex: 1; min-width: 0; }
+.gt3d-sub { font: 10.5px ui-monospace, Consolas, monospace; color: #7e8798; }
+.gt3d-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.gt3d-actions .gt3d-btn { text-align: center; white-space: nowrap; }
+`;

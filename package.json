@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "assets": "node scripts/fetch-assets.mjs"
+    "assets": "node scripts/fetch-assets.mjs",
+    "bake:atlas": "node scripts/bake-atlas.mjs",
+    "build:userscript": "node scripts/build-userscript.mjs"
   },
   "devDependencies": {
     "playwright-core": "^1.65.2",

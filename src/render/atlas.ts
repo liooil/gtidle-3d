@@ -164,6 +164,23 @@ export class Atlas {
     this.tmp.height = TILE;
   }
 
+  /** 从预烘焙的 PNG Data URL + UV 表直接构建图集（油猴单文件版，零网络请求） */
+  static async fromBaked(baked: { size: number; dataUrl: string; uv: Record<string, [number, number, number, number]> }): Promise<Atlas> {
+    const atlas = new Atlas();
+    atlas.canvas.width = baked.size;
+    atlas.canvas.height = baked.size;
+    const img = await atlas.loadImage(baked.dataUrl);
+    if (img) {
+      atlas.ctx.imageSmoothingEnabled = false;
+      atlas.ctx.clearRect(0, 0, baked.size, baked.size);
+      atlas.ctx.drawImage(img, 0, 0, baked.size, baked.size);
+    }
+    for (const [k, v] of Object.entries(baked.uv)) {
+      atlas.uv.set(k, v);
+    }
+    return atlas;
+  }
+
   /** 载入 GT5U 素材并合成图集；素材缺失时退化为纯程序化图集 */
   static async load(base = '/assets/gt5u/'): Promise<Atlas> {
     const atlas = new Atlas();
