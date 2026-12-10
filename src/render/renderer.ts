@@ -191,6 +191,7 @@ export class Renderer {
   private shadowQuads = 0;
   private structures: GLBuf | null = null;
   private pipes: GLBuf | null = null;
+  private highlightPipes: GLBuf | null = null;
   private markers: GLBuf | null = null;
   private ghostBuf: GLBuf | null = null;
   private cursorBuf: GLBuf | null = null;
@@ -444,6 +445,16 @@ export class Renderer {
     }
     this.quadCount += this.shadowQuads;
 
+    // ── 选中态关联拓扑：找出与选中机器直接相连的所有对端机器 ──
+    const connectedPeers = new Set<string>();
+    const hasSelection = !!this.selectedId;
+    if (this.selectedId) {
+      for (const w of s.wires) {
+        if (w.a === this.selectedId) connectedPeers.add(w.b);
+        else if (w.b === this.selectedId) connectedPeers.add(w.a);
+      }
+    }
+
     // ── 建筑 ──
     const sb = new MeshBuilder();
     const ghostB = new MeshBuilder();
@@ -459,7 +470,12 @@ export class Renderer {
         ghostB.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, [0.16, 0.2, 0.26], 0, rot);
         continue;
       }
-      let tint: [number, number, number] = m.id === this.selectedId ? [1.22, 1.22, 1.06] : [1, 1, 1];
+      let tint: [number, number, number] =
+        m.id === this.selectedId
+          ? [1.26, 1.24, 1.05]
+          : connectedPeers.has(m.id)
+            ? [1.1, 1.13, 1.18]
+            : [1, 1, 1];
       if (this.overlay === 'power') {
         tint = def.isPowerNode ? (m.status === 'no-power' ? [1.1, 0.55, 0.55] : [1.05, 1.12, 1.2]) : [0.42, 0.45, 0.5];
       } else if (this.overlay === 'fluid') {
@@ -523,47 +539,66 @@ export class Renderer {
     this.ghostBuf = this.upload(this.ghostBuf, ghostB.data, ghostB.count);
     this.quadCount += (sb.count + ghostB.count) / 6;
 
-    // ── 管线（真实 3D 体积方管 + 弯头接头 + 机器端口接驳 + 夹层/空中立体跨越）──
+    // ── 管线（真实 3D 体积方管 + 弯头接头 + 选中机器关联连线高亮 + 透视穿透层）──
     const pb = new MeshBuilder();
+    const hpb = new MeshBuilder(); // 关联/悬停高亮管线（额外做一层浅透视叠加，被遮挡或走地下也能一眼看清）
     const pipeHalfOf = (medium: string): number =>
       medium === 'power' ? 0.085 : medium === 'fluid' ? 0.135 : 0.12;
+
+    const HIGHLIGHT_COLOR: Record<string, [number, number, number]> = {
+      item: [1.0, 0.84, 0.32],
+      fluid: [0.42, 0.9, 1.0],
+      power: [1.0, 0.48, 0.96],
+    };
 
     for (const w of s.wires) {
       const path = paths[w.id] ?? [];
       if (!path.length) continue;
 
       const isTripped = !!w.tripped;
-      const isHighlighted = w.id === this.highlightedWire;
+      const isHoverWire = w.id === this.highlightedWire;
+      const isSelectedWire = hasSelection && (w.a === this.selectedId || w.b === this.selectedId);
+      const isEmphasized = isHoverWire || isSelectedWire;
       const ovMatch = this.overlay === 'normal' || this.overlay === w.medium;
+
       let col: [number, number, number] = isTripped
         ? [1.0, 0.28, 0.28]
-        : isHighlighted
-          ? [0.55, 0.95, 1.0]
-          : (PIPE_COLOR[w.medium] ?? [1, 1, 1]);
-      if (!ovMatch && !isHighlighted && !isTripped) {
-        col = [col[0] * 0.28, col[1] * 0.28, col[2] * 0.28];
-      } else if (this.overlay !== 'normal' && ovMatch && !isTripped) {
-        col = [Math.min(1.2, col[0] * 1.28), Math.min(1.2, col[1] * 1.28), Math.min(1.2, col[2] * 1.28)];
-      }
-      const pipeTex = (isTripped || isHighlighted) ? '__white' : `pipe:${w.medium}`;
-      const uv = this.atlas.uvOf(pipeTex);
-      const r = pipeHalfOf(w.medium);
+        : isHoverWire
+          ? [0.65, 1.0, 1.0]
+          : isSelectedWire
+            ? (HIGHLIGHT_COLOR[w.medium] ?? [1.0, 0.92, 0.55])
+            : (PIPE_COLOR[w.medium] ?? [1, 1, 1]);
 
-      // 整条线只含地下段且当前非夹层视图时隐藏；若同时有地上与地下段，地面段正常画，地下段仅夹层视图可见
+      if (!isEmphasized && !isTripped) {
+        if (!ovMatch) {
+          col = [col[0] * 0.25, col[1] * 0.25, col[2] * 0.25];
+        } else if (hasSelection) {
+          // 选中某台机器时压暗无关管线，让关联拓扑瞬间跳出来
+          col = [col[0] * 0.34, col[1] * 0.34, col[2] * 0.34];
+        } else if (this.overlay !== 'normal' && ovMatch) {
+          col = [Math.min(1.2, col[0] * 1.28), Math.min(1.2, col[1] * 1.28), Math.min(1.2, col[2] * 1.28)];
+        }
+      }
+
+      const pipeTex = (isTripped || isHoverWire) ? '__white' : `pipe:${w.medium}`;
+      const uv = this.atlas.uvOf(pipeTex);
+      const r = pipeHalfOf(w.medium) * (isHoverWire ? 1.22 : isSelectedWire ? 1.12 : 1.0);
+      const targetBuf = isEmphasized ? hpb : pb;
+      const showUnderground = this.mezzanine || isEmphasized;
+
       const drawSeg = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => {
-        if (!this.mezzanine && z0 < 0 && z1 < 0) return;
-        const cz0 = !this.mezzanine && z0 < 0 ? 0.02 : z0 + 0.5;
-        const cz1 = !this.mezzanine && z1 < 0 ? 0.02 : z1 + 0.5;
+        if (!showUnderground && z0 < 0 && z1 < 0) return;
+        const cz0 = !showUnderground && z0 < 0 ? 0.02 : z0 + 0.5;
+        const cz1 = !showUnderground && z1 < 0 ? 0.02 : z1 + 0.5;
         const minX = Math.min(x0, x1) + 0.5 - r;
         const maxX = Math.max(x0, x1) + 0.5 + r;
         const minY = Math.min(y0, y1) + 0.5 - r;
         const maxY = Math.max(y0, y1) + 0.5 + r;
         const minZ = Math.min(cz0, cz1) - r;
         const maxZ = Math.max(cz0, cz1) + r;
-        pb.prism(minX, minY, minZ, maxX, maxY, maxZ, uv, col);
+        targetBuf.prism(minX, minY, minZ, maxX, maxY, maxZ, uv, col);
       };
 
-      // 管段主体
       if (path.length === 1) {
         const [x, y, z] = path[0];
         drawSeg(x, y, z, x, y, z);
@@ -575,19 +610,19 @@ export class Renderer {
         }
       }
 
-      // 拐点/垂直起落点加一圈略粗的接头法兰（让 3D 转折和立交层次一目了然）
+      // 拐点/垂直起落点加一圈接头法兰
       const jr = r + 0.03;
       for (let i = 1; i < path.length - 1; i++) {
         const [jx, jy, jz] = path[i];
-        if (!this.mezzanine && jz < 0) continue;
-        pb.prism(
+        if (!showUnderground && jz < 0) continue;
+        targetBuf.prism(
           jx + 0.5 - jr, jy + 0.5 - jr, jz + 0.5 - jr,
           jx + 0.5 + jr, jy + 0.5 + jr, jz + 0.5 + jr,
-          uv, [Math.min(1.2, col[0] * 1.12), Math.min(1.2, col[1] * 1.12), Math.min(1.2, col[2] * 1.12)],
+          uv, [Math.min(1.25, col[0] * 1.12), Math.min(1.25, col[1] * 1.12), Math.min(1.25, col[2] * 1.12)],
         );
       }
 
-      // 端口短接：从起点/终点体素垂直插入相邻机器的对应面（消除 0.5 格悬空）
+      // 端口短接
       const aM = s.machines.find(m => m.id === w.a);
       const bM = s.machines.find(m => m.id === w.b);
       const drawPortStub = (m: Machine | undefined, cell: Cell | undefined) => {
@@ -595,8 +630,7 @@ export class Renderer {
         const def = resolveVisual(m);
         if (!def) return;
         const [cx, cy, cz] = cell;
-        if (!this.mezzanine && cz < 0) return;
-        // 找到机器 AABB 上离 cell 中心最近的面点
+        if (!showUnderground && cz < 0) return;
         const px = cx + 0.5, py = cy + 0.5, pz = cz + 0.5;
         const tx = Math.max(m.x, Math.min(m.x + def.w, px));
         const ty = Math.max(m.y, Math.min(m.y + def.d, py));
@@ -604,28 +638,30 @@ export class Renderer {
         const minX = Math.min(px, tx) - r, maxX = Math.max(px, tx) + r;
         const minY = Math.min(py, ty) - r, maxY = Math.max(py, ty) + r;
         const minZ = Math.min(pz, tz) - r, maxZ = Math.max(pz, tz) + r;
-        pb.prism(minX, minY, minZ, maxX, maxY, maxZ, uv, col);
+        targetBuf.prism(minX, minY, minZ, maxX, maxY, maxZ, uv, col);
       };
       drawPortStub(aM, path[0]);
       drawPortStub(bM, path[path.length - 1]);
 
       // 有向流向脉冲方块（沿 3D 路径 a → b 移动）
-      if (w.medium !== 'power' && ovMatch && path.length >= 2) {
-        const pulseCol: [number, number, number] = w.medium === 'fluid' ? [0.78, 0.96, 1.0] : [1.0, 0.92, 0.55];
-        const pr = r * 0.55;
+      if ((w.medium !== 'power' || isEmphasized) && (ovMatch || isEmphasized) && path.length >= 2) {
+        const pulseCol: [number, number, number] = isEmphasized
+          ? [1.0, 1.0, 1.0]
+          : (w.medium === 'fluid' ? [0.78, 0.96, 1.0] : [1.0, 0.92, 0.55]);
+        const pr = r * (isEmphasized ? 0.65 : 0.55);
         for (let i = 0; i < path.length - 1; i++) {
           const [x0, y0, z0] = path[i];
           const [x1, y1, z1] = path[i + 1];
-          if (!this.mezzanine && z0 < 0 && z1 < 0) continue;
+          if (!showUnderground && z0 < 0 && z1 < 0) continue;
           const segLen = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
           if (segLen < 0.8) continue;
-          const step = 3.5;
+          const step = isEmphasized ? 2.5 : 3.5;
           for (let d = (this.flowPhase * step) % step; d < segLen; d += step) {
             const t = d / segLen;
             const px = x0 + 0.5 + (x1 - x0) * t;
             const py = y0 + 0.5 + (y1 - y0) * t;
             const pz = z0 + 0.5 + (z1 - z0) * t + r + 0.025;
-            pb.quad(
+            targetBuf.quad(
               [px - pr, py - pr, pz], [px + pr, py - pr, pz],
               [px + pr, py + pr, pz], [px - pr, py + pr, pz],
               this.atlas.uvOf('__white'), pulseCol, 1.0,
@@ -635,7 +671,8 @@ export class Renderer {
       }
     }
     this.pipes = this.upload(this.pipes, pb.data, pb.count);
-    this.quadCount += pb.count / 6;
+    this.highlightPipes = this.upload(this.highlightPipes, hpb.data, hpb.count);
+    this.quadCount += (pb.count + hpb.count) / 6;
 
     // ── 报警标记 ──
     const mb = new MeshBuilder();
@@ -735,6 +772,7 @@ export class Renderer {
       gl.depthMask(true);
       gl.uniform1f(this.uAlpha, 1);
       if (this.pipes) this.draw(this.pipes);
+      if (this.highlightPipes && this.highlightPipes.count > 0) this.draw(this.highlightPipes);
       if (this.markers) this.draw(this.markers);
     } else {
       gl.uniform1f(this.uAlpha, 1);
@@ -744,6 +782,17 @@ export class Renderer {
       if (this.shadows) this.draw(this.shadows);
       if (this.structures) this.draw(this.structures);
       if (this.pipes) this.draw(this.pipes);
+      if (this.highlightPipes && this.highlightPipes.count > 0) {
+        this.draw(this.highlightPipes);
+        // 被建筑或地板遮住的关联管段画一层半透明透视线，不用虚化机器就能完整追清整条连线
+        gl.depthMask(false);
+        gl.depthFunc(gl.GREATER);
+        gl.uniform1f(this.uAlpha, 0.42);
+        this.draw(this.highlightPipes);
+        gl.depthFunc(gl.LESS);
+        gl.uniform1f(this.uAlpha, 1);
+        gl.depthMask(true);
+      }
       if (this.markers) this.draw(this.markers);
     }
     const cursor = this.cursorBuf;

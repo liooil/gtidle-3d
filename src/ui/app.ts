@@ -393,9 +393,8 @@ export class App {
       return;
     }
     if (!changed) return;
-    this.ghost = this.renderer.occluders(this.activeState(), cell.x, cell.y, m => this.resolveVisual(m));
     this.updateCursor();
-    this.needsRebuild = true;
+    if (this.mode !== 'select') this.needsRebuild = true;
   }
 
   private updateCursor(): void {

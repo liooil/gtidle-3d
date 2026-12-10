@@ -602,9 +602,8 @@ export class GtIdle3DWidget {
     const changed = !cell || !this.hoverCell || cell.x !== this.hoverCell.x || cell.y !== this.hoverCell.y;
     this.hoverCell = cell;
     if (!cell || !changed) return;
-    this.ghost = this.renderer.occluders(this.scene.state, cell.x, cell.y, m => this.resolveVisual(m));
     this.updateCursor();
-    this.needsRebuild = true;
+    if (this.mode !== 'select') this.needsRebuild = true;
   }
 
   private onUp(e: PointerEvent): void {
