@@ -1,5 +1,6 @@
 node_modules/
-dist/
+dist/*
+!dist/gtidle-3d.user.js
 *.log
 .DS_Store
 public/assets/generated/

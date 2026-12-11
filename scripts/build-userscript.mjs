@@ -4,11 +4,13 @@ import { build } from 'vite';
 
 const HEADER = `// ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
-// @namespace    https://greasyfork.org/users/gtidle-3d
+// @namespace    https://github.com/liooil/gtidle-3d
 // @version      0.2.1
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（零内联图片，直接复用页面同源贴图）
-// @author       LiuXi
+// @author       liooil
 // @license      MIT
+// @homepageURL  https://github.com/liooil/gtidle-3d
+// @supportURL   https://github.com/liooil/gtidle-3d/issues
 // @match        https://www.bilibili.com/toy/GTIdle/*
 // @match        https://*.bilibilitoy.com/toy/GTIdle/*
 // @run-at       document-idle
