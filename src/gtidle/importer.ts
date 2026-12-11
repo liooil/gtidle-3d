@@ -1,6 +1,14 @@
-import { CHUNK, chunkOf } from '../sim/grid';
-import type { GameState, Machine, MachineStatus, Medium, Wire } from '../sim/state';
-import { SAVE_VERSION, chunkKey, newMachine } from '../sim/state';
+import {
+  CHUNK_SIZE as CHUNK,
+  chunkKey,
+  chunkOf,
+  createNode,
+  type Medium,
+  type NodeStatus,
+  type SceneData,
+  type SceneNode,
+  type SceneWire,
+} from '../core/types';
 import { specForGtIdle, type GtIdleVisualSpec } from './catalog';
 
 export type LayoutMode = 'preserve' | 'topology';
@@ -75,7 +83,7 @@ export interface GtIdleScene {
   dim: string;
   dims: { id: string; label: string; count: number; edges: number }[];
   layout: LayoutMode;
-  state: GameState;
+  state: SceneData;
   meta: Map<string, GtIdleNodeMeta>;
   /** 格坐标 → GTIdle 画布坐标的线性还原参数，导出时保持比例一致 */
   scale: { originX: number; originY: number; pxPerCellX: number; pxPerCellY: number };
@@ -104,7 +112,7 @@ export function isGtIdleSave(obj: unknown): obj is GtIdleSave {
   return Array.isArray(o.devices) && Array.isArray(o.containers) && Array.isArray(o.edges);
 }
 
-function mapStatus(raw: GtIdleRawDevice | GtIdleRawContainer): MachineStatus {
+function mapStatus(raw: GtIdleRawDevice | GtIdleRawContainer): NodeStatus {
   const s = (raw.status ?? '').trim();
   if ('paused' in raw && raw.paused) return 'off';
   if ('active' in raw && raw.active) return 'running';
@@ -552,19 +560,17 @@ export function buildGtIdleScene(raw: GtIdleSave, dim?: string, layout: LayoutMo
   // 组装兼容 Renderer + Router 的 GameState
   const rawDevMap = new Map(raw.devices.map(d => [d.id, d]));
   const rawContMap = new Map(raw.containers.map(c => [c.id, c]));
-  const machines: Machine[] = placed.map(p => {
+  const nodes: SceneNode[] = placed.map(p => {
     const rawEntity = rawDevMap.get(p.id) ?? rawContMap.get(p.id)!;
-    const m = newMachine(p.id, p.meta.gtType, p.x, p.y, 0);
+    const m = createNode(p.id, p.meta.gtType, p.x, p.y, 0);
     m.status = mapStatus(rawEntity);
     m.progress = 'progress' in rawEntity && typeof rawEntity.progress === 'number' ? rawEntity.progress : 0;
-    m.inBuf = p.meta.items;
-    m.outBuf = p.meta.fluids;
     return m;
   });
 
   // 边去重（保留不同介质或方向）
   const wireSeen = new Set<string>();
-  const wires: Wire[] = [];
+  const wires: SceneWire[] = [];
   for (const e of dimEdges) {
     const medium = mapMedium(e.kind);
     const key = medium === 'power'
@@ -582,37 +588,25 @@ export function buildGtIdleScene(raw: GtIdleSave, dim?: string, layout: LayoutMo
     });
   }
 
-  const state: GameState = {
-    version: SAVE_VERSION,
-    tick: 0,
-    chunks,
-    machines,
-    wires,
-    inventory: {},
-    veins: [],
-    regions: [],
-    quests: {},
-    stats: { everOwned: {}, produced: {}, powerGenerated: 0, prospects: 0, wired: wires.length, maxSteam: 0 },
-    nextId: 10000,
-  };
+  const state: SceneData = { chunks, nodes, wires };
 
   const stats = computeSceneStats(state, meta);
   return { raw, dim: chosenDim, dims, layout, state, meta, scale, stats };
 }
 
-export function computeSceneStats(state: GameState, meta: Map<string, GtIdleNodeMeta>): GtIdleScene['stats'] {
-  const byId = new Map(state.machines.map(m => [m.id, m]));
+export function computeSceneStats(state: SceneData, meta: Map<string, GtIdleNodeMeta>): GtIdleScene['stats'] {
+  const byId = new Map(state.nodes.map(m => [m.id, m]));
   let totalWireLen = 0;
   for (const w of state.wires) {
     const a = byId.get(w.a), b = byId.get(w.b);
     if (a && b) totalWireLen += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
   }
-  const multiblocks = state.machines.filter(m => {
+  const multiblocks = state.nodes.filter(m => {
     const s = meta.get(m.id)?.spec;
     return !!s && (s.w > 1 || s.d > 1);
   }).length;
   return {
-    nodes: state.machines.length,
+    nodes: state.nodes.length,
     wires: state.wires.length,
     chunks: state.chunks.length,
     totalWireLen,
@@ -628,13 +622,13 @@ export function moveGtIdleMachine(
   newX: number,
   newY: number,
 ): { ok: boolean; msg?: string } {
-  const m = scene.state.machines.find(x => x.id === machineId);
+  const m = scene.state.nodes.find(x => x.id === machineId);
   const nm = scene.meta.get(machineId);
   if (!m || !nm) return { ok: false, msg: '未找到机器' };
   const { w, d } = nm.spec;
 
   // 碰撞检测（忽略自己）
-  for (const other of scene.state.machines) {
+  for (const other of scene.state.nodes) {
     if (other.id === machineId) continue;
     const os = scene.meta.get(other.id)?.spec ?? { w: 1, d: 1 };
     const overlapX = newX < other.x + os.w && newX + w > other.x;
@@ -667,7 +661,7 @@ export function exportGtIdleSave(scene: GtIdleScene): string {
   clone.positions ??= {};
 
   const { originX, originY, pxPerCellX, pxPerCellY } = scene.scale;
-  for (const m of scene.state.machines) {
+  for (const m of scene.state.nodes) {
     const k = `connection:${scene.dim}:${m.id}`;
     const prev = clone.positions[k] ?? scene.meta.get(m.id)?.origPos ?? { x: 0, y: 0, w: 300, h: 480, fitted: true };
     // 对齐 GTIdle 20px 画布栅格
@@ -680,7 +674,7 @@ export function exportGtIdleSave(scene: GtIdleScene): string {
   const bounds = (clone as Record<string, unknown>).boardBounds as Record<string, { left: number; top: number; right: number; bottom: number }> | undefined;
   if (bounds && bounds[scene.dim]) {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const m of scene.state.machines) {
+    for (const m of scene.state.nodes) {
       const p = clone.positions[`connection:${scene.dim}:${m.id}`];
       if (!p) continue;
       minX = Math.min(minX, p.x - 200);

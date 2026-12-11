@@ -1,8 +1,6 @@
-import { MACHINE_BY_ID } from '../data/machines';
-import type { Game } from '../sim/game';
+import type { Cell } from '../core/routing';
+import type { NodeStatus, SceneData, SceneNode } from '../core/types';
 import type { GtIdleVisualSpec } from '../gtidle/catalog';
-import type { Cell } from '../sim/routing';
-import type { GameState, Machine, MachineStatus } from '../sim/state';
 import { Atlas } from './atlas';
 import { mat4Invert, mat4IsoView, mat4LookAt, mat4Multiply, mat4Ortho, rayAABB, rayPlaneZ, transformPoint, type Mat4 } from './math';
 
@@ -139,7 +137,7 @@ class MeshBuilder {
 
 interface GLBuf { vao: WebGLVertexArrayObject; vbo: WebGLBuffer; count: number; }
 
-const STATUS_COLOR: Record<MachineStatus, [number, number, number]> = {
+const STATUS_COLOR: Record<NodeStatus, [number, number, number]> = {
   idle: [0.45, 0.5, 0.58],
   running: [0.35, 0.9, 0.55],
   stalled: [0.95, 0.75, 0.25],
@@ -173,7 +171,7 @@ export interface RenderVisual {
   isFluidNode?: boolean;
   isChest?: boolean;
 }
-export type VisualResolver = (m: Machine) => RenderVisual | null;
+export type VisualResolver = (m: SceneNode) => RenderVisual | null;
 
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
@@ -380,27 +378,11 @@ export class Renderer {
     return b;
   }
 
-  private defaultVisual(m: Machine): RenderVisual | null {
-    const def = MACHINE_BY_ID[m.type];
-    if (!def) return null;
-    return {
-      w: def.w,
-      d: def.d,
-      h: def.h,
-      tier: def.tier,
-      tileKey: m.type,
-      multiblock: m.type === 'brick_blast_furnace' || m.type === 'coke_oven',
-      isPowerNode: def.power === 'eu' || def.kind === 'turbine' || def.kind === 'battery',
-      isFluidNode: def.power === 'steam' || def.kind === 'pump' || def.kind === 'boiler' || def.kind === 'turbine',
-      isChest: def.kind === 'chest',
-    };
+  private defaultVisual(m: SceneNode): RenderVisual {
+    return { w: 1, d: 1, h: 1, tier: 1, tileKey: m.type };
   }
 
-  build(game: Game, ghostIds: Set<string>): void {
-    this.buildScene(game.state, game.getPaths(), ghostIds, m => this.defaultVisual(m));
-  }
-
-  buildScene(s: GameState, paths: Record<string, Cell[]>, ghostIds: Set<string>, resolveVisual: VisualResolver): void {
+  buildScene(s: SceneData, paths: Record<string, Cell[]>, ghostIds: Set<string>, resolveVisual: VisualResolver): void {
     this.quadCount = 0;
 
     // ── 地面（每区块仅 1 个 quad，片元着色器做图集内平铺 + 逐格哈希 + 区块边界线）──
@@ -429,11 +411,11 @@ export class Renderer {
     this.quadCount += this.groundQuads;
 
     // ── 接触阴影（与地面解耦，移动机器不触发地面重建）──
-    const shSig = s.machines.map(m => `${m.id}:${m.x},${m.y}`).join(';');
+    const shSig = s.nodes.map(m => `${m.id}:${m.x},${m.y}`).join(';');
     if (shSig !== this.shadowSig || !this.shadows) {
       this.shadowSig = shSig;
       const shb = new MeshBuilder();
-      for (const m of s.machines) {
+      for (const m of s.nodes) {
         const def = resolveVisual(m);
         if (!def) continue;
         const pad = 0.1;
@@ -461,7 +443,7 @@ export class Renderer {
     // ── 建筑 ──
     const sb = new MeshBuilder();
     const ghostB = new MeshBuilder();
-    for (const m of s.machines) {
+    for (const m of s.nodes) {
       const def = resolveVisual(m);
       if (!def) continue;
       const active = m.status === 'running';
@@ -626,9 +608,9 @@ export class Renderer {
       }
 
       // 端口短接
-      const aM = s.machines.find(m => m.id === w.a);
-      const bM = s.machines.find(m => m.id === w.b);
-      const drawPortStub = (m: Machine | undefined, cell: Cell | undefined) => {
+      const aM = s.nodes.find(m => m.id === w.a);
+      const bM = s.nodes.find(m => m.id === w.b);
+      const drawPortStub = (m: SceneNode | undefined, cell: Cell | undefined) => {
         if (!m || !cell) return;
         const def = resolveVisual(m);
         if (!def) return;
@@ -679,7 +661,7 @@ export class Renderer {
 
     // ── 报警标记 ──
     const mb = new MeshBuilder();
-    for (const m of s.machines) {
+    for (const m of s.nodes) {
       if (m.status === 'running' || m.status === 'idle') continue;
       const def = resolveVisual(m);
       if (!def) continue;
@@ -712,7 +694,7 @@ export class Renderer {
         front: active ? 'platform_furnace_active' : 'platform_furnace',
       };
     }
-    const tier = tierHint ?? MACHINE_BY_ID[type]?.tier ?? 1;
+    const tier = tierHint ?? 1;
     const fb = tier >= 4 ? 'casing:hv' : tier === 3 ? 'casing:mv' : tier === 2 ? 'casing:lv' : 'casing:bronze';
     const side = a.has(`m:${type}:side`) ? `m:${type}:side` : `${fb}:side`;
     const topAnim = `m:${type}:top:active:${frame % 4}`;
@@ -753,8 +735,7 @@ export class Renderer {
     this.cursorBuf = this.upload(this.cursorBuf, b.data, b.count);
   }
 
-  render(game: Game): void {
-    void game;
+  render(): void {
     const gl = this.gl;
     this.resize();
     this.updateCamera();
@@ -834,11 +815,11 @@ export class Renderer {
     return { origin: near, dir: [dir[0] / len, dir[1] / len, dir[2] / len] };
   }
 
-  pickMachine(state: GameState, px: number, py: number, resolveVisual?: VisualResolver): Machine | null {
+  pickMachine(state: SceneData, px: number, py: number, resolveVisual?: VisualResolver): SceneNode | null {
     const ray = this.rayAt(px, py);
     const getVis = resolveVisual ?? (m => this.defaultVisual(m));
-    let best: { m: Machine; t: number } | null = null;
-    for (const m of state.machines) {
+    let best: { m: SceneNode; t: number } | null = null;
+    for (const m of state.nodes) {
       const def = getVis(m);
       if (!def) continue;
       const t = rayAABB(ray, [m.x, m.y, 0], [m.x + def.w, m.y + def.d, def.h]);
@@ -855,7 +836,7 @@ export class Renderer {
   }
 
   /** 找出遮挡住该格的高结构 */
-  occluders(state: GameState, cx: number, cy: number, resolveVisual?: VisualResolver): Set<string> {
+  occluders(state: SceneData, cx: number, cy: number, resolveVisual?: VisualResolver): Set<string> {
     const out = new Set<string>();
     const target: [number, number, number] = [cx + 0.5, cy + 0.5, 0.02];
     const eye: [number, number, number] = [
@@ -870,7 +851,7 @@ export class Renderer {
       dir: [dir[0] / len, dir[1] / len, dir[2] / len] as [number, number, number],
     };
     const getVis = resolveVisual ?? (m => this.defaultVisual(m));
-    for (const m of state.machines) {
+    for (const m of state.nodes) {
       const def = getVis(m);
       if (!def || def.h < 2) continue;
       if (m.x === cx && m.y === cy) continue;

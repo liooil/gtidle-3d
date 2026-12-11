@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.3.0
+// @version      0.3.1
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -164,401 +164,15 @@
     });
     return !!dev.paused;
   }
-  const M = (m) => m;
-  const MACHINES = [
-    // ── 蒸汽时代（Bronze Tier） ─────────────────────────
-    M({
-      id: "miner",
-      name: "燃煤采矿机",
-      kind: "miner",
-      w: 1,
-      d: 1,
-      h: 1,
-      tier: 1,
-      power: "coal",
-      speed: 1,
-      desc: "本作简化：GTNH 的采矿机是 LV 机械，这里前置为燃煤版（烧煤或焦炭）以支撑蒸汽开局"
-    }),
-    M({
-      id: "water_pump",
-      name: "水泵",
-      kind: "pump",
-      w: 1,
-      d: 1,
-      h: 1,
-      tier: 1,
-      power: "none",
-      speed: 1,
-      desc: "本作简化：GT 的 Pump 需要 EU，这里免费抽水 200 mB/t 以支撑蒸汽开局"
-    }),
-    M({
-      id: "rubber_extractor",
-      name: "橡胶提取机",
-      kind: "rubber",
-      w: 1,
-      d: 1,
-      h: 1,
-      tier: 1,
-      power: "none",
-      speed: 1,
-      desc: "本作自有：绑定橡胶林节点抽取黏性树脂（使用 GT Extractor 外观）"
-    }),
-    M({
-      id: "stone_furnace",
-      name: "熔炉",
-      kind: "furnace",
-      w: 1,
-      d: 1,
-      h: 1,
-      tier: 1,
-      power: "none",
-      speed: 0.4,
-      desc: "原版熔炉：GTNH 前期起手设备，慢但无需蒸汽或电力"
-    }),
-    M({
-      id: "steam_boiler",
-      name: "小型燃煤锅炉",
-      kind: "boiler",
-      w: 1,
-      d: 1,
-      h: 1,
-      tier: 1,
-      power: "none",
-      speed: 1,
-      desc: "GT Small Coal Boiler（青铜砖壳）：煤/焦炭 + 水 → 蒸汽 120 mB/t"
-    }),
-    M({
-      id: "steam_furnace",
-      name: "蒸汽熔炉",
-      kind: "furnace",
-      w: 1,
-      d: 1,
-      h: 1,
-      tier: 1,
-      power: "steam",
-      speed: 1,
-      desc: "GT Steam Furnace（青铜机壳）"
-    }),
-    M({
-      id: "steam_macerator",
-      name: "蒸汽研磨机",
-      kind: "macerator",
-      w: 1,
-      d: 1,
-      h: 1,
-      tier: 1,
-      power: "steam",
-      speed: 1,
-      desc: "GT Steam Macerator（青铜机壳）：矿石 → 双倍粉"
-    }),
-    M({
-      id: "steam_compressor",
-      name: "蒸汽压缩机",
-      kind: "compressor",
-      w: 1,
-      d: 1,
-      h: 1,
-      tier: 1,
-      power: "steam",
-      speed: 1,
-      desc: "GT Steam Compressor（青铜机壳）：压橡胶片、耐火砖"
-    }),
-    M({
-      id: "steam_alloy_furnace",
-      name: "蒸汽合金炉",
-      kind: "alloy",
-      w: 1,
-      d: 1,
-      h: 1,
-      tier: 1,
-      power: "steam",
-      speed: 1,
-      desc: "GT Steam Alloy Smelter（青铜机壳）：青铜、红合金"
-    }),
-    // ── 多方块 ──────────────────────────────────────────
-    M({
-      id: "coke_oven",
-      name: "焦炉",
-      kind: "coke",
-      w: 3,
-      d: 3,
-      h: 3,
-      tier: 1,
-      power: "none",
-      speed: 1,
-      desc: "GT Coke Oven，3×3×3 多方块：煤炭 → 焦炭（双倍燃烧时长，砖高炉炼钢更快）"
-    }),
-    M({
-      id: "brick_blast_furnace",
-      name: "砖高炉",
-      kind: "blast",
-      w: 3,
-      d: 3,
-      h: 4,
-      tier: 2,
-      power: "none",
-      speed: 1,
-      desc: "GT Bricked Blast Furnace，3×3×4 多方块：铁锭 + 煤/焦炭 → 钢锭"
-    }),
-    // ── LV 时代（32V） ──────────────────────────────────
-    M({
-      id: "steam_turbine",
-      name: "LV 蒸汽涡轮",
-      kind: "turbine",
-      w: 1,
-      d: 1,
-      h: 1,
-      tier: 2,
-      power: "none",
-      speed: 1,
-      desc: "GT Basic Steam Turbine（LV）：64 mB/t 蒸汽 → 32 EU/t（1A @ 32V）"
-    }),
-    M({
-      id: "battery_buffer",
-      name: "LV 电池缓冲",
-      kind: "battery",
-      w: 1,
-      d: 1,
-      h: 1,
-      tier: 2,
-      power: "none",
-      speed: 1,
-      desc: "GT Battery Buffer 4×LV：4000 EU 缓冲，最大充放 4A @ 32V"
-    }),
-    M({
-      id: "chest",
-      name: "储物箱",
-      kind: "chest",
-      w: 1,
-      d: 1,
-      h: 1,
-      tier: 1,
-      power: "none",
-      speed: 1,
-      desc: "原版木箱：每格 4000 容量，可作产线中枢与缓冲；手搓/建造自动汇总所有箱子库存"
-    }),
-    M({
-      id: "lv_macerator",
-      name: "LV 研磨机",
-      kind: "macerator",
-      w: 1,
-      d: 1,
-      h: 1,
-      tier: 2,
-      power: "eu",
-      speed: 1.5,
-      desc: "GT Basic Macerator（LV 机壳），速度 1.5×"
-    }),
-    M({
-      id: "lv_alloy_furnace",
-      name: "LV 合金炉",
-      kind: "alloy",
-      w: 1,
-      d: 1,
-      h: 1,
-      tier: 2,
-      power: "eu",
-      speed: 1.5,
-      desc: "GT Basic Alloy Smelter（LV 机壳），速度 1.5×"
-    }),
-    M({
-      id: "lv_bender",
-      name: "LV 卷板机",
-      kind: "bender",
-      w: 1,
-      d: 1,
-      h: 1,
-      tier: 2,
-      power: "eu",
-      speed: 1,
-      desc: "GT Basic Bending Machine：1 锭 → 1 板"
-    }),
-    M({
-      id: "lv_wiremill",
-      name: "LV 线材轧机",
-      kind: "wiremill",
-      w: 1,
-      d: 1,
-      h: 1,
-      tier: 2,
-      power: "eu",
-      speed: 1,
-      desc: "GT Basic Wiremill：1 锭 → 2 线"
-    }),
-    M({
-      id: "lv_assembler",
-      name: "LV 组装机",
-      kind: "assembler",
-      w: 1,
-      d: 1,
-      h: 1,
-      tier: 2,
-      power: "eu",
-      speed: 1,
-      desc: "GT Basic Assembling Machine：自动化电阻/真空管/电路板/基础电子电路"
-    }),
-    M({
-      id: "lv_miner",
-      name: "LV 采矿机",
-      kind: "miner",
-      w: 1,
-      d: 1,
-      h: 1,
-      tier: 2,
-      power: "eu",
-      speed: 1,
-      euIdle: 16,
-      desc: "GT Basic Miner（LV）：16 EU/t，速度 2.5×"
-    })
-  ];
-  const MACHINE_BY_ID = Object.fromEntries(MACHINES.map((m) => [m.id, m]));
-  MACHINES.map((m) => m.id);
-  const D = (id, name, kind, desc, extra) => ({ id, name, kind, desc, ...extra });
-  const ITEMS = [
-    // ── 天然原料 ──────────────────────────────────────────
-    D("cobblestone", "圆石", "raw", "最基础的石料，平台与石炉的原料"),
-    D("gravel", "沙砾", "raw", "粉碎后的石料"),
-    D("sand", "沙子", "raw", "烧制玻璃"),
-    D("clay", "黏土", "raw", "耐火砖与砖块的原料"),
-    D("flint", "燧石", "raw", "研磨机的研磨介质"),
-    D("stone", "石头", "raw", "圆石烧制"),
-    D("glass", "玻璃", "raw", "真空管外壳"),
-    D("brick", "砖", "raw", "黏土烧制"),
-    D("brick_block", "砖块", "raw"),
-    D("iron_ore", "铁矿石", "raw", "采矿机从铁矿脉抽取"),
-    D("copper_ore", "铜矿石", "raw"),
-    D("tin_ore", "锡矿石", "raw"),
-    D("coal_ore", "煤炭", "raw", "燃料，也是碳粉来源"),
-    D("coal_coke", "焦炭", "raw", "焦炉产物，比煤更耐烧"),
-    D("redstone_ore", "红石矿", "raw", "红石粉的矿石形态"),
-    D("resin", "黏性树脂", "raw", "橡胶采集器从橡胶矿脉抽取"),
-    // 流体
-    D("water", "水", "fluid", "水泵抽取", { fluid: true }),
-    D("steam", "蒸汽", "fluid", "锅炉产出", { fluid: true }),
-    // ── 粉 ────────────────────────────────────────────────
-    D("iron_dust", "铁粉", "dust"),
-    D("copper_dust", "铜粉", "dust"),
-    D("tin_dust", "锡粉", "dust"),
-    D("coal_dust", "煤粉", "dust"),
-    D("redstone_dust", "红石粉", "dust"),
-    D("bronze_dust", "青铜粉", "dust"),
-    D("steel_dust", "钢粉", "dust"),
-    // ── 锭 ────────────────────────────────────────────────
-    D("iron_ingot", "铁锭", "ingot"),
-    D("copper_ingot", "铜锭", "ingot"),
-    D("tin_ingot", "锡锭", "ingot"),
-    D("bronze_ingot", "青铜锭", "ingot", "蒸汽时代的骨架"),
-    D("steel_ingot", "钢锭", "ingot", "只有砖高炉能炼"),
-    D("red_alloy_ingot", "红合金锭", "ingot"),
-    // ── 板 ────────────────────────────────────────────────
-    D("iron_plate", "铁板", "plate"),
-    D("copper_plate", "铜板", "plate"),
-    D("tin_plate", "锡板", "plate"),
-    D("bronze_plate", "青铜板", "plate"),
-    D("steel_plate", "钢板", "plate"),
-    D("red_alloy_plate", "红合金板", "plate"),
-    // ── 线 / 棒 / 橡胶 ────────────────────────────────────
-    D("copper_wire", "铜线", "wire"),
-    D("tin_wire", "锡线", "wire"),
-    D("red_alloy_wire", "红合金线", "wire"),
-    D("iron_rod", "铁棒", "wire"),
-    D("copper_rod", "铜棒", "wire"),
-    D("insulated_copper_wire", "绝缘铜线", "wire", "电路的基础"),
-    D("rubber_sheet", "橡胶片", "wire", "绝缘材料"),
-    // ── 元件 ──────────────────────────────────────────────
-    D("resistor", "电阻", "component"),
-    D("capacitor", "电容", "component"),
-    D("vacuum_tube", "真空管", "component"),
-    D("circuit_board", "电路板", "component"),
-    D("basic_circuit", "基础电子电路", "component", "LV 机器的核心元件"),
-    D("motor", "电动机", "component"),
-    D("iron_gear", "铁齿轮", "component"),
-    D("bronze_gear", "青铜齿轮", "component"),
-    D("steel_gear", "钢齿轮", "component"),
-    // ── 机壳 / 耐火 ───────────────────────────────────────
-    D("bronze_casing", "青铜机壳", "casing"),
-    D("steel_casing", "钢机壳", "casing"),
-    D("lv_casing", "LV 机壳", "casing", "钢 + 电路，LV 机器外壳"),
-    D("firebrick", "耐火砖", "casing"),
-    D("firebrick_block", "耐火砖块", "casing"),
-    // ── 管道 / 电缆 ───────────────────────────────────────
-    D("item_pipe", "物品管道", "cable"),
-    D("steam_pipe", "蒸汽管道", "cable"),
-    D("tin_cable_1x", "锡电缆·1x", "cable", "1A / 32V"),
-    D("tin_cable_2x", "锡电缆·2x", "cable", "2A / 32V"),
-    D("tin_cable_4x", "锡电缆·4x", "cable", "4A / 32V"),
-    // ── 工具 ──────────────────────────────────────────────
-    D("hammer", "锤子", "tool", "把锭敲成板"),
-    D("wrench", "扳手", "tool", "拆装与调整"),
-    D("mortar", "研钵", "tool", "手磨矿石"),
-    D("file", "锉刀", "tool", "手工拉线"),
-    D("bronze_prospector", "青铜地质锤", "tool", "持有即可勘探浅层矿脉（锡/红石/橡胶）"),
-    D("steel_prospector", "钢制勘探锤", "tool", "持有即可勘探湿地林区（高产橡胶与黏土）"),
-    D("lv_scanner", "LV 矿脉扫描仪", "tool", "持有即可勘探深层岩层（高储量矿脉）"),
-    // ── 机器（可部署物） ──────────────────────────────────
-    D("miner", "燃煤采矿机", "machine", "烧煤挖矿，绑定已探明矿脉"),
-    D("lv_miner", "LV 采矿机", "machine", "吃电，更快"),
-    D("water_pump", "水泵", "machine", "从水层抽水"),
-    D("rubber_extractor", "橡胶提取机", "machine", "从橡胶矿脉抽树脂"),
-    D("stone_furnace", "熔炉", "machine", "最原始的手烧炉"),
-    D("steam_boiler", "小型燃煤锅炉", "machine", "煤 + 水 → 蒸汽"),
-    D("steam_furnace", "蒸汽熔炉", "machine"),
-    D("steam_macerator", "蒸汽研磨机", "machine"),
-    D("steam_compressor", "蒸汽压缩机", "machine"),
-    D("steam_alloy_furnace", "蒸汽合金炉", "machine"),
-    D("steam_turbine", "LV 蒸汽涡轮", "machine", "蒸汽 → LV 电力"),
-    D("battery_buffer", "LV 电池缓冲", "machine", "削峰填谷"),
-    D("chest", "储物箱", "machine", "额外缓冲"),
-    D("brick_blast_furnace", "砖高炉", "machine", "3×3×4 多方块，唯一钢源"),
-    D("coke_oven", "焦炉", "machine", "3×3×3 多方块，煤 → 焦炭"),
-    D("lv_bender", "LV 卷板机", "machine", "1 锭 → 1 板"),
-    D("lv_wiremill", "LV 线材轧机", "machine", "1 锭 → 2 线"),
-    D("lv_alloy_furnace", "LV 合金炉", "machine"),
-    D("lv_assembler", "LV 组装机", "machine", "电路产线的最后一环"),
-    D("lv_macerator", "LV 研磨机", "machine"),
-    D("platform_tile", "平台板块", "special", "认领一个 16×16 区块")
-  ];
-  Object.fromEntries(ITEMS.map((i) => [i.id, i]));
-  const VEIN_TYPES = [
-    { id: "stone", name: "石料矿脉", item: "cobblestone", infinite: true, reserve: 0, weights: [6, 3, 2, 1], color: [0.55, 0.55, 0.58] },
-    { id: "iron", name: "铁矿脉", item: "iron_ore", reserve: 6e3, weights: [5, 5, 4, 3], color: [0.8, 0.72, 0.66] },
-    { id: "copper", name: "铜矿脉", item: "copper_ore", reserve: 6e3, weights: [5, 5, 4, 3], color: [0.85, 0.48, 0.28] },
-    { id: "tin", name: "锡矿脉", item: "tin_ore", reserve: 4500, weights: [4, 4, 3, 3], color: [0.82, 0.84, 0.88] },
-    { id: "coal", name: "煤矿脉", item: "coal_ore", reserve: 9e3, weights: [5, 4, 3, 2], color: [0.22, 0.22, 0.24] },
-    { id: "redstone", name: "红石矿脉", item: "redstone_ore", reserve: 3e3, weights: [0, 2, 3, 4], color: [0.8, 0.15, 0.15] },
-    { id: "rubber", name: "橡胶矿脉", item: "resin", reserve: 4e3, weights: [0, 2, 3, 3], color: [0.42, 0.3, 0.16] },
-    { id: "clay", name: "黏土矿脉", item: "clay", reserve: 2500, weights: [3, 3, 2, 2], color: [0.62, 0.55, 0.6] },
-    { id: "sand", name: "沙矿脉", item: "sand", reserve: 2500, weights: [3, 3, 2, 2], color: [0.86, 0.8, 0.6] }
-  ];
-  Object.fromEntries(VEIN_TYPES.map((v) => [v.id, v]));
-  const SAVE_VERSION = 2;
-  function newMachine(id, type, x, y, rot = 0) {
-    return {
-      id,
-      type,
-      x,
-      y,
-      rot,
-      recipe: null,
-      auto: true,
-      progress: 0,
-      inBuf: {},
-      outBuf: {},
-      vein: null,
-      tripped: false,
-      tripReason: null,
-      status: "idle",
-      burn: 0,
-      counter: 0,
-      throughput: 0
-    };
+  const CHUNK_SIZE = 16;
+  function chunkOf(v) {
+    return Math.floor(v / CHUNK_SIZE);
   }
   function chunkKey(cx, cy) {
     return `${cx},${cy}`;
   }
-  const CHUNK = 16;
-  function chunkOf(v) {
-    return Math.floor(v / CHUNK);
+  function createNode(id, type, x, y, rot = 0) {
+    return { id, type, x, y, rot, status: "idle", progress: 0 };
   }
   const S = (name, tileKey, tier, category, w = 1, d = 1, h = 1, extra) => ({ name, tileKey, tier, category, w, d, h, ...extra });
   const GTIDLE_SPECS = {
@@ -1067,13 +681,11 @@
     }
     const rawDevMap = new Map(raw.devices.map((d) => [d.id, d]));
     const rawContMap = new Map(raw.containers.map((c) => [c.id, c]));
-    const machines = placed.map((p) => {
+    const nodes = placed.map((p) => {
       const rawEntity = rawDevMap.get(p.id) ?? rawContMap.get(p.id);
-      const m = newMachine(p.id, p.meta.gtType, p.x, p.y, 0);
+      const m = createNode(p.id, p.meta.gtType, p.x, p.y, 0);
       m.status = mapStatus(rawEntity);
       m.progress = "progress" in rawEntity && typeof rawEntity.progress === "number" ? rawEntity.progress : 0;
-      m.inBuf = p.meta.items;
-      m.outBuf = p.meta.fluids;
       return m;
     });
     const wireSeen = /* @__PURE__ */ new Set();
@@ -1092,35 +704,23 @@
         level: 0
       });
     }
-    const state = {
-      version: SAVE_VERSION,
-      tick: 0,
-      chunks,
-      machines,
-      wires,
-      inventory: {},
-      veins: [],
-      regions: [],
-      quests: {},
-      stats: { everOwned: {}, produced: {}, powerGenerated: 0, prospects: 0, wired: wires.length, maxSteam: 0 },
-      nextId: 1e4
-    };
+    const state = { chunks, nodes, wires };
     const stats = computeSceneStats(state, meta);
     return { raw, dim: chosenDim, dims, layout, state, meta, scale, stats };
   }
   function computeSceneStats(state, meta) {
-    const byId = new Map(state.machines.map((m) => [m.id, m]));
+    const byId = new Map(state.nodes.map((m) => [m.id, m]));
     let totalWireLen = 0;
     for (const w of state.wires) {
       const a = byId.get(w.a), b = byId.get(w.b);
       if (a && b) totalWireLen += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
     }
-    const multiblocks = state.machines.filter((m) => {
+    const multiblocks = state.nodes.filter((m) => {
       const s = meta.get(m.id)?.spec;
       return !!s && (s.w > 1 || s.d > 1);
     }).length;
     return {
-      nodes: state.machines.length,
+      nodes: state.nodes.length,
       wires: state.wires.length,
       chunks: state.chunks.length,
       totalWireLen,
@@ -1129,11 +729,11 @@
     };
   }
   function moveGtIdleMachine(scene, machineId, newX, newY) {
-    const m = scene.state.machines.find((x) => x.id === machineId);
+    const m = scene.state.nodes.find((x) => x.id === machineId);
     const nm = scene.meta.get(machineId);
     if (!m || !nm) return { ok: false, msg: "未找到机器" };
     const { w, d } = nm.spec;
-    for (const other of scene.state.machines) {
+    for (const other of scene.state.nodes) {
       if (other.id === machineId) continue;
       const os = scene.meta.get(other.id)?.spec ?? { w: 1, d: 1 };
       const overlapX = newX < other.x + os.w && newX + w > other.x;
@@ -1153,202 +753,16 @@
     scene.stats = computeSceneStats(scene.state, scene.meta);
     return { ok: true };
   }
-  const MATERIAL_COLOR = {
-    iron: "#d8d8d8",
-    copper: "#e0732b",
-    tin: "#dfe6ee",
-    bronze: "#c87b37",
-    steel: "#8a97a5",
-    red_alloy: "#bf3b34",
-    redstone: "#cc2222",
-    coal: "#37373a",
-    rubber: "#3b3b3b",
-    clay: "#9c8e94",
-    sand: "#dcc893",
-    stone: "#7e7e82",
-    glass: "#b0d6e0",
-    flint: "#6a6a6e",
-    resin: "#c48c36",
-    water: "#3a74be",
-    steam: "#ced6de"
-  };
-  const PREFIXES = ["red_alloy", "redstone", "rubber", "bronze", "steel", "copper", "iron", "tin", "coal", "clay", "sand", "stone", "glass", "flint", "resin"];
-  function materialOf(id) {
-    for (const p of PREFIXES) if (id.startsWith(p)) return MATERIAL_COLOR[p];
-    return "#b9c3d1";
-  }
-  function gtIcon(item) {
-    const id = item.id;
-    if (item.kind === "machine") return null;
-    if (item.kind === "tool") return null;
-    if (id.endsWith("_ingot")) return { shape: "ingot", color: materialOf(id) };
-    if (id.endsWith("_dust")) return { shape: "dust", color: materialOf(id) };
-    if (id.endsWith("_plate")) return { shape: "plate", color: materialOf(id) };
-    if (id.endsWith("_gear")) return { shape: "gear", color: materialOf(id) };
-    if (id.endsWith("_wire")) return { shape: "stick", color: materialOf(id) };
-    if (id.endsWith("_rod")) return { shape: "stick", color: materialOf(id) };
-    if (id.endsWith("_ore")) return { shape: "oreRaw", color: materialOf(id) };
-    switch (id) {
-      case "copper_wire":
-      case "tin_wire":
-      case "red_alloy_wire":
-      case "iron_rod":
-        return { shape: "stick", color: materialOf(id) };
-      case "insulated_copper_wire":
-        return { shape: "stick", color: "#c85a2a" };
-      case "cobblestone":
-        return { shape: "oreRaw", color: "#6c6c72" };
-      case "stone":
-        return { shape: "oreRaw", color: "#84848a" };
-      case "gravel":
-        return { shape: "dust", color: "#7e7a76" };
-      case "sand":
-        return { shape: "dust", color: "#dcc893" };
-      case "clay":
-        return { shape: "dust", color: "#9c8e94" };
-      case "flint":
-        return { shape: "gem", color: "#6a6a6e" };
-      case "glass":
-        return { shape: "gem", color: "#b0d6e0" };
-      case "resin":
-        return { shape: "nugget", color: "#c48c36" };
-      case "rubber_sheet":
-        return { shape: "plate", color: "#4a4a4a" };
-      case "firebrick":
-        return { shape: "plate", color: "#a05a44" };
-      case "firebrick_block":
-        return { shape: "plate", color: "#8f4f3c" };
-      case "brick":
-        return { shape: "ingot", color: "#a6543e" };
-      case "brick_block":
-        return { shape: "plate", color: "#9c4e3a" };
-      case "bronze_casing":
-      case "steel_casing":
-      case "lv_casing":
-        return { shape: "plate", color: materialOf(id) };
-      default:
-        return null;
-    }
-  }
   const TILE = 16;
   const COLS = 32;
-  function hash(s) {
-    let h = 2166136261;
-    for (let i = 0; i < s.length; i++) {
-      h ^= s.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    return h >>> 0;
-  }
-  function rng(seed) {
-    let a = seed;
-    return () => {
-      a |= 0;
-      a = a + 1831565813 | 0;
-      let t = Math.imul(a ^ a >>> 15, 1 | a);
-      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-      return ((t ^ t >>> 14) >>> 0) / 4294967296;
-    };
-  }
-  const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
-  const rgb = (c, k = 1) => `rgb(${clamp(c[0] * k)},${clamp(c[1] * k)},${clamp(c[2] * k)})`;
-  function px(ctx, x, y, color) {
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y, 1, 1);
-  }
-  function rect(ctx, x, y, w, h, color) {
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y, w, h);
-  }
-  function drawTileFrame(ctx, img, frame = 0) {
-    const sw = img.naturalWidth || TILE;
-    const sh = img.naturalHeight || TILE;
-    if (sh > sw && sw > 0) {
-      const frames = Math.max(1, Math.floor(sh / sw));
-      const sy = frame % frames * sw;
-      ctx.drawImage(img, 0, sy, sw, sw, 0, 0, TILE, TILE);
-    } else {
-      ctx.drawImage(img, 0, 0, TILE, TILE);
-    }
-  }
-  function paintPlatform(ctx) {
-    const r = rng(hash("platform_tile"));
-    rect(ctx, 0, 0, 16, 16, "#242a33");
-    for (let i = 0; i < 26; i++) px(ctx, Math.floor(r() * 16), Math.floor(r() * 16), r() > 0.5 ? "#2c3340" : "#1d222a");
-    rect(ctx, 0, 0, 16, 1, "#39414f");
-    rect(ctx, 0, 0, 1, 16, "#333b48");
-    rect(ctx, 15, 0, 1, 16, "#191d24");
-    rect(ctx, 0, 15, 16, 1, "#161a20");
-    px(ctx, 2, 2, "#454e5e");
-    px(ctx, 13, 2, "#3a4250");
-  }
-  function paintStoneFurnace(ctx, active) {
-    rect(ctx, 0, 0, 16, 16, "#6b6b70");
-    const r = rng(4242);
-    for (let i = 0; i < 24; i++) px(ctx, Math.floor(r() * 16), Math.floor(r() * 16), r() > 0.5 ? "#7a7a80" : "#5c5c62");
-    rect(ctx, 3, 5, 10, 8, "#2a2a2e");
-    rect(ctx, 4, 6, 8, 6, "#181a1c");
-    if (active) {
-      rect(ctx, 4, 8, 8, 4, "#c84e18");
-      rect(ctx, 5, 9, 6, 3, "#f09428");
-      rect(ctx, 6, 10, 4, 2, "#ffe066");
-    } else {
-      rect(ctx, 4, 9, 8, 3, "#3c2c24");
-    }
-    rect(ctx, 2, 2, 12, 1, "#8a8a90");
-    rect(ctx, 2, 13, 12, 1, "#4e4e54");
-  }
-  function paintStoneFurnaceSide(ctx) {
-    rect(ctx, 0, 0, 16, 16, "#6b6b70");
-    const r = rng(4243);
-    for (let i = 0; i < 36; i++) px(ctx, Math.floor(r() * 16), Math.floor(r() * 16), r() > 0.5 ? "#7a7a80" : "#58585e");
-    rect(ctx, 0, 0, 16, 1, "#8a8a90");
-    rect(ctx, 0, 15, 16, 1, "#4e4e54");
-    rect(ctx, 1, 7, 14, 1, "#505056");
-  }
-  function paintComponent(ctx, c, r) {
-    rect(ctx, 1, 4, 14, 8, rgb(c, 0.42));
-    rect(ctx, 2, 5, 12, 6, rgb(c, 0.95));
-    rect(ctx, 2, 5, 12, 1, rgb(c, 1.2));
-    for (let i = 0; i < 4; i++) rect(ctx, 3 + i * 3, 7, 2, 2, "#28282c");
-    for (let i = 0; i < 3; i++) px(ctx, 3 + Math.floor(r() * 10), 11, rgb(c, 0.7));
-  }
-  function paintTool(ctx, kind) {
-    const steel = [196, 200, 208];
-    rect(ctx, 6, 6, 2, 9, "#966e42");
-    rect(ctx, 6, 6, 1, 9, "#aa8252");
-    if (kind === "hammer" || kind === "bronze_prospector" || kind === "steel_prospector") {
-      const head = kind === "bronze_prospector" ? [204, 128, 60] : kind === "steel_prospector" ? [146, 162, 180] : steel;
-      rect(ctx, 3, 2, 10, 5, rgb(head, 1));
-      rect(ctx, 3, 2, 10, 1, rgb(head, 1.3));
-      rect(ctx, 3, 6, 10, 1, rgb(head, 0.7));
-      if (kind !== "hammer") {
-        rect(ctx, 13, 3, 2, 2, rgb(head, 1.15));
-        if (kind === "steel_prospector") rect(ctx, 7, 3, 2, 2, "#d83838");
-      }
-    } else if (kind === "wrench") {
-      rect(ctx, 4, 2, 8, 3, rgb(steel, 1));
-      rect(ctx, 3, 2, 2, 5, rgb(steel, 1));
-      rect(ctx, 11, 2, 2, 5, rgb(steel, 1));
-    } else if (kind === "file") {
-      rect(ctx, 5, 2, 5, 8, rgb(steel, 1));
-      for (let i = 0; i < 4; i++) px(ctx, 6 + i, 4, rgb(steel, 0.6));
-    } else {
-      rect(ctx, 3, 3, 10, 7, rgb([150, 140, 128], 0.9));
-      rect(ctx, 4, 4, 8, 5, rgb([110, 100, 92], 1));
-    }
-  }
   class Atlas {
     canvas;
     size;
     tileSize = TILE;
     cols = COLS;
     ctx;
-    manifest = null;
     uv = /* @__PURE__ */ new Map();
     slot = 0;
-    images = /* @__PURE__ */ new Map();
-    tmp = document.createElement("canvas");
     constructor() {
       this.canvas = document.createElement("canvas");
       this.canvas.width = TILE * COLS;
@@ -1357,11 +771,9 @@
       ctx.imageSmoothingEnabled = false;
       this.ctx = ctx;
       this.size = TILE * COLS;
-      this.tmp.width = TILE;
-      this.tmp.height = TILE;
     }
-    /** 创建空白动态图集（供油猴脚本在运行时直接载入 GTIdle 宿主同源贴图，零内联图片） */
-    static createDynamic(tileSize = 32, cols = 32) {
+    /** 创建空白动态图集 */
+    static createDynamic(tileSize = 16, cols = 32) {
       const atlas = new Atlas();
       atlas.tileSize = tileSize;
       atlas.cols = cols;
@@ -1371,7 +783,40 @@
       atlas.ctx.imageSmoothingEnabled = false;
       return atlas;
     }
-    /** 向动态图集写入一个瓦片（自动计算防渗色 UV） */
+    /** 从托管/缓存 URL 加载预烘焙图集，并保留空槽供运行期动态追加瓦片 */
+    static async fromHosted(url, meta) {
+      const atlas = new Atlas();
+      atlas.tileSize = meta.tileSize;
+      atlas.cols = meta.cols;
+      atlas.size = meta.size;
+      atlas.canvas.width = meta.size;
+      atlas.canvas.height = meta.size;
+      atlas.ctx.imageSmoothingEnabled = false;
+      const img = await atlas.loadImage(url);
+      let loaded = false;
+      if (img) {
+        atlas.ctx.clearRect(0, 0, meta.size, meta.size);
+        atlas.ctx.drawImage(img, 0, 0, meta.size, meta.size);
+        loaded = true;
+      }
+      for (const [k, v] of Object.entries(meta.uv)) {
+        atlas.uv.set(k, v);
+      }
+      atlas.slot = meta.usedSlots;
+      return { atlas, loaded };
+    }
+    loadImage(url) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        if (!url.startsWith("data:") && !url.startsWith("blob:")) {
+          img.crossOrigin = "anonymous";
+        }
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = url;
+      });
+    }
+    /** 向图集空槽写入一个瓦片（自动计算 0.5px 防渗色 UV） */
     putTile(key, draw) {
       const existing = this.uv.get(key);
       if (existing) return existing;
@@ -1399,312 +844,9 @@
       this.slot++;
       return rectUV;
     }
-    /** 为已有瓦片添加别名键 */
     alias(key, targetKey) {
       const uv = this.uv.get(targetKey);
       if (uv) this.uv.set(key, uv);
-    }
-    /**
-     * 从外部/资源 URL 加载预烘焙图集，并保留剩余空槽供运行期动态追加新机器贴图。
-     */
-    static async fromHosted(url, meta) {
-      const atlas = new Atlas();
-      atlas.tileSize = meta.tileSize;
-      atlas.cols = meta.cols;
-      atlas.size = meta.size;
-      atlas.canvas.width = meta.size;
-      atlas.canvas.height = meta.size;
-      atlas.ctx.imageSmoothingEnabled = false;
-      const img = await atlas.loadImage(url);
-      let loaded = false;
-      if (img) {
-        atlas.ctx.clearRect(0, 0, meta.size, meta.size);
-        atlas.ctx.drawImage(img, 0, 0, meta.size, meta.size);
-        loaded = true;
-      }
-      for (const [k, v] of Object.entries(meta.uv)) {
-        atlas.uv.set(k, v);
-      }
-      atlas.slot = meta.usedSlots;
-      return { atlas, loaded };
-    }
-    /** 从预烘焙的 PNG Data URL + UV 表直接构建图集 */
-    static async fromBaked(baked) {
-      const atlas = new Atlas();
-      atlas.canvas.width = baked.size;
-      atlas.canvas.height = baked.size;
-      const img = await atlas.loadImage(baked.dataUrl);
-      if (img) {
-        atlas.ctx.imageSmoothingEnabled = false;
-        atlas.ctx.clearRect(0, 0, baked.size, baked.size);
-        atlas.ctx.drawImage(img, 0, 0, baked.size, baked.size);
-      }
-      for (const [k, v] of Object.entries(baked.uv)) {
-        atlas.uv.set(k, v);
-      }
-      return atlas;
-    }
-    /** 载入 GT5U 素材并合成图集；素材缺失时退化为纯程序化图集 */
-    static async load(base = "/assets/gt5u/") {
-      const atlas = new Atlas();
-      try {
-        const res = await fetch(base + "manifest.json");
-        if (!res.ok) throw new Error("manifest " + res.status);
-        const manifest = await res.json();
-        atlas.manifest = manifest;
-        await atlas.preload(base, manifest);
-      } catch (e) {
-        console.warn("[atlas] GT5U 素材不可用，使用程序化贴图：", e);
-        atlas.manifest = null;
-      }
-      atlas.build();
-      return atlas;
-    }
-    async preload(base, m) {
-      const names = /* @__PURE__ */ new Set();
-      const walk = (v) => {
-        if (typeof v === "string") {
-          if (v.endsWith(".png")) names.add(v);
-          return;
-        }
-        if (v && typeof v === "object") for (const x of Object.values(v)) walk(x);
-      };
-      walk(m);
-      await Promise.all([...names].map(async (n) => {
-        const img = await this.loadImage(base + n);
-        if (img) this.images.set(n, img);
-      }));
-    }
-    loadImage(url) {
-      return new Promise((resolve) => {
-        const img = new Image();
-        if (!url.startsWith("data:") && !url.startsWith("blob:")) {
-          img.crossOrigin = "anonymous";
-        }
-        img.onload = () => resolve(img);
-        img.onerror = () => resolve(null);
-        img.src = url;
-      });
-    }
-    img(name) {
-      if (!name) return null;
-      return this.images.get(name) ?? null;
-    }
-    place(key, draw) {
-      if (this.slot >= COLS * COLS) return;
-      const col = this.slot % COLS;
-      const row = Math.floor(this.slot / COLS);
-      this.ctx.save();
-      this.ctx.translate(col * TILE, row * TILE);
-      this.ctx.clearRect(0, 0, TILE, TILE);
-      draw(this.ctx);
-      this.ctx.restore();
-      const S2 = this.size;
-      const inset = 0.5;
-      this.uv.set(key, [
-        (col * TILE + inset) / S2,
-        (row * TILE + inset) / S2,
-        ((col + 1) * TILE - inset) / S2,
-        ((row + 1) * TILE - inset) / S2
-      ]);
-      this.slot++;
-    }
-    placeImage(key, img) {
-      if (!img) return;
-      this.place(key, (ctx) => drawTileFrame(ctx, img));
-    }
-    /** 先画机壳底图，再叠透明覆盖层（支持指定竖向动画条的帧号） */
-    placeLayered(key, base, overlay, fallbackColor, frame = 0) {
-      this.place(key, (ctx) => {
-        if (base) drawTileFrame(ctx, base, 0);
-        else rect(ctx, 0, 0, TILE, TILE, fallbackColor);
-        if (overlay) drawTileFrame(ctx, overlay, frame);
-      });
-    }
-    /** 用 GT 的灰度形状 + 材质色合成物品图标 */
-    placeShape(key, shape, color, overlay) {
-      const mask = this.img(shape);
-      if (!mask) return;
-      const t = this.tmp.getContext("2d");
-      t.imageSmoothingEnabled = false;
-      t.clearRect(0, 0, TILE, TILE);
-      t.globalCompositeOperation = "source-over";
-      drawTileFrame(t, mask);
-      t.globalCompositeOperation = "source-in";
-      t.fillStyle = color;
-      t.fillRect(0, 0, TILE, TILE);
-      const ov = this.img(overlay);
-      if (ov) {
-        t.globalCompositeOperation = "lighter";
-        drawTileFrame(t, ov);
-      }
-      t.globalCompositeOperation = "source-over";
-      this.place(key, (ctx) => ctx.drawImage(this.tmp, 0, 0));
-    }
-    build() {
-      this.place("__white", (c) => rect(c, 0, 0, 16, 16, "#ffffff"));
-      this.place("platform_tile", paintPlatform);
-      this.place("platform_furnace", (c) => paintStoneFurnace(c, false));
-      this.place("platform_furnace_active", (c) => paintStoneFurnace(c, true));
-      this.place("platform_furnace_side", paintStoneFurnaceSide);
-      this.place("bbf_chimney", (c) => {
-        rect(c, 0, 0, 16, 16, "#2a201c");
-        rect(c, 2, 2, 12, 12, "#120d0b");
-        rect(c, 4, 4, 8, 8, "#080605");
-      });
-      this.place("bbf_chimney_active", (c) => {
-        rect(c, 0, 0, 16, 16, "#3a2218");
-        rect(c, 2, 2, 12, 12, "#9a3610");
-        rect(c, 4, 4, 8, 8, "#e87820");
-        rect(c, 6, 6, 4, 4, "#ffd058");
-      });
-      const m = this.manifest;
-      if (m) {
-        for (const [id, c] of Object.entries(m.casings)) {
-          const bg = id === "tank" ? "#2c3948" : null;
-          if (bg) {
-            this.placeLayered(`casing:${id}:side`, null, this.img(c.side), bg);
-            this.placeLayered(`casing:${id}:top`, null, this.img(c.top), bg);
-          } else {
-            this.placeImage(`casing:${id}:side`, this.img(c.side));
-            this.placeImage(`casing:${id}:top`, this.img(c.top));
-          }
-        }
-        for (const [id, mg] of Object.entries(m.machines)) {
-          const casingSide = this.img(m.casings[mg.casing]?.side);
-          const casingTop = this.img(m.casings[mg.casing]?.top);
-          const front = this.img(mg.front);
-          const frontActive = this.img(mg.frontActive);
-          const top = this.img(mg.top);
-          const topActive = this.img(mg.topActive);
-          const tankBg = mg.casing === "tank" ? "#2c3948" : null;
-          if (tankBg) {
-            this.place(`m:${id}:side`, (ctx) => {
-              rect(ctx, 0, 0, TILE, TILE, tankBg);
-              if (casingSide) drawTileFrame(ctx, casingSide, 0);
-            });
-            this.place(`m:${id}:front`, (ctx) => {
-              rect(ctx, 0, 0, TILE, TILE, tankBg);
-              if (casingSide) drawTileFrame(ctx, casingSide, 0);
-              if (front) drawTileFrame(ctx, front, 0);
-            });
-          } else {
-            this.placeLayered(`m:${id}:side`, casingSide, null, "#6b6b72");
-            this.placeLayered(`m:${id}:front`, casingSide, front, "#6b6b72");
-          }
-          if (frontActive) {
-            const frames = Math.min(4, Math.max(1, Math.floor((frontActive.naturalHeight || TILE) / (frontActive.naturalWidth || TILE))));
-            this.placeLayered(`m:${id}:front:active`, casingSide, frontActive, "#6b6b72", 0);
-            if (frames > 1) {
-              for (let f = 0; f < frames; f++) {
-                this.placeLayered(`m:${id}:front:active:${f}`, casingSide, frontActive, "#6b6b72", f);
-              }
-            }
-          }
-          this.placeLayered(`m:${id}:top`, casingTop, top, "#7a7a82");
-          if (topActive) {
-            const frames = Math.min(4, Math.max(1, Math.floor((topActive.naturalHeight || TILE) / (topActive.naturalWidth || TILE))));
-            this.placeLayered(`m:${id}:top:active`, casingTop, topActive, "#7a7a82", 0);
-            if (frames > 1) {
-              for (let f = 0; f < frames; f++) {
-                this.placeLayered(`m:${id}:top:active:${f}`, casingTop, topActive, "#7a7a82", f);
-              }
-            }
-          }
-          this.uv.set(`m:${id}:item`, this.uv.get(`m:${id}:front`));
-        }
-        for (const [id, mb] of Object.entries(m.multiblocks)) {
-          const all = this.img(mb.all);
-          const ov = this.img(mb.overlay ?? null);
-          const active = this.img(mb.active ?? null);
-          const body = this.img(mb.body ?? null);
-          const coil = this.img(mb.coil ?? null);
-          if (id === "gt_rc_tank") {
-            this.placeLayered(`mb:${id}:body`, null, body ?? all, "#2b3846");
-          } else {
-            this.placeLayered(`mb:${id}:body`, body ?? all, null, "#8a5a44");
-          }
-          if (id === "gt_rc_tank") {
-            this.place(`mb:${id}:ctrl`, (ctx) => {
-              rect(ctx, 0, 0, TILE, TILE, "#2b3846");
-              if (all) drawTileFrame(ctx, all, 0);
-              if (ov) drawTileFrame(ctx, ov, 0);
-            });
-          } else {
-            this.placeLayered(`mb:${id}:ctrl`, all ?? body, ov, "#8a5a44");
-          }
-          if (active) {
-            this.placeLayered(`mb:${id}:ctrl:active`, all ?? body, active, "#a84e24");
-          }
-          if (coil) {
-            this.placeImage(`mb:${id}:coil`, coil);
-          }
-        }
-        for (const [k, v] of Object.entries(m.items ?? {})) {
-          if (typeof v === "string") this.placeImage(k, this.img(v));
-        }
-        for (const [k, v] of Object.entries(m.vanilla ?? {})) {
-          if (typeof v === "string") this.placeImage(`vanilla:${k}`, this.img(v));
-        }
-        for (const [k, v] of Object.entries(m.pipes)) {
-          const img = this.img(v);
-          if (!img) continue;
-          this.place(`pipe:${k}`, (c) => {
-            drawTileFrame(c, img);
-            c.fillStyle = "rgba(255,255,255,0.22)";
-            c.fillRect(0, 0, TILE, TILE);
-          });
-        }
-      }
-      for (const item of ITEMS) {
-        if (this.uv.has(item.id)) continue;
-        if (item.id === "bronze_casing" && this.uv.has("casing:bronze:side")) {
-          this.uv.set(item.id, this.uv.get("casing:bronze:side"));
-          continue;
-        }
-        if (item.id === "steel_casing" && this.uv.has("casing:steel:side")) {
-          this.uv.set(item.id, this.uv.get("casing:steel:side"));
-          continue;
-        }
-        if (item.id === "lv_casing" && this.uv.has("casing:lv:side")) {
-          this.uv.set(item.id, this.uv.get("casing:lv:side"));
-          continue;
-        }
-        if (item.id === "firebrick_block" && this.uv.has("mb:brick_blast_furnace:body")) {
-          this.uv.set(item.id, this.uv.get("mb:brick_blast_furnace:body"));
-          continue;
-        }
-        const icon = m ? gtIcon(item) : null;
-        if (icon && m && m.shapes[icon.shape]) {
-          this.placeShape(item.id, m.shapes[icon.shape], icon.color, m.shapes[icon.shape + "Overlay"]);
-          continue;
-        }
-        if (item.kind === "machine") {
-          const tile = item.id === "brick_blast_furnace" ? "mb:brick_blast_furnace:ctrl" : item.id === "coke_oven" ? "mb:coke_oven:ctrl" : item.id === "stone_furnace" ? this.uv.has("m:stone_furnace:item") ? "m:stone_furnace:item" : "platform_furnace" : `m:${item.id}:item`;
-          const uv = this.uv.get(tile);
-          if (uv) {
-            this.uv.set(item.id, uv);
-            continue;
-          }
-        }
-        if (item.id === "item_pipe" && this.uv.has("pipe:item")) {
-          this.uv.set(item.id, this.uv.get("pipe:item"));
-          continue;
-        }
-        if (item.id === "steam_pipe" && this.uv.has("pipe:fluid")) {
-          this.uv.set(item.id, this.uv.get("pipe:fluid"));
-          continue;
-        }
-        if (item.id.startsWith("tin_cable_") && this.uv.has("pipe:power")) {
-          this.uv.set(item.id, this.uv.get("pipe:power"));
-          continue;
-        }
-        const r = rng(hash(item.id));
-        if (item.kind === "tool") this.place(item.id, (c) => paintTool(c, item.id));
-        else if (item.id === "brick") this.place(item.id, (c) => rect(c, 0, 0, 16, 16, "#a6543e"));
-        else if (item.kind === "component") this.place(item.id, (c) => paintComponent(c, [190, 150, 90], r));
-        else this.place(item.id, (c) => paintComponent(c, [140, 150, 165], r));
-      }
     }
     uvOf(key) {
       return this.uv.get(key) ?? this.uv.get("__white") ?? [0, 0, 0.03125, 0.03125];
@@ -2111,9 +1253,9 @@ void main() {
             tb = 1.06;
           }
           for (let py = 0; py < 16; py++) {
-            for (let px2 = 0; px2 < 16; px2++) {
-              const si = (py * 16 + px2) * 4;
-              const di = ((gy * 16 + py) * 256 + (gx * 16 + px2)) * 4;
+            for (let px = 0; px < 16; px++) {
+              const si = (py * 16 + px) * 4;
+              const di = ((gy * 16 + py) * 256 + (gx * 16 + px)) * 4;
               dst[di] = Math.min(255, Math.round(srcImg[si] * tr * shade));
               dst[di + 1] = Math.min(255, Math.round(srcImg[si + 1] * tg * shade));
               dst[di + 2] = Math.min(255, Math.round(srcImg[si + 2] * tb * shade));
@@ -2192,22 +1334,7 @@ void main() {
       return b;
     }
     defaultVisual(m) {
-      const def = MACHINE_BY_ID[m.type];
-      if (!def) return null;
-      return {
-        w: def.w,
-        d: def.d,
-        h: def.h,
-        tier: def.tier,
-        tileKey: m.type,
-        multiblock: m.type === "brick_blast_furnace" || m.type === "coke_oven",
-        isPowerNode: def.power === "eu" || def.kind === "turbine" || def.kind === "battery",
-        isFluidNode: def.power === "steam" || def.kind === "pump" || def.kind === "boiler" || def.kind === "turbine",
-        isChest: def.kind === "chest"
-      };
-    }
-    build(game, ghostIds) {
-      this.buildScene(game.state, game.getPaths(), ghostIds, (m) => this.defaultVisual(m));
+      return { w: 1, d: 1, h: 1, tier: 1, tileKey: m.type };
     }
     buildScene(s, paths, ghostIds, resolveVisual) {
       this.quadCount = 0;
@@ -2231,11 +1358,11 @@ void main() {
         this.groundQuads = gb.count / 6;
       }
       this.quadCount += this.groundQuads;
-      const shSig = s.machines.map((m) => `${m.id}:${m.x},${m.y}`).join(";");
+      const shSig = s.nodes.map((m) => `${m.id}:${m.x},${m.y}`).join(";");
       if (shSig !== this.shadowSig || !this.shadows) {
         this.shadowSig = shSig;
         const shb = new MeshBuilder();
-        for (const m of s.machines) {
+        for (const m of s.nodes) {
           const def = resolveVisual(m);
           if (!def) continue;
           const pad = 0.1;
@@ -2263,7 +1390,7 @@ void main() {
       }
       const sb = new MeshBuilder();
       const ghostB = new MeshBuilder();
-      for (const m of s.machines) {
+      for (const m of s.nodes) {
         const def = resolveVisual(m);
         if (!def) continue;
         const active = m.status === "running";
@@ -2422,19 +1549,19 @@ void main() {
             [Math.min(1.25, col[0] * 1.12), Math.min(1.25, col[1] * 1.12), Math.min(1.25, col[2] * 1.12)]
           );
         }
-        const aM = s.machines.find((m) => m.id === w.a);
-        const bM = s.machines.find((m) => m.id === w.b);
+        const aM = s.nodes.find((m) => m.id === w.a);
+        const bM = s.nodes.find((m) => m.id === w.b);
         const drawPortStub = (m, cell) => {
           if (!m || !cell) return;
           const def = resolveVisual(m);
           if (!def) return;
           const [cx, cy, cz] = cell;
           if (!showUnderground && cz < 0) return;
-          const px2 = cx + 0.5, py = cy + 0.5, pz = cz + 0.5;
-          const tx = Math.max(m.x, Math.min(m.x + def.w, px2));
+          const px = cx + 0.5, py = cy + 0.5, pz = cz + 0.5;
+          const tx = Math.max(m.x, Math.min(m.x + def.w, px));
           const ty = Math.max(m.y, Math.min(m.y + def.d, py));
           const tz = Math.max(0, Math.min(def.h, pz));
-          const minX = Math.min(px2, tx) - r, maxX = Math.max(px2, tx) + r;
+          const minX = Math.min(px, tx) - r, maxX = Math.max(px, tx) + r;
           const minY = Math.min(py, ty) - r, maxY = Math.max(py, ty) + r;
           const minZ = Math.min(pz, tz) - r, maxZ = Math.max(pz, tz) + r;
           targetBuf.prism(minX, minY, minZ, maxX, maxY, maxZ, uv, col);
@@ -2453,14 +1580,14 @@ void main() {
             const step = isEmphasized ? 2.5 : 3.5;
             for (let d = this.flowPhase * step % step; d < segLen; d += step) {
               const t = d / segLen;
-              const px2 = x0 + 0.5 + (x1 - x0) * t;
+              const px = x0 + 0.5 + (x1 - x0) * t;
               const py = y0 + 0.5 + (y1 - y0) * t;
               const pz = z0 + 0.5 + (z1 - z0) * t + r + 0.025;
               targetBuf.quad(
-                [px2 - pr, py - pr, pz],
-                [px2 + pr, py - pr, pz],
-                [px2 + pr, py + pr, pz],
-                [px2 - pr, py + pr, pz],
+                [px - pr, py - pr, pz],
+                [px + pr, py - pr, pz],
+                [px + pr, py + pr, pz],
+                [px - pr, py + pr, pz],
                 this.atlas.uvOf("__white"),
                 pulseCol,
                 1
@@ -2473,7 +1600,7 @@ void main() {
       this.highlightPipes = this.upload(this.highlightPipes, hpb.data, hpb.count);
       this.quadCount += (pb.count + hpb.count) / 6;
       const mb = new MeshBuilder();
-      for (const m of s.machines) {
+      for (const m of s.nodes) {
         if (m.status === "running" || m.status === "idle") continue;
         const def = resolveVisual(m);
         if (!def) continue;
@@ -2508,7 +1635,7 @@ void main() {
           front: active ? "platform_furnace_active" : "platform_furnace"
         };
       }
-      const tier = tierHint ?? MACHINE_BY_ID[type]?.tier ?? 1;
+      const tier = tierHint ?? 1;
       const fb = tier >= 4 ? "casing:hv" : tier === 3 ? "casing:mv" : tier === 2 ? "casing:lv" : "casing:bronze";
       const side = a.has(`m:${type}:side`) ? `m:${type}:side` : `${fb}:side`;
       const topAnim = `m:${type}:top:active:${frame % 4}`;
@@ -2537,7 +1664,7 @@ void main() {
       }
       this.cursorBuf = this.upload(this.cursorBuf, b.data, b.count);
     }
-    render(game) {
+    render() {
       const gl = this.gl;
       this.resize();
       this.updateCamera();
@@ -2602,21 +1729,21 @@ void main() {
       gl.drawArrays(gl.TRIANGLES, 0, b.count);
     }
     // ── 拾取 ─────────────────────────────────────────────
-    rayAt(px2, py) {
-      const rect2 = this.canvas.getBoundingClientRect();
-      const ndcX = (px2 - rect2.left) / rect2.width * 2 - 1;
-      const ndcY = 1 - (py - rect2.top) / rect2.height * 2;
+    rayAt(px, py) {
+      const rect = this.canvas.getBoundingClientRect();
+      const ndcX = (px - rect.left) / rect.width * 2 - 1;
+      const ndcY = 1 - (py - rect.top) / rect.height * 2;
       const near = transformPoint(this.invVP, [ndcX, ndcY, -1]);
       const far = transformPoint(this.invVP, [ndcX, ndcY, 1]);
       const dir = [far[0] - near[0], far[1] - near[1], far[2] - near[2]];
       const len = Math.hypot(dir[0], dir[1], dir[2]) || 1;
       return { origin: near, dir: [dir[0] / len, dir[1] / len, dir[2] / len] };
     }
-    pickMachine(state, px2, py, resolveVisual) {
-      const ray = this.rayAt(px2, py);
+    pickMachine(state, px, py, resolveVisual) {
+      const ray = this.rayAt(px, py);
       const getVis = resolveVisual ?? ((m) => this.defaultVisual(m));
       let best = null;
-      for (const m of state.machines) {
+      for (const m of state.nodes) {
         const def = getVis(m);
         if (!def) continue;
         const t = rayAABB(ray, [m.x, m.y, 0], [m.x + def.w, m.y + def.d, def.h]);
@@ -2624,8 +1751,8 @@ void main() {
       }
       return best?.m ?? null;
     }
-    pickCell(px2, py) {
-      const ray = this.rayAt(px2, py);
+    pickCell(px, py) {
+      const ray = this.rayAt(px, py);
       const hit = rayPlaneZ(ray, 0);
       if (!hit) return null;
       return { x: Math.floor(hit[0]), y: Math.floor(hit[1]) };
@@ -2646,7 +1773,7 @@ void main() {
         dir: [dir[0] / len, dir[1] / len, dir[2] / len]
       };
       const getVis = resolveVisual ?? ((m) => this.defaultVisual(m));
-      for (const m of state.machines) {
+      for (const m of state.nodes) {
         const def = getVis(m);
         if (!def || def.h < 2) continue;
         if (m.x === cx && m.y === cy) continue;
@@ -2657,9 +1784,9 @@ void main() {
     }
     /** 将屏幕像素位移正确换算到 z=0 地面平面上的世界坐标位移 */
     screenDeltaToWorld(dx, dy) {
-      const rect2 = this.canvas.getBoundingClientRect();
-      const cx = rect2.left + rect2.width / 2;
-      const cy = rect2.top + rect2.height / 2;
+      const rect = this.canvas.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
       const p0 = rayPlaneZ(this.rayAt(cx, cy), 0);
       const p1 = rayPlaneZ(this.rayAt(cx + dx, cy + dy), 0);
       if (!p0 || !p1) return [0, 0];
@@ -2667,10 +1794,10 @@ void main() {
     }
     worldToScreen(x, y, z) {
       const p = transformPoint(this.vp, [x, y, z]);
-      const rect2 = this.canvas.getBoundingClientRect();
+      const rect = this.canvas.getBoundingClientRect();
       return {
-        x: rect2.left + (p[0] + 1) / 2 * rect2.width,
-        y: rect2.top + (1 - p[1]) / 2 * rect2.height
+        x: rect.left + (p[0] + 1) / 2 * rect.width,
+        y: rect.top + (1 - p[1]) / 2 * rect.height
       };
     }
   }
@@ -2720,9 +1847,8 @@ void main() {
       return this.a.length;
     }
   }
-  function defaultSize(m) {
-    const def = MACHINE_BY_ID[m.type];
-    return { w: def?.w ?? 1, d: def?.d ?? 1, h: def?.h ?? 1 };
+  function defaultSize(_m) {
+    return { w: 1, d: 1, h: 1 };
   }
   function vkey(x, y, z) {
     return `${x},${y},${z}`;
@@ -2937,7 +2063,7 @@ void main() {
     const byId = /* @__PURE__ */ new Map();
     const machineOcc = /* @__PURE__ */ new Set();
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const m of state.machines) {
+    for (const m of state.nodes) {
       byId.set(m.id, m);
       const s = sizeOf(m);
       const w = s.w, d = s.d, h = s.h ?? 1;
@@ -3615,11 +2741,11 @@ void main() {
       }, { passive: false });
       this.minimapEl.addEventListener("pointerdown", (e) => {
         if (!this.renderer || !this.scene) return;
-        const rect2 = this.minimapEl.getBoundingClientRect();
+        const rect = this.minimapEl.getBoundingClientRect();
         const { x0, y0, span } = this.mapBounds();
         this.renderer.center = [
-          x0 + (e.clientX - rect2.left) / rect2.width * span,
-          y0 + (e.clientY - rect2.top) / rect2.height * span
+          x0 + (e.clientX - rect.left) / rect.width * span,
+          y0 + (e.clientY - rect.top) / rect.height * span
         ];
         this.renderer.updateCamera();
         this.needsRebuild = true;
@@ -3702,7 +2828,7 @@ void main() {
     savePositions3D() {
       if (!this.scene) return;
       const out = {};
-      for (const m of this.scene.state.machines) {
+      for (const m of this.scene.state.nodes) {
         out[m.id] = { x: m.x, y: m.y, rot: m.rot };
       }
       try {
@@ -3719,7 +2845,7 @@ void main() {
       const savedKeys = Object.keys(saved);
       if (savedKeys.length) {
         const occupied = /* @__PURE__ */ new Set();
-        for (const m of scene.state.machines) {
+        for (const m of scene.state.nodes) {
           const sp = scene.meta.get(m.id)?.spec ?? { w: 1, d: 1 };
           const pos = saved[m.id];
           if (!pos) continue;
@@ -3738,7 +2864,7 @@ void main() {
             }
           }
         }
-        for (const m of scene.state.machines) {
+        for (const m of scene.state.nodes) {
           const sp = scene.meta.get(m.id)?.spec ?? { w: 1, d: 1 };
           for (const cx of [chunkOf(m.x), chunkOf(m.x + sp.w - 1)]) {
             for (const cy of [chunkOf(m.y), chunkOf(m.y + sp.d - 1)]) {
@@ -3763,7 +2889,7 @@ void main() {
     /** 对不在内置 GT5U+MC 三面图集里的未来新机器，从宿主同源按需补图 */
     async syncHostTextures() {
       if (!this.hybridAtlas || !this.scene) return;
-      const types = [...new Set(this.scene.state.machines.map((m) => m.type))];
+      const types = [...new Set(this.scene.state.nodes.map((m) => m.type))];
       const changed = await this.hybridAtlas.ensureUnknownTypes(types);
       if (changed && this.renderer) {
         this.renderer.syncTexture();
@@ -3789,7 +2915,7 @@ void main() {
       const raw = this.bridge.Game.state;
       const devMap = new Map(raw.devices.map((d) => [d.id, d]));
       const contMap = new Map(raw.containers.map((c) => [c.id, c]));
-      for (const m of this.scene.state.machines) {
+      for (const m of this.scene.state.nodes) {
         const nm = this.scene.meta.get(m.id);
         if (!nm) continue;
         const d = devMap.get(m.id);
@@ -3875,7 +3001,7 @@ void main() {
             this.lastBuild = now;
             this.needsRebuild = false;
           }
-          this.renderer.render(null);
+          this.renderer.render();
           this.drawMinimap();
         }
       };
@@ -3911,7 +3037,7 @@ void main() {
     centerOnChunks() {
       if (!this.renderer || !this.scene) return;
       let sx = 0, sy = 0, n = 0;
-      for (const m of this.scene.state.machines) {
+      for (const m of this.scene.state.nodes) {
         const sp = this.scene.meta.get(m.id)?.spec ?? { w: 1, d: 1 };
         sx += m.x + sp.w / 2;
         sy += m.y + sp.d / 2;
@@ -3966,7 +3092,7 @@ void main() {
     }
     canMoveTo(id, x, y, w, d) {
       if (!this.scene) return false;
-      for (const o of this.scene.state.machines) {
+      for (const o of this.scene.state.nodes) {
         if (o.id === id) continue;
         const ov = this.scene.meta.get(o.id)?.spec ?? { w: 1, d: 1 };
         if (x < o.x + ov.w && x + w > o.x && y < o.y + ov.d && y + d > o.y) return false;
@@ -3976,7 +3102,7 @@ void main() {
     updateCursor() {
       if (!this.renderer || !this.scene || !this.hoverCell) return;
       if (this.mode === "move" && this.movingId) {
-        const m = this.scene.state.machines.find((x) => x.id === this.movingId);
+        const m = this.scene.state.nodes.find((x) => x.id === this.movingId);
         const sp = m ? this.scene.meta.get(m.id)?.spec : null;
         if (!m || !sp) return;
         const nx = this.hoverCell.x - Math.floor((sp.w - 1) / 2);
@@ -3989,9 +3115,9 @@ void main() {
         this.renderer.setCursor(null);
       }
     }
-    handleClick(px2, py) {
+    handleClick(px, py) {
       if (!this.renderer || !this.scene) return;
-      const hit = this.renderer.pickMachine(this.scene.state, px2, py, (m) => this.resolveVisual(m));
+      const hit = this.renderer.pickMachine(this.scene.state, px, py, (m) => this.resolveVisual(m));
       if (this.mode === "move") {
         if (!this.movingId) {
           if (!hit) {
@@ -4006,7 +3132,7 @@ void main() {
           this.toast("已抓起，点击目标空地放下", "info");
           return;
         }
-        const cell = this.renderer.pickCell(px2, py);
+        const cell = this.renderer.pickCell(px, py);
         if (!cell) return;
         const sp = this.scene.meta.get(this.movingId)?.spec ?? { w: 1, d: 1 };
         const nx = cell.x - Math.floor((sp.w - 1) / 2);
@@ -4115,7 +3241,7 @@ void main() {
       if (!this.modalNodeId || !this.modalEl || !this.scene) return;
       const id = this.modalNodeId;
       const sc = this.scene;
-      const m = sc.state.machines.find((x) => x.id === id);
+      const m = sc.state.nodes.find((x) => x.id === id);
       const nm = sc.meta.get(id);
       if (!m || !nm) {
         this.closeNodeModal();
@@ -4350,13 +3476,13 @@ void main() {
       }
       const items = [...deg.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
       const hubsSig = items.map(([id, cnt]) => {
-        const m = sc.state.machines.find((x) => x.id === id);
+        const m = sc.state.nodes.find((x) => x.id === id);
         return `${id}:${cnt}:${m?.status ?? ""}`;
       }).join("|");
       if (hubsSig === this.lastHubsSig) return;
       this.lastHubsSig = hubsSig;
       this.hubsEl.innerHTML = items.map(([id, cnt]) => {
-        const m = sc.state.machines.find((x) => x.id === id);
+        const m = sc.state.nodes.find((x) => x.id === id);
         const nm = sc.meta.get(id);
         const warn = m && (m.status === "no-power" || m.status === "no-input");
         return `<div class="gt3d-item ${warn ? "warn" : ""}" data-mid="${id}">
@@ -4366,7 +3492,7 @@ void main() {
       }).join("") || '<div class="gt3d-hint">当前维度暂无连线</div>';
       this.hubsEl.querySelectorAll("[data-mid]").forEach((el) => {
         el.addEventListener("click", () => {
-          const m = sc.state.machines.find((x) => x.id === el.dataset.mid);
+          const m = sc.state.nodes.find((x) => x.id === el.dataset.mid);
           if (m && this.renderer) {
             const sp = sc.meta.get(m.id)?.spec ?? { w: 1, d: 1 };
             this.selectedId = m.id;
@@ -4384,7 +3510,7 @@ void main() {
     refreshInspector(force) {
       if (!this.scene) return;
       const sc = this.scene;
-      const m = this.selectedId ? sc.state.machines.find((x) => x.id === this.selectedId) ?? null : null;
+      const m = this.selectedId ? sc.state.nodes.find((x) => x.id === this.selectedId) ?? null : null;
       if (!m) {
         if (this.lastInspectorSig !== "empty" || force) {
           this.lastInspectorSig = "empty";
@@ -4490,7 +3616,7 @@ void main() {
         });
         row.addEventListener("click", (e) => {
           if (e.target.tagName === "BUTTON") return;
-          const target = sc.state.machines.find((x) => x.id === row.dataset.oid);
+          const target = sc.state.nodes.find((x) => x.id === row.dataset.oid);
           if (target && this.renderer) {
             const sp = sc.meta.get(target.id)?.spec ?? { w: 1, d: 1 };
             this.selectedId = target.id;
@@ -4544,7 +3670,7 @@ void main() {
         ctx.strokeStyle = "#2b3746";
         ctx.strokeRect((cx2 * 16 - x0) * s, (cy2 * 16 - y0) * s, 16 * s, 16 * s);
       }
-      for (const m of this.scene.state.machines) {
+      for (const m of this.scene.state.nodes) {
         const sp = this.scene.meta.get(m.id)?.spec ?? { w: 1, d: 1 };
         ctx.fillStyle = m.id === this.selectedId ? "#ffffff" : m.status === "running" ? "#4fc98a" : m.status === "no-power" ? "#5aa0e0" : "#e0a13c";
         ctx.fillRect((m.x - x0) * s, (m.y - y0) * s, Math.max(2, sp.w * s), Math.max(2, sp.d * s));

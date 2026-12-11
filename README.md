@@ -1,174 +1,78 @@
-# GTIdle 3D · 单层等距重工厂
+# GTIdle 3D 工厂视图 & 交互编辑器
 
-> 从一个 16×16 的浮空平台开始，把 GT 的配方链跑成一条条自动产线，终点是**稳定自动产出「基础电子电路」的 LV 产线**。
+> 为《放置格雷 GTIdle》打造的 **WebGL2 3D 等距工厂渲染组件** 与 **Tampermonkey 油猴插件**。
 
-- 平台：桌面浏览器（WebGL2），TypeScript + Vite，零运行时依赖
-- 规格：[`docs/v1-spec-rev3.md`](docs/v1-spec-rev3.md)
-- 设计基线：`gtidle-analysis.zip` 的拆解结论（探索/工厂分离、LV 前置、自动走线）
+![GTIdle 3D 工厂实机截图（花园 1 · 拓扑重排 + 关联连线透视高亮）](docs/assets/userscript-3d-live.png)
 
-![工厂](docs/assets/factory.png)
+## 一键安装（Tampermonkey）
 
-## 运行
+- **直接安装 / Greasy Fork 同步直链**：
+  `https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js`
+- 安装后打开《放置格雷 GTIdle》（B 站小游戏），点击右下角 **「3D 工厂视图」** 或按 **`F9`** 即可打开常驻 3D 工作层。
 
-```bash
-npm install
-npm run dev        # http://127.0.0.1:5173
-npm run build      # 类型检查 + 生产构建
-npm test           # 13 个单元/集成测试（含完整产线 28 分钟模拟）
-```
+> 完整发布介绍见 [`docs/greasyfork-listing.md`](docs/greasyfork-listing.md)。
 
-## 玩法
+## 核心特性
 
-**核心动词只有四个：放置、连线、扩区块、看报警。**
+- **标准无镜像等距 3D 渲染**：WebGL2 正交等距（原 2D 上→右上 ↗、右→右下 ↘），每区块单 Quad 预烘焙地砖纹理，100+ 节点流畅运行。
+- **完整 GT5U + MC 原版三面贴图（`@resource` 离线缓存）**：安装时由油猴缓存单张 512×512 [`atlas.png`](public/assets/gt5u/atlas.png)（含 4 帧运行动画、MC 原版单/双箱、熔炉、工作台、下界/花园传送门、1×1/1×2/2×2 橡木抽屉、坎塔尔 EBF、洁净室与 RC 蓄水器）；遇到 GTIdle 未来新增的机器会自动复用页面同源贴图补齐。
+- **真 3D 体素碰撞布线**：6 向 3D 体素 A* 求解（`z ∈ [-3, 2]`），机器与管线严格走 3D 体积碰撞，异介质自动起低架桥或下穿地下 3 层夹层（按 `U` 透视夹层）。
+- **选中高亮关联拓扑**：点击任意机器自动压暗无关管线，高亮全部关联物品/流体/电力线，并对被建筑或地板挡住的管段做半透明透视叠加，方便快速追线。
+- **活体双向交互**：
+  - **双击机器/容器**直接在 3D 上方弹出实时详情窗（进度、电量、缓冲、编程电路号），一键呼出原版「放入物品」「配方/下单」「端口配置」「端口过滤」「抽屉升级」弹窗；
+  - 支持 `4` 自由移动机器并实时 3D 重路由（3D 坐标独立存于 `localStorage`，绝不破坏原版 2D 排版）、`3` 直接调用原版 `Game.connect` / `Game.disconnect` 拉线断线；
+  - 右侧面板区分 **「2D 连接画布」**（切到 `工厂/连接` 并居中选中对应卡片）与 **「设备/存储页」** 定位。
 
-1. **勘探**（顶部「勘探」）：点区域执行勘探，发现带储量的矿脉，进入矿脉台账。
-2. **采矿**：放一台燃煤采矿机，右侧面板绑定一条矿脉；它烧煤、按储量出货。
-3. **储物箱中枢（方案 A）**：没有强制的中心 Hub——用普通可拆的**储物箱**（GT Chest Buffer）充当原料箱、燃料箱、成品箱。物理物流严格按箱子与管道走，但手搓、建造、拉线会自动汇总「背包 + 场上全部储物箱」的库存（顶栏「库存总览」可查并定位）。
-4. **有向管线**：按 `3` 进连线模式，点起点机器、再点终点机器。物品管与流体管为有向边 `A → B`（场景中带流动脉冲点，右侧连线列表支持一键反转 `⇄` 或断线退料）；电缆为无向电网。
-5. **扩区块**：`1` 选择模式下，点击已认领区块旁边的虚空即可认领（消耗一个平台板块），单区上限 3×3 区块。
-6. **电力**：蒸汽涡轮发电 → 电缆 → LV 机器。电缆有安培上限，过流会**跳闸**（不是爆炸），欠供则机器 **stall**。
+![主世界非 GT 原版/模组材质实机效果](docs/assets/userscript-nongt-textures.png)
 
-### 操作
+## 快捷键
 
-| 操作 | 说明 |
+| 按键 | 功能 |
 |---|---|
-| `1` / `2` / `3` | 选择 / 建造 / 连线 |
-| 左键拖拽 | 平移视角 |
-| 滚轮 | 缩放 0.25× / 0.5× / 1× / 2× |
-| `R` | 旋转待放置的多方块 |
-| `U` | 夹层视图（看地下的管线） |
-| `Delete` | 拆除选中机器 |
-| `Esc` | 取消选择 / 取消连线起点 |
+| `F9` | 打开 / 关闭 3D 工厂视图 |
+| `1` / `3` / `4` | 选择 / 连线 / 移动机器 |
+| `U` | 开关地下 3 层夹层透视 |
+| `Esc` | 取消操作或关闭弹窗/视图 |
+| 左键拖拽 / 滚轮 | 平移视角 / 缩放（0.25× ~ 2×） |
+| 双击机器 | 打开实时详情与原版交互弹窗 |
 
-高结构挡住光标时，遮挡体会自动虚化，所以 3×3×4 的砖高炉后面也能点到东西。
-
-## 进度目标
-
-20 个任务的工业任务书，五章：起步 → 蒸汽 → 电力 → 钢与 LV → 电路。
-
-**v1 终点**：`基础电子电路` 自动产出 ≥ 1 个 / 20 秒。
-
-参考产线（`tests/playthrough.test.ts` 里就是这么搭的）：
-
-```
-铁矿 → 研磨 → 熔炼 → 铁锭 ─┐
-                              ├→ 砖高炉 → 钢锭 → LV 卷板机 → 钢板 → LV 机壳
-煤矿 ────────────────────────┘
-铜矿 → 熔炼 → 铜锭 → LV 线材轧机 → 铜线 ─┐
-树脂 → 压缩机 → 橡胶片 ─────────────────┼→ LV 组装机 → 绝缘铜线 ─┐
-红石矿 → 研磨 → 红石粉 ─────────────────┘                          ├→ LV 组装机 → 基础电子电路
-```
-
-## 与 GTNH 的对齐
-
-机器的**材质、尺寸、用途**都按 GT5U 源码对齐，素材直接从
-[`GTNewHorizons/GT5-Unofficial`](https://github.com/GTNewHorizons/GT5-Unofficial) 的源码包抽取（`scripts/fetch-gtnh.mjs` + `scripts/extract-assets.mjs`）。
-
-| 项目 | 做法 |
-|---|---|
-| 机壳 | `MACHINE_BRONZE/STEEL/LV_SIDE/TOP` —— 青铜 / 钢 / LV 三档 |
-| 机器正面 | `basicmachines/<机器>/OVERLAY_FRONT(.png / _ACTIVE)`，例如 macerator / compressor / alloy_smelter / bender / wiremill / assembler / miner / pump |
-| 锅炉 | `BOILER_FRONT` 覆盖层 |
-| 多方块 | 砖高炉 `MACHINE_CASING_BRICKEDBLASTFURNACE`，焦炉 `COKE_OVEN_CASING` + `COKE_OVEN_OVERLAY` |
-| 管道 | `MACHINE_CASING_ITEM_PIPE_TIN` / `MACHINE_CASING_PIPE_BRONZE` / `MACHINE_CASING_CABLE` |
-| 物品图标 | GT 的灰度形状遮罩（`materialicons/*/ingot.png`、`plate.png`、`dust.png`、`gearGt.png`…）按材质色着色，和 GT 的渲染方式一致 |
-| 尺寸 | 单方块机器 **1×1×1**；砖高炉 **3×3×4**；焦炉 **3×3×3** |
-
-### 明确保留的简化
-
-这几台机器在 GTNH 里不是这个样子，代码里 `desc` 也写了：
-
-| 机器 | 差异 |
-|---|---|
-| 燃煤采矿机 | GTNH 的 Miner 是 LV 机械；这里前置成烧煤的，好让蒸汽开局能起手 |
-| 水泵 | GT 的 Pump 要 EU；这里免费抽水，否则蒸汽循环没有水 |
-| 勘探科技锁 | 遵循 GTNH 科技锁：持有青铜地质锤 / 钢制勘探锤 / LV 矿脉扫描仪即可勘探对应矿区；任务仅作路线指引，不提供奖励也不锁进度 |
-| 橡胶采集器 | GTNH 靠橡胶树 + 提取机；这里抽象成"绑定橡胶矿脉" |
-
-素材版权归 GTNH 团队（LGPL-3.0），仅作个人学习用途；要商用请替换成自绘素材。
-
-## 架构
+## 目录结构
 
 ```
 src/
-  data/      纯数据表：物品(90) / 配方(111) / 机器(20) / 矿脉(9) / 任务(23)
-  sim/       纯逻辑，无 DOM：
-    state.ts     存档结构与缓冲区常量
-    grid.ts      区块、占位、放置校验
-    logistics.ts 物品/流体传输（同源按需求比例分配 + 反饿死保底）
-    power.ts     电力网络：生成树潮流、曼哈顿线损、跳闸、电池
-    tick.ts      机器 tick（采矿/锅炉/涡轮/加工）
-    routing.ts   A* 自动走线（确定性、并束偏好、路径简化）
-    game.ts      对外 API：tick / deploy / connect / craft / prospect / 存档
-  render/    WebGL2 等距渲染器：GT5U 素材合成图集、静态网格、射线拾取、遮挡虚化
-  ui/        原生 DOM：检查器、配方图鉴、任务书、勘探台账、小地图
-  storage/   IndexedDB + JSON 导出
+  core/
+    types.ts           与宿主无关的 3D 场景基础类型（SceneData / SceneNode / SceneWire）
+    routing.ts         6 向 3D 体素 A* 碰撞布线求解器
+  render/
+    math.ts            标准等距矩阵与射线-AABB 拾取
+    atlas.ts           WebGL2 像素图集管理器（支持 @resource + 运行期动态扩槽）
+    renderer.ts        WebGL2 等距渲染器（单 Quad 地面、3D 方管与法兰、关联连线透视）
+  gtidle/
+    catalog.ts         GTIdle 设备/容器 → 3D 尺寸与三面材质映射表
+    importer.ts        GTIdle 存档解析与双布局引擎（保形映射 / 拓扑重排）
+  userscript/
+    atlas-uv.ts        atlas.png 的纯 UV 坐标表（不含 Base64）
+    hybrid-atlas.ts    @resource 本地缓存 + jsDelivr 回退 + 宿主同源新机兜底
+    bridge.ts          GTIdle 活体运行时桥接（兼容 classic 脚本词法作用域与 unsafeWindow）
+    styles.ts          独立前缀 gt3d-* 样式
+    widget.ts          常驻保活 3D 悬浮工作层与双击交互弹窗
+    entry.ts           油猴脚本入口
+public/assets/gt5u/    GT5U + MC 原版贴图源及预烘焙 atlas.png
+dist/gtidle-3d.user.js 构建产出的单文件油猴脚本（未压缩可读，供 Greasy Fork 同步）
+scripts/               图集打包与油猴构建/实机验证脚本
+tests/                 3D 碰撞布线与 GTIdle 拓扑布局单元测试
 ```
 
-### 关键取舍
-
-- **模拟跑在主线程**（20 Hz 固定步长），而不是 Worker：13 个测试里跑满 28 分钟模拟只要 8 秒，200 台机器 1 tick < 5 ms，Worker 的复杂度暂时不值当。`sim/` 全部是纯函数，随时可以搬进 Worker。
-- **贴图是程序化生成的**：`render/atlas.ts` 用 canvas 画出 88 个物品 + 机器外壳的 16×16 像素图，再打进图集。所以项目里没有二进制素材，也不依赖 GTNH 的版权素材。要换真素材，只需要替换 `paintItemTex` 并保持纹理键。
-- **物流是比例分配**，不是逐件在途：同一台机器同一物品的多个去向按需求比例分，供应不足时每 tick 轮转保底 1 个，避免「按比例取整全变 0」的死锁。
-- **路由不做增量**：拓扑一变就按 wire.id 顺序全量重算，确定性、无幽灵弯。
-- **夹层（z = -1）不是楼层**：只是管线夹层，不改变单层玩法。
-
-## Tampermonkey 油猴插件（直接寄生在原版 GTIdle 上）
-
-可以把本项目的 3D 工厂渲染 + 3D 体积布线 + 交互编辑器打包成**单个零图片、未压缩可读的 Greasy Fork 合规油猴脚本**（约 185 KB，MIT 协议，运行期直接通过 GTIdle 同源 `assetURL()` 动态加载并合成 1024×1024 图集，自动适配全部与未来新增机器）：
+## 本地开发与构建
 
 ```bash
-npm run build:userscript  # 产出 dist/gtidle-3d.user.js
+npm install
+npm test              # 运行 3D 布线与拓扑布局单元测试
+npm run build         # 类型检查并产出 dist/gtidle-3d.user.js
+npm run build:atlas   # 如更新了 public/assets/gt5u 贴图，重新合成 atlas.png 与 atlas-uv.ts
 ```
 
-安装后打开 GTIdle，点击右下角 **「3D 工厂视图」** 或按 `F9` 打开常驻 3D 工作层：
-- **实时同步**：每 250ms 同步活体 `Game.state` 的机器状态、进度、物品/流体缓冲、连线与维度；
-- **无损编辑**：`4` 移动机器（3D 坐标独立存于 `localStorage`，不破坏原版 2D 卡片布局）、`3` 直接调用原版 `Game.connect` / `Game.disconnect` 拉线断线；
-- **原版双向联动**：右侧面板直接支持 **暂停/启动**、一键打开 **原版配置弹窗**、以及 **切回 2D 定位**。
+## 许可与致谢
 
-![油猴插件在原版 GTIdle 上实时运行的 3D 视图](docs/assets/userscript-3d-live.png)
-
-## GTIdle 存档 3D 渲染器 / 编辑器
-
-点击顶栏 **「导入 GTIdle」** 可直接导入《放置格雷 GTIdle》导出的 JSON 存档，将所有维度的工厂拓扑还原为 3D 等距视图：
-
-- **完整维度支持**：底部一键切换主世界 / 花园 / 下界等维度；
-- **两种拓扑→空间布局策略**：
-  - **保形布局**：按原 2D 画布坐标自适应压缩映射 + 螺旋避让留 1 格走管走廊，保留你在原画布上的分区方位；
-  - **拓扑重排**：按连通分量拆分，源头→加工→存储分层 + 重心排序 + 35 轮弹簧松弛，大幅压缩管线长度（实测主世界均长 17.2→9.9 格，花园 11.9→9.7 格）；
-- **交互移动与写回导出**：按 `4` 进移动模式（本体工厂同样支持免费移动机器），点选任意机器平移到新位置实时重路由（~10–15ms），完成后点 **「导出 GTIdle JSON」** 即可写回原存档的 `positions` 坐标。
-
-![GTIdle 花园 1 拓扑重排特写](docs/assets/gtidle-garden1-closeup.png)
-
-## 性能
-
-实测（Edge headless，1600×900，软件渲染）：
-
-| 场景 | 结果 |
-|---|---|
-| 26 台机器 / 40 条线 | 60 fps |
-| 201 台机器 / 180 条线 / 4 区块 | **60 fps**，网格重建 1.3 ms，模拟 tick 0.105 ms |
-| 存档往返 | 机器/线/库存/任务全部还原，继续生产 |
-
-构建产物：`dist` 单文件 JS 90 KB（gzip 30 KB）+ CSS 8.8 KB。
-
-## 测试
-
-```
-tests/sim.test.ts          10 个：采矿、物流、熔炼、蒸汽链、电网跳闸、存档、性能
-tests/playthrough.test.ts   3 个：完整产线产出电路、电力稳定、存档往返后继续生产
-tests/data.test.ts          5 个：配方引用完整性、机器可造、物品有来源、任务引用
-tests/solvable.test.ts      2 个：科技树可达性（抓循环依赖，比如"合金炉要青铜、青铜要合金炉"）
-```
-
-## 已知限制
-
-- 倍速开关 / 时间瓶 / 框选蓝图暂未做。
-- 只有 LV（32V），没有变压器与 MV；硬核模式（爆炸）未做。
-- 移动端未适配。
-## 从一个死锁说起
-
-初版科技树是循环的：`蒸汽合金炉` 要 `青铜机壳`（8 青铜板 → 青铜锭），而青铜锭只能由合金炉产出。
-`tests/solvable.test.ts` 就是为这类问题写的——它从矿脉产物出发做闭包，能造出全部 86 个物品才算通过。
-修法是加一条手工绕行路线：`3 铜锭 + 1 锡锭 + 研钵 → 4 青铜粉`，再进石炉熔成青铜锭。
-"""
+- 本仓库代码采用 **MIT License** 开源。
+- 贴图素材源自 [GTNewHorizons/GT5-Unofficial](https://github.com/GTNewHorizons/GT5-Unofficial)（LGPL-3.0）及 Minecraft 原版方块纹理，仅作《放置格雷 GTIdle》非商用粉丝扩展展示用途。

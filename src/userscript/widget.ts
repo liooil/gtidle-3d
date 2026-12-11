@@ -6,9 +6,8 @@ import {
   type LayoutMode,
 } from '../gtidle/importer';
 import { Renderer, type OverlayMode, type RenderVisual } from '../render/renderer';
-import { computePaths3D, type Cell, type RouteMetrics } from '../sim/routing';
-import { chunkKey, type Machine } from '../sim/state';
-import { chunkOf } from '../sim/grid';
+import { computePaths3D, type Cell, type RouteMetrics } from '../core/routing';
+import { chunkKey, chunkOf, type SceneNode } from '../core/types';
 import { HybridAtlasManager } from './hybrid-atlas';
 import {
   focusBoard2D,
@@ -347,7 +346,7 @@ export class GtIdle3DWidget {
   private savePositions3D(): void {
     if (!this.scene) return;
     const out: Record<string, SavedCoord> = {};
-    for (const m of this.scene.state.machines) {
+    for (const m of this.scene.state.nodes) {
       out[m.id] = { x: m.x, y: m.y, rot: m.rot };
     }
     try {
@@ -369,7 +368,7 @@ export class GtIdle3DWidget {
     if (savedKeys.length) {
       const occupied = new Set<string>();
       // 先把已有保存坐标的节点按原位放回（无冲突则采用）
-      for (const m of scene.state.machines) {
+      for (const m of scene.state.nodes) {
         const sp = scene.meta.get(m.id)?.spec ?? { w: 1, d: 1 };
         const pos = saved[m.id];
         if (!pos) continue;
@@ -389,7 +388,7 @@ export class GtIdle3DWidget {
         }
       }
       // 补齐覆盖所有机器的区块
-      for (const m of scene.state.machines) {
+      for (const m of scene.state.nodes) {
         const sp = scene.meta.get(m.id)?.spec ?? { w: 1, d: 1 };
         for (const cx of [chunkOf(m.x), chunkOf(m.x + sp.w - 1)]) {
           for (const cy of [chunkOf(m.y), chunkOf(m.y + sp.d - 1)]) {
@@ -416,7 +415,7 @@ export class GtIdle3DWidget {
   /** 对不在内置 GT5U+MC 三面图集里的未来新机器，从宿主同源按需补图 */
   private async syncHostTextures(): Promise<void> {
     if (!this.hybridAtlas || !this.scene) return;
-    const types = [...new Set(this.scene.state.machines.map(m => m.type))];
+    const types = [...new Set(this.scene.state.nodes.map(m => m.type))];
     const changed = await this.hybridAtlas.ensureUnknownTypes(types);
     if (changed && this.renderer) {
       this.renderer.syncTexture();
@@ -446,7 +445,7 @@ export class GtIdle3DWidget {
     const devMap = new Map(raw.devices.map(d => [d.id, d]));
     const contMap = new Map(raw.containers.map(c => [c.id, c]));
 
-    for (const m of this.scene.state.machines) {
+    for (const m of this.scene.state.nodes) {
       const nm = this.scene.meta.get(m.id);
       if (!nm) continue;
       const d = devMap.get(m.id);
@@ -485,7 +484,7 @@ export class GtIdle3DWidget {
     if (this.modalNodeId) this.renderNodeModal();
   }
 
-  private resolveVisual(m: Machine): RenderVisual | null {
+  private resolveVisual(m: SceneNode): RenderVisual | null {
     if (!this.scene) return null;
     const nm = this.scene.meta.get(m.id);
     if (!nm) return null;
@@ -536,7 +535,7 @@ export class GtIdle3DWidget {
           this.lastBuild = now;
           this.needsRebuild = false;
         }
-        this.renderer.render(null as never);
+        this.renderer.render();
         this.drawMinimap();
       }
     };
@@ -575,7 +574,7 @@ export class GtIdle3DWidget {
   private centerOnChunks(): void {
     if (!this.renderer || !this.scene) return;
     let sx = 0, sy = 0, n = 0;
-    for (const m of this.scene.state.machines) {
+    for (const m of this.scene.state.nodes) {
       const sp = this.scene.meta.get(m.id)?.spec ?? { w: 1, d: 1 };
       sx += m.x + sp.w / 2;
       sy += m.y + sp.d / 2;
@@ -634,7 +633,7 @@ export class GtIdle3DWidget {
 
   private canMoveTo(id: string, x: number, y: number, w: number, d: number): boolean {
     if (!this.scene) return false;
-    for (const o of this.scene.state.machines) {
+    for (const o of this.scene.state.nodes) {
       if (o.id === id) continue;
       const ov = this.scene.meta.get(o.id)?.spec ?? { w: 1, d: 1 };
       if (x < o.x + ov.w && x + w > o.x && y < o.y + ov.d && y + d > o.y) return false;
@@ -645,7 +644,7 @@ export class GtIdle3DWidget {
   private updateCursor(): void {
     if (!this.renderer || !this.scene || !this.hoverCell) return;
     if (this.mode === 'move' && this.movingId) {
-      const m = this.scene.state.machines.find(x => x.id === this.movingId);
+      const m = this.scene.state.nodes.find(x => x.id === this.movingId);
       const sp = m ? this.scene.meta.get(m.id)?.spec : null;
       if (!m || !sp) return;
       const nx = this.hoverCell.x - Math.floor((sp.w - 1) / 2);
@@ -781,7 +780,7 @@ export class GtIdle3DWidget {
     if (!this.modalNodeId || !this.modalEl || !this.scene) return;
     const id = this.modalNodeId;
     const sc = this.scene;
-    const m = sc.state.machines.find(x => x.id === id);
+    const m = sc.state.nodes.find(x => x.id === id);
     const nm = sc.meta.get(id);
     if (!m || !nm) { this.closeNodeModal(); return; }
 
@@ -1029,13 +1028,13 @@ export class GtIdle3DWidget {
     }
     const items = [...deg.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
     const hubsSig = items.map(([id, cnt]) => {
-      const m = sc.state.machines.find(x => x.id === id);
+      const m = sc.state.nodes.find(x => x.id === id);
       return `${id}:${cnt}:${m?.status ?? ''}`;
     }).join('|');
     if (hubsSig === this.lastHubsSig) return;
     this.lastHubsSig = hubsSig;
     this.hubsEl.innerHTML = items.map(([id, cnt]) => {
-      const m = sc.state.machines.find(x => x.id === id);
+      const m = sc.state.nodes.find(x => x.id === id);
       const nm = sc.meta.get(id);
       const warn = m && (m.status === 'no-power' || m.status === 'no-input');
       return `<div class="gt3d-item ${warn ? 'warn' : ''}" data-mid="${id}">
@@ -1045,7 +1044,7 @@ export class GtIdle3DWidget {
     }).join('') || '<div class="gt3d-hint">当前维度暂无连线</div>';
     this.hubsEl.querySelectorAll<HTMLElement>('[data-mid]').forEach(el => {
       el.addEventListener('click', () => {
-        const m = sc.state.machines.find(x => x.id === el.dataset.mid);
+        const m = sc.state.nodes.find(x => x.id === el.dataset.mid);
         if (m && this.renderer) {
           const sp = sc.meta.get(m.id)?.spec ?? { w: 1, d: 1 };
           this.selectedId = m.id;
@@ -1065,7 +1064,7 @@ export class GtIdle3DWidget {
   private refreshInspector(force: boolean): void {
     if (!this.scene) return;
     const sc = this.scene;
-    const m = this.selectedId ? sc.state.machines.find(x => x.id === this.selectedId) ?? null : null;
+    const m = this.selectedId ? sc.state.nodes.find(x => x.id === this.selectedId) ?? null : null;
     if (!m) {
       if (this.lastInspectorSig !== 'empty' || force) {
         this.lastInspectorSig = 'empty';
@@ -1162,7 +1161,7 @@ export class GtIdle3DWidget {
       });
       row.addEventListener('click', e => {
         if ((e.target as HTMLElement).tagName === 'BUTTON') return;
-        const target = sc.state.machines.find(x => x.id === row.dataset.oid);
+        const target = sc.state.nodes.find(x => x.id === row.dataset.oid);
         if (target && this.renderer) {
           const sp = sc.meta.get(target.id)?.spec ?? { w: 1, d: 1 };
           this.selectedId = target.id;
@@ -1211,7 +1210,7 @@ export class GtIdle3DWidget {
       ctx.strokeStyle = '#2b3746';
       ctx.strokeRect((cx * 16 - x0) * s, (cy * 16 - y0) * s, 16 * s, 16 * s);
     }
-    for (const m of this.scene.state.machines) {
+    for (const m of this.scene.state.nodes) {
       const sp = this.scene.meta.get(m.id)?.spec ?? { w: 1, d: 1 };
       ctx.fillStyle = m.id === this.selectedId ? '#ffffff' : (m.status === 'running' ? '#4fc98a' : m.status === 'no-power' ? '#5aa0e0' : '#e0a13c');
       ctx.fillRect((m.x - x0) * s, (m.y - y0) * s, Math.max(2, sp.w * s), Math.max(2, sp.d * s));

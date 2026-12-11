@@ -31,6 +31,8 @@ await page.evaluate((raw) => {
 }, saveText);
 await page.waitForTimeout(700);
 
+const atlasDataUrl = 'data:image/png;base64,' + fs.readFileSync('public/assets/gt5u/atlas.png').toString('base64');
+await page.evaluate((u) => { window.unsafeWindow = window; window.GM_getResourceURL = (n) => n === 'atlas' ? u : ''; }, atlasDataUrl);
 await page.addScriptTag({ content: userscriptText });
 await page.waitForSelector('#gt3d-fab', { timeout: 10000 });
 await page.click('#gt3d-fab');
@@ -41,9 +43,9 @@ await page.waitForTimeout(800);
 const portalFocus = await page.evaluate(() => {
   const w = window.__GTIDLE_3D_WIDGET__;
   const sc = w.scene;
-  const gp = sc.state.machines.find(m => m.type === 'gardenPortal');
-  const np = sc.state.machines.find(m => m.type === 'portal');
-  const drawer = sc.state.machines.find(m => m.type === 'oakDrawer4' || m.type === 'oakDrawer');
+  const gp = sc.state.nodes.find(m => m.type === 'gardenPortal');
+  const np = sc.state.nodes.find(m => m.type === 'portal');
+  const drawer = sc.state.nodes.find(m => m.type === 'oakDrawer4' || m.type === 'oakDrawer');
   const anchor = gp || np || drawer;
   if (anchor) {
     w.selectedId = anchor.id;
@@ -65,7 +67,7 @@ await page.screenshot({ path: 'docs/assets/userscript-nongt-textures.png' });
 // 3. 测试双击任意机器（比如组装机）打开原版风格详情弹窗（且仍在 3D 壳内）
 const dblTarget = await page.evaluate(() => {
   const w = window.__GTIDLE_3D_WIDGET__;
-  const asm = w.scene.state.machines.find(m => m.type === 'assembler');
+  const asm = w.scene.state.nodes.find(m => m.type === 'assembler');
   if (!asm) return null;
   w.renderer.center = [asm.x + 0.5, asm.y + 0.5];
   w.renderer.zoom = 1;

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { computePaths3D } from '../src/core/routing';
+import { GTIDLE_SPECS } from '../src/gtidle/catalog';
 import {
   buildGtIdleScene,
   exportGtIdleSave,
@@ -6,7 +8,7 @@ import {
   moveGtIdleMachine,
   type GtIdleSave,
 } from '../src/gtidle/importer';
-import { computePaths } from '../src/sim/routing';
+import { ATLAS_UV } from '../src/userscript/atlas-uv';
 
 function makeSyntheticGtIdleSave(): GtIdleSave {
   return {
@@ -49,7 +51,7 @@ function makeSyntheticGtIdleSave(): GtIdleSave {
 
 function assertNoOverlap(scene: ReturnType<typeof buildGtIdleScene>): void {
   const occupied = new Set<string>();
-  for (const m of scene.state.machines) {
+  for (const m of scene.state.nodes) {
     const sp = scene.meta.get(m.id)!.spec;
     for (let dx = 0; dx < sp.w; dx++) {
       for (let dy = 0; dy < sp.d; dy++) {
@@ -61,25 +63,26 @@ function assertNoOverlap(scene: ReturnType<typeof buildGtIdleScene>): void {
   }
 }
 
-describe('GTIdle 存档导入、布局、移动与导出', () => {
+describe('GTIdle 存档拓扑解析、布局、移动与图集校验', () => {
   it('能正确识别 GTIdle 存档并列出维度', () => {
     const raw = makeSyntheticGtIdleSave();
     expect(isGtIdleSave(raw)).toBe(true);
     const sc = buildGtIdleScene(raw, 'overworld', 'preserve');
     expect(sc.dims.map(d => d.id)).toEqual(['overworld', 'garden1']);
-    expect(sc.state.machines.length).toBe(7);
+    expect(sc.state.nodes.length).toBe(7);
     expect(sc.state.wires.length).toBe(6);
     assertNoOverlap(sc);
   });
 
-  it('拓扑重排模式无重叠，且所有连线都能成功路由', () => {
+  it('拓扑重排模式无重叠，且所有连线都能 3D 无碰撞路由', () => {
     const raw = makeSyntheticGtIdleSave();
     const sc = buildGtIdleScene(raw, 'overworld', 'topology');
     assertNoOverlap(sc);
-    const paths = computePaths(sc.state, m => {
+    const { paths, metrics } = computePaths3D(sc.state, m => {
       const sp = sc.meta.get(m.id)!.spec;
-      return { w: sp.w, d: sp.d };
+      return { w: sp.w, d: sp.d, h: sp.h };
     });
+    expect(metrics.collisions).toBe(0);
     for (const w of sc.state.wires) {
       expect(paths[w.id]?.length ?? 0).toBeGreaterThan(0);
     }
@@ -88,19 +91,34 @@ describe('GTIdle 存档导入、布局、移动与导出', () => {
   it('移动机器能校验碰撞、自动扩区并写回导出的 GTIdle JSON', () => {
     const raw = makeSyntheticGtIdleSave();
     const sc = buildGtIdleScene(raw, 'overworld', 'preserve');
-    const d1 = sc.state.machines.find(m => m.id === 'd1')!;
-    const d2 = sc.state.machines.find(m => m.id === 'd2')!;
-    // 撞到 d2 必须拒绝
+    const d1 = sc.state.nodes.find(m => m.id === 'd1')!;
+    const d2 = sc.state.nodes.find(m => m.id === 'd2')!;
     expect(moveGtIdleMachine(sc, d1.id, d2.x, d2.y).ok).toBe(false);
-    // 移到远方空位成功并自动扩出新区块
     expect(moveGtIdleMachine(sc, d1.id, 22, 18).ok).toBe(true);
     expect(d1.x).toBe(22);
     expect(d1.y).toBe(18);
     expect(sc.state.chunks).toContain('1,1');
 
-    // 导出后重新解析，d1 的 positions 已更新
     const exported = JSON.parse(exportGtIdleSave(sc)) as GtIdleSave;
     expect(exported.positions['connection:overworld:d1'].x).not.toBe(0);
     expect(exported.positions['connection:overworld:d1'].y).not.toBe(0);
+  });
+
+  it('内置 GTIdle 映射表中的全部 tileKey 在预烘焙图集 UV 表中齐全', () => {
+    const missing: string[] = [];
+    for (const [gtType, spec] of Object.entries(GTIDLE_SPECS)) {
+      const k = spec.tileKey;
+      const hasTile = spec.multiblock
+        ? Boolean(ATLAS_UV.uv[`mb:${k}:body`])
+        : Boolean(ATLAS_UV.uv[`m:${k}:front`]);
+      if (!hasTile) missing.push(`${gtType} -> ${k}`);
+      if (spec.coilKey && !ATLAS_UV.uv[spec.coilKey]) {
+        missing.push(`${gtType} coil -> ${spec.coilKey}`);
+      }
+    }
+    expect(missing).toEqual([]);
+    expect(ATLAS_UV.uv['vanilla:dchest_front_l']).toBeTruthy();
+    expect(ATLAS_UV.uv['m:chest:top']).toBeTruthy();
+    expect(ATLAS_UV.uv['m:mc_bench:top']).toBeTruthy();
   });
 });

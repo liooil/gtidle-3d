@@ -1,9 +1,8 @@
-import { MACHINE_BY_ID } from '../data/machines';
-import type { GameState, Machine, Medium, Wire } from './state';
+import type { Medium, SceneData, SceneNode, SceneWire } from './types';
 
 /** 3D 体素坐标 [x, y, z]：z = -3..-1 地板夹层；z = 0 地面；z = 1..2 空中低架管桥 */
 export type Cell = [number, number, number];
-export type SizeResolver = (m: Machine) => { w: number; d: number; h?: number };
+export type SizeResolver = (m: SceneNode) => { w: number; d: number; h?: number };
 
 export interface RouteMetrics {
   /** 全部体素格总数 */
@@ -72,9 +71,8 @@ class MinHeap {
   get size(): number { return this.a.length; }
 }
 
-function defaultSize(m: Machine): { w: number; d: number; h: number } {
-  const def = MACHINE_BY_ID[m.type];
-  return { w: def?.w ?? 1, d: def?.d ?? 1, h: def?.h ?? 1 };
+function defaultSize(_m: SceneNode): { w: number; d: number; h: number } {
+  return { w: 1, d: 1, h: 1 };
 }
 
 function vkey(x: number, y: number, z: number): string {
@@ -103,13 +101,13 @@ interface PipeOccupant {
   endpoints: Set<string>;
 }
 
-function canShareVoxel(occ: PipeOccupant, w: Wire, powerNet?: string): boolean {
+function canShareVoxel(occ: PipeOccupant, w: SceneWire, powerNet?: string): boolean {
   if (occ.medium !== w.medium) return false;
   if (w.medium === 'power') return !!powerNet && occ.powerNet === powerNet;
   return occ.endpoints.has(w.a) || occ.endpoints.has(w.b);
 }
 
-function buildPowerNets(wires: Wire[]): Map<string, string> {
+function buildPowerNets(wires: SceneWire[]): Map<string, string> {
   const parent = new Map<string, string>();
   const find = (x: string): string => {
     let r = x;
@@ -140,7 +138,7 @@ interface RouteBounds { minX: number; maxX: number; minY: number; maxY: number; 
 
 /** 收集一台机器 6 面的外部可接驳体素（避开其它机器，优先底层侧面与夹层底面） */
 function portCandidates(
-  m: Machine,
+  m: SceneNode,
   sizeOf: SizeResolver,
   machineOcc: Set<string>,
   preferUnderground: boolean,
@@ -194,9 +192,9 @@ function portCandidates(
 
 /** 单条管线 3D 体素 A* 求解 */
 function routeWire3D(
-  a: Machine,
-  b: Machine,
-  w: Wire,
+  a: SceneNode,
+  b: SceneNode,
+  w: SceneWire,
   powerNet: string | undefined,
   preferUnderground: boolean,
   machineOcc: Set<string>,
@@ -354,12 +352,12 @@ export function walkVoxels(path: Cell[], visit: (x: number, y: number, z: number
 }
 
 /** 全量 3D 体素布线求解（含指标输出） */
-export function computePaths3D(state: GameState, sizeOf: SizeResolver = defaultSize): RouteResult {
-  const byId = new Map<string, Machine>();
+export function computePaths3D(state: SceneData, sizeOf: SizeResolver = defaultSize): RouteResult {
+  const byId = new Map<string, SceneNode>();
   const machineOcc = new Set<string>();
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
 
-  for (const m of state.machines) {
+  for (const m of state.nodes) {
     byId.set(m.id, m);
     const s = sizeOf(m);
     const w = s.w, d = s.d, h = s.h ?? 1;
@@ -453,6 +451,6 @@ export function computePaths3D(state: GameState, sizeOf: SizeResolver = defaultS
 }
 
 /** 兼容旧签名：仅返回路径映射 */
-export function computePaths(state: GameState, sizeOf: SizeResolver = defaultSize): Record<string, Cell[]> {
+export function computePaths(state: SceneData, sizeOf: SizeResolver = defaultSize): Record<string, Cell[]> {
   return computePaths3D(state, sizeOf).paths;
 }

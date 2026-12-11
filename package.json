@@ -1,21 +1,20 @@
 {
   "name": "gtidle-3d",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.3.1",
   "type": "module",
-  "description": "单层等距 3D 重工厂放置游戏",
+  "description": "《放置格雷 GTIdle》3D 等距工厂渲染组件 & Tampermonkey 油猴插件",
+  "license": "MIT",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build && node scripts/build-userscript.mjs",
-    "preview": "vite preview",
+    "build": "tsc --noEmit && node scripts/build-userscript.mjs",
+    "build:atlas": "node scripts/build-atlas-png.mjs",
+    "build:userscript": "node scripts/build-userscript.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
-    "assets": "node scripts/fetch-assets.mjs",
-    "build:atlas": "node scripts/build-atlas-png.mjs",
-    "build:userscript": "node scripts/build-userscript.mjs"
+    "extract:assets": "node scripts/extract-assets.mjs"
   },
   "devDependencies": {
-    "playwright-core": "^1.65.2",
+    "playwright-core": "^1.59.1",
     "typescript": "^5.7.2",
     "vite": "^6.0.5",
     "vitest": "^2.1.8"
