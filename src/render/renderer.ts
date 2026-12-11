@@ -4,11 +4,12 @@ import type { GtIdleVisualSpec } from '../gtidle/catalog';
 import type { Cell } from '../sim/routing';
 import type { GameState, Machine, MachineStatus } from '../sim/state';
 import { Atlas } from './atlas';
-import { mat4Invert, mat4LookAt, mat4Multiply, mat4Ortho, rayAABB, rayPlaneZ, transformPoint, type Mat4 } from './math';
+import { mat4Invert, mat4IsoView, mat4LookAt, mat4Multiply, mat4Ortho, rayAABB, rayPlaneZ, transformPoint, type Mat4 } from './math';
 
 export const BASE_PPU = 64 / Math.SQRT2;
-const EYE_DIR: [number, number, number] = [0.6124, 0.6124, 0.5];
-const SHADE_TOP = 1.0, SHADE_X = 0.78, SHADE_Y = 0.58;
+const EYE_DIR: [number, number, number] = [Math.sqrt(0.375), Math.sqrt(0.375), 0.5];
+// 标准等距主光来自左上：顶面最亮，左下正面 (+Y) 次亮，右下侧面 (+X) 偏暗
+const SHADE_TOP = 1.0, SHADE_Y = 0.82, SHADE_X = 0.62;
 
 const VERT = `#version 300 es
 in vec3 aPos;
@@ -83,8 +84,8 @@ class MeshBuilder {
   ): void {
     // 顶 (+z)
     this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], uv, tint, SHADE_TOP);
-    // 右 (+x)
-    this.quad([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1], uv, tint, SHADE_X);
+    // 右下 (+x)：y1 在屏左、y0 在屏右，确保贴图左右不镜像
+    this.quad([x1, y1, z0], [x1, y0, z0], [x1, y0, z1], [x1, y1, z1], uv, tint, SHADE_X);
     // 前 (+y)
     this.quad([x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], uv, tint, SHADE_Y);
   }
@@ -113,12 +114,12 @@ class MeshBuilder {
         );
       }
     }
-    // +x 面：按格平铺（w/d > 1 时砖块不横向拉伸）
+    // +x 面（右下可见面）：按格平铺，y+dy+1 在屏左、y+dy 在屏右
     for (let dy = 0; dy < d; dy++) {
       for (let dz = 0; dz < h; dz++) {
         this.quad(
-          [x + w, y + dy, y0 + dz], [x + w, y + dy + 1, y0 + dz],
-          [x + w, y + dy + 1, y0 + dz + 1], [x + w, y + dy, y0 + dz + 1],
+          [x + w, y + dy + 1, y0 + dz], [x + w, y + dy, y0 + dz],
+          [x + w, y + dy, y0 + dz + 1], [x + w, y + dy + 1, y0 + dz + 1],
           uvPlusX, tint, SHADE_X,
         );
       }
@@ -341,12 +342,7 @@ export class Renderer {
     const ppu = BASE_PPU * this.zoom * this.dpr;
     const halfH = h / 2 / ppu;
     const halfW = w / 2 / ppu;
-    const eye: [number, number, number] = [
-      this.center[0] + EYE_DIR[0] * 200,
-      this.center[1] + EYE_DIR[1] * 200,
-      200 * EYE_DIR[2],
-    ];
-    const view = mat4LookAt(eye, [this.center[0], this.center[1], 0], [0, 0, 1]);
+    const view = mat4IsoView([this.center[0], this.center[1], 0], 200);
     const proj = mat4Ortho(-halfW, halfW, -halfH, halfH, 0.1, 1000);
     this.vp = mat4Multiply(proj, view);
     this.invVP = mat4Invert(this.vp);
@@ -512,8 +508,8 @@ export class Renderer {
             const fx = m.x + def.w + 0.01;
             const cy = m.y + Math.floor(def.d / 2);
             sb.quad(
-              [fx, cy, cz], [fx, cy + 1, cz], [fx, cy + 1, cz + 1], [fx, cy, cz + 1],
-              this.atlas.uvOf(ctrl), [1, 1, 1], 0.92,
+              [fx, cy + 1, cz], [fx, cy, cz], [fx, cy, cz + 1], [fx, cy + 1, cz + 1],
+              this.atlas.uvOf(ctrl), [1, 1, 1], 0.85,
             );
           } else {
             const fy = m.y + def.d + 0.01;

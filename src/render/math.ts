@@ -40,6 +40,32 @@ function cross(a: [number, number, number], b: [number, number, number]): [numbe
   return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 }
 
+/**
+ * 标准顺时针 45° 等距正交视图矩阵（无水平镜像）：
+ *   原 2D 右 (+X) → 屏幕右下 (↘)
+ *   原 2D 下 (+Y) → 屏幕左下 (↙)
+ *   原 2D 上 (-Y) → 屏幕右上 (↗)
+ *   原 2D 左 (-X) → 屏幕左上 (↖)
+ *   高度 (+Z)     → 屏幕正上 (↑)
+ */
+export function mat4IsoView(center: [number, number, number], dist = 200): Mat4 {
+  const rx = Math.SQRT1_2, ry = -Math.SQRT1_2, rz = 0;
+  const ux = -Math.SQRT1_2 * 0.5, uy = -Math.SQRT1_2 * 0.5, uz = Math.sqrt(0.75);
+  const zx = Math.sqrt(0.375), zy = Math.sqrt(0.375), zz = 0.5;
+  const ex = center[0] + zx * dist;
+  const ey = center[1] + zy * dist;
+  const ez = zz * dist;
+  const m = new Float32Array(16);
+  m[0] = rx; m[1] = ux; m[2] = zx; m[3] = 0;
+  m[4] = ry; m[5] = uy; m[6] = zy; m[7] = 0;
+  m[8] = rz; m[9] = uz; m[10] = zz; m[11] = 0;
+  m[12] = -(rx * ex + ry * ey + rz * ez);
+  m[13] = -(ux * ex + uy * ey + uz * ez);
+  m[14] = -(zx * ex + zy * ey + zz * ez);
+  m[15] = 1;
+  return m;
+}
+
 export function mat4LookAt(eye: [number, number, number], center: [number, number, number], up: [number, number, number]): Mat4 {
   const z = normalize([eye[0] - center[0], eye[1] - center[1], eye[2] - center[2]]);
   const x = normalize(cross(up, z));
