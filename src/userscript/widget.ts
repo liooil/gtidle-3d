@@ -349,8 +349,8 @@ export class GtIdle3DWidget {
     const on = this.boost2d.toggle();
     this.syncBoostButtons();
     const msg = on
-      ? '已开启 2D 画布流畅加速（GPU 合成拖动快路径 + 暂停天气覆盖与拖动期模拟切片）'
-      : '已关闭 2D 画布流畅加速（恢复原版行为）';
+      ? '已开启 2D 画布深度加速（消除 300+ 合成层与全画布重绘 + 离屏裁剪 + 纯 GPU 拖动）'
+      : '已关闭 2D 画布深度加速（恢复原版行为）';
     if (this.open) this.toast(msg, on ? 'ok' : 'info');
     else this.bridge.notify?.(msg);
   }
