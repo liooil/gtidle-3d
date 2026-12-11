@@ -115,10 +115,9 @@ src/
 
 ## Tampermonkey 油猴插件（直接寄生在原版 GTIdle 上）
 
-可以把本项目的 3D 工厂渲染 + 3D 体积布线 + 交互编辑器打包成**单个零外链油猴脚本**（内联 512×512 GT5U+MC 预烘焙图集，约 250 KB），直接运行在 B 站线上版 GTIdle 或本地离线版 `classic.html` 上：
+可以把本项目的 3D 工厂渲染 + 3D 体积布线 + 交互编辑器打包成**单个零图片、未压缩可读的 Greasy Fork 合规油猴脚本**（约 185 KB，MIT 协议，运行期直接通过 GTIdle 同源 `assetURL()` 动态加载并合成 1024×1024 图集，自动适配全部与未来新增机器）：
 
 ```bash
-npm run bake:atlas        # 如更新了 public/assets/gt5u 贴图，重新预烘焙内联图集
 npm run build:userscript  # 产出 dist/gtidle-3d.user.js
 ```
 

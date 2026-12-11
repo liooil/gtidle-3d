@@ -144,7 +144,9 @@ function paintTool(ctx: Ctx, kind: string): void {
 
 export class Atlas {
   readonly canvas: HTMLCanvasElement;
-  readonly size: number;
+  size: number;
+  tileSize = TILE;
+  cols = COLS;
   readonly ctx: Ctx;
   manifest: GtManifest | null = null;
   private uv = new Map<string, [number, number, number, number]>();
@@ -164,7 +166,54 @@ export class Atlas {
     this.tmp.height = TILE;
   }
 
-  /** 从预烘焙的 PNG Data URL + UV 表直接构建图集（油猴单文件版，零网络请求） */
+  /** 创建空白动态图集（供油猴脚本在运行时直接载入 GTIdle 宿主同源贴图，零内联图片） */
+  static createDynamic(tileSize = 32, cols = 32): Atlas {
+    const atlas = new Atlas();
+    atlas.tileSize = tileSize;
+    atlas.cols = cols;
+    atlas.size = tileSize * cols;
+    atlas.canvas.width = atlas.size;
+    atlas.canvas.height = atlas.size;
+    atlas.ctx.imageSmoothingEnabled = false;
+    return atlas;
+  }
+
+  /** 向动态图集写入一个瓦片（自动计算防渗色 UV） */
+  putTile(key: string, draw: (ctx: Ctx, tileSize: number) => void): [number, number, number, number] {
+    const existing = this.uv.get(key);
+    if (existing) return existing;
+    if (this.slot >= this.cols * this.cols) {
+      return this.uv.get('__white') ?? [0, 0, 0.03, 0.03];
+    }
+    const T = this.tileSize;
+    const col = this.slot % this.cols;
+    const row = Math.floor(this.slot / this.cols);
+    this.ctx.save();
+    this.ctx.translate(col * T, row * T);
+    this.ctx.clearRect(0, 0, T, T);
+    this.ctx.imageSmoothingEnabled = false;
+    draw(this.ctx, T);
+    this.ctx.restore();
+    const S = this.size;
+    const inset = 0.5;
+    const rectUV: [number, number, number, number] = [
+      (col * T + inset) / S,
+      (row * T + inset) / S,
+      ((col + 1) * T - inset) / S,
+      ((row + 1) * T - inset) / S,
+    ];
+    this.uv.set(key, rectUV);
+    this.slot++;
+    return rectUV;
+  }
+
+  /** 为已有瓦片添加别名键 */
+  alias(key: string, targetKey: string): void {
+    const uv = this.uv.get(targetKey);
+    if (uv) this.uv.set(key, uv);
+  }
+
+  /** 从预烘焙的 PNG Data URL + UV 表直接构建图集 */
   static async fromBaked(baked: { size: number; dataUrl: string; uv: Record<string, [number, number, number, number]> }): Promise<Atlas> {
     const atlas = new Atlas();
     atlas.canvas.width = baked.size;

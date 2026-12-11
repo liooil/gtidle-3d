@@ -34,7 +34,8 @@ export interface GtIdleLiveBridge {
     selectedPort?: unknown;
     [k: string]: unknown;
   };
-  ITEMS: Record<string, { name?: string; container?: boolean; device?: boolean; volume?: number; voltage?: number; [k: string]: unknown }>;
+  ITEMS: Record<string, { name?: string; icon?: string; container?: boolean; device?: boolean; volume?: number; voltage?: number; tier?: string; [k: string]: unknown }>;
+  assetURL?: (iconId: string) => string;
   render: () => void;
   attempt: (fn: () => unknown) => unknown;
   notify?: (msg: string) => void;
@@ -90,6 +91,7 @@ export function probeGtIdleBridge(): GtIdleLiveBridge | null {
             filterDialog: typeof filterDialog === 'function' ? filterDialog : undefined,
             drawerUpgradeDialog: typeof drawerUpgradeDialog === 'function' ? drawerUpgradeDialog : undefined,
             itemImage: typeof itemImage === 'function' ? itemImage : undefined,
+            assetURL: typeof assetURL === 'function' ? assetURL : (typeof nativeAssetURL === 'function' ? nativeAssetURL : undefined),
           };
         }
       } catch (e) {}

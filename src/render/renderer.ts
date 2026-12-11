@@ -316,6 +316,13 @@ export class Renderer {
     return tex;
   }
 
+  /** 当动态图集新增贴图后重新上传到 GPU */
+  syncTexture(): void {
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.atlas.canvas);
+  }
+
   resize(): void {
     const gl = this.gl;
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -516,7 +523,7 @@ export class Renderer {
             );
           }
         }
-        if (key === 'brick_blast_furnace') {
+        if (key === 'brick_blast_furnace' || key === 'brickBlast') {
           const chimTex = active ? 'bbf_chimney_active' : 'bbf_chimney';
           const cx = m.x + 1, cy = m.y + 1, zt = def.h + 0.012;
           sb.quad(

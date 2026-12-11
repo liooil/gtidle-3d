@@ -5,12 +5,11 @@ import {
   type GtIdleScene,
   type LayoutMode,
 } from '../gtidle/importer';
-import { Atlas } from '../render/atlas';
 import { Renderer, type OverlayMode, type RenderVisual } from '../render/renderer';
 import { computePaths3D, type Cell, type RouteMetrics } from '../sim/routing';
 import { chunkKey, type Machine } from '../sim/state';
 import { chunkOf } from '../sim/grid';
-import { BAKED_ATLAS } from './baked-atlas';
+import { HostAtlasManager, hostTileKeyFor } from './host-atlas';
 import {
   focusBoard2D,
   liveConnect,
@@ -29,7 +28,7 @@ const LAYOUT_STORAGE_PREFIX = 'gtidle3d.pos3d.v1.';
 interface SavedCoord { x: number; y: number; rot?: 0 | 1 | 2 | 3; }
 
 export class GtIdle3DWidget {
-  private atlas: Atlas | null = null;
+  private hostAtlas: HostAtlasManager | null = null;
   private renderer: Renderer | null = null;
   private scene: GtIdleScene | null = null;
   private paths: Record<string, Cell[]> = {};
@@ -309,14 +308,16 @@ export class GtIdle3DWidget {
     this.rootEl.classList.add('open');
     this.fabEl.style.display = 'none';
 
-    if (!this.atlas) {
-      this.atlas = await Atlas.fromBaked(BAKED_ATLAS);
+    if (!this.hostAtlas) {
+      this.hostAtlas = new HostAtlasManager(this.bridge);
+      await this.hostAtlas.initBase();
     }
     if (!this.renderer) {
-      this.renderer = new Renderer(this.canvasEl, this.atlas);
+      this.renderer = new Renderer(this.canvasEl, this.hostAtlas.atlas);
     }
     this.currentDim = this.bridge.ui?.dim || this.currentDim || 'overworld';
     this.rebuildFromLive(true);
+    await this.syncHostTextures();
     this.startLoop();
   }
 
@@ -406,6 +407,18 @@ export class GtIdle3DWidget {
     this.refreshHUD();
     this.refreshInspector(true);
     this.needsRebuild = true;
+    void this.syncHostTextures();
+  }
+
+  /** 为当前维度出现的全部 GTIdle 类型动态加载同源贴图并上传到 GPU */
+  private async syncHostTextures(): Promise<void> {
+    if (!this.hostAtlas || !this.scene) return;
+    const types = [...new Set(this.scene.state.machines.map(m => m.type))];
+    const changed = await this.hostAtlas.ensureTypes(types);
+    if (changed && this.renderer) {
+      this.renderer.syncTexture();
+      this.needsRebuild = true;
+    }
   }
 
   private topologySignature(): string {
@@ -474,11 +487,14 @@ export class GtIdle3DWidget {
     const nm = this.scene.meta.get(m.id);
     if (!nm) return null;
     const sp = nm.spec;
+    const tk = hostTileKeyFor(nm.gtType);
     return {
-      w: sp.w, d: sp.d, h: sp.h, tier: sp.tier, tileKey: sp.tileKey,
-      multiblock: sp.multiblock, coilKey: sp.coilKey,
+      w: sp.w, d: sp.d, h: sp.h, tier: sp.tier,
+      tileKey: tk.tileKey,
+      multiblock: tk.multiblock ?? sp.multiblock,
+      coilKey: tk.coilKey ?? sp.coilKey,
       isPowerNode: sp.category === 'generator' || sp.tier >= 2,
-      isFluidNode: sp.tileKey === 'gt_tank' || sp.tileKey === 'gt_rc_tank' || sp.category === 'generator',
+      isFluidNode: /tank|boiler|turbine|pump|collector|fluid/i.test(nm.gtType),
       isChest: sp.category === 'container',
     };
   }
