@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.3.1
+// @version      0.3.2
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -1751,11 +1751,17 @@ void main() {
       }
       return best?.m ?? null;
     }
-    pickCell(px, py) {
+    /** 精确浮点世界坐标拾取（z = 0 平面），用于无漂移的光标中心缩放 */
+    pickWorld(px, py) {
       const ray = this.rayAt(px, py);
       const hit = rayPlaneZ(ray, 0);
       if (!hit) return null;
-      return { x: Math.floor(hit[0]), y: Math.floor(hit[1]) };
+      return [hit[0], hit[1]];
+    }
+    pickCell(px, py) {
+      const w = this.pickWorld(px, py);
+      if (!w) return null;
+      return { x: Math.floor(w[0]), y: Math.floor(w[1]) };
     }
     /** 找出遮挡住该格的高结构 */
     occluders(state, cx, cy, resolveVisual) {
@@ -2529,7 +2535,11 @@ void main() {
 }
 .gt3d-port-chip:hover { border-color: #e0a13c; color: #fff; }
 `;
-  const ZOOMS = [0.25, 0.5, 1, 2];
+  const MIN_ZOOM = 0.2;
+  const MAX_ZOOM = 2.5;
+  const DEFAULT_ZOOM = 0.5;
+  const WHEEL_STEP = 1.15;
+  const BTN_STEP = 1.25;
   const LAYOUT_STORAGE_PREFIX = "gtidle3d.pos3d.v1.";
   class GtIdle3DWidget {
     constructor(bridge) {
@@ -2657,9 +2667,9 @@ void main() {
         </div>
         <div class="gt3d-sep"></div>
         <div class="gt3d-group">
-          <button class="gt3d-btn" id="gt3d-zout">−</button>
-          <span class="gt3d-sub" id="gt3d-zlabel" style="width:36px;text-align:center">0.5×</span>
-          <button class="gt3d-btn" id="gt3d-zin">+</button>
+          <button class="gt3d-btn" id="gt3d-zout" title="缩小">−</button>
+          <button class="gt3d-btn" id="gt3d-zlabel" title="点击复位默认缩放 (50%)" style="min-width:48px;text-align:center;font-family:ui-monospace,Consolas,monospace">50%</button>
+          <button class="gt3d-btn" id="gt3d-zin" title="放大">+</button>
         </div>
       </footer>
     `;
@@ -2716,6 +2726,7 @@ void main() {
       });
       this.rootEl.querySelector("#gt3d-zin").addEventListener("click", () => this.stepZoom(1));
       this.rootEl.querySelector("#gt3d-zout").addEventListener("click", () => this.stepZoom(-1));
+      this.zoomLabelEl.addEventListener("click", () => this.setZoom(DEFAULT_ZOOM));
       this.canvasEl.addEventListener("pointerdown", (e) => this.onDown(e));
       this.canvasEl.addEventListener("dblclick", (e) => this.onDblClick(e));
       this.canvasEl.addEventListener("pointermove", (e) => this.onMove(e));
@@ -2724,20 +2735,8 @@ void main() {
       this.canvasEl.addEventListener("wheel", (e) => {
         if (!this.open || !this.renderer) return;
         e.preventDefault();
-        const i = ZOOMS.indexOf(this.renderer.zoom);
-        const next = e.deltaY < 0 ? Math.min(ZOOMS.length - 1, i + 1) : Math.max(0, i - 1);
-        const z = ZOOMS[next === -1 ? 1 : next];
-        const before = this.renderer.pickCell(e.clientX, e.clientY);
-        this.renderer.zoom = z;
-        this.renderer.resize();
-        this.renderer.updateCamera();
-        const after = this.renderer.pickCell(e.clientX, e.clientY);
-        if (before && after) {
-          this.renderer.center[0] += before.x - after.x;
-          this.renderer.center[1] += before.y - after.y;
-        }
-        this.zoomLabelEl.textContent = `${z}×`;
-        this.needsRebuild = true;
+        const factor = Math.abs(e.deltaY) < 40 ? Math.pow(1.0025, -e.deltaY) : e.deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP;
+        this.setZoom(this.renderer.zoom * factor, e.clientX, e.clientY);
       }, { passive: false });
       this.minimapEl.addEventListener("pointerdown", (e) => {
         if (!this.renderer || !this.scene) return;
@@ -3026,13 +3025,29 @@ void main() {
       this.refreshInspector(true);
       this.needsRebuild = true;
     }
+    setZoom(nextZoom, anchorX, anchorY) {
+      if (!this.renderer) return;
+      const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoom));
+      if (Math.abs(clamped - this.renderer.zoom) < 1e-4) return;
+      const before = anchorX !== void 0 && anchorY !== void 0 ? this.renderer.pickWorld(anchorX, anchorY) : null;
+      this.renderer.zoom = clamped;
+      this.renderer.resize();
+      this.renderer.updateCamera();
+      if (before && anchorX !== void 0 && anchorY !== void 0) {
+        const after = this.renderer.pickWorld(anchorX, anchorY);
+        if (after) {
+          this.renderer.center[0] += before[0] - after[0];
+          this.renderer.center[1] += before[1] - after[1];
+          this.renderer.updateCamera();
+        }
+      }
+      this.zoomLabelEl.textContent = `${Math.round(clamped * 100)}%`;
+      this.needsRebuild = true;
+    }
     stepZoom(dir) {
       if (!this.renderer) return;
-      const i = ZOOMS.indexOf(this.renderer.zoom);
-      const next = Math.max(0, Math.min(ZOOMS.length - 1, (i === -1 ? 1 : i) + dir));
-      this.renderer.zoom = ZOOMS[next];
-      this.zoomLabelEl.textContent = `${this.renderer.zoom}×`;
-      this.needsRebuild = true;
+      const factor = dir > 0 ? BTN_STEP : 1 / BTN_STEP;
+      this.setZoom(this.renderer.zoom * factor);
     }
     centerOnChunks() {
       if (!this.renderer || !this.scene) return;
@@ -3044,8 +3059,8 @@ void main() {
         n++;
       }
       if (n > 0) this.renderer.center = [sx / n, sy / n];
-      this.renderer.zoom = 0.5;
-      this.zoomLabelEl.textContent = "0.5×";
+      this.renderer.zoom = DEFAULT_ZOOM;
+      this.zoomLabelEl.textContent = `${Math.round(DEFAULT_ZOOM * 100)}%`;
       this.renderer.resize();
       this.renderer.updateCamera();
     }

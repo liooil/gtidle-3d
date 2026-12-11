@@ -21,7 +21,11 @@ import { USERSCRIPT_CSS } from './styles';
 type ToolMode = 'select' | 'move' | 'wire';
 type WireKind = 'item' | 'pipe' | 'wire';
 
-const ZOOMS = [0.25, 0.5, 1, 2];
+const MIN_ZOOM = 0.2;
+const MAX_ZOOM = 2.5;
+const DEFAULT_ZOOM = 0.5;
+const WHEEL_STEP = 1.15;
+const BTN_STEP = 1.25;
 const LAYOUT_STORAGE_PREFIX = 'gtidle3d.pos3d.v1.';
 
 interface SavedCoord { x: number; y: number; rot?: 0 | 1 | 2 | 3; }
@@ -160,9 +164,9 @@ export class GtIdle3DWidget {
         </div>
         <div class="gt3d-sep"></div>
         <div class="gt3d-group">
-          <button class="gt3d-btn" id="gt3d-zout">−</button>
-          <span class="gt3d-sub" id="gt3d-zlabel" style="width:36px;text-align:center">0.5×</span>
-          <button class="gt3d-btn" id="gt3d-zin">+</button>
+          <button class="gt3d-btn" id="gt3d-zout" title="缩小">−</button>
+          <button class="gt3d-btn" id="gt3d-zlabel" title="点击复位默认缩放 (50%)" style="min-width:48px;text-align:center;font-family:ui-monospace,Consolas,monospace">50%</button>
+          <button class="gt3d-btn" id="gt3d-zin" title="放大">+</button>
         </div>
       </footer>
     `;
@@ -223,6 +227,7 @@ export class GtIdle3DWidget {
     });
     this.rootEl.querySelector('#gt3d-zin')!.addEventListener('click', () => this.stepZoom(1));
     this.rootEl.querySelector('#gt3d-zout')!.addEventListener('click', () => this.stepZoom(-1));
+    this.zoomLabelEl.addEventListener('click', () => this.setZoom(DEFAULT_ZOOM));
 
     // 画布交互
     this.canvasEl.addEventListener('pointerdown', e => this.onDown(e));
@@ -233,20 +238,11 @@ export class GtIdle3DWidget {
     this.canvasEl.addEventListener('wheel', e => {
       if (!this.open || !this.renderer) return;
       e.preventDefault();
-      const i = ZOOMS.indexOf(this.renderer.zoom);
-      const next = e.deltaY < 0 ? Math.min(ZOOMS.length - 1, i + 1) : Math.max(0, i - 1);
-      const z = ZOOMS[next === -1 ? 1 : next];
-      const before = this.renderer.pickCell(e.clientX, e.clientY);
-      this.renderer.zoom = z;
-      this.renderer.resize();
-      this.renderer.updateCamera();
-      const after = this.renderer.pickCell(e.clientX, e.clientY);
-      if (before && after) {
-        this.renderer.center[0] += before.x - after.x;
-        this.renderer.center[1] += before.y - after.y;
-      }
-      this.zoomLabelEl.textContent = `${z}×`;
-      this.needsRebuild = true;
+      // 触控板/平滑滚轮按像素连续缩放，普通鼠标滚轮每格按 ×1.15 等比缩放
+      const factor = Math.abs(e.deltaY) < 40
+        ? Math.pow(1.0025, -e.deltaY)
+        : (e.deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP);
+      this.setZoom(this.renderer.zoom * factor, e.clientX, e.clientY);
     }, { passive: false });
 
     this.minimapEl.addEventListener('pointerdown', e => {
@@ -562,13 +558,32 @@ export class GtIdle3DWidget {
     this.needsRebuild = true;
   }
 
+  private setZoom(nextZoom: number, anchorX?: number, anchorY?: number): void {
+    if (!this.renderer) return;
+    const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoom));
+    if (Math.abs(clamped - this.renderer.zoom) < 1e-4) return;
+    const before = anchorX !== undefined && anchorY !== undefined
+      ? this.renderer.pickWorld(anchorX, anchorY)
+      : null;
+    this.renderer.zoom = clamped;
+    this.renderer.resize();
+    this.renderer.updateCamera();
+    if (before && anchorX !== undefined && anchorY !== undefined) {
+      const after = this.renderer.pickWorld(anchorX, anchorY);
+      if (after) {
+        this.renderer.center[0] += before[0] - after[0];
+        this.renderer.center[1] += before[1] - after[1];
+        this.renderer.updateCamera();
+      }
+    }
+    this.zoomLabelEl.textContent = `${Math.round(clamped * 100)}%`;
+    this.needsRebuild = true;
+  }
+
   private stepZoom(dir: number): void {
     if (!this.renderer) return;
-    const i = ZOOMS.indexOf(this.renderer.zoom);
-    const next = Math.max(0, Math.min(ZOOMS.length - 1, (i === -1 ? 1 : i) + dir));
-    this.renderer.zoom = ZOOMS[next];
-    this.zoomLabelEl.textContent = `${this.renderer.zoom}×`;
-    this.needsRebuild = true;
+    const factor = dir > 0 ? BTN_STEP : 1 / BTN_STEP;
+    this.setZoom(this.renderer.zoom * factor);
   }
 
   private centerOnChunks(): void {
@@ -581,8 +596,8 @@ export class GtIdle3DWidget {
       n++;
     }
     if (n > 0) this.renderer.center = [sx / n, sy / n];
-    this.renderer.zoom = 0.5;
-    this.zoomLabelEl.textContent = '0.5×';
+    this.renderer.zoom = DEFAULT_ZOOM;
+    this.zoomLabelEl.textContent = `${Math.round(DEFAULT_ZOOM * 100)}%`;
     this.renderer.resize();
     this.renderer.updateCamera();
   }

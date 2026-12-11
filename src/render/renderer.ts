@@ -828,11 +828,18 @@ export class Renderer {
     return best?.m ?? null;
   }
 
-  pickCell(px: number, py: number): { x: number; y: number } | null {
+  /** 精确浮点世界坐标拾取（z = 0 平面），用于无漂移的光标中心缩放 */
+  pickWorld(px: number, py: number): [number, number] | null {
     const ray = this.rayAt(px, py);
     const hit = rayPlaneZ(ray, 0);
     if (!hit) return null;
-    return { x: Math.floor(hit[0]), y: Math.floor(hit[1]) };
+    return [hit[0], hit[1]];
+  }
+
+  pickCell(px: number, py: number): { x: number; y: number } | null {
+    const w = this.pickWorld(px, py);
+    if (!w) return null;
+    return { x: Math.floor(w[0]), y: Math.floor(w[1]) };
   }
 
   /** 找出遮挡住该格的高结构 */
