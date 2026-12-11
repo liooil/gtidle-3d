@@ -1,7 +1,7 @@
 {
   "name": "gtidle-3d",
   "private": true,
-  "version": "0.3.2",
+  "version": "0.3.3",
   "type": "module",
   "description": "《放置格雷 GTIdle》3D 等距工厂渲染组件 & Tampermonkey 油猴插件",
   "license": "MIT",

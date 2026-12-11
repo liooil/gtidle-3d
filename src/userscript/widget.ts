@@ -8,6 +8,7 @@ import {
 import { Renderer, type OverlayMode, type RenderVisual } from '../render/renderer';
 import { computePaths3D, type Cell, type RouteMetrics } from '../core/routing';
 import { chunkKey, chunkOf, type SceneNode } from '../core/types';
+import { Board2DBooster } from './boost2d';
 import { HybridAtlasManager } from './hybrid-atlas';
 import {
   focusBoard2D,
@@ -38,8 +39,11 @@ export class GtIdle3DWidget {
   private routeMetrics: RouteMetrics = { totalVoxels: 0, elevatedWires: 0, collisions: 0, fallbackWires: 0 };
   private routeMs = 0;
 
+  readonly boost2d: Board2DBooster;
   private rootEl!: HTMLElement;
-  private fabEl!: HTMLButtonElement;
+  private dockEl!: HTMLElement;
+  private boostFabEl!: HTMLButtonElement;
+  private boostTopBtnEl!: HTMLButtonElement;
   private canvasEl!: HTMLCanvasElement;
   private minimapEl!: HTMLCanvasElement;
   private inspectorEl!: HTMLElement;
@@ -80,9 +84,11 @@ export class GtIdle3DWidget {
   private toasts: { text: string; kind: string; until: number }[] = [];
 
   constructor(private bridge: GtIdleLiveBridge) {
+    this.boost2d = new Board2DBooster(bridge);
     this.mountStyles();
     this.mountDOM();
     this.bindEvents();
+    this.syncBoostButtons();
     this.currentDim = bridge.ui?.dim || 'overworld';
   }
 
@@ -95,14 +101,41 @@ export class GtIdle3DWidget {
   }
 
   private mountDOM(): void {
-    // 悬浮开关按钮
+    // 右下角悬浮栏：2D 画布流畅加速开关 + 3D 工厂视图入口
+    const dock = document.createElement('div');
+    dock.className = 'gt3d-dock';
+    dock.id = 'gt3d-dock';
+
+    const boostFab = document.createElement('button');
+    boostFab.className = 'gt3d-fab';
+    boostFab.id = 'gt3d-boost2d-fab';
+    boostFab.type = 'button';
+    boostFab.title = '加速原版 2D「工厂/连接」画布拖动：启用纯 GPU 合成平移快路径，暂停拖动期天气/小地图/模拟切片干扰';
+
     const fab = document.createElement('button');
     fab.className = 'gt3d-fab';
     fab.id = 'gt3d-fab';
+    fab.type = 'button';
     fab.innerHTML = '<b>3D</b> 工厂视图 <kbd>F9</kbd>';
-    fab.addEventListener('click', () => void this.toggle());
-    document.body.appendChild(fab);
-    this.fabEl = fab;
+
+    // 阻止原版 GTIdle 在拖动后 500ms 内的全局 suppressClickUntil 吞掉右下角插件按钮点击
+    window.addEventListener('click', e => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest('#gt3d-boost2d-fab')) {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        this.toggleBoost2D();
+      } else if (t?.closest('#gt3d-fab')) {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        void this.toggle();
+      }
+    }, { capture: true });
+
+    dock.append(boostFab, fab);
+    document.body.appendChild(dock);
+    this.dockEl = dock;
+    this.boostFabEl = boostFab;
 
     // 独立保活全屏壳（挂载在 body 上，完全不受 GTIdle #app 重绘影响）
     const shell = document.createElement('div');
@@ -114,6 +147,7 @@ export class GtIdle3DWidget {
         <div class="gt3d-stat" id="gt3d-stat-power">加载中…</div>
         <div class="gt3d-stat" id="gt3d-stat-meta">—</div>
         <div class="gt3d-spacer"></div>
+        <button class="gt3d-btn" id="gt3d-btn-boost2d" title="开关原版 2D 连接画布流畅加速">2D 加速：关</button>
         <button class="gt3d-btn" id="gt3d-btn-sync" title="强制重新同步 GTIdle 状态">同步</button>
         <button class="gt3d-btn danger" id="gt3d-btn-close">返回 2D <kbd>F9</kbd></button>
       </header>
@@ -183,10 +217,12 @@ export class GtIdle3DWidget {
     this.toastsEl = shell.querySelector('#gt3d-toasts')!;
     this.dimsEl = shell.querySelector('#gt3d-dims')!;
     this.zoomLabelEl = shell.querySelector('#gt3d-zlabel')!;
+    this.boostTopBtnEl = shell.querySelector('#gt3d-btn-boost2d')!;
   }
 
   private bindEvents(): void {
     this.rootEl.querySelector('#gt3d-btn-close')!.addEventListener('click', () => this.close());
+    this.boostTopBtnEl.addEventListener('click', () => this.toggleBoost2D());
     this.rootEl.querySelector('#gt3d-btn-sync')!.addEventListener('click', () => {
       this.rebuildFromLive(false);
       this.toast('已从 GTIdle 实时同步', 'ok');
@@ -301,10 +337,28 @@ export class GtIdle3DWidget {
     else await this.show();
   }
 
+  private syncBoostButtons(): void {
+    const on = this.boost2d.enabled;
+    this.boostFabEl.classList.toggle('boost-on', on);
+    this.boostFabEl.innerHTML = on ? '<b>⚡</b> 2D 加速：开' : '<b>⚡</b> 2D 加速：关';
+    this.boostTopBtnEl.classList.toggle('active', on);
+    this.boostTopBtnEl.textContent = on ? '2D 加速：开' : '2D 加速：关';
+  }
+
+  private toggleBoost2D(): void {
+    const on = this.boost2d.toggle();
+    this.syncBoostButtons();
+    const msg = on
+      ? '已开启 2D 画布流畅加速（GPU 合成拖动快路径 + 暂停天气覆盖与拖动期模拟切片）'
+      : '已关闭 2D 画布流畅加速（恢复原版行为）';
+    if (this.open) this.toast(msg, on ? 'ok' : 'info');
+    else this.bridge.notify?.(msg);
+  }
+
   async show(): Promise<void> {
     this.open = true;
     this.rootEl.classList.add('open');
-    this.fabEl.style.display = 'none';
+    this.dockEl.style.display = 'none';
 
     if (!this.hybridAtlas) {
       this.hybridAtlas = new HybridAtlasManager(this.bridge);
@@ -323,7 +377,7 @@ export class GtIdle3DWidget {
     this.closeNodeModal();
     this.open = false;
     this.rootEl.classList.remove('open');
-    this.fabEl.style.display = '';
+    this.dockEl.style.display = '';
     if (this.raf) {
       cancelAnimationFrame(this.raf);
       this.raf = 0;

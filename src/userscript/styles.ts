@@ -1,10 +1,15 @@
 /** 隔离前缀 gt3d-* 的内联样式，避免污染宿主 GTIdle 的 CSS */
 export const USERSCRIPT_CSS = `
-.gt3d-fab {
+.gt3d-dock {
   position: fixed;
   right: 18px;
   bottom: 18px;
   z-index: 99990;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.gt3d-fab {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -23,7 +28,13 @@ export const USERSCRIPT_CSS = `
   border-color: #e0a13c;
   background: linear-gradient(180deg, #243040, #171f2a);
 }
+.gt3d-fab.boost-on {
+  border-color: #4fc98a;
+  background: linear-gradient(180deg, #173026, #10201a);
+  color: #c8f7dc;
+}
 .gt3d-fab b { color: #e0a13c; }
+.gt3d-fab.boost-on b { color: #4fc98a; }
 .gt3d-fab kbd {
   font: 10px ui-monospace, Consolas, monospace;
   color: #8b98aa;
