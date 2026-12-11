@@ -9,7 +9,7 @@ import { Renderer, type OverlayMode, type RenderVisual } from '../render/rendere
 import { computePaths3D, type Cell, type RouteMetrics } from '../sim/routing';
 import { chunkKey, type Machine } from '../sim/state';
 import { chunkOf } from '../sim/grid';
-import { HostAtlasManager, hostTileKeyFor } from './host-atlas';
+import { HybridAtlasManager } from './hybrid-atlas';
 import {
   focusBoard2D,
   liveConnect,
@@ -28,7 +28,7 @@ const LAYOUT_STORAGE_PREFIX = 'gtidle3d.pos3d.v1.';
 interface SavedCoord { x: number; y: number; rot?: 0 | 1 | 2 | 3; }
 
 export class GtIdle3DWidget {
-  private hostAtlas: HostAtlasManager | null = null;
+  private hybridAtlas: HybridAtlasManager | null = null;
   private renderer: Renderer | null = null;
   private scene: GtIdleScene | null = null;
   private paths: Record<string, Cell[]> = {};
@@ -311,12 +311,12 @@ export class GtIdle3DWidget {
     this.rootEl.classList.add('open');
     this.fabEl.style.display = 'none';
 
-    if (!this.hostAtlas) {
-      this.hostAtlas = new HostAtlasManager(this.bridge);
-      await this.hostAtlas.initBase();
+    if (!this.hybridAtlas) {
+      this.hybridAtlas = new HybridAtlasManager(this.bridge);
+      await this.hybridAtlas.init();
     }
     if (!this.renderer) {
-      this.renderer = new Renderer(this.canvasEl, this.hostAtlas.atlas);
+      this.renderer = new Renderer(this.canvasEl, this.hybridAtlas.atlas);
     }
     this.currentDim = this.bridge.ui?.dim || this.currentDim || 'overworld';
     this.rebuildFromLive(true);
@@ -413,11 +413,11 @@ export class GtIdle3DWidget {
     void this.syncHostTextures();
   }
 
-  /** 为当前维度出现的全部 GTIdle 类型动态加载同源贴图并上传到 GPU */
+  /** 对不在内置 GT5U+MC 三面图集里的未来新机器，从宿主同源按需补图 */
   private async syncHostTextures(): Promise<void> {
-    if (!this.hostAtlas || !this.scene) return;
+    if (!this.hybridAtlas || !this.scene) return;
     const types = [...new Set(this.scene.state.machines.map(m => m.type))];
-    const changed = await this.hostAtlas.ensureTypes(types);
+    const changed = await this.hybridAtlas.ensureUnknownTypes(types);
     if (changed && this.renderer) {
       this.renderer.syncTexture();
       this.needsRebuild = true;
@@ -490,12 +490,12 @@ export class GtIdle3DWidget {
     const nm = this.scene.meta.get(m.id);
     if (!nm) return null;
     const sp = nm.spec;
-    const tk = hostTileKeyFor(nm.gtType);
+    const tileKey = this.hybridAtlas ? this.hybridAtlas.tileKeyFor(nm.gtType, sp.tileKey) : sp.tileKey;
     return {
       w: sp.w, d: sp.d, h: sp.h, tier: sp.tier,
-      tileKey: tk.tileKey,
-      multiblock: tk.multiblock ?? sp.multiblock,
-      coilKey: tk.coilKey ?? sp.coilKey,
+      tileKey,
+      multiblock: sp.multiblock,
+      coilKey: sp.coilKey,
       isPowerNode: sp.category === 'generator' || sp.tier >= 2,
       isFluidNode: /tank|boiler|turbine|pump|collector|fluid/i.test(nm.gtType),
       isChest: sp.category === 'container',

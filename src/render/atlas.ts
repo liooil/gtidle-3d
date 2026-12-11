@@ -213,6 +213,34 @@ export class Atlas {
     if (uv) this.uv.set(key, uv);
   }
 
+  /**
+   * 从外部/资源 URL 加载预烘焙图集，并保留剩余空槽供运行期动态追加新机器贴图。
+   */
+  static async fromHosted(
+    url: string,
+    meta: { size: number; tileSize: number; cols: number; usedSlots: number; uv: Record<string, [number, number, number, number]> },
+  ): Promise<{ atlas: Atlas; loaded: boolean }> {
+    const atlas = new Atlas();
+    atlas.tileSize = meta.tileSize;
+    atlas.cols = meta.cols;
+    atlas.size = meta.size;
+    atlas.canvas.width = meta.size;
+    atlas.canvas.height = meta.size;
+    atlas.ctx.imageSmoothingEnabled = false;
+    const img = await atlas.loadImage(url);
+    let loaded = false;
+    if (img) {
+      atlas.ctx.clearRect(0, 0, meta.size, meta.size);
+      atlas.ctx.drawImage(img, 0, 0, meta.size, meta.size);
+      loaded = true;
+    }
+    for (const [k, v] of Object.entries(meta.uv)) {
+      atlas.uv.set(k, v);
+    }
+    atlas.slot = meta.usedSlots;
+    return { atlas, loaded };
+  }
+
   /** 从预烘焙的 PNG Data URL + UV 表直接构建图集 */
   static async fromBaked(baked: { size: number; dataUrl: string; uv: Record<string, [number, number, number, number]> }): Promise<Atlas> {
     const atlas = new Atlas();
@@ -263,6 +291,9 @@ export class Atlas {
   private loadImage(url: string): Promise<HTMLImageElement | null> {
     return new Promise(resolve => {
       const img = new Image();
+      if (!url.startsWith('data:') && !url.startsWith('blob:')) {
+        img.crossOrigin = 'anonymous';
+      }
       img.onload = () => resolve(img);
       img.onerror = () => resolve(null);
       img.src = url;

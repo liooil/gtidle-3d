@@ -1,23 +1,29 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.2.1
-// @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（零内联图片，直接复用页面同源贴图）
+// @version      0.3.0
+// @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
 // @homepageURL  https://github.com/liooil/gtidle-3d
 // @supportURL   https://github.com/liooil/gtidle-3d/issues
 // @match        https://www.bilibili.com/toy/GTIdle/*
 // @match        https://*.bilibilitoy.com/toy/GTIdle/*
+// @resource     atlas https://cdn.jsdelivr.net/gh/liooil/gtidle-3d@master/public/assets/gt5u/atlas.png
+// @grant        GM_getResourceURL
+// @grant        unsafeWindow
 // @run-at       document-idle
-// @grant        none
 // ==/UserScript==
 
 (function() {
   "use strict";
+  function getPageWindow() {
+    return typeof unsafeWindow !== "undefined" && unsafeWindow ? unsafeWindow : window;
+  }
   function probeGtIdleBridge() {
-    if (window.__GTIDLE_3D_BRIDGE__?.Game?.state) {
-      return window.__GTIDLE_3D_BRIDGE__;
+    const pw = getPageWindow();
+    if (pw.__GTIDLE_3D_BRIDGE__?.Game?.state) {
+      return pw.__GTIDLE_3D_BRIDGE__;
     }
     try {
       const s = document.createElement("script");
@@ -51,7 +57,7 @@
       s.remove();
     } catch {
     }
-    return window.__GTIDLE_3D_BRIDGE__?.Game?.state ? window.__GTIDLE_3D_BRIDGE__ : null;
+    return pw.__GTIDLE_3D_BRIDGE__?.Game?.state ? pw.__GTIDLE_3D_BRIDGE__ : null;
   }
   function waitForGtIdleBridge(timeoutMs = 2e4) {
     return new Promise((resolve) => {
@@ -1226,7 +1232,7 @@
   }
   const TILE = 16;
   const COLS = 32;
-  function hash$1(s) {
+  function hash(s) {
     let h = 2166136261;
     for (let i = 0; i < s.length; i++) {
       h ^= s.charCodeAt(i);
@@ -1234,7 +1240,7 @@
     }
     return h >>> 0;
   }
-  function rng$1(seed) {
+  function rng(seed) {
     let a = seed;
     return () => {
       a |= 0;
@@ -1266,7 +1272,7 @@
     }
   }
   function paintPlatform(ctx) {
-    const r = rng$1(hash$1("platform_tile"));
+    const r = rng(hash("platform_tile"));
     rect(ctx, 0, 0, 16, 16, "#242a33");
     for (let i = 0; i < 26; i++) px(ctx, Math.floor(r() * 16), Math.floor(r() * 16), r() > 0.5 ? "#2c3340" : "#1d222a");
     rect(ctx, 0, 0, 16, 1, "#39414f");
@@ -1278,7 +1284,7 @@
   }
   function paintStoneFurnace(ctx, active) {
     rect(ctx, 0, 0, 16, 16, "#6b6b70");
-    const r = rng$1(4242);
+    const r = rng(4242);
     for (let i = 0; i < 24; i++) px(ctx, Math.floor(r() * 16), Math.floor(r() * 16), r() > 0.5 ? "#7a7a80" : "#5c5c62");
     rect(ctx, 3, 5, 10, 8, "#2a2a2e");
     rect(ctx, 4, 6, 8, 6, "#181a1c");
@@ -1294,7 +1300,7 @@
   }
   function paintStoneFurnaceSide(ctx) {
     rect(ctx, 0, 0, 16, 16, "#6b6b70");
-    const r = rng$1(4243);
+    const r = rng(4243);
     for (let i = 0; i < 36; i++) px(ctx, Math.floor(r() * 16), Math.floor(r() * 16), r() > 0.5 ? "#7a7a80" : "#58585e");
     rect(ctx, 0, 0, 16, 1, "#8a8a90");
     rect(ctx, 0, 15, 16, 1, "#4e4e54");
@@ -1398,6 +1404,30 @@
       const uv = this.uv.get(targetKey);
       if (uv) this.uv.set(key, uv);
     }
+    /**
+     * 从外部/资源 URL 加载预烘焙图集，并保留剩余空槽供运行期动态追加新机器贴图。
+     */
+    static async fromHosted(url, meta) {
+      const atlas = new Atlas();
+      atlas.tileSize = meta.tileSize;
+      atlas.cols = meta.cols;
+      atlas.size = meta.size;
+      atlas.canvas.width = meta.size;
+      atlas.canvas.height = meta.size;
+      atlas.ctx.imageSmoothingEnabled = false;
+      const img = await atlas.loadImage(url);
+      let loaded = false;
+      if (img) {
+        atlas.ctx.clearRect(0, 0, meta.size, meta.size);
+        atlas.ctx.drawImage(img, 0, 0, meta.size, meta.size);
+        loaded = true;
+      }
+      for (const [k, v] of Object.entries(meta.uv)) {
+        atlas.uv.set(k, v);
+      }
+      atlas.slot = meta.usedSlots;
+      return { atlas, loaded };
+    }
     /** 从预烘焙的 PNG Data URL + UV 表直接构建图集 */
     static async fromBaked(baked) {
       const atlas = new Atlas();
@@ -1448,6 +1478,9 @@
     loadImage(url) {
       return new Promise((resolve) => {
         const img = new Image();
+        if (!url.startsWith("data:") && !url.startsWith("blob:")) {
+          img.crossOrigin = "anonymous";
+        }
         img.onload = () => resolve(img);
         img.onerror = () => resolve(null);
         img.src = url;
@@ -1666,7 +1699,7 @@
           this.uv.set(item.id, this.uv.get("pipe:power"));
           continue;
         }
-        const r = rng$1(hash$1(item.id));
+        const r = rng(hash(item.id));
         if (item.kind === "tool") this.place(item.id, (c) => paintTool(c, item.id));
         else if (item.id === "brick") this.place(item.id, (c) => rect(c, 0, 0, 16, 16, "#a6543e"));
         else if (item.kind === "component") this.place(item.id, (c) => paintComponent(c, [190, 150, 90], r));
@@ -2993,7 +3026,15 @@ void main() {
       metrics: { totalVoxels, elevatedWires, collisions, fallbackWires }
     };
   }
-  function loadImg(url) {
+  const ATLAS_UV = {
+    size: 512,
+    tileSize: 16,
+    cols: 32,
+    usedSlots: 481,
+    uv: { "__white": [977e-6, 977e-6, 0.030273, 0.030273], "platform_tile": [0.032227, 977e-6, 0.061523, 0.030273], "bbf_chimney": [0.063477, 977e-6, 0.092773, 0.030273], "bbf_chimney_active": [0.094727, 977e-6, 0.124023, 0.030273], "casing:ulv:side": [0.125977, 977e-6, 0.155273, 0.030273], "casing:ulv:top": [0.157227, 977e-6, 0.186523, 0.030273], "casing:bronze:side": [0.188477, 977e-6, 0.217773, 0.030273], "casing:bronze:top": [0.219727, 977e-6, 0.249023, 0.030273], "casing:bronze_bricks:side": [0.250977, 977e-6, 0.280273, 0.030273], "casing:bronze_bricks:top": [0.282227, 977e-6, 0.311523, 0.030273], "casing:steel:side": [0.313477, 977e-6, 0.342773, 0.030273], "casing:steel:top": [0.344727, 977e-6, 0.374023, 0.030273], "casing:lv:side": [0.375977, 977e-6, 0.405273, 0.030273], "casing:lv:top": [0.407227, 977e-6, 0.436523, 0.030273], "casing:mv:side": [0.438477, 977e-6, 0.467773, 0.030273], "casing:mv:top": [0.469727, 977e-6, 0.499023, 0.030273], "casing:hv:side": [0.500977, 977e-6, 0.530273, 0.030273], "casing:hv:top": [0.532227, 977e-6, 0.561523, 0.030273], "casing:solid_steel:side": [0.563477, 977e-6, 0.592773, 0.030273], "casing:solid_steel:top": [0.594727, 977e-6, 0.624023, 0.030273], "casing:tank:side": [0.625977, 977e-6, 0.655273, 0.030273], "casing:tank:top": [0.657227, 977e-6, 0.686523, 0.030273], "casing:plascrete:side": [0.688477, 977e-6, 0.717773, 0.030273], "casing:plascrete:top": [0.719727, 977e-6, 0.749023, 0.030273], "casing:bronze_plated:side": [0.750977, 977e-6, 0.780273, 0.030273], "casing:bronze_plated:top": [0.782227, 977e-6, 0.811523, 0.030273], "casing:mc_chest:side": [0.813477, 977e-6, 0.842773, 0.030273], "casing:mc_chest:top": [0.844727, 977e-6, 0.874023, 0.030273], "casing:mc_furnace:side": [0.875977, 977e-6, 0.905273, 0.030273], "casing:mc_furnace:top": [0.907227, 977e-6, 0.936523, 0.030273], "casing:mc_bench:side": [0.938477, 977e-6, 0.967773, 0.030273], "casing:mc_bench:top": [0.969727, 977e-6, 0.999023, 0.030273], "casing:mc_obsidian:side": [977e-6, 0.032227, 0.030273, 0.061523], "casing:mc_obsidian:top": [0.032227, 0.032227, 0.061523, 0.061523], "casing:mc_garden_portal:side": [0.063477, 0.032227, 0.092773, 0.061523], "casing:mc_garden_portal:top": [0.094727, 0.032227, 0.124023, 0.061523], "casing:mc_drawer:side": [0.125977, 0.032227, 0.155273, 0.061523], "casing:mc_drawer:top": [0.157227, 0.032227, 0.186523, 0.061523], "casing:mc_gold_tank:side": [0.188477, 0.032227, 0.217773, 0.061523], "casing:mc_gold_tank:top": [0.219727, 0.032227, 0.249023, 0.061523], "casing:mc_glass_tank:side": [0.250977, 0.032227, 0.280273, 0.061523], "casing:mc_glass_tank:top": [0.282227, 0.032227, 0.311523, 0.061523], "casing:mc_cauldron:side": [0.313477, 0.032227, 0.342773, 0.061523], "casing:mc_cauldron:top": [0.344727, 0.032227, 0.374023, 0.061523], "casing:mc_trash_item:side": [0.375977, 0.032227, 0.405273, 0.061523], "casing:mc_trash_item:top": [0.407227, 0.032227, 0.436523, 0.061523], "casing:mc_trash_fluid:side": [0.438477, 0.032227, 0.467773, 0.061523], "casing:mc_trash_fluid:top": [0.469727, 0.032227, 0.499023, 0.061523], "casing:mc_beehouse:side": [0.500977, 0.032227, 0.530273, 0.061523], "casing:mc_beehouse:top": [0.532227, 0.032227, 0.561523, 0.061523], "casing:mc_oak:side": [0.563477, 0.032227, 0.592773, 0.061523], "casing:mc_oak:top": [0.594727, 0.032227, 0.624023, 0.061523], "m:steam_furnace:side": [0.625977, 0.032227, 0.655273, 0.061523], "m:steam_furnace:front": [0.657227, 0.032227, 0.686523, 0.061523], "m:steam_furnace:front:active": [0.688477, 0.032227, 0.717773, 0.061523], "m:steam_furnace:top": [0.719727, 0.032227, 0.749023, 0.061523], "m:steam_furnace:item": [0.657227, 0.032227, 0.686523, 0.061523], "m:steam_macerator:side": [0.750977, 0.032227, 0.780273, 0.061523], "m:steam_macerator:front": [0.782227, 0.032227, 0.811523, 0.061523], "m:steam_macerator:front:active": [0.813477, 0.032227, 0.842773, 0.061523], "m:steam_macerator:top": [0.844727, 0.032227, 0.874023, 0.061523], "m:steam_macerator:top:active": [0.875977, 0.032227, 0.905273, 0.061523], "m:steam_macerator:top:active:0": [0.907227, 0.032227, 0.936523, 0.061523], "m:steam_macerator:top:active:1": [0.938477, 0.032227, 0.967773, 0.061523], "m:steam_macerator:top:active:2": [0.969727, 0.032227, 0.999023, 0.061523], "m:steam_macerator:top:active:3": [977e-6, 0.063477, 0.030273, 0.092773], "m:steam_macerator:item": [0.782227, 0.032227, 0.811523, 0.061523], "m:steam_compressor:side": [0.032227, 0.063477, 0.061523, 0.092773], "m:steam_compressor:front": [0.063477, 0.063477, 0.092773, 0.092773], "m:steam_compressor:front:active": [0.094727, 0.063477, 0.124023, 0.092773], "m:steam_compressor:top": [0.125977, 0.063477, 0.155273, 0.092773], "m:steam_compressor:top:active": [0.157227, 0.063477, 0.186523, 0.092773], "m:steam_compressor:item": [0.063477, 0.063477, 0.092773, 0.092773], "m:steam_alloy_furnace:side": [0.188477, 0.063477, 0.217773, 0.092773], "m:steam_alloy_furnace:front": [0.219727, 0.063477, 0.249023, 0.092773], "m:steam_alloy_furnace:front:active": [0.250977, 0.063477, 0.280273, 0.092773], "m:steam_alloy_furnace:top": [0.282227, 0.063477, 0.311523, 0.092773], "m:steam_alloy_furnace:item": [0.219727, 0.063477, 0.249023, 0.092773], "m:rubber_extractor:side": [0.313477, 0.063477, 0.342773, 0.092773], "m:rubber_extractor:front": [0.344727, 0.063477, 0.374023, 0.092773], "m:rubber_extractor:front:active": [0.375977, 0.063477, 0.405273, 0.092773], "m:rubber_extractor:top": [0.407227, 0.063477, 0.436523, 0.092773], "m:rubber_extractor:top:active": [0.438477, 0.063477, 0.467773, 0.092773], "m:rubber_extractor:item": [0.344727, 0.063477, 0.374023, 0.092773], "m:miner:side": [0.469727, 0.063477, 0.499023, 0.092773], "m:miner:front": [0.500977, 0.063477, 0.530273, 0.092773], "m:miner:front:active": [0.532227, 0.063477, 0.561523, 0.092773], "m:miner:top": [0.563477, 0.063477, 0.592773, 0.092773], "m:miner:top:active": [0.594727, 0.063477, 0.624023, 0.092773], "m:miner:top:active:0": [0.625977, 0.063477, 0.655273, 0.092773], "m:miner:top:active:1": [0.657227, 0.063477, 0.686523, 0.092773], "m:miner:top:active:2": [0.688477, 0.063477, 0.717773, 0.092773], "m:miner:top:active:3": [0.719727, 0.063477, 0.749023, 0.092773], "m:miner:item": [0.500977, 0.063477, 0.530273, 0.092773], "m:lv_macerator:side": [0.750977, 0.063477, 0.780273, 0.092773], "m:lv_macerator:front": [0.782227, 0.063477, 0.811523, 0.092773], "m:lv_macerator:front:active": [0.813477, 0.063477, 0.842773, 0.092773], "m:lv_macerator:top": [0.844727, 0.063477, 0.874023, 0.092773], "m:lv_macerator:top:active": [0.875977, 0.063477, 0.905273, 0.092773], "m:lv_macerator:top:active:0": [0.907227, 0.063477, 0.936523, 0.092773], "m:lv_macerator:top:active:1": [0.938477, 0.063477, 0.967773, 0.092773], "m:lv_macerator:top:active:2": [0.969727, 0.063477, 0.999023, 0.092773], "m:lv_macerator:top:active:3": [977e-6, 0.094727, 0.030273, 0.124023], "m:lv_macerator:item": [0.782227, 0.063477, 0.811523, 0.092773], "m:lv_alloy_furnace:side": [0.032227, 0.094727, 0.061523, 0.124023], "m:lv_alloy_furnace:front": [0.063477, 0.094727, 0.092773, 0.124023], "m:lv_alloy_furnace:front:active": [0.094727, 0.094727, 0.124023, 0.124023], "m:lv_alloy_furnace:top": [0.125977, 0.094727, 0.155273, 0.124023], "m:lv_alloy_furnace:item": [0.063477, 0.094727, 0.092773, 0.124023], "m:lv_bender:side": [0.157227, 0.094727, 0.186523, 0.124023], "m:lv_bender:front": [0.188477, 0.094727, 0.217773, 0.124023], "m:lv_bender:front:active": [0.219727, 0.094727, 0.249023, 0.124023], "m:lv_bender:top": [0.250977, 0.094727, 0.280273, 0.124023], "m:lv_bender:item": [0.188477, 0.094727, 0.217773, 0.124023], "m:lv_wiremill:side": [0.282227, 0.094727, 0.311523, 0.124023], "m:lv_wiremill:front": [0.313477, 0.094727, 0.342773, 0.124023], "m:lv_wiremill:front:active": [0.344727, 0.094727, 0.374023, 0.124023], "m:lv_wiremill:top": [0.375977, 0.094727, 0.405273, 0.124023], "m:lv_wiremill:top:active": [0.407227, 0.094727, 0.436523, 0.124023], "m:lv_wiremill:item": [0.313477, 0.094727, 0.342773, 0.124023], "m:lv_assembler:side": [0.438477, 0.094727, 0.467773, 0.124023], "m:lv_assembler:front": [0.469727, 0.094727, 0.499023, 0.124023], "m:lv_assembler:front:active": [0.500977, 0.094727, 0.530273, 0.124023], "m:lv_assembler:top": [0.532227, 0.094727, 0.561523, 0.124023], "m:lv_assembler:top:active": [0.563477, 0.094727, 0.592773, 0.124023], "m:lv_assembler:item": [0.469727, 0.094727, 0.499023, 0.124023], "m:lv_miner:side": [0.594727, 0.094727, 0.624023, 0.124023], "m:lv_miner:front": [0.625977, 0.094727, 0.655273, 0.124023], "m:lv_miner:front:active": [0.657227, 0.094727, 0.686523, 0.124023], "m:lv_miner:top": [0.688477, 0.094727, 0.717773, 0.124023], "m:lv_miner:top:active": [0.719727, 0.094727, 0.749023, 0.124023], "m:lv_miner:top:active:0": [0.750977, 0.094727, 0.780273, 0.124023], "m:lv_miner:top:active:1": [0.782227, 0.094727, 0.811523, 0.124023], "m:lv_miner:top:active:2": [0.813477, 0.094727, 0.842773, 0.124023], "m:lv_miner:top:active:3": [0.844727, 0.094727, 0.874023, 0.124023], "m:lv_miner:item": [0.625977, 0.094727, 0.655273, 0.124023], "m:water_pump:side": [0.875977, 0.094727, 0.905273, 0.124023], "m:water_pump:front": [0.907227, 0.094727, 0.936523, 0.124023], "m:water_pump:front:active": [0.938477, 0.094727, 0.967773, 0.124023], "m:water_pump:top": [0.969727, 0.094727, 0.999023, 0.124023], "m:water_pump:top:active": [977e-6, 0.125977, 0.030273, 0.155273], "m:water_pump:item": [0.907227, 0.094727, 0.936523, 0.124023], "m:gt_centrifuge_lv:side": [0.032227, 0.125977, 0.061523, 0.155273], "m:gt_centrifuge_lv:front": [0.063477, 0.125977, 0.092773, 0.155273], "m:gt_centrifuge_lv:front:active": [0.094727, 0.125977, 0.124023, 0.155273], "m:gt_centrifuge_lv:front:active:0": [0.125977, 0.125977, 0.155273, 0.155273], "m:gt_centrifuge_lv:front:active:1": [0.157227, 0.125977, 0.186523, 0.155273], "m:gt_centrifuge_lv:front:active:2": [0.188477, 0.125977, 0.217773, 0.155273], "m:gt_centrifuge_lv:front:active:3": [0.219727, 0.125977, 0.249023, 0.155273], "m:gt_centrifuge_lv:top": [0.250977, 0.125977, 0.280273, 0.155273], "m:gt_centrifuge_lv:top:active": [0.282227, 0.125977, 0.311523, 0.155273], "m:gt_centrifuge_lv:top:active:0": [0.313477, 0.125977, 0.342773, 0.155273], "m:gt_centrifuge_lv:top:active:1": [0.344727, 0.125977, 0.374023, 0.155273], "m:gt_centrifuge_lv:top:active:2": [0.375977, 0.125977, 0.405273, 0.155273], "m:gt_centrifuge_lv:top:active:3": [0.407227, 0.125977, 0.436523, 0.155273], "m:gt_centrifuge_lv:item": [0.063477, 0.125977, 0.092773, 0.155273], "m:gt_centrifuge_mv:side": [0.438477, 0.125977, 0.467773, 0.155273], "m:gt_centrifuge_mv:front": [0.469727, 0.125977, 0.499023, 0.155273], "m:gt_centrifuge_mv:front:active": [0.500977, 0.125977, 0.530273, 0.155273], "m:gt_centrifuge_mv:front:active:0": [0.532227, 0.125977, 0.561523, 0.155273], "m:gt_centrifuge_mv:front:active:1": [0.563477, 0.125977, 0.592773, 0.155273], "m:gt_centrifuge_mv:front:active:2": [0.594727, 0.125977, 0.624023, 0.155273], "m:gt_centrifuge_mv:front:active:3": [0.625977, 0.125977, 0.655273, 0.155273], "m:gt_centrifuge_mv:top": [0.657227, 0.125977, 0.686523, 0.155273], "m:gt_centrifuge_mv:top:active": [0.688477, 0.125977, 0.717773, 0.155273], "m:gt_centrifuge_mv:top:active:0": [0.719727, 0.125977, 0.749023, 0.155273], "m:gt_centrifuge_mv:top:active:1": [0.750977, 0.125977, 0.780273, 0.155273], "m:gt_centrifuge_mv:top:active:2": [0.782227, 0.125977, 0.811523, 0.155273], "m:gt_centrifuge_mv:top:active:3": [0.813477, 0.125977, 0.842773, 0.155273], "m:gt_centrifuge_mv:item": [0.469727, 0.125977, 0.499023, 0.155273], "m:gt_electrolyzer_lv:side": [0.844727, 0.125977, 0.874023, 0.155273], "m:gt_electrolyzer_lv:front": [0.875977, 0.125977, 0.905273, 0.155273], "m:gt_electrolyzer_lv:front:active": [0.907227, 0.125977, 0.936523, 0.155273], "m:gt_electrolyzer_lv:top": [0.938477, 0.125977, 0.967773, 0.155273], "m:gt_electrolyzer_lv:item": [0.875977, 0.125977, 0.905273, 0.155273], "m:gt_electrolyzer_mv:side": [0.969727, 0.125977, 0.999023, 0.155273], "m:gt_electrolyzer_mv:front": [977e-6, 0.157227, 0.030273, 0.186523], "m:gt_electrolyzer_mv:front:active": [0.032227, 0.157227, 0.061523, 0.186523], "m:gt_electrolyzer_mv:top": [0.063477, 0.157227, 0.092773, 0.186523], "m:gt_electrolyzer_mv:item": [977e-6, 0.157227, 0.030273, 0.186523], "m:gt_chemical_reactor_lv:side": [0.094727, 0.157227, 0.124023, 0.186523], "m:gt_chemical_reactor_lv:front": [0.125977, 0.157227, 0.155273, 0.186523], "m:gt_chemical_reactor_lv:front:active": [0.157227, 0.157227, 0.186523, 0.186523], "m:gt_chemical_reactor_lv:top": [0.188477, 0.157227, 0.217773, 0.186523], "m:gt_chemical_reactor_lv:item": [0.125977, 0.157227, 0.155273, 0.186523], "m:gt_chemical_reactor_mv:side": [0.219727, 0.157227, 0.249023, 0.186523], "m:gt_chemical_reactor_mv:front": [0.250977, 0.157227, 0.280273, 0.186523], "m:gt_chemical_reactor_mv:front:active": [0.282227, 0.157227, 0.311523, 0.186523], "m:gt_chemical_reactor_mv:top": [0.313477, 0.157227, 0.342773, 0.186523], "m:gt_chemical_reactor_mv:item": [0.250977, 0.157227, 0.280273, 0.186523], "m:gt_fluid_extractor_lv:side": [0.344727, 0.157227, 0.374023, 0.186523], "m:gt_fluid_extractor_lv:front": [0.375977, 0.157227, 0.405273, 0.186523], "m:gt_fluid_extractor_lv:front:active": [0.407227, 0.157227, 0.436523, 0.186523], "m:gt_fluid_extractor_lv:top": [0.438477, 0.157227, 0.467773, 0.186523], "m:gt_fluid_extractor_lv:top:active": [0.469727, 0.157227, 0.499023, 0.186523], "m:gt_fluid_extractor_lv:item": [0.375977, 0.157227, 0.405273, 0.186523], "m:gt_brewery_lv:side": [0.500977, 0.157227, 0.530273, 0.186523], "m:gt_brewery_lv:front": [0.532227, 0.157227, 0.561523, 0.186523], "m:gt_brewery_lv:front:active": [0.563477, 0.157227, 0.592773, 0.186523], "m:gt_brewery_lv:top": [0.594727, 0.157227, 0.624023, 0.186523], "m:gt_brewery_lv:item": [0.532227, 0.157227, 0.561523, 0.186523], "m:gt_electric_furnace_lv:side": [0.625977, 0.157227, 0.655273, 0.186523], "m:gt_electric_furnace_lv:front": [0.657227, 0.157227, 0.686523, 0.186523], "m:gt_electric_furnace_lv:front:active": [0.688477, 0.157227, 0.717773, 0.186523], "m:gt_electric_furnace_lv:top": [0.719727, 0.157227, 0.749023, 0.186523], "m:gt_electric_furnace_lv:item": [0.657227, 0.157227, 0.686523, 0.186523], "m:gt_distillery_lv:side": [0.750977, 0.157227, 0.780273, 0.186523], "m:gt_distillery_lv:front": [0.782227, 0.157227, 0.811523, 0.186523], "m:gt_distillery_lv:front:active": [0.813477, 0.157227, 0.842773, 0.186523], "m:gt_distillery_lv:top": [0.844727, 0.157227, 0.874023, 0.186523], "m:gt_distillery_lv:item": [0.782227, 0.157227, 0.811523, 0.186523], "m:gt_fluid_canner_lv:side": [0.875977, 0.157227, 0.905273, 0.186523], "m:gt_fluid_canner_lv:front": [0.907227, 0.157227, 0.936523, 0.186523], "m:gt_fluid_canner_lv:front:active": [0.938477, 0.157227, 0.967773, 0.186523], "m:gt_fluid_canner_lv:top": [0.969727, 0.157227, 0.999023, 0.186523], "m:gt_fluid_canner_lv:item": [0.907227, 0.157227, 0.936523, 0.186523], "m:gt_canner_lv:side": [977e-6, 0.188477, 0.030273, 0.217773], "m:gt_canner_lv:front": [0.032227, 0.188477, 0.061523, 0.217773], "m:gt_canner_lv:front:active": [0.063477, 0.188477, 0.092773, 0.217773], "m:gt_canner_lv:top": [0.094727, 0.188477, 0.124023, 0.217773], "m:gt_canner_lv:item": [0.032227, 0.188477, 0.061523, 0.217773], "m:gt_pump_lv:side": [0.125977, 0.188477, 0.155273, 0.217773], "m:gt_pump_lv:front": [0.157227, 0.188477, 0.186523, 0.217773], "m:gt_pump_lv:front:active": [0.188477, 0.188477, 0.217773, 0.217773], "m:gt_pump_lv:top": [0.219727, 0.188477, 0.249023, 0.217773], "m:gt_pump_lv:top:active": [0.250977, 0.188477, 0.280273, 0.217773], "m:gt_pump_lv:item": [0.157227, 0.188477, 0.186523, 0.217773], "m:gt_circuit_assembler_lv:side": [0.282227, 0.188477, 0.311523, 0.217773], "m:gt_circuit_assembler_lv:front": [0.313477, 0.188477, 0.342773, 0.217773], "m:gt_circuit_assembler_lv:front:active": [0.344727, 0.188477, 0.374023, 0.217773], "m:gt_circuit_assembler_lv:top": [0.375977, 0.188477, 0.405273, 0.217773], "m:gt_circuit_assembler_lv:top:active": [0.407227, 0.188477, 0.436523, 0.217773], "m:gt_circuit_assembler_lv:item": [0.313477, 0.188477, 0.342773, 0.217773], "m:gt_polarizer_lv:side": [0.438477, 0.188477, 0.467773, 0.217773], "m:gt_polarizer_lv:front": [0.469727, 0.188477, 0.499023, 0.217773], "m:gt_polarizer_lv:front:active": [0.500977, 0.188477, 0.530273, 0.217773], "m:gt_polarizer_lv:top": [0.532227, 0.188477, 0.561523, 0.217773], "m:gt_polarizer_lv:top:active": [0.563477, 0.188477, 0.592773, 0.217773], "m:gt_polarizer_lv:item": [0.469727, 0.188477, 0.499023, 0.217773], "m:gt_extruder_mv:side": [0.594727, 0.188477, 0.624023, 0.217773], "m:gt_extruder_mv:front": [0.625977, 0.188477, 0.655273, 0.217773], "m:gt_extruder_mv:front:active": [0.657227, 0.188477, 0.686523, 0.217773], "m:gt_extruder_mv:top": [0.688477, 0.188477, 0.717773, 0.217773], "m:gt_extruder_mv:top:active": [0.719727, 0.188477, 0.749023, 0.217773], "m:gt_extruder_mv:item": [0.625977, 0.188477, 0.655273, 0.217773], "m:gt_lathe_lv:side": [0.750977, 0.188477, 0.780273, 0.217773], "m:gt_lathe_lv:front": [0.782227, 0.188477, 0.811523, 0.217773], "m:gt_lathe_lv:front:active": [0.813477, 0.188477, 0.842773, 0.217773], "m:gt_lathe_lv:top": [0.844727, 0.188477, 0.874023, 0.217773], "m:gt_lathe_lv:item": [0.782227, 0.188477, 0.811523, 0.217773], "m:gt_ore_washer_lv:side": [0.875977, 0.188477, 0.905273, 0.217773], "m:gt_ore_washer_lv:front": [0.907227, 0.188477, 0.936523, 0.217773], "m:gt_ore_washer_lv:front:active": [0.938477, 0.188477, 0.967773, 0.217773], "m:gt_ore_washer_lv:top": [0.969727, 0.188477, 0.999023, 0.217773], "m:gt_ore_washer_lv:item": [0.907227, 0.188477, 0.936523, 0.217773], "m:gt_forge_hammer_lv:side": [977e-6, 0.219727, 0.030273, 0.249023], "m:gt_forge_hammer_lv:front": [0.032227, 0.219727, 0.061523, 0.249023], "m:gt_forge_hammer_lv:front:active": [0.063477, 0.219727, 0.092773, 0.249023], "m:gt_forge_hammer_lv:top": [0.094727, 0.219727, 0.124023, 0.249023], "m:gt_forge_hammer_lv:item": [0.032227, 0.219727, 0.061523, 0.249023], "m:gt_assembler_mv:side": [0.125977, 0.219727, 0.155273, 0.249023], "m:gt_assembler_mv:front": [0.157227, 0.219727, 0.186523, 0.249023], "m:gt_assembler_mv:front:active": [0.188477, 0.219727, 0.217773, 0.249023], "m:gt_assembler_mv:top": [0.219727, 0.219727, 0.249023, 0.249023], "m:gt_assembler_mv:top:active": [0.250977, 0.219727, 0.280273, 0.249023], "m:gt_assembler_mv:item": [0.157227, 0.219727, 0.186523, 0.249023], "m:gt_assembler_hv:side": [0.282227, 0.219727, 0.311523, 0.249023], "m:gt_assembler_hv:front": [0.313477, 0.219727, 0.342773, 0.249023], "m:gt_assembler_hv:front:active": [0.344727, 0.219727, 0.374023, 0.249023], "m:gt_assembler_hv:top": [0.375977, 0.219727, 0.405273, 0.249023], "m:gt_assembler_hv:top:active": [0.407227, 0.219727, 0.436523, 0.249023], "m:gt_assembler_hv:item": [0.313477, 0.219727, 0.342773, 0.249023], "m:gt_mixer_lv:side": [0.438477, 0.219727, 0.467773, 0.249023], "m:gt_mixer_lv:front": [0.469727, 0.219727, 0.499023, 0.249023], "m:gt_mixer_lv:front:active": [0.500977, 0.219727, 0.530273, 0.249023], "m:gt_mixer_lv:front:active:0": [0.532227, 0.219727, 0.561523, 0.249023], "m:gt_mixer_lv:front:active:1": [0.563477, 0.219727, 0.592773, 0.249023], "m:gt_mixer_lv:front:active:2": [0.594727, 0.219727, 0.624023, 0.249023], "m:gt_mixer_lv:front:active:3": [0.625977, 0.219727, 0.655273, 0.249023], "m:gt_mixer_lv:top": [0.657227, 0.219727, 0.686523, 0.249023], "m:gt_mixer_lv:top:active": [0.688477, 0.219727, 0.717773, 0.249023], "m:gt_mixer_lv:top:active:0": [0.719727, 0.219727, 0.749023, 0.249023], "m:gt_mixer_lv:top:active:1": [0.750977, 0.219727, 0.780273, 0.249023], "m:gt_mixer_lv:top:active:2": [0.782227, 0.219727, 0.811523, 0.249023], "m:gt_mixer_lv:top:active:3": [0.813477, 0.219727, 0.842773, 0.249023], "m:gt_mixer_lv:item": [0.469727, 0.219727, 0.499023, 0.249023], "m:gt_mixer_mv:side": [0.844727, 0.219727, 0.874023, 0.249023], "m:gt_mixer_mv:front": [0.875977, 0.219727, 0.905273, 0.249023], "m:gt_mixer_mv:front:active": [0.907227, 0.219727, 0.936523, 0.249023], "m:gt_mixer_mv:front:active:0": [0.938477, 0.219727, 0.967773, 0.249023], "m:gt_mixer_mv:front:active:1": [0.969727, 0.219727, 0.999023, 0.249023], "m:gt_mixer_mv:front:active:2": [977e-6, 0.250977, 0.030273, 0.280273], "m:gt_mixer_mv:front:active:3": [0.032227, 0.250977, 0.061523, 0.280273], "m:gt_mixer_mv:top": [0.063477, 0.250977, 0.092773, 0.280273], "m:gt_mixer_mv:top:active": [0.094727, 0.250977, 0.124023, 0.280273], "m:gt_mixer_mv:top:active:0": [0.125977, 0.250977, 0.155273, 0.280273], "m:gt_mixer_mv:top:active:1": [0.157227, 0.250977, 0.186523, 0.280273], "m:gt_mixer_mv:top:active:2": [0.188477, 0.250977, 0.217773, 0.280273], "m:gt_mixer_mv:top:active:3": [0.219727, 0.250977, 0.249023, 0.280273], "m:gt_mixer_mv:item": [0.875977, 0.219727, 0.905273, 0.249023], "m:gt_sifter_lv:side": [0.250977, 0.250977, 0.280273, 0.280273], "m:gt_sifter_lv:front": [0.282227, 0.250977, 0.311523, 0.280273], "m:gt_sifter_lv:front:active": [0.313477, 0.250977, 0.342773, 0.280273], "m:gt_sifter_lv:front:active:0": [0.344727, 0.250977, 0.374023, 0.280273], "m:gt_sifter_lv:front:active:1": [0.375977, 0.250977, 0.405273, 0.280273], "m:gt_sifter_lv:front:active:2": [0.407227, 0.250977, 0.436523, 0.280273], "m:gt_sifter_lv:front:active:3": [0.438477, 0.250977, 0.467773, 0.280273], "m:gt_sifter_lv:top": [0.469727, 0.250977, 0.499023, 0.280273], "m:gt_sifter_lv:top:active": [0.500977, 0.250977, 0.530273, 0.280273], "m:gt_sifter_lv:item": [0.282227, 0.250977, 0.311523, 0.280273], "m:gt_cutter_lv:side": [0.532227, 0.250977, 0.561523, 0.280273], "m:gt_cutter_lv:front": [0.563477, 0.250977, 0.592773, 0.280273], "m:gt_cutter_lv:front:active": [0.594727, 0.250977, 0.624023, 0.280273], "m:gt_cutter_lv:top": [0.625977, 0.250977, 0.655273, 0.280273], "m:gt_cutter_lv:item": [0.563477, 0.250977, 0.592773, 0.280273], "m:gt_cutter_mv:side": [0.657227, 0.250977, 0.686523, 0.280273], "m:gt_cutter_mv:front": [0.688477, 0.250977, 0.717773, 0.280273], "m:gt_cutter_mv:front:active": [0.719727, 0.250977, 0.749023, 0.280273], "m:gt_cutter_mv:top": [0.750977, 0.250977, 0.780273, 0.280273], "m:gt_cutter_mv:item": [0.688477, 0.250977, 0.717773, 0.280273], "m:gt_laser_engraver_lv:side": [0.782227, 0.250977, 0.811523, 0.280273], "m:gt_laser_engraver_lv:front": [0.813477, 0.250977, 0.842773, 0.280273], "m:gt_laser_engraver_lv:front:active": [0.844727, 0.250977, 0.874023, 0.280273], "m:gt_laser_engraver_lv:front:active:0": [0.875977, 0.250977, 0.905273, 0.280273], "m:gt_laser_engraver_lv:front:active:1": [0.907227, 0.250977, 0.936523, 0.280273], "m:gt_laser_engraver_lv:front:active:2": [0.938477, 0.250977, 0.967773, 0.280273], "m:gt_laser_engraver_lv:front:active:3": [0.969727, 0.250977, 0.999023, 0.280273], "m:gt_laser_engraver_lv:top": [977e-6, 0.282227, 0.030273, 0.311523], "m:gt_laser_engraver_lv:item": [0.813477, 0.250977, 0.842773, 0.280273], "m:gt_laser_engraver_mv:side": [0.032227, 0.282227, 0.061523, 0.311523], "m:gt_laser_engraver_mv:front": [0.063477, 0.282227, 0.092773, 0.311523], "m:gt_laser_engraver_mv:front:active": [0.094727, 0.282227, 0.124023, 0.311523], "m:gt_laser_engraver_mv:front:active:0": [0.125977, 0.282227, 0.155273, 0.311523], "m:gt_laser_engraver_mv:front:active:1": [0.157227, 0.282227, 0.186523, 0.311523], "m:gt_laser_engraver_mv:front:active:2": [0.188477, 0.282227, 0.217773, 0.311523], "m:gt_laser_engraver_mv:front:active:3": [0.219727, 0.282227, 0.249023, 0.311523], "m:gt_laser_engraver_mv:top": [0.250977, 0.282227, 0.280273, 0.311523], "m:gt_laser_engraver_mv:item": [0.063477, 0.282227, 0.092773, 0.311523], "m:gt_chemical_bath_mv:side": [0.282227, 0.282227, 0.311523, 0.311523], "m:gt_chemical_bath_mv:front": [0.313477, 0.282227, 0.342773, 0.311523], "m:gt_chemical_bath_mv:front:active": [0.344727, 0.282227, 0.374023, 0.311523], "m:gt_chemical_bath_mv:top": [0.375977, 0.282227, 0.405273, 0.311523], "m:gt_chemical_bath_mv:item": [0.313477, 0.282227, 0.342773, 0.311523], "m:gt_compressor_lv:side": [0.407227, 0.282227, 0.436523, 0.311523], "m:gt_compressor_lv:front": [0.438477, 0.282227, 0.467773, 0.311523], "m:gt_compressor_lv:front:active": [0.469727, 0.282227, 0.499023, 0.311523], "m:gt_compressor_lv:top": [0.500977, 0.282227, 0.530273, 0.311523], "m:gt_compressor_lv:top:active": [0.532227, 0.282227, 0.561523, 0.311523], "m:gt_compressor_lv:item": [0.438477, 0.282227, 0.467773, 0.311523], "m:gt_fluid_solidifier_lv:side": [0.563477, 0.282227, 0.592773, 0.311523], "m:gt_fluid_solidifier_lv:front": [0.594727, 0.282227, 0.624023, 0.311523], "m:gt_fluid_solidifier_lv:front:active": [0.625977, 0.282227, 0.655273, 0.311523], "m:gt_fluid_solidifier_lv:top": [0.657227, 0.282227, 0.686523, 0.311523], "m:gt_fluid_solidifier_lv:item": [0.594727, 0.282227, 0.624023, 0.311523], "m:gt_forming_press_lv:side": [0.688477, 0.282227, 0.717773, 0.311523], "m:gt_forming_press_lv:front": [0.719727, 0.282227, 0.749023, 0.311523], "m:gt_forming_press_lv:front:active": [0.750977, 0.282227, 0.780273, 0.311523], "m:gt_forming_press_lv:top": [0.782227, 0.282227, 0.811523, 0.311523], "m:gt_forming_press_lv:top:active": [0.813477, 0.282227, 0.842773, 0.311523], "m:gt_forming_press_lv:item": [0.719727, 0.282227, 0.749023, 0.311523], "m:steam_boiler:side": [0.844727, 0.282227, 0.874023, 0.311523], "m:steam_boiler:front": [0.875977, 0.282227, 0.905273, 0.311523], "m:steam_boiler:front:active": [0.907227, 0.282227, 0.936523, 0.311523], "m:steam_boiler:front:active:0": [0.938477, 0.282227, 0.967773, 0.311523], "m:steam_boiler:front:active:1": [0.969727, 0.282227, 0.999023, 0.311523], "m:steam_boiler:front:active:2": [977e-6, 0.313477, 0.030273, 0.342773], "m:steam_boiler:front:active:3": [0.032227, 0.313477, 0.061523, 0.342773], "m:steam_boiler:top": [0.063477, 0.313477, 0.092773, 0.342773], "m:steam_boiler:item": [0.875977, 0.282227, 0.905273, 0.311523], "m:gt_hp_solar:side": [0.094727, 0.313477, 0.124023, 0.342773], "m:gt_hp_solar:front": [0.125977, 0.313477, 0.155273, 0.342773], "m:gt_hp_solar:top": [0.157227, 0.313477, 0.186523, 0.342773], "m:gt_hp_solar:item": [0.125977, 0.313477, 0.155273, 0.342773], "m:steam_turbine:side": [0.188477, 0.313477, 0.217773, 0.342773], "m:steam_turbine:front": [0.219727, 0.313477, 0.249023, 0.342773], "m:steam_turbine:front:active": [0.250977, 0.313477, 0.280273, 0.342773], "m:steam_turbine:front:active:0": [0.282227, 0.313477, 0.311523, 0.342773], "m:steam_turbine:front:active:1": [0.313477, 0.313477, 0.342773, 0.342773], "m:steam_turbine:front:active:2": [0.344727, 0.313477, 0.374023, 0.342773], "m:steam_turbine:front:active:3": [0.375977, 0.313477, 0.405273, 0.342773], "m:steam_turbine:top": [0.407227, 0.313477, 0.436523, 0.342773], "m:steam_turbine:item": [0.219727, 0.313477, 0.249023, 0.342773], "m:gt_steam_turbine_mv:side": [0.438477, 0.313477, 0.467773, 0.342773], "m:gt_steam_turbine_mv:front": [0.469727, 0.313477, 0.499023, 0.342773], "m:gt_steam_turbine_mv:front:active": [0.500977, 0.313477, 0.530273, 0.342773], "m:gt_steam_turbine_mv:front:active:0": [0.532227, 0.313477, 0.561523, 0.342773], "m:gt_steam_turbine_mv:front:active:1": [0.563477, 0.313477, 0.592773, 0.342773], "m:gt_steam_turbine_mv:front:active:2": [0.594727, 0.313477, 0.624023, 0.342773], "m:gt_steam_turbine_mv:front:active:3": [0.625977, 0.313477, 0.655273, 0.342773], "m:gt_steam_turbine_mv:top": [0.657227, 0.313477, 0.686523, 0.342773], "m:gt_steam_turbine_mv:item": [0.469727, 0.313477, 0.499023, 0.342773], "m:gt_diesel_lv:side": [0.688477, 0.313477, 0.717773, 0.342773], "m:gt_diesel_lv:front": [0.719727, 0.313477, 0.749023, 0.342773], "m:gt_diesel_lv:front:active": [0.750977, 0.313477, 0.780273, 0.342773], "m:gt_diesel_lv:front:active:0": [0.782227, 0.313477, 0.811523, 0.342773], "m:gt_diesel_lv:front:active:1": [0.813477, 0.313477, 0.842773, 0.342773], "m:gt_diesel_lv:front:active:2": [0.844727, 0.313477, 0.874023, 0.342773], "m:gt_diesel_lv:front:active:3": [0.875977, 0.313477, 0.905273, 0.342773], "m:gt_diesel_lv:top": [0.907227, 0.313477, 0.936523, 0.342773], "m:gt_diesel_lv:top:active": [0.938477, 0.313477, 0.967773, 0.342773], "m:gt_diesel_lv:top:active:0": [0.969727, 0.313477, 0.999023, 0.342773], "m:gt_diesel_lv:top:active:1": [977e-6, 0.344727, 0.030273, 0.374023], "m:gt_diesel_lv:top:active:2": [0.032227, 0.344727, 0.061523, 0.374023], "m:gt_diesel_lv:top:active:3": [0.063477, 0.344727, 0.092773, 0.374023], "m:gt_diesel_lv:item": [0.719727, 0.313477, 0.749023, 0.342773], "m:gt_diesel_mv:side": [0.094727, 0.344727, 0.124023, 0.374023], "m:gt_diesel_mv:front": [0.125977, 0.344727, 0.155273, 0.374023], "m:gt_diesel_mv:front:active": [0.157227, 0.344727, 0.186523, 0.374023], "m:gt_diesel_mv:front:active:0": [0.188477, 0.344727, 0.217773, 0.374023], "m:gt_diesel_mv:front:active:1": [0.219727, 0.344727, 0.249023, 0.374023], "m:gt_diesel_mv:front:active:2": [0.250977, 0.344727, 0.280273, 0.374023], "m:gt_diesel_mv:front:active:3": [0.282227, 0.344727, 0.311523, 0.374023], "m:gt_diesel_mv:top": [0.313477, 0.344727, 0.342773, 0.374023], "m:gt_diesel_mv:top:active": [0.344727, 0.344727, 0.374023, 0.374023], "m:gt_diesel_mv:top:active:0": [0.375977, 0.344727, 0.405273, 0.374023], "m:gt_diesel_mv:top:active:1": [0.407227, 0.344727, 0.436523, 0.374023], "m:gt_diesel_mv:top:active:2": [0.438477, 0.344727, 0.467773, 0.374023], "m:gt_diesel_mv:top:active:3": [0.469727, 0.344727, 0.499023, 0.374023], "m:gt_diesel_mv:item": [0.125977, 0.344727, 0.155273, 0.374023], "m:gt_diesel_hv:side": [0.500977, 0.344727, 0.530273, 0.374023], "m:gt_diesel_hv:front": [0.532227, 0.344727, 0.561523, 0.374023], "m:gt_diesel_hv:front:active": [0.563477, 0.344727, 0.592773, 0.374023], "m:gt_diesel_hv:front:active:0": [0.594727, 0.344727, 0.624023, 0.374023], "m:gt_diesel_hv:front:active:1": [0.625977, 0.344727, 0.655273, 0.374023], "m:gt_diesel_hv:front:active:2": [0.657227, 0.344727, 0.686523, 0.374023], "m:gt_diesel_hv:front:active:3": [0.688477, 0.344727, 0.717773, 0.374023], "m:gt_diesel_hv:top": [0.719727, 0.344727, 0.749023, 0.374023], "m:gt_diesel_hv:top:active": [0.750977, 0.344727, 0.780273, 0.374023], "m:gt_diesel_hv:top:active:0": [0.782227, 0.344727, 0.811523, 0.374023], "m:gt_diesel_hv:top:active:1": [0.813477, 0.344727, 0.842773, 0.374023], "m:gt_diesel_hv:top:active:2": [0.844727, 0.344727, 0.874023, 0.374023], "m:gt_diesel_hv:top:active:3": [0.875977, 0.344727, 0.905273, 0.374023], "m:gt_diesel_hv:item": [0.532227, 0.344727, 0.561523, 0.374023], "m:gt_gas_turbine_mv:side": [0.907227, 0.344727, 0.936523, 0.374023], "m:gt_gas_turbine_mv:front": [0.938477, 0.344727, 0.967773, 0.374023], "m:gt_gas_turbine_mv:front:active": [0.969727, 0.344727, 0.999023, 0.374023], "m:gt_gas_turbine_mv:front:active:0": [977e-6, 0.375977, 0.030273, 0.405273], "m:gt_gas_turbine_mv:front:active:1": [0.032227, 0.375977, 0.061523, 0.405273], "m:gt_gas_turbine_mv:front:active:2": [0.063477, 0.375977, 0.092773, 0.405273], "m:gt_gas_turbine_mv:front:active:3": [0.094727, 0.375977, 0.124023, 0.405273], "m:gt_gas_turbine_mv:top": [0.125977, 0.375977, 0.155273, 0.405273], "m:gt_gas_turbine_mv:item": [0.938477, 0.344727, 0.967773, 0.374023], "m:chest:side": [0.157227, 0.375977, 0.186523, 0.405273], "m:chest:front": [0.188477, 0.375977, 0.217773, 0.405273], "m:chest:top": [0.219727, 0.375977, 0.249023, 0.405273], "m:chest:item": [0.188477, 0.375977, 0.217773, 0.405273], "m:battery_buffer:side": [0.250977, 0.375977, 0.280273, 0.405273], "m:battery_buffer:front": [0.282227, 0.375977, 0.311523, 0.405273], "m:battery_buffer:top": [0.313477, 0.375977, 0.342773, 0.405273], "m:battery_buffer:item": [0.282227, 0.375977, 0.311523, 0.405273], "m:gt_battery_mv:side": [0.344727, 0.375977, 0.374023, 0.405273], "m:gt_battery_mv:front": [0.375977, 0.375977, 0.405273, 0.405273], "m:gt_battery_mv:top": [0.407227, 0.375977, 0.436523, 0.405273], "m:gt_battery_mv:item": [0.375977, 0.375977, 0.405273, 0.405273], "m:gt_transformer_mvlv:side": [0.438477, 0.375977, 0.467773, 0.405273], "m:gt_transformer_mvlv:front": [0.469727, 0.375977, 0.499023, 0.405273], "m:gt_transformer_mvlv:top": [0.500977, 0.375977, 0.530273, 0.405273], "m:gt_transformer_mvlv:item": [0.469727, 0.375977, 0.499023, 0.405273], "m:gt_tank:side": [0.532227, 0.375977, 0.561523, 0.405273], "m:gt_tank:front": [0.563477, 0.375977, 0.592773, 0.405273], "m:gt_tank:top": [0.594727, 0.375977, 0.624023, 0.405273], "m:gt_tank:item": [0.563477, 0.375977, 0.592773, 0.405273], "m:gt_drawer:side": [0.625977, 0.375977, 0.655273, 0.405273], "m:gt_drawer:front": [0.657227, 0.375977, 0.686523, 0.405273], "m:gt_drawer:top": [0.688477, 0.375977, 0.717773, 0.405273], "m:gt_drawer:item": [0.657227, 0.375977, 0.686523, 0.405273], "m:stone_furnace:side": [0.719727, 0.375977, 0.749023, 0.405273], "m:stone_furnace:front": [0.750977, 0.375977, 0.780273, 0.405273], "m:stone_furnace:front:active": [0.782227, 0.375977, 0.811523, 0.405273], "m:stone_furnace:top": [0.813477, 0.375977, 0.842773, 0.405273], "m:stone_furnace:item": [0.750977, 0.375977, 0.780273, 0.405273], "m:mc_bench:side": [0.844727, 0.375977, 0.874023, 0.405273], "m:mc_bench:front": [0.875977, 0.375977, 0.905273, 0.405273], "m:mc_bench:top": [0.907227, 0.375977, 0.936523, 0.405273], "m:mc_bench:item": [0.875977, 0.375977, 0.905273, 0.405273], "m:mc_nether_portal:side": [0.938477, 0.375977, 0.967773, 0.405273], "m:mc_nether_portal:front": [0.969727, 0.375977, 0.999023, 0.405273], "m:mc_nether_portal:top": [977e-6, 0.407227, 0.030273, 0.436523], "m:mc_nether_portal:item": [0.969727, 0.375977, 0.999023, 0.405273], "m:mc_garden_portal:side": [0.032227, 0.407227, 0.061523, 0.436523], "m:mc_garden_portal:front": [0.063477, 0.407227, 0.092773, 0.436523], "m:mc_garden_portal:top": [0.094727, 0.407227, 0.124023, 0.436523], "m:mc_garden_portal:item": [0.063477, 0.407227, 0.092773, 0.436523], "m:mc_drawer_1:side": [0.125977, 0.407227, 0.155273, 0.436523], "m:mc_drawer_1:front": [0.157227, 0.407227, 0.186523, 0.436523], "m:mc_drawer_1:top": [0.188477, 0.407227, 0.217773, 0.436523], "m:mc_drawer_1:item": [0.157227, 0.407227, 0.186523, 0.436523], "m:mc_drawer_2:side": [0.219727, 0.407227, 0.249023, 0.436523], "m:mc_drawer_2:front": [0.250977, 0.407227, 0.280273, 0.436523], "m:mc_drawer_2:top": [0.282227, 0.407227, 0.311523, 0.436523], "m:mc_drawer_2:item": [0.250977, 0.407227, 0.280273, 0.436523], "m:mc_drawer_4:side": [0.313477, 0.407227, 0.342773, 0.436523], "m:mc_drawer_4:front": [0.344727, 0.407227, 0.374023, 0.436523], "m:mc_drawer_4:top": [0.375977, 0.407227, 0.405273, 0.436523], "m:mc_drawer_4:item": [0.344727, 0.407227, 0.374023, 0.436523], "m:mc_gold_tank:side": [0.407227, 0.407227, 0.436523, 0.436523], "m:mc_gold_tank:front": [0.438477, 0.407227, 0.467773, 0.436523], "m:mc_gold_tank:top": [0.469727, 0.407227, 0.499023, 0.436523], "m:mc_gold_tank:item": [0.438477, 0.407227, 0.467773, 0.436523], "m:mc_glass_tank:side": [0.500977, 0.407227, 0.530273, 0.436523], "m:mc_glass_tank:front": [0.532227, 0.407227, 0.561523, 0.436523], "m:mc_glass_tank:top": [0.563477, 0.407227, 0.592773, 0.436523], "m:mc_glass_tank:item": [0.532227, 0.407227, 0.561523, 0.436523], "m:mc_cauldron:side": [0.594727, 0.407227, 0.624023, 0.436523], "m:mc_cauldron:front": [0.625977, 0.407227, 0.655273, 0.436523], "m:mc_cauldron:top": [0.657227, 0.407227, 0.686523, 0.436523], "m:mc_cauldron:item": [0.625977, 0.407227, 0.655273, 0.436523], "m:mc_trash_item:side": [0.688477, 0.407227, 0.717773, 0.436523], "m:mc_trash_item:front": [0.719727, 0.407227, 0.749023, 0.436523], "m:mc_trash_item:top": [0.750977, 0.407227, 0.780273, 0.436523], "m:mc_trash_item:item": [0.719727, 0.407227, 0.749023, 0.436523], "m:mc_trash_fluid:side": [0.782227, 0.407227, 0.811523, 0.436523], "m:mc_trash_fluid:front": [0.813477, 0.407227, 0.842773, 0.436523], "m:mc_trash_fluid:top": [0.844727, 0.407227, 0.874023, 0.436523], "m:mc_trash_fluid:item": [0.813477, 0.407227, 0.842773, 0.436523], "m:mc_beehouse:side": [0.875977, 0.407227, 0.905273, 0.436523], "m:mc_beehouse:front": [0.907227, 0.407227, 0.936523, 0.436523], "m:mc_beehouse:top": [0.938477, 0.407227, 0.967773, 0.436523], "m:mc_beehouse:item": [0.907227, 0.407227, 0.936523, 0.436523], "m:mc_pattern_chest:side": [0.969727, 0.407227, 0.999023, 0.436523], "m:mc_pattern_chest:front": [977e-6, 0.438477, 0.030273, 0.467773], "m:mc_pattern_chest:top": [0.032227, 0.438477, 0.061523, 0.467773], "m:mc_pattern_chest:item": [977e-6, 0.438477, 0.030273, 0.467773], "m:mc_tinker_table:side": [0.063477, 0.438477, 0.092773, 0.467773], "m:mc_tinker_table:front": [0.094727, 0.438477, 0.124023, 0.467773], "m:mc_tinker_table:top": [0.125977, 0.438477, 0.155273, 0.467773], "m:mc_tinker_table:item": [0.094727, 0.438477, 0.124023, 0.467773], "mb:brick_blast_furnace:body": [0.157227, 0.438477, 0.186523, 0.467773], "mb:brick_blast_furnace:ctrl": [0.188477, 0.438477, 0.217773, 0.467773], "mb:brick_blast_furnace:ctrl:active": [0.219727, 0.438477, 0.249023, 0.467773], "mb:coke_oven:body": [0.250977, 0.438477, 0.280273, 0.467773], "mb:coke_oven:ctrl": [0.282227, 0.438477, 0.311523, 0.467773], "mb:coke_oven:ctrl:active": [0.313477, 0.438477, 0.342773, 0.467773], "mb:gt_ebf:body": [0.344727, 0.438477, 0.374023, 0.467773], "mb:gt_ebf:ctrl": [0.375977, 0.438477, 0.405273, 0.467773], "mb:gt_ebf:ctrl:active": [0.407227, 0.438477, 0.436523, 0.467773], "mb:gt_ebf:coil": [0.438477, 0.438477, 0.467773, 0.467773], "mb:gt_cleanroom:body": [0.469727, 0.438477, 0.499023, 0.467773], "mb:gt_cleanroom:ctrl": [0.500977, 0.438477, 0.530273, 0.467773], "mb:gt_steam_grinder:body": [0.532227, 0.438477, 0.561523, 0.467773], "mb:gt_steam_grinder:ctrl": [0.563477, 0.438477, 0.592773, 0.467773], "mb:gt_steam_grinder:ctrl:active": [0.594727, 0.438477, 0.624023, 0.467773], "mb:gt_rc_tank:body": [0.625977, 0.438477, 0.655273, 0.467773], "mb:gt_rc_tank:ctrl": [0.657227, 0.438477, 0.686523, 0.467773], "mb:mc_smeltery:body": [0.688477, 0.438477, 0.717773, 0.467773], "mb:mc_smeltery:ctrl": [0.719727, 0.438477, 0.749023, 0.467773], "mb:mc_smeltery:ctrl:active": [0.750977, 0.438477, 0.780273, 0.467773], "vanilla:dchest_front_l": [0.782227, 0.438477, 0.811523, 0.467773], "vanilla:dchest_front_r": [0.813477, 0.438477, 0.842773, 0.467773], "vanilla:dchest_top_l": [0.844727, 0.438477, 0.874023, 0.467773], "vanilla:dchest_top_r": [0.875977, 0.438477, 0.905273, 0.467773], "vanilla:chest_side": [0.907227, 0.438477, 0.936523, 0.467773], "pipe:item": [0.938477, 0.438477, 0.967773, 0.467773], "pipe:fluid": [0.969727, 0.438477, 0.999023, 0.467773], "pipe:power": [977e-6, 0.469727, 0.030273, 0.499023] }
+  };
+  const ATLAS_CDN_URL = "https://cdn.jsdelivr.net/gh/liooil/gtidle-3d@master/public/assets/gt5u/atlas.png";
+  function loadHostImg(url) {
     if (!url) return Promise.resolve(null);
     return new Promise((resolve) => {
       const img = new Image();
@@ -3003,394 +3044,91 @@ void main() {
       img.src = url;
     });
   }
-  function itemTexUrl(bridge, itemId) {
-    const icon = bridge.ITEMS[itemId]?.icon;
-    if (!icon || !bridge.assetURL) return "";
-    return bridge.assetURL(icon) || "";
-  }
-  function drawHostTile(ctx, img, T, half = "left") {
-    const w = img.naturalWidth || 16;
-    const h = img.naturalHeight || 16;
-    if (h > w && w <= 64 && h % w === 0) {
-      ctx.drawImage(img, 0, 0, w, w, 0, 0, T, T);
-    } else if (w === 2 * h && h <= 64) {
-      const sx = half === "right" ? h : 0;
-      ctx.drawImage(img, sx, 0, h, h, 0, 0, T, T);
-    } else {
-      ctx.drawImage(img, 0, 0, w, h, 0, 0, T, T);
-    }
-  }
-  function isUsableBlockFace(img) {
+  function isUsableFace(img) {
     if (!img) return false;
-    const w = img.naturalWidth;
-    const h = img.naturalHeight;
+    const w = img.naturalWidth, h = img.naturalHeight;
     if (w <= 0 || h <= 0) return false;
     if (w === h && w <= 64) return true;
     if (w <= 32 && h > w && h % w === 0) return true;
     if (w === 2 * h && h <= 32) return true;
     return false;
   }
-  function hash(s) {
-    let h = 2166136261;
-    for (let i = 0; i < s.length; i++) {
-      h ^= s.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    return h >>> 0;
-  }
-  function rng(seed) {
-    let a = seed;
-    return () => {
-      a |= 0;
-      a = a + 1831565813 | 0;
-      let t = Math.imul(a ^ a >>> 15, 1 | a);
-      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-      return ((t ^ t >>> 14) >>> 0) / 4294967296;
-    };
-  }
-  const BASE_HOST_ITEMS = [
-    "bronzeHull",
-    "bronzeBrickHull",
-    "bronzeCasing",
-    "bronzeFirebox",
-    "steelHull",
-    "steelCasing",
-    "steelMultiCasing",
-    "ulvHull",
-    "lvHull",
-    "lvCasing",
-    "mvHull",
-    "mvCasing",
-    "hvAssembler",
-    // 仅取其 HV 机壳色调兜底
-    "cokeCasing",
-    "firebrickCasing",
-    "searedCasing",
-    "smeltery",
-    "blockPlascrete",
-    "cleanroom",
-    "casingHeatProof",
-    "casingCoilCupronickel",
-    "casingCoilKanthal",
-    "casingCoilNichrome",
-    "rcTank_iron_3x4",
-    "rcTank_steel_3x4",
-    "rcTank_aluminium_3x4",
-    "rcTank_stainless_3x4",
-    "chest",
-    "plank",
-    "obsidian",
-    "portal",
-    "stonebrick",
-    "glassTank",
-    "mod_IronTanks_goldTank_0",
-    "bronzePipeMedium",
-    "itemPipe",
-    "tinWire4",
-    "copperWire2"
-  ];
-  class HostAtlasManager {
+  class HybridAtlasManager {
     constructor(bridge) {
       this.bridge = bridge;
-      this.atlas = Atlas.createDynamic(32, 32);
-      this.paintProceduralBasics();
     }
     atlas;
-    imgCache = /* @__PURE__ */ new Map();
-    registeredTypes = /* @__PURE__ */ new Set();
-    paintProceduralBasics() {
-      const a = this.atlas;
-      a.putTile("__white", (c, T) => {
+    source = "fallback";
+    dynamicRegistered = /* @__PURE__ */ new Set();
+    async init() {
+      const pw = getPageWindow();
+      const candidates = [];
+      if (pw.__GTIDLE_3D_ATLAS_URL__) {
+        candidates.push({ url: pw.__GTIDLE_3D_ATLAS_URL__, tag: "override" });
+      }
+      if (typeof GM_getResourceURL === "function") {
+        try {
+          const resUrl = GM_getResourceURL("atlas");
+          if (resUrl) candidates.push({ url: resUrl, tag: "gm-resource" });
+        } catch {
+        }
+      }
+      candidates.push({ url: ATLAS_CDN_URL, tag: "cdn" });
+      for (const c of candidates) {
+        const { atlas, loaded } = await Atlas.fromHosted(c.url, ATLAS_UV);
+        if (loaded) {
+          this.atlas = atlas;
+          this.source = c.tag;
+          return;
+        }
+      }
+      const fb = Atlas.createDynamic(16, 32);
+      fb.putTile("__white", (c, T) => {
         c.fillStyle = "#ffffff";
         c.fillRect(0, 0, T, T);
       });
-      a.putTile("platform_tile", (c, T) => {
-        const s = T / 16;
-        const r = rng(hash("platform_tile"));
+      fb.putTile("platform_tile", (c, T) => {
         c.fillStyle = "#242a33";
         c.fillRect(0, 0, T, T);
-        for (let i = 0; i < 26; i++) {
-          c.fillStyle = r() > 0.5 ? "#2c3340" : "#1d222a";
-          c.fillRect(Math.floor(r() * 16) * s, Math.floor(r() * 16) * s, s, s);
-        }
-        c.fillStyle = "#39414f";
-        c.fillRect(0, 0, T, s);
-        c.fillStyle = "#333b48";
-        c.fillRect(0, 0, s, T);
-        c.fillStyle = "#191d24";
-        c.fillRect(T - s, 0, s, T);
-        c.fillStyle = "#161a20";
-        c.fillRect(0, T - s, T, s);
-        c.fillStyle = "#454e5e";
-        c.fillRect(2 * s, 2 * s, s, s);
-        c.fillStyle = "#3a4250";
-        c.fillRect(13 * s, 2 * s, s, s);
       });
-      a.putTile("bbf_chimney", (c, T) => {
-        const s = T / 16;
-        c.fillStyle = "#2a201c";
-        c.fillRect(0, 0, T, T);
-        c.fillStyle = "#120d0b";
-        c.fillRect(2 * s, 2 * s, 12 * s, 12 * s);
-        c.fillStyle = "#080605";
-        c.fillRect(4 * s, 4 * s, 8 * s, 8 * s);
-      });
-      a.putTile("bbf_chimney_active", (c, T) => {
-        const s = T / 16;
-        c.fillStyle = "#3a2218";
-        c.fillRect(0, 0, T, T);
-        c.fillStyle = "#9a3610";
-        c.fillRect(2 * s, 2 * s, 12 * s, 12 * s);
-        c.fillStyle = "#e87820";
-        c.fillRect(4 * s, 4 * s, 8 * s, 8 * s);
-        c.fillStyle = "#ffd058";
-        c.fillRect(6 * s, 6 * s, 4 * s, 4 * s);
-      });
+      this.atlas = fb;
+      this.source = "fallback";
     }
-    async fetchItemImg(itemId) {
-      if (this.imgCache.has(itemId)) return this.imgCache.get(itemId) ?? null;
-      const url = itemTexUrl(this.bridge, itemId);
-      const img = url ? await loadImg(url) : null;
-      this.imgCache.set(itemId, img);
-      return img;
-    }
-    putFromItem(tileKey, itemId, fallbackColor, half = "left") {
-      const img = this.imgCache.get(itemId) ?? null;
-      this.atlas.putTile(tileKey, (c, T) => {
-        c.fillStyle = fallbackColor;
-        c.fillRect(0, 0, T, T);
-        if (isUsableBlockFace(img)) drawHostTile(c, img, T, half);
-      });
-    }
-    /** 初始化基础机壳、多方块建材与管道贴图（全部来自 GTIdle 同源） */
-    async initBase() {
-      await Promise.all(BASE_HOST_ITEMS.map((id) => this.fetchItemImg(id)));
-      const a = this.atlas;
-      this.putFromItem("casing:ulv:side", "ulvHull", "#7e7e86");
-      this.putFromItem("casing:bronze:side", "bronzeHull", "#c27a36");
-      this.putFromItem("casing:bronze_bricks:side", "bronzeBrickHull", "#b46e32");
-      this.putFromItem("casing:steel:side", "steelHull", "#84909e");
-      this.putFromItem("casing:lv:side", "lvHull", "#a8b0bc");
-      this.putFromItem("casing:mv:side", "mvHull", "#c8803c");
-      a.putTile("casing:hv:side", (c, T) => {
-        const steel = this.imgCache.get("steelHull");
-        c.fillStyle = "#c8a84a";
-        c.fillRect(0, 0, T, T);
-        if (isUsableBlockFace(steel)) {
-          drawHostTile(c, steel, T);
-          c.fillStyle = "rgba(225, 195, 78, 0.35)";
-          c.fillRect(0, 0, T, T);
-        }
-      });
-      for (const tier of ["ulv", "bronze", "bronze_bricks", "steel", "lv", "mv", "hv"]) {
-        a.alias(`casing:${tier}:top`, `casing:${tier}:side`);
-      }
-      const pipeSpecs = [
-        ["pipe:item", "bronzePipeMedium", "#c89b44"],
-        ["pipe:fluid", "steelCasing", "#8ea6b8"],
-        ["pipe:power", "obsidian", "#383842"]
-      ];
-      for (const [k, itemId, fb] of pipeSpecs) {
-        const img = this.imgCache.get(itemId) ?? null;
-        a.putTile(k, (c, T) => {
-          c.fillStyle = fb;
-          c.fillRect(0, 0, T, T);
-          if (isUsableBlockFace(img)) {
-            drawHostTile(c, img, T);
-            c.fillStyle = "rgba(255,255,255,0.22)";
-            c.fillRect(0, 0, T, T);
-          }
-        });
-      }
-      this.putFromItem("mb:brickBlast:body", "firebrickCasing", "#9a6648");
-      a.putTile("mb:brickBlast:ctrl", (c, T) => {
-        const brick = this.imgCache.get("firebrickCasing");
-        c.fillStyle = "#9a6648";
-        c.fillRect(0, 0, T, T);
-        if (isUsableBlockFace(brick)) drawHostTile(c, brick, T);
-        const s = T / 16;
-        c.fillStyle = "#2a221e";
-        c.fillRect(3 * s, 4 * s, 10 * s, 9 * s);
-        c.fillStyle = "#181412";
-        c.fillRect(4 * s, 5 * s, 8 * s, 7 * s);
-      });
-      a.putTile("mb:brickBlast:ctrl:active", (c, T) => {
-        const brick = this.imgCache.get("firebrickCasing");
-        c.fillStyle = "#9a6648";
-        c.fillRect(0, 0, T, T);
-        if (isUsableBlockFace(brick)) drawHostTile(c, brick, T);
-        const s = T / 16;
-        c.fillStyle = "#2a221e";
-        c.fillRect(3 * s, 4 * s, 10 * s, 9 * s);
-        c.fillStyle = "#d45a1e";
-        c.fillRect(4 * s, 6 * s, 8 * s, 6 * s);
-        c.fillStyle = "#ffd258";
-        c.fillRect(5 * s, 8 * s, 6 * s, 3 * s);
-      });
-      this.putFromItem("mb:cokeOven:body", "cokeCasing", "#7a523c");
-      a.putTile("mb:cokeOven:ctrl", (c, T) => {
-        const brick = this.imgCache.get("cokeCasing");
-        c.fillStyle = "#7a523c";
-        c.fillRect(0, 0, T, T);
-        if (isUsableBlockFace(brick)) drawHostTile(c, brick, T);
-        const s = T / 16;
-        c.fillStyle = "#261e1a";
-        c.fillRect(4 * s, 4 * s, 8 * s, 9 * s);
-        c.fillStyle = "#403430";
-        c.fillRect(5 * s, 5 * s, 6 * s, 7 * s);
-      });
-      a.putTile("mb:cokeOven:ctrl:active", (c, T) => {
-        const brick = this.imgCache.get("cokeCasing");
-        c.fillStyle = "#7a523c";
-        c.fillRect(0, 0, T, T);
-        if (isUsableBlockFace(brick)) drawHostTile(c, brick, T);
-        const s = T / 16;
-        c.fillStyle = "#261e1a";
-        c.fillRect(4 * s, 4 * s, 8 * s, 9 * s);
-        c.fillStyle = "#e06424";
-        c.fillRect(5 * s, 6 * s, 6 * s, 6 * s);
-      });
-      this.putFromItem("mb:smeltery:body", "searedCasing", "#404248");
-      this.putFromItem("mb:smeltery:ctrl", "smeltery", "#504a46");
-      this.putFromItem("mb:ebf_cupronickel:body", "casingHeatProof", "#666b74");
-      this.putFromItem("mb:ebf_cupronickel:coil", "casingCoilCupronickel", "#b06438");
-      this.putFromItem("mb:ebf_cupronickel:ctrl", "lvElectricFurnace", "#788290");
-      this.putFromItem("mb:ebf_kanthal:body", "casingHeatProof", "#666b74");
-      this.putFromItem("mb:ebf_kanthal:coil", "casingCoilKanthal", "#c8a858");
-      this.putFromItem("mb:ebf_kanthal:ctrl", "mvElectricFurnace", "#c8803c");
-      this.putFromItem("mb:ebf_nichrome:body", "casingHeatProof", "#666b74");
-      this.putFromItem("mb:ebf_nichrome:coil", "casingCoilNichrome", "#96a8be");
-      this.putFromItem("mb:ebf_nichrome:ctrl", "casingHeatProof", "#c8a84a");
-      this.putFromItem("mb:cleanroom:body", "blockPlascrete", "#dce2ea");
-      this.putFromItem("mb:cleanroom:ctrl", "cleanroom", "#cfd8e4");
-      this.putFromItem("mb:hpSteamGrinder:body", "bronzeCasing", "#c27a36");
-      this.putFromItem("mb:hpSteamGrinder:ctrl", "bronzeFirebox", "#b46228");
-      for (const [key, itemId, fb] of [
-        ["rcTank_iron", "rcTank_iron_3x4", "#9aa2ac"],
-        ["rcTank_steel", "rcTank_steel_3x4", "#5c6672"],
-        ["rcTank_aluminium", "rcTank_aluminium_3x4", "#a4c2d8"],
-        ["rcTank_stainless", "rcTank_stainless_3x4", "#c8d2dc"]
-      ]) {
-        this.putFromItem(`mb:${key}:body`, itemId, fb, "left");
-        this.putFromItem(`mb:${key}:ctrl`, itemId, fb, "right");
-      }
-      this.putFromItem("mb:collector:body", "plank", "#9a7446");
-      this.putFromItem("mb:collector:ctrl", "bronzeHull", "#b47438");
-      this.putFromItem("m:portal:side", "obsidian", "#1c1428");
-      this.putFromItem("m:portal:top", "obsidian", "#1c1428");
-      a.putTile("m:portal:front", (c, T) => {
-        const ob = this.imgCache.get("obsidian");
-        const pt = this.imgCache.get("portal");
-        c.fillStyle = "#1c1428";
-        c.fillRect(0, 0, T, T);
-        if (isUsableBlockFace(ob)) drawHostTile(c, ob, T);
-        const pad = Math.round(T * 0.18);
-        if (isUsableBlockFace(pt)) {
-          c.drawImage(pt, 0, 0, pt.naturalWidth, pt.naturalWidth, pad, pad, T - pad * 2, T - pad * 2);
-        } else {
-          c.fillStyle = "#8b32d8";
-          c.fillRect(pad, pad, T - pad * 2, T - pad * 2);
-        }
-      });
-      this.putFromItem("m:gardenPortal:side", "obsidian", "#1c1428");
-      this.putFromItem("m:gardenPortal:top", "obsidian", "#1c1428");
-      a.putTile("m:gardenPortal:front", (c, T) => {
-        const ob = this.imgCache.get("obsidian");
-        c.fillStyle = "#1c1428";
-        c.fillRect(0, 0, T, T);
-        if (isUsableBlockFace(ob)) drawHostTile(c, ob, T);
-        const pad = Math.round(T * 0.16);
-        c.fillStyle = "#288a4c";
-        c.fillRect(pad, pad, T - pad * 2, T - pad * 2);
-        c.fillStyle = "#4ad07e";
-        c.fillRect(pad + 3, pad + 3, T - (pad + 3) * 2, T - (pad + 3) * 2);
-      });
-    }
-    /** 按需为当前维度出现的所有 GTIdle 设备/容器类型动态注册贴图（返回是否有新增瓦片需要同步 GPU） */
-    async ensureTypes(gtTypes) {
-      const fresh = gtTypes.filter((t) => !this.registeredTypes.has(t));
-      if (!fresh.length) return false;
-      await Promise.all(fresh.map((t) => this.fetchItemImg(t)));
-      const a = this.atlas;
+    /** 对未收录在内置三面映射表中的 GTIdle 未来新机器，动态从宿主同源贴图补图 */
+    async ensureUnknownTypes(gtTypes) {
+      const unknown = gtTypes.filter((t) => !GTIDLE_SPECS[t] && !this.dynamicRegistered.has(t));
+      if (!unknown.length || !this.bridge.assetURL) return false;
       let added = false;
-      for (const type of fresh) {
-        this.registeredTypes.add(type);
-        if (type === "portal" || type === "gardenPortal") continue;
-        const img = this.imgCache.get(type) ?? null;
+      await Promise.all(unknown.map(async (type) => {
+        this.dynamicRegistered.add(type);
         const itemDef = this.bridge.ITEMS[type];
-        const sideKey = this.pickSideCasingKey(type, itemDef);
-        if (isUsableBlockFace(img)) {
-          a.putTile(`m:${type}:front`, (c, T) => {
-            const isGlass = /tank|glass/i.test(type);
-            c.fillStyle = isGlass ? "#263442" : "#4a4f58";
-            c.fillRect(0, 0, T, T);
-            drawHostTile(c, img, T);
-          });
-          if (/chest/i.test(type)) {
-            a.putTile(`m:${type}:side`, (c, T) => {
-              drawHostTile(c, img, T);
-              const s = T / 16;
-              c.fillStyle = "#9c6e2c";
-              c.fillRect(7 * s, 5 * s, 2 * s, 3 * s);
-            });
-            a.putTile(`m:${type}:top`, (c, T) => {
-              const pl = this.imgCache.get("plank");
-              c.fillStyle = "#a4722e";
-              c.fillRect(0, 0, T, T);
-              if (isUsableBlockFace(pl)) {
-                drawHostTile(c, pl, T);
-                c.fillStyle = "rgba(130, 82, 24, 0.28)";
-                c.fillRect(0, 0, T, T);
-              }
-              const s = T / 16;
-              c.strokeStyle = "#3c2a14";
-              c.lineWidth = s * 1.5;
-              c.strokeRect(s * 0.75, s * 0.75, T - s * 1.5, T - s * 1.5);
-            });
-          } else if (/drawer/i.test(type)) {
-            this.putFromItem(`m:${type}:side`, "plank", "#9a7446");
-            a.alias(`m:${type}:top`, `m:${type}:side`);
-          } else if (/tank|glass/i.test(type)) {
-            a.alias(`m:${type}:side`, `m:${type}:front`);
-            a.alias(`m:${type}:top`, `m:${type}:front`);
-          } else {
-            a.alias(`m:${type}:side`, sideKey);
-            a.alias(`m:${type}:top`, sideKey);
-          }
-          added = true;
-        }
-      }
+        const icon = itemDef?.icon;
+        const url = icon && this.bridge.assetURL ? this.bridge.assetURL(icon) : "";
+        const img = await loadHostImg(url);
+        if (!isUsableFace(img)) return;
+        const low = type.toLowerCase();
+        const v = itemDef?.voltage ?? 0;
+        const casing = v >= 512 || low.startsWith("hv") ? "hv" : v >= 128 || low.startsWith("mv") ? "mv" : v >= 32 || low.startsWith("lv") ? "lv" : "bronze";
+        this.atlas.putTile(`m:dyn_${type}:front`, (c, T) => {
+          c.fillStyle = "#4a4f58";
+          c.fillRect(0, 0, T, T);
+          const w = img.naturalWidth, h = img.naturalHeight;
+          if (h > w && h % w === 0) c.drawImage(img, 0, 0, w, w, 0, 0, T, T);
+          else if (w === 2 * h) c.drawImage(img, 0, 0, h, h, 0, 0, T, T);
+          else c.drawImage(img, 0, 0, w, h, 0, 0, T, T);
+        });
+        this.atlas.alias(`m:dyn_${type}:side`, `casing:${casing}:side`);
+        this.atlas.alias(`m:dyn_${type}:top`, `casing:${casing}:top`);
+        added = true;
+      }));
       return added;
     }
-    pickSideCasingKey(type, def) {
-      const low = type.toLowerCase();
-      const v = def?.voltage ?? 0;
-      if (v >= 512 || low.startsWith("hv")) return "casing:hv:side";
-      if (v >= 128 || low.startsWith("mv")) return "casing:mv:side";
-      if (v >= 32 || low.startsWith("lv") || low === "assembler" || low === "turbine") return "casing:lv:side";
-      if (/boiler|smelter|macerator|compressor|extractor|bronze/i.test(low)) return "casing:bronze:side";
-      if (/steel/i.test(low)) return "casing:steel:side";
-      if (/furnace|stone|cauldron/i.test(low)) return "casing:ulv:side";
-      return "casing:lv:side";
+    /** 为未知类型返回动态瓦片键（若已补图） */
+    tileKeyFor(gtType, fallbackKey) {
+      if (GTIDLE_SPECS[gtType]) return fallbackKey;
+      if (this.atlas.has(`m:dyn_${gtType}:front`)) return `dyn_${gtType}`;
+      return fallbackKey;
     }
-  }
-  function hostTileKeyFor(gtType) {
-    if (gtType === "brickBlast") return { tileKey: "brickBlast", multiblock: true };
-    if (gtType === "cokeOven") return { tileKey: "cokeOven", multiblock: true };
-    if (gtType === "smeltery") return { tileKey: "smeltery", multiblock: true };
-    if (gtType === "cleanroom") return { tileKey: "cleanroom", multiblock: true };
-    if (gtType === "hpSteamGrinder" || gtType === "steamGrinder") return { tileKey: "hpSteamGrinder", multiblock: true };
-    if (gtType === "collector") return { tileKey: "collector", multiblock: true };
-    if (gtType === "mvBlastFurnace") return { tileKey: "ebf_cupronickel", multiblock: true, coilKey: "mb:ebf_cupronickel:coil" };
-    if (gtType === "mvKanthalBlastFurnace" || gtType === "hvKanthalBlastFurnace") {
-      return { tileKey: "ebf_kanthal", multiblock: true, coilKey: "mb:ebf_kanthal:coil" };
-    }
-    if (gtType === "hvBlastFurnace") return { tileKey: "ebf_nichrome", multiblock: true, coilKey: "mb:ebf_nichrome:coil" };
-    if (gtType.startsWith("rcTank_steel")) return { tileKey: "rcTank_steel", multiblock: true };
-    if (gtType.startsWith("rcTank_aluminium")) return { tileKey: "rcTank_aluminium", multiblock: true };
-    if (gtType.startsWith("rcTank_stainless")) return { tileKey: "rcTank_stainless", multiblock: true };
-    if (gtType.startsWith("rcTank_")) return { tileKey: "rcTank_iron", multiblock: true };
-    return { tileKey: gtType };
   }
   const USERSCRIPT_CSS = `
 .gt3d-fab {
@@ -3675,7 +3413,7 @@ void main() {
       this.bindEvents();
       this.currentDim = bridge.ui?.dim || "overworld";
     }
-    hostAtlas = null;
+    hybridAtlas = null;
     renderer = null;
     scene = null;
     paths = {};
@@ -3931,12 +3669,12 @@ void main() {
       this.open = true;
       this.rootEl.classList.add("open");
       this.fabEl.style.display = "none";
-      if (!this.hostAtlas) {
-        this.hostAtlas = new HostAtlasManager(this.bridge);
-        await this.hostAtlas.initBase();
+      if (!this.hybridAtlas) {
+        this.hybridAtlas = new HybridAtlasManager(this.bridge);
+        await this.hybridAtlas.init();
       }
       if (!this.renderer) {
-        this.renderer = new Renderer(this.canvasEl, this.hostAtlas.atlas);
+        this.renderer = new Renderer(this.canvasEl, this.hybridAtlas.atlas);
       }
       this.currentDim = this.bridge.ui?.dim || this.currentDim || "overworld";
       this.rebuildFromLive(true);
@@ -4022,11 +3760,11 @@ void main() {
       this.needsRebuild = true;
       void this.syncHostTextures();
     }
-    /** 为当前维度出现的全部 GTIdle 类型动态加载同源贴图并上传到 GPU */
+    /** 对不在内置 GT5U+MC 三面图集里的未来新机器，从宿主同源按需补图 */
     async syncHostTextures() {
-      if (!this.hostAtlas || !this.scene) return;
+      if (!this.hybridAtlas || !this.scene) return;
       const types = [...new Set(this.scene.state.machines.map((m) => m.type))];
-      const changed = await this.hostAtlas.ensureTypes(types);
+      const changed = await this.hybridAtlas.ensureUnknownTypes(types);
       if (changed && this.renderer) {
         this.renderer.syncTexture();
         this.needsRebuild = true;
@@ -4088,15 +3826,15 @@ void main() {
       const nm = this.scene.meta.get(m.id);
       if (!nm) return null;
       const sp = nm.spec;
-      const tk = hostTileKeyFor(nm.gtType);
+      const tileKey = this.hybridAtlas ? this.hybridAtlas.tileKeyFor(nm.gtType, sp.tileKey) : sp.tileKey;
       return {
         w: sp.w,
         d: sp.d,
         h: sp.h,
         tier: sp.tier,
-        tileKey: tk.tileKey,
-        multiblock: tk.multiblock ?? sp.multiblock,
-        coilKey: tk.coilKey ?? sp.coilKey,
+        tileKey,
+        multiblock: sp.multiblock,
+        coilKey: sp.coilKey,
         isPowerNode: sp.category === "generator" || sp.tier >= 2,
         isFluidNode: /tank|boiler|turbine|pump|collector|fluid/i.test(nm.gtType),
         isChest: sp.category === "container"
@@ -4830,14 +4568,15 @@ void main() {
     }
   }
   async function main() {
-    if (window.__GTIDLE_3D_WIDGET__) return;
+    const pw = getPageWindow();
+    if (pw.__GTIDLE_3D_WIDGET__) return;
     const bridge = await waitForGtIdleBridge(2e4);
     if (!bridge) {
       console.warn("[GTIdle 3D] 未检测到 GTIdle 运行时（Game.state），插件未激活。");
       return;
     }
     const widget = new GtIdle3DWidget(bridge);
-    window.__GTIDLE_3D_WIDGET__ = widget;
+    pw.__GTIDLE_3D_WIDGET__ = widget;
     console.info("[GTIdle 3D] 已挂载 3D 工厂视图插件（按 F9 或点击右下角按钮打开）。");
   }
   if (document.readyState === "loading") {

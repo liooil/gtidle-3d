@@ -52,10 +52,18 @@ export interface GtIdleLiveBridge {
   itemImage?: (id: string) => string;
 }
 
+declare const unsafeWindow: (Window & typeof globalThis) | undefined;
+
 declare global {
   interface Window {
     __GTIDLE_3D_BRIDGE__?: GtIdleLiveBridge;
+    __GTIDLE_3D_ATLAS_URL__?: string;
   }
+}
+
+/** 获取真实页面 window（兼容 Tampermonkey @grant 沙箱下的 unsafeWindow 与普通模式 window） */
+export function getPageWindow(): Window & typeof globalThis {
+  return (typeof unsafeWindow !== 'undefined' && unsafeWindow ? unsafeWindow : window) as Window & typeof globalThis;
 }
 
 /**
@@ -64,8 +72,9 @@ declare global {
  * - 本地 ESM 版：如果宿主挂了 window.__GTIDLE_3D_BRIDGE__ 则直接使用。
  */
 export function probeGtIdleBridge(): GtIdleLiveBridge | null {
-  if (window.__GTIDLE_3D_BRIDGE__?.Game?.state) {
-    return window.__GTIDLE_3D_BRIDGE__;
+  const pw = getPageWindow();
+  if (pw.__GTIDLE_3D_BRIDGE__?.Game?.state) {
+    return pw.__GTIDLE_3D_BRIDGE__;
   }
 
   try {
@@ -102,7 +111,7 @@ export function probeGtIdleBridge(): GtIdleLiveBridge | null {
     /* fallback */
   }
 
-  return window.__GTIDLE_3D_BRIDGE__?.Game?.state ? window.__GTIDLE_3D_BRIDGE__ : null;
+  return pw.__GTIDLE_3D_BRIDGE__?.Game?.state ? pw.__GTIDLE_3D_BRIDGE__ : null;
 }
 
 /** 轮询等待 GTIdle 加载完成（最多等待 20 秒） */

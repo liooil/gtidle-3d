@@ -5,16 +5,18 @@ import { build } from 'vite';
 const HEADER = `// ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.2.1
-// @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（零内联图片，直接复用页面同源贴图）
+// @version      0.3.0
+// @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
 // @homepageURL  https://github.com/liooil/gtidle-3d
 // @supportURL   https://github.com/liooil/gtidle-3d/issues
 // @match        https://www.bilibili.com/toy/GTIdle/*
 // @match        https://*.bilibilitoy.com/toy/GTIdle/*
+// @resource     atlas https://cdn.jsdelivr.net/gh/liooil/gtidle-3d@master/public/assets/gt5u/atlas.png
+// @grant        GM_getResourceURL
+// @grant        unsafeWindow
 // @run-at       document-idle
-// @grant        none
 // ==/UserScript==
 
 `;
@@ -45,4 +47,4 @@ fs.writeFileSync(finalPath, HEADER + body, 'utf8');
 fs.rmSync(outDir, { recursive: true, force: true });
 
 const kb = (fs.statSync(finalPath).size / 1024).toFixed(1);
-console.log(`Built Greasy-Fork-compliant userscript: ${finalPath} (${kb} KB, unminified, 0 embedded images)`);
+console.log(`Built Greasy-Fork-compliant @resource userscript: ${finalPath} (${kb} KB, unminified, 0 embedded images)`);

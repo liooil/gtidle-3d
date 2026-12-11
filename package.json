@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "assets": "node scripts/fetch-assets.mjs",
+    "build:atlas": "node scripts/build-atlas-png.mjs",
     "build:userscript": "node scripts/build-userscript.mjs"
   },
   "devDependencies": {

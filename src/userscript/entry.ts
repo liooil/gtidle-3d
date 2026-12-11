@@ -1,4 +1,4 @@
-import { waitForGtIdleBridge } from './bridge';
+import { getPageWindow, waitForGtIdleBridge } from './bridge';
 import { GtIdle3DWidget } from './widget';
 
 declare global {
@@ -8,14 +8,15 @@ declare global {
 }
 
 async function main(): Promise<void> {
-  if (window.__GTIDLE_3D_WIDGET__) return;
+  const pw = getPageWindow();
+  if (pw.__GTIDLE_3D_WIDGET__) return;
   const bridge = await waitForGtIdleBridge(20000);
   if (!bridge) {
     console.warn('[GTIdle 3D] 未检测到 GTIdle 运行时（Game.state），插件未激活。');
     return;
   }
   const widget = new GtIdle3DWidget(bridge);
-  window.__GTIDLE_3D_WIDGET__ = widget;
+  pw.__GTIDLE_3D_WIDGET__ = widget;
   console.info('[GTIdle 3D] 已挂载 3D 工厂视图插件（按 F9 或点击右下角按钮打开）。');
 }
 
