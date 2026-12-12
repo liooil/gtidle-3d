@@ -3,9 +3,11 @@ import { computePaths3D } from '../src/core/routing';
 import { GTIDLE_SPECS } from '../src/gtidle/catalog';
 import {
   buildGtIdleScene,
-  exportGtIdleSave,
+  CELL_PX_X,
+  CELL_PX_Y,
+  cellToPx,
   isGtIdleSave,
-  moveGtIdleMachine,
+  pxToCell,
   type GtIdleSave,
 } from '../src/gtidle/importer';
 import { ATLAS_UV } from '../src/userscript/atlas-uv';
@@ -36,16 +38,16 @@ function makeSyntheticGtIdleSave(): GtIdleSave {
     ],
     positions: {
       'connection:overworld:d1': { x: 0, y: 0, w: 240, h: 480 },
-      'connection:overworld:d2': { x: 260, y: 0, w: 240, h: 480 },
-      'connection:overworld:d3': { x: 520, y: 0, w: 240, h: 480 },
-      'connection:overworld:d4': { x: 520, y: 500, w: 300, h: 600 },
-      'connection:overworld:d5': { x: 260, y: 500, w: 300, h: 680 },
-      'connection:overworld:c1': { x: 0, y: 500, w: 240, h: 480 },
-      'connection:overworld:c2': { x: 260, y: 1200, w: 300, h: 680 },
+      'connection:overworld:d2': { x: 320, y: 0, w: 240, h: 480 },
+      'connection:overworld:d3': { x: 640, y: 0, w: 240, h: 480 },
+      'connection:overworld:d4': { x: 640, y: 640, w: 300, h: 600 },
+      'connection:overworld:d5': { x: 320, y: 640, w: 300, h: 680 },
+      'connection:overworld:c1': { x: 0, y: 640, w: 240, h: 480 },
+      'connection:overworld:c2': { x: 320, y: 1920, w: 300, h: 680 },
       'connection:garden1:d6': { x: 0, y: 0, w: 300, h: 680 },
-      'connection:garden1:d7': { x: 400, y: 0, w: 300, h: 680 },
+      'connection:garden1:d7': { x: 800, y: 0, w: 300, h: 680 },
     },
-    boardBounds: { overworld: { left: -400, top: -400, right: 2000, bottom: 2000 } },
+    boardBounds: { overworld: { left: -400, top: -400, right: 2000, bottom: 2400 } },
   };
 }
 
@@ -63,21 +65,40 @@ function assertNoOverlap(scene: ReturnType<typeof buildGtIdleScene>): void {
   }
 }
 
-describe('GTIdle 存档拓扑解析、布局、移动与图集校验', () => {
-  it('能正确识别 GTIdle 存档并列出维度', () => {
-    const raw = makeSyntheticGtIdleSave();
-    expect(isGtIdleSave(raw)).toBe(true);
-    const sc = buildGtIdleScene(raw, 'overworld', 'preserve');
-    expect(sc.dims.map(d => d.id)).toEqual(['overworld', 'garden1']);
-    expect(sc.state.nodes.length).toBe(7);
-    expect(sc.state.wires.length).toBe(6);
-    assertNoOverlap(sc);
+describe('GTIdle 单一数据源确定性 2D↔3D 映射与图集校验', () => {
+  it('固定 160×320 步距双向可逆且始终对齐 GTIdle 20px 栅格', () => {
+    expect(CELL_PX_X % 20).toBe(0);
+    expect(CELL_PX_Y % 20).toBe(0);
+    for (const [gx, gy] of [[0, 0], [5, -3], [-8, 12], [22, 9]]) {
+      const px = cellToPx(gx, gy);
+      expect(Math.abs(px.x % 20)).toBe(0);
+      expect(Math.abs(px.y % 20)).toBe(0);
+      expect(pxToCell(px.x, px.y)).toEqual({ x: gx, y: gy });
+    }
   });
 
-  it('拓扑重排模式无重叠，且所有连线都能 3D 无碰撞路由', () => {
+  it('能以 GTIdle 为唯一数据源确定性映射 3D 坐标，新增边缘机器不引起其他机器坐标漂移', () => {
     const raw = makeSyntheticGtIdleSave();
-    const sc = buildGtIdleScene(raw, 'overworld', 'topology');
-    assertNoOverlap(sc);
+    expect(isGtIdleSave(raw)).toBe(true);
+    const sc1 = buildGtIdleScene(raw, 'overworld');
+    expect(sc1.dims.map(d => d.id)).toEqual(['overworld', 'garden1']);
+    expect(sc1.state.nodes.length).toBe(7);
+    assertNoOverlap(sc1);
+
+    const d4Before = sc1.state.nodes.find(n => n.id === 'd4')!;
+
+    // 在最左上角新增一台机器，确认已有机器 d4 的 3D 坐标纹丝不动（零原点漂移）
+    raw.devices.push({ id: 'd99', type: 'furnace', dim: 'overworld', deployed: true });
+    raw.positions['connection:overworld:d99'] = { x: -320, y: -320, w: 240, h: 480 };
+    const sc2 = buildGtIdleScene(raw, 'overworld');
+    assertNoOverlap(sc2);
+    const d4After = sc2.state.nodes.find(n => n.id === 'd4')!;
+    expect([d4After.x, d4After.y]).toEqual([d4Before.x, d4Before.y]);
+  });
+
+  it('所有映射节点可 3D 无碰撞路由', () => {
+    const raw = makeSyntheticGtIdleSave();
+    const sc = buildGtIdleScene(raw, 'overworld');
     const { paths, metrics } = computePaths3D(sc.state, m => {
       const sp = sc.meta.get(m.id)!.spec;
       return { w: sp.w, d: sp.d, h: sp.h };
@@ -86,22 +107,6 @@ describe('GTIdle 存档拓扑解析、布局、移动与图集校验', () => {
     for (const w of sc.state.wires) {
       expect(paths[w.id]?.length ?? 0).toBeGreaterThan(0);
     }
-  });
-
-  it('移动机器能校验碰撞、自动扩区并写回导出的 GTIdle JSON', () => {
-    const raw = makeSyntheticGtIdleSave();
-    const sc = buildGtIdleScene(raw, 'overworld', 'preserve');
-    const d1 = sc.state.nodes.find(m => m.id === 'd1')!;
-    const d2 = sc.state.nodes.find(m => m.id === 'd2')!;
-    expect(moveGtIdleMachine(sc, d1.id, d2.x, d2.y).ok).toBe(false);
-    expect(moveGtIdleMachine(sc, d1.id, 22, 18).ok).toBe(true);
-    expect(d1.x).toBe(22);
-    expect(d1.y).toBe(18);
-    expect(sc.state.chunks).toContain('1,1');
-
-    const exported = JSON.parse(exportGtIdleSave(sc)) as GtIdleSave;
-    expect(exported.positions['connection:overworld:d1'].x).not.toBe(0);
-    expect(exported.positions['connection:overworld:d1'].y).not.toBe(0);
   });
 
   it('内置 GTIdle 映射表中的全部 tileKey 在预烘焙图集 UV 表中齐全', () => {

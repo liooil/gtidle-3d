@@ -52,7 +52,7 @@ export const GTIDLE_SPECS: Record<string, GtIdleVisualSpec> = {
   macerator: S('蒸汽研磨机', 'steam_macerator', 1, 'machine'),
   compressor: S('蒸汽压缩机', 'steam_compressor', 1, 'machine'),
   extractor: S('蒸汽提取机', 'rubber_extractor', 1, 'machine'),
-  collector: S('RC 集水器', 'gt_rc_tank', 1, 'multiblock', 3, 3, 3, { multiblock: true }),
+  collector: S('RC 集水器', 'mc_rc_water_tank', 1, 'multiblock', 3, 3, 3, { multiblock: true }),
   cokeOven: S('焦炉', 'coke_oven', 1, 'multiblock', 3, 3, 3, { multiblock: true }),
   brickBlast: S('砖高炉', 'brick_blast_furnace', 1, 'multiblock', 3, 3, 4, { multiblock: true }),
   hpSteamGrinder: S('高压大型蒸汽研磨机', 'gt_steam_grinder', 2, 'multiblock', 3, 3, 3, { multiblock: true }),

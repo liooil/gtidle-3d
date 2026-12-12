@@ -46,10 +46,19 @@ html.gt3d-boost2d .connection-board .node-warning {
   animation: none !important;
 }
 
-/* 3) 消除 450+ 个 isolation:isolate 与 504 个 port-symbol transform 引发的 308 层 Layerize 爆炸 */
+/* 3) 消除 450+ 个 isolation:isolate 与 504 个 port-symbol transform 引发的 308 层 Layerize 爆炸；
+      注意原版 .stock-meter i 用了 z-index:-1 依赖 isolation，去掉 isolation 后把填充条提回 z-index:0、文字层提回 z-index:1，
+      既彻底消除 300+ 合成层又完整保留流体/气体/电力进度条！ */
 html.gt3d-boost2d .connection-board .node-recipe,
 html.gt3d-boost2d .connection-board .stock-meter {
   isolation: auto !important;
+}
+html.gt3d-boost2d .connection-board .stock-meter > i {
+  z-index: 0 !important;
+}
+html.gt3d-boost2d .connection-board .stock-meter > span {
+  position: relative !important;
+  z-index: 1 !important;
 }
 html.gt3d-boost2d .connection-board .port .port-symbol {
   transform: none !important;

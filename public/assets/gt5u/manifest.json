@@ -656,6 +656,11 @@
       "all": "mc_seared_ctrl.png",
       "body": "mc_seared_brick.png",
       "active": "mc_seared_ctrl.png"
+    },
+    "mc_rc_water_tank": {
+      "all": "mc_rc_water_tank_ctrl.png",
+      "body": "mc_rc_water_tank_side.png",
+      "top": "mc_rc_water_tank_top.png"
     }
   },
   "pipes": {

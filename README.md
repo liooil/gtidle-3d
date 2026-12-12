@@ -21,7 +21,7 @@
 - **原版 2D「工厂/连接」画布流畅加速开关**（右下角 `⚡ 2D 加速`）：实测驱动的纯 GPU 合成平移快路径，拖动 2D 画布时跳过 `applyCamera` 的冗余网格/小地图/空间音效同步与后台模拟切片抢帧，并隐藏连接页上的天气粒子覆盖（松手后自动对齐小地图与补算进度，零进度丢失、可随时一键关闭还原），拖动中位帧时间从 ~50ms 降至 16.7ms（满 60fps）。
 - **活体双向交互**：
   - **双击机器/容器**直接在 3D 上方弹出实时详情窗（进度、电量、缓冲、编程电路号），一键呼出原版「放入物品」「配方/下单」「端口配置」「端口过滤」「抽屉升级」弹窗；
-  - 支持 `4` 自由移动机器并实时 3D 重路由（3D 坐标独立存于 `localStorage`，绝不破坏原版 2D 排版）、`3` 直接调用原版 `Game.connect` / `Game.disconnect` 拉线断线；
+  - **以 GTIdle 为唯一数据源**：固定 `160×320 px` 双向确定性映射，2D 改位 3D 自动跟随；`4` 移动模式支持**按住机器直接拖拽**（实时显示 3D 半透明虚影与简化正交连线预览），松手走原版 `Game.moveNode` 校验写回 2D 并触发完整 3D 体素 A* 布线；`3` 直接调用原版 `Game.connect` / `Game.disconnect` 拉线断线；
   - 右侧面板区分 **「2D 连接画布」**（切到 `工厂/连接` 并居中选中对应卡片）与 **「设备/存储页」** 定位。
 
 ![主世界非 GT 原版/模组材质实机效果](docs/assets/userscript-nongt-textures.png)
@@ -69,8 +69,9 @@ tests/                 3D 碰撞布线与 GTIdle 拓扑布局单元测试
 ```bash
 npm install
 npm test              # 运行 3D 布线与拓扑布局单元测试
-npm run build         # 类型检查并产出 dist/gtidle-3d.user.js
-npm run build:atlas   # 如更新了 public/assets/gt5u 贴图，重新合成 atlas.png 与 atlas-uv.ts
+npm run build         # 类型检查并产出正式版 dist/gtidle-3d.user.js
+npm run build:local   # 产出内联最新 atlas.png 的本地免缓存测试版 dist/gtidle-3d.local.user.js
+npm run build:atlas   # 如更新了 public/assets/gt5u 贴图，重新合成 atlas.png 与带哈希的 atlas-uv.ts
 ```
 
 ## 许可与致谢

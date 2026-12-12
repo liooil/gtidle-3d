@@ -1,5 +1,6 @@
 // 从 public/assets/gt5u/ 合成单张 512×512 PNG 图集 (public/assets/gt5u/atlas.png)
 // 并生成纯 UV 坐标表 (src/userscript/atlas-uv.ts，不含任何 Base64 图片)，供油猴 @resource 加载。
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
@@ -197,6 +198,7 @@ const baked = await page.evaluate(async ({ manifest, files }) => {
     }
     if (active) placeLayered(`mb:${id}:ctrl:active`, all ?? body, active, '#a84e24');
     if (coil) placeImage(`mb:${id}:coil`, coil);
+    if (mb.top) placeImage(`mb:${id}:top`, img(mb.top));
   }
 
   // 5. Vanilla double chest & pipes
@@ -221,10 +223,12 @@ await browser.close();
 // Write raw PNG file to public/assets/gt5u/atlas.png
 const pngBuf = Buffer.from(baked.dataUrl.split(',')[1], 'base64');
 fs.writeFileSync(outPng, pngBuf);
+const hash = crypto.createHash('sha256').update(pngBuf).digest('hex').slice(0, 10);
 
 // Write pure UV metadata (no base64!) to src/userscript/atlas-uv.ts
 const uvTs = `// 自动生成文件（scripts/build-atlas-png.mjs）：托管图集 atlas.png 的 UV 坐标表（无内联图片）
 export interface AtlasUvMeta {
+  hash: string;
   size: number;
   tileSize: number;
   cols: number;
@@ -233,6 +237,7 @@ export interface AtlasUvMeta {
 }
 
 export const ATLAS_UV: AtlasUvMeta = {
+  hash: ${JSON.stringify(hash)},
   size: ${baked.size},
   tileSize: ${baked.tileSize},
   cols: ${baked.cols},

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.3.4
+// @version      0.4.1
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -9,7 +9,7 @@
 // @supportURL   https://github.com/liooil/gtidle-3d/issues
 // @match        https://www.bilibili.com/toy/GTIdle/*
 // @match        https://*.bilibilitoy.com/toy/GTIdle/*
-// @resource     atlas https://cdn.jsdelivr.net/gh/liooil/gtidle-3d@master/public/assets/gt5u/atlas.png
+// @resource     atlas https://cdn.jsdelivr.net/gh/liooil/gtidle-3d@master/public/assets/gt5u/atlas.png?v=1aacac6eff
 // @grant        GM_getResourceURL
 // @grant        unsafeWindow
 // @run-at       document-idle
@@ -17,6 +17,376 @@
 
 (function() {
   "use strict";
+  const CHUNK_SIZE = 16;
+  function chunkOf(v) {
+    return Math.floor(v / CHUNK_SIZE);
+  }
+  function chunkKey(cx, cy) {
+    return `${cx},${cy}`;
+  }
+  function createNode(id, type, x, y, rot = 0) {
+    return { id, type, x, y, rot, status: "idle", progress: 0 };
+  }
+  const S = (name, tileKey, tier, category, w = 1, d = 1, h = 1, extra) => ({ name, tileKey, tier, category, w, d, h, ...extra });
+  const GTIDLE_SPECS = {
+    // ── 石器 / 匠魂 / 基础（使用 MC 原版 & 非 GT 模组材质）──
+    bench: S("工作台", "mc_bench", 0, "misc"),
+    furnace: S("熔炉", "stone_furnace", 0, "machine"),
+    stencilTable: S("模具加工台", "mc_tinker_table", 0, "misc"),
+    partBuilder: S("部件制造台", "mc_tinker_table", 0, "misc"),
+    toolStation: S("工具装配台", "mc_tinker_table", 0, "misc"),
+    cauldron: S("炼药锅", "mc_cauldron", 0, "misc"),
+    smeltery: S("匠魂冶炼炉", "mc_smeltery", 1, "multiblock", 3, 3, 3, { multiblock: true }),
+    portal: S("下界传送门", "mc_nether_portal", 1, "misc", 2, 1, 3),
+    gardenPortal: S("花园传送门", "mc_garden_portal", 2, "misc", 2, 1, 3),
+    trashItem: S("物品垃圾桶", "mc_trash_item", 1, "container"),
+    trashFluid: S("流体垃圾桶", "mc_trash_fluid", 1, "container"),
+    trashGas: S("气体排放口", "mc_trash_fluid", 2, "container"),
+    forestry_beehouse: S("蜂箱", "mc_beehouse", 1, "misc"),
+    forestry_carpenter: S("木工机", "mc_tinker_table", 2, "machine"),
+    // ── 蒸汽时代 ──
+    boiler: S("小型燃煤锅炉", "steam_boiler", 1, "generator"),
+    hpSolarBoiler: S("高压太阳能锅炉", "gt_hp_solar", 1, "generator"),
+    smelter: S("蒸汽合金炉", "steam_alloy_furnace", 1, "machine"),
+    macerator: S("蒸汽研磨机", "steam_macerator", 1, "machine"),
+    compressor: S("蒸汽压缩机", "steam_compressor", 1, "machine"),
+    extractor: S("蒸汽提取机", "rubber_extractor", 1, "machine"),
+    collector: S("RC 集水器", "mc_rc_water_tank", 1, "multiblock", 3, 3, 3, { multiblock: true }),
+    cokeOven: S("焦炉", "coke_oven", 1, "multiblock", 3, 3, 3, { multiblock: true }),
+    brickBlast: S("砖高炉", "brick_blast_furnace", 1, "multiblock", 3, 3, 4, { multiblock: true }),
+    hpSteamGrinder: S("高压大型蒸汽研磨机", "gt_steam_grinder", 2, "multiblock", 3, 3, 3, { multiblock: true }),
+    // ── LV（32V）──
+    turbine: S("LV 蒸汽涡轮", "steam_turbine", 2, "generator"),
+    lvCombustionGenerator: S("LV 内燃发电机", "gt_diesel_lv", 2, "generator"),
+    batteryBuffer4by4LV: S("LV 电池箱 (4×4)", "battery_buffer", 2, "generator"),
+    lvWiremill: S("LV 线材轧机", "lv_wiremill", 2, "machine"),
+    lvBender: S("LV 卷板机", "lv_bender", 2, "machine"),
+    assembler: S("LV 组装机", "lv_assembler", 2, "machine"),
+    lvAlloySmelter: S("LV 合金炉", "lv_alloy_furnace", 2, "machine"),
+    lvMacerator: S("LV 研磨机", "lv_macerator", 2, "machine"),
+    lvMiner: S("LV 采矿机", "lv_miner", 2, "machine"),
+    lvCentrifuge: S("LV 离心机", "gt_centrifuge_lv", 2, "machine"),
+    lvElectrolyzer: S("LV 电解机", "gt_electrolyzer_lv", 2, "machine"),
+    lvChemicalReactor: S("LV 化学反应器", "gt_chemical_reactor_lv", 2, "machine"),
+    lvFluidExtractor: S("LV 流体提取机", "gt_fluid_extractor_lv", 2, "machine"),
+    lvBrewery: S("LV 酿造机", "gt_brewery_lv", 2, "machine"),
+    lvElectricFurnace: S("LV 电炉", "gt_electric_furnace_lv", 2, "machine"),
+    lvDistillery: S("LV 蒸馏室", "gt_distillery_lv", 2, "machine"),
+    lvFluidCanner: S("LV 流体装罐机", "gt_fluid_canner_lv", 2, "machine"),
+    lvCanner: S("LV 装罐机", "gt_canner_lv", 2, "machine"),
+    pumpLV: S("LV 电动泵", "gt_pump_lv", 2, "machine"),
+    lvCircuitAssembler: S("LV 电路组装机", "gt_circuit_assembler_lv", 2, "machine"),
+    lvPolarizer: S("LV 磁化机", "gt_polarizer_lv", 2, "machine"),
+    lvLathe: S("LV 车床", "gt_lathe_lv", 2, "machine"),
+    lvOreWasher: S("LV 洗矿机", "gt_ore_washer_lv", 2, "machine"),
+    lvForgeHammer: S("LV 锻造锤", "gt_forge_hammer_lv", 2, "machine"),
+    lvMixer: S("LV 搅拌机", "gt_mixer_lv", 2, "machine"),
+    lvSifter: S("LV 筛矿机", "gt_sifter_lv", 2, "machine"),
+    lvCutter: S("LV 切割机", "gt_cutter_lv", 2, "machine"),
+    lvLaserEngraver: S("LV 激光蚀刻机", "gt_laser_engraver_lv", 2, "machine"),
+    lvCompressor: S("LV 压缩机", "gt_compressor_lv", 2, "machine"),
+    lvFluidSolidifier: S("LV 流体固化机", "gt_fluid_solidifier_lv", 2, "machine"),
+    lvFormingPress: S("LV 冲压机床", "gt_forming_press_lv", 2, "machine"),
+    // ── MV（128V）──
+    mvSteamTurbine: S("MV 蒸汽涡轮", "gt_steam_turbine_mv", 3, "generator"),
+    mvCombustionGenerator: S("MV 内燃发电机", "gt_diesel_mv", 3, "generator"),
+    mvGasTurbine: S("MV 燃气轮机", "gt_gas_turbine_mv", 3, "generator"),
+    transformerMVLV: S("MV/LV 变压器", "gt_transformer_mvlv", 3, "generator"),
+    batteryBuffer4by4MV: S("MV 电池箱 (4×4)", "gt_battery_mv", 3, "generator"),
+    mvExtruder: S("MV 压模机", "gt_extruder_mv", 3, "machine"),
+    mvCentrifuge: S("MV 离心机", "gt_centrifuge_mv", 3, "machine"),
+    mvElectrolyzer: S("MV 电解机", "gt_electrolyzer_mv", 3, "machine"),
+    mvAssembler: S("MV 组装机", "gt_assembler_mv", 3, "machine"),
+    mvChemicalReactor: S("MV 化学反应器", "gt_chemical_reactor_mv", 3, "machine"),
+    mvCutter: S("MV 切割机", "gt_cutter_mv", 3, "machine"),
+    mvMixer: S("MV 搅拌机", "gt_mixer_mv", 3, "machine"),
+    mvChemicalBath: S("MV 化学浸洗机", "gt_chemical_bath_mv", 3, "machine"),
+    mvLaserEngraver: S("MV 激光蚀刻机", "gt_laser_engraver_mv", 3, "machine"),
+    mvKanthalBlastFurnace: S("电力高炉 (EBF·坎塔尔)", "gt_ebf", 3, "multiblock", 3, 3, 4, { multiblock: true, coilKey: "mb:gt_ebf:coil" }),
+    // ── HV（512V）──
+    hvCombustionGenerator: S("HV 内燃发电机", "gt_diesel_hv", 4, "generator"),
+    hvAssembler: S("HV 组装机", "gt_assembler_hv", 4, "machine"),
+    cleanroom: S("洁净室", "gt_cleanroom", 4, "multiblock", 5, 5, 4, { multiblock: true }),
+    // ── 容器（原版箱子 / 橡木抽屉 / 玻璃与金储罐）──
+    chest: S("木箱", "chest", 1, "container"),
+    patternChest: S("模具箱", "mc_pattern_chest", 1, "container"),
+    largeChest: S("大箱子", "chest", 2, "container", 2, 1, 1),
+    oakDrawer: S("橡木抽屉 (1×1)", "mc_drawer_1", 1, "container"),
+    oakDrawer2: S("橡木抽屉 (1×2)", "mc_drawer_2", 1, "container"),
+    oakDrawer4: S("橡木抽屉 (2×2)", "mc_drawer_4", 1, "container"),
+    glassTank: S("玻璃储罐", "mc_glass_tank", 1, "container"),
+    mod_IronTanks_goldTank_0: S("金质储罐", "mc_gold_tank", 2, "container"),
+    rcTank_iron_3x4: S("RC 铁质蓄水器", "gt_rc_tank", 2, "multiblock", 3, 3, 4, { multiblock: true })
+  };
+  function specForGtIdle(type, origin) {
+    const hit = GTIDLE_SPECS[type];
+    if (hit) return hit;
+    const low = type.toLowerCase();
+    const tier = low.startsWith("hv") ? 4 : low.startsWith("mv") ? 3 : low.startsWith("lv") ? 2 : 1;
+    const tileKey = tier >= 4 ? "gt_assembler_hv" : tier === 3 ? "gt_assembler_mv" : tier === 2 ? "lv_assembler" : "steam_furnace";
+    return {
+      name: type,
+      w: 1,
+      d: 1,
+      h: 1,
+      tier,
+      tileKey,
+      category: "machine"
+    };
+  }
+  const CELL_PX_X = 160;
+  const CELL_PX_Y = 320;
+  function pxToCell(px, py) {
+    return {
+      x: Math.round(px / CELL_PX_X),
+      y: Math.round(py / CELL_PX_Y)
+    };
+  }
+  function cellToPx(gx, gy) {
+    return {
+      x: Math.round(gx) * CELL_PX_X,
+      y: Math.round(gy) * CELL_PX_Y
+    };
+  }
+  const DIM_LABELS = {
+    overworld: "主世界",
+    garden1: "花园 1",
+    nether: "下界",
+    end: "末地",
+    moon: "月球"
+  };
+  function mapStatus(raw) {
+    const s = (raw.status ?? "").trim();
+    if ("paused" in raw && raw.paused) return "off";
+    if ("active" in raw && raw.active) return "running";
+    if (/运行|工作|发电|产汽|产出|采矿|冶炼|加工|抽水/.test(s)) return "running";
+    if (/缺电|无电|电压|跳闸|过载/.test(s)) return "no-power";
+    if (/等待|缺料|缺少|输入/.test(s)) return "no-input";
+    if (/满|堵/.test(s)) return "output-full";
+    if (/空转|待机|就绪/.test(s)) return "idle";
+    return "idle";
+  }
+  function mapMedium(kind) {
+    if (kind === "wire") return "power";
+    if (kind === "pipe") return "fluid";
+    return "item";
+  }
+  function nonZero(rec) {
+    const out = {};
+    if (!rec) return out;
+    for (const [k, v] of Object.entries(rec)) {
+      if (typeof v === "number" && v > 0) out[k] = v;
+    }
+    return out;
+  }
+  function listGtIdleDims(raw) {
+    const nodeDim = /* @__PURE__ */ new Map();
+    const counts = /* @__PURE__ */ new Map();
+    for (const d of raw.devices) {
+      if (!d.deployed) continue;
+      nodeDim.set(d.id, d.dim);
+      counts.set(d.dim, (counts.get(d.dim) ?? 0) + 1);
+    }
+    for (const c of raw.containers) {
+      if (!c.deployed) continue;
+      nodeDim.set(c.id, c.dim);
+      counts.set(c.dim, (counts.get(c.dim) ?? 0) + 1);
+    }
+    const edgeCounts = /* @__PURE__ */ new Map();
+    for (const e of raw.edges) {
+      const da = nodeDim.get(e.from), db = nodeDim.get(e.to);
+      if (da && da === db) edgeCounts.set(da, (edgeCounts.get(da) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id, count]) => ({
+      id,
+      label: DIM_LABELS[id] ?? id,
+      count,
+      edges: edgeCounts.get(id) ?? 0
+    }));
+  }
+  function resolveGridOverlap(nodes) {
+    const occupied = /* @__PURE__ */ new Set();
+    const order = [...nodes].sort((a, b) => {
+      const areaA = a.meta.spec.w * a.meta.spec.d;
+      const areaB = b.meta.spec.w * b.meta.spec.d;
+      if (areaA !== areaB) return areaB - areaA;
+      return a.id.localeCompare(b.id);
+    });
+    const fits = (x, y, w, d) => {
+      for (let dx = 0; dx < w; dx++) {
+        for (let dy = 0; dy < d; dy++) {
+          if (occupied.has(`${x + dx},${y + dy}`)) return false;
+        }
+      }
+      return true;
+    };
+    const mark = (x, y, w, d) => {
+      for (let dx = 0; dx < w; dx++) {
+        for (let dy = 0; dy < d; dy++) occupied.add(`${x + dx},${y + dy}`);
+      }
+    };
+    for (const n of order) {
+      const { w, d } = n.meta.spec;
+      const bx = Math.round(n.tx);
+      const by = Math.round(n.ty);
+      let placed = false;
+      outer:
+        for (let r = 0; r <= 48; r++) {
+          for (let dx = -r; dx <= r; dx++) {
+            for (let dy = -r; dy <= r; dy++) {
+              if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
+              const cx = bx + dx;
+              const cy = by + dy;
+              if (fits(cx, cy, w, d)) {
+                n.x = cx;
+                n.y = cy;
+                mark(cx, cy, w, d);
+                placed = true;
+                break outer;
+              }
+            }
+          }
+        }
+      if (!placed) {
+        n.x = bx;
+        n.y = by;
+        mark(bx, by, w, d);
+      }
+    }
+  }
+  function computeSceneStats(state, meta) {
+    const byId = new Map(state.nodes.map((m) => [m.id, m]));
+    let totalWireLen = 0;
+    for (const w of state.wires) {
+      const a = byId.get(w.a), b = byId.get(w.b);
+      if (!a || !b) continue;
+      totalWireLen += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+    }
+    let multiblocks = 0;
+    for (const nm of meta.values()) if (nm.spec.multiblock) multiblocks++;
+    return {
+      nodes: state.nodes.length,
+      wires: state.wires.length,
+      chunks: state.chunks.length,
+      totalWireLen,
+      avgWireLen: state.wires.length ? +(totalWireLen / state.wires.length).toFixed(1) : 0,
+      multiblocks
+    };
+  }
+  function buildGtIdleScene(raw, dimId) {
+    const dims = listGtIdleDims(raw);
+    const dim = dimId && dims.some((d) => d.id === dimId) ? dimId : dims[0]?.id ?? "overworld";
+    const meta = /* @__PURE__ */ new Map();
+    const placed = [];
+    const positions = raw.positions ?? {};
+    const rawDevMap = /* @__PURE__ */ new Map();
+    const rawContMap = /* @__PURE__ */ new Map();
+    const registerEntity = (id, gtType, entityKind, rawEntity) => {
+      const spec = specForGtIdle(gtType);
+      const pos = positions[`connection:${dim}:${id}`];
+      const items = {};
+      const fluids = {};
+      if (entityKind === "device") {
+        const d = rawEntity;
+        Object.assign(items, nonZero(d.itemBuffer?.in));
+        for (const [k, v] of Object.entries(nonZero(d.itemBuffer?.out))) items[k] = (items[k] ?? 0) + v;
+        Object.assign(fluids, nonZero(d.buffer), nonZero(d.fluids));
+      } else {
+        const c = rawEntity;
+        Object.assign(items, nonZero(c.inventory));
+        Object.assign(fluids, nonZero(c.fluids));
+      }
+      const nm = {
+        id,
+        gtType,
+        entityKind,
+        spec,
+        statusText: "paused" in rawEntity && rawEntity.paused ? "已暂停" : rawEntity.status || (entityKind === "container" ? "储物" : "运行/待机"),
+        lastRecipe: "active" in rawEntity && rawEntity.active?.recipe || ("lastRecipe" in rawEntity ? rawEntity.lastRecipe ?? null : null),
+        dim,
+        origPos: pos ? { x: pos.x, y: pos.y, w: pos.w, h: pos.h } : void 0,
+        items,
+        fluids,
+        energy: "energy" in rawEntity && typeof rawEntity.energy === "number" ? rawEntity.energy : 0
+      };
+      meta.set(id, nm);
+      placed.push({ id, meta: nm, tx: 0, ty: 0, x: 0, y: 0 });
+    };
+    for (const d of raw.devices) {
+      if (!d.deployed || d.dim !== dim) continue;
+      rawDevMap.set(d.id, d);
+      registerEntity(d.id, d.type, "device", d);
+    }
+    for (const c of raw.containers) {
+      if (!c.deployed || c.dim !== dim) continue;
+      rawContMap.set(c.id, c);
+      registerEntity(c.id, c.type, "container", c);
+    }
+    let fallbackCol = 0;
+    let maxGridY = 0;
+    for (const p of placed) {
+      if (p.meta.origPos) {
+        const c = pxToCell(p.meta.origPos.x, p.meta.origPos.y);
+        p.tx = c.x;
+        p.ty = c.y;
+        if (c.y > maxGridY) maxGridY = c.y;
+      }
+    }
+    for (const p of placed) {
+      if (!p.meta.origPos) {
+        p.tx = fallbackCol % 12 * 2;
+        p.ty = maxGridY + 4 + Math.floor(fallbackCol / 12) * 2;
+        fallbackCol++;
+      }
+    }
+    resolveGridOverlap(placed);
+    const nodes = placed.map((p) => {
+      const rawEntity = rawDevMap.get(p.id) ?? rawContMap.get(p.id);
+      const m = createNode(p.id, p.meta.gtType, p.x, p.y, 0);
+      m.status = mapStatus(rawEntity);
+      m.progress = "progress" in rawEntity && typeof rawEntity.progress === "number" ? rawEntity.progress : 0;
+      return m;
+    });
+    const nodeIds = new Set(nodes.map((m) => m.id));
+    const wires = [];
+    for (const e of raw.edges) {
+      if (!nodeIds.has(e.from) || !nodeIds.has(e.to)) continue;
+      wires.push({
+        id: e.id,
+        a: e.from,
+        b: e.to,
+        medium: mapMedium(e.kind),
+        material: e.material || e.kind,
+        tripped: false,
+        tripReason: null,
+        level: 0
+      });
+    }
+    const chunkSet = /* @__PURE__ */ new Set();
+    const addChunk = (gx, gy) => chunkSet.add(chunkKey(chunkOf(gx), chunkOf(gy)));
+    for (const m of nodes) {
+      const sp = meta.get(m.id).spec;
+      addChunk(m.x, m.y);
+      addChunk(m.x + sp.w - 1, m.y);
+      addChunk(m.x, m.y + sp.d - 1);
+      addChunk(m.x + sp.w - 1, m.y + sp.d - 1);
+    }
+    const b = raw.boardBounds?.[dim];
+    if (b) {
+      const cMin = pxToCell(b.left, b.top);
+      const cMax = pxToCell(b.right, b.bottom);
+      for (let cx = chunkOf(cMin.x); cx <= chunkOf(cMax.x); cx++) {
+        for (let cy = chunkOf(cMin.y); cy <= chunkOf(cMax.y); cy++) {
+          chunkSet.add(chunkKey(cx, cy));
+        }
+      }
+    }
+    if (!chunkSet.size) chunkSet.add("0,0");
+    const chunks = [...chunkSet].sort();
+    const state = { chunks, nodes, wires };
+    const stats = computeSceneStats(state, meta);
+    return { raw, dim, dims, state, meta, stats };
+  }
   function getPageWindow() {
     return typeof unsafeWindow !== "undefined" && unsafeWindow ? unsafeWindow : window;
   }
@@ -156,6 +526,71 @@
       return { ok: false, msg: e instanceof Error ? e.message : String(e) };
     }
   }
+  function canMoveLiveNode(bridge, dim, nodeId, gx, gy) {
+    const { x: tx, y: ty } = cellToPx(gx, gy);
+    const positions = bridge.Game.state.positions || {};
+    const key = `connection:${dim}:${nodeId}`;
+    const cur = positions[key];
+    if (!cur) return { ok: false, reason: "该容器尚未添加到 2D 连接画布", px: tx, py: ty };
+    const w = cur.w || 240;
+    const h = cur.h || 520;
+    const bounds = bridge.Game.boardBounds?.(dim) ?? bridge.Game.state.boardBounds?.[dim];
+    if (bounds && (tx < bounds.left || ty < bounds.top || tx + w > bounds.right || ty + h > bounds.bottom)) {
+      return { ok: false, reason: "超出 2D 网格边界，请先在 2D 画布扩张边缘", px: tx, py: ty };
+    }
+    const prefix = `connection:${dim}:`;
+    for (const [k, p] of Object.entries(positions)) {
+      if (k === key || !k.startsWith(prefix) || !p) continue;
+      const ow = p.w || 240;
+      const oh = p.h || 520;
+      if (tx < p.x + ow && tx + w > p.x && ty < p.y + oh && ty + h > p.y) {
+        return { ok: false, reason: "在 2D 画布上会与相邻卡片重叠（需至少留出 2D 卡片间距）", px: tx, py: ty };
+      }
+    }
+    return { ok: true, px: tx, py: ty };
+  }
+  function liveMoveNode(bridge, dim, nodeId, gx, gy) {
+    const { Game, attempt } = bridge;
+    if (typeof Game.moveNode !== "function") {
+      return { ok: false, msg: "当前 GTIdle 版本未暴露 Game.moveNode 接口" };
+    }
+    const key = `connection:${dim}:${nodeId}`;
+    if (!Game.state.positions?.[key]) {
+      return { ok: false, msg: "该容器未挂载在 2D 连接画布上，无法移动位置" };
+    }
+    if (bridge.ui.dim !== dim) {
+      bridge.ui.dim = dim;
+    }
+    Game.setDimension?.(dim);
+    const base = cellToPx(gx, gy);
+    const offsets = [[0, 0]];
+    for (let r = 20; r <= 100; r += 20) {
+      offsets.push([r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, r], [r, -r], [-r, -r]);
+    }
+    let lastErr = "";
+    for (const [dx, dy] of offsets) {
+      const tx = base.x + dx;
+      const ty = base.y + dy;
+      let ok = true;
+      try {
+        const res = attempt(() => {
+          try {
+            return Game.moveNode(nodeId, tx, ty);
+          } catch (e) {
+            ok = false;
+            lastErr = e instanceof Error ? e.message : String(e);
+            throw e;
+          }
+        });
+        if (ok && res !== false) {
+          return { ok: true, px: tx, py: ty };
+        }
+      } catch (e) {
+        lastErr = e instanceof Error ? e.message : String(e);
+      }
+    }
+    return { ok: false, msg: lastErr || "该位置在 2D 画布上被其他卡片占用或超出边界" };
+  }
   function liveTogglePause(bridge, deviceId) {
     const dev = bridge.Game.state.devices.find((d) => d.id === deviceId);
     if (!dev) return false;
@@ -163,595 +598,6 @@
       dev.paused = !dev.paused;
     });
     return !!dev.paused;
-  }
-  const CHUNK_SIZE = 16;
-  function chunkOf(v) {
-    return Math.floor(v / CHUNK_SIZE);
-  }
-  function chunkKey(cx, cy) {
-    return `${cx},${cy}`;
-  }
-  function createNode(id, type, x, y, rot = 0) {
-    return { id, type, x, y, rot, status: "idle", progress: 0 };
-  }
-  const S = (name, tileKey, tier, category, w = 1, d = 1, h = 1, extra) => ({ name, tileKey, tier, category, w, d, h, ...extra });
-  const GTIDLE_SPECS = {
-    // ── 石器 / 匠魂 / 基础（使用 MC 原版 & 非 GT 模组材质）──
-    bench: S("工作台", "mc_bench", 0, "misc"),
-    furnace: S("熔炉", "stone_furnace", 0, "machine"),
-    stencilTable: S("模具加工台", "mc_tinker_table", 0, "misc"),
-    partBuilder: S("部件制造台", "mc_tinker_table", 0, "misc"),
-    toolStation: S("工具装配台", "mc_tinker_table", 0, "misc"),
-    cauldron: S("炼药锅", "mc_cauldron", 0, "misc"),
-    smeltery: S("匠魂冶炼炉", "mc_smeltery", 1, "multiblock", 3, 3, 3, { multiblock: true }),
-    portal: S("下界传送门", "mc_nether_portal", 1, "misc", 2, 1, 3),
-    gardenPortal: S("花园传送门", "mc_garden_portal", 2, "misc", 2, 1, 3),
-    trashItem: S("物品垃圾桶", "mc_trash_item", 1, "container"),
-    trashFluid: S("流体垃圾桶", "mc_trash_fluid", 1, "container"),
-    trashGas: S("气体排放口", "mc_trash_fluid", 2, "container"),
-    forestry_beehouse: S("蜂箱", "mc_beehouse", 1, "misc"),
-    forestry_carpenter: S("木工机", "mc_tinker_table", 2, "machine"),
-    // ── 蒸汽时代 ──
-    boiler: S("小型燃煤锅炉", "steam_boiler", 1, "generator"),
-    hpSolarBoiler: S("高压太阳能锅炉", "gt_hp_solar", 1, "generator"),
-    smelter: S("蒸汽合金炉", "steam_alloy_furnace", 1, "machine"),
-    macerator: S("蒸汽研磨机", "steam_macerator", 1, "machine"),
-    compressor: S("蒸汽压缩机", "steam_compressor", 1, "machine"),
-    extractor: S("蒸汽提取机", "rubber_extractor", 1, "machine"),
-    collector: S("RC 集水器", "gt_rc_tank", 1, "multiblock", 3, 3, 3, { multiblock: true }),
-    cokeOven: S("焦炉", "coke_oven", 1, "multiblock", 3, 3, 3, { multiblock: true }),
-    brickBlast: S("砖高炉", "brick_blast_furnace", 1, "multiblock", 3, 3, 4, { multiblock: true }),
-    hpSteamGrinder: S("高压大型蒸汽研磨机", "gt_steam_grinder", 2, "multiblock", 3, 3, 3, { multiblock: true }),
-    // ── LV（32V）──
-    turbine: S("LV 蒸汽涡轮", "steam_turbine", 2, "generator"),
-    lvCombustionGenerator: S("LV 内燃发电机", "gt_diesel_lv", 2, "generator"),
-    batteryBuffer4by4LV: S("LV 电池箱 (4×4)", "battery_buffer", 2, "generator"),
-    lvWiremill: S("LV 线材轧机", "lv_wiremill", 2, "machine"),
-    lvBender: S("LV 卷板机", "lv_bender", 2, "machine"),
-    assembler: S("LV 组装机", "lv_assembler", 2, "machine"),
-    lvAlloySmelter: S("LV 合金炉", "lv_alloy_furnace", 2, "machine"),
-    lvMacerator: S("LV 研磨机", "lv_macerator", 2, "machine"),
-    lvMiner: S("LV 采矿机", "lv_miner", 2, "machine"),
-    lvCentrifuge: S("LV 离心机", "gt_centrifuge_lv", 2, "machine"),
-    lvElectrolyzer: S("LV 电解机", "gt_electrolyzer_lv", 2, "machine"),
-    lvChemicalReactor: S("LV 化学反应器", "gt_chemical_reactor_lv", 2, "machine"),
-    lvFluidExtractor: S("LV 流体提取机", "gt_fluid_extractor_lv", 2, "machine"),
-    lvBrewery: S("LV 酿造机", "gt_brewery_lv", 2, "machine"),
-    lvElectricFurnace: S("LV 电炉", "gt_electric_furnace_lv", 2, "machine"),
-    lvDistillery: S("LV 蒸馏室", "gt_distillery_lv", 2, "machine"),
-    lvFluidCanner: S("LV 流体装罐机", "gt_fluid_canner_lv", 2, "machine"),
-    lvCanner: S("LV 装罐机", "gt_canner_lv", 2, "machine"),
-    pumpLV: S("LV 电动泵", "gt_pump_lv", 2, "machine"),
-    lvCircuitAssembler: S("LV 电路组装机", "gt_circuit_assembler_lv", 2, "machine"),
-    lvPolarizer: S("LV 磁化机", "gt_polarizer_lv", 2, "machine"),
-    lvLathe: S("LV 车床", "gt_lathe_lv", 2, "machine"),
-    lvOreWasher: S("LV 洗矿机", "gt_ore_washer_lv", 2, "machine"),
-    lvForgeHammer: S("LV 锻造锤", "gt_forge_hammer_lv", 2, "machine"),
-    lvMixer: S("LV 搅拌机", "gt_mixer_lv", 2, "machine"),
-    lvSifter: S("LV 筛矿机", "gt_sifter_lv", 2, "machine"),
-    lvCutter: S("LV 切割机", "gt_cutter_lv", 2, "machine"),
-    lvLaserEngraver: S("LV 激光蚀刻机", "gt_laser_engraver_lv", 2, "machine"),
-    lvCompressor: S("LV 压缩机", "gt_compressor_lv", 2, "machine"),
-    lvFluidSolidifier: S("LV 流体固化机", "gt_fluid_solidifier_lv", 2, "machine"),
-    lvFormingPress: S("LV 冲压机床", "gt_forming_press_lv", 2, "machine"),
-    // ── MV（128V）──
-    mvSteamTurbine: S("MV 蒸汽涡轮", "gt_steam_turbine_mv", 3, "generator"),
-    mvCombustionGenerator: S("MV 内燃发电机", "gt_diesel_mv", 3, "generator"),
-    mvGasTurbine: S("MV 燃气轮机", "gt_gas_turbine_mv", 3, "generator"),
-    transformerMVLV: S("MV/LV 变压器", "gt_transformer_mvlv", 3, "generator"),
-    batteryBuffer4by4MV: S("MV 电池箱 (4×4)", "gt_battery_mv", 3, "generator"),
-    mvExtruder: S("MV 压模机", "gt_extruder_mv", 3, "machine"),
-    mvCentrifuge: S("MV 离心机", "gt_centrifuge_mv", 3, "machine"),
-    mvElectrolyzer: S("MV 电解机", "gt_electrolyzer_mv", 3, "machine"),
-    mvAssembler: S("MV 组装机", "gt_assembler_mv", 3, "machine"),
-    mvChemicalReactor: S("MV 化学反应器", "gt_chemical_reactor_mv", 3, "machine"),
-    mvCutter: S("MV 切割机", "gt_cutter_mv", 3, "machine"),
-    mvMixer: S("MV 搅拌机", "gt_mixer_mv", 3, "machine"),
-    mvChemicalBath: S("MV 化学浸洗机", "gt_chemical_bath_mv", 3, "machine"),
-    mvLaserEngraver: S("MV 激光蚀刻机", "gt_laser_engraver_mv", 3, "machine"),
-    mvKanthalBlastFurnace: S("电力高炉 (EBF·坎塔尔)", "gt_ebf", 3, "multiblock", 3, 3, 4, { multiblock: true, coilKey: "mb:gt_ebf:coil" }),
-    // ── HV（512V）──
-    hvCombustionGenerator: S("HV 内燃发电机", "gt_diesel_hv", 4, "generator"),
-    hvAssembler: S("HV 组装机", "gt_assembler_hv", 4, "machine"),
-    cleanroom: S("洁净室", "gt_cleanroom", 4, "multiblock", 5, 5, 4, { multiblock: true }),
-    // ── 容器（原版箱子 / 橡木抽屉 / 玻璃与金储罐）──
-    chest: S("木箱", "chest", 1, "container"),
-    patternChest: S("模具箱", "mc_pattern_chest", 1, "container"),
-    largeChest: S("大箱子", "chest", 2, "container", 2, 1, 1),
-    oakDrawer: S("橡木抽屉 (1×1)", "mc_drawer_1", 1, "container"),
-    oakDrawer2: S("橡木抽屉 (1×2)", "mc_drawer_2", 1, "container"),
-    oakDrawer4: S("橡木抽屉 (2×2)", "mc_drawer_4", 1, "container"),
-    glassTank: S("玻璃储罐", "mc_glass_tank", 1, "container"),
-    mod_IronTanks_goldTank_0: S("金质储罐", "mc_gold_tank", 2, "container"),
-    rcTank_iron_3x4: S("RC 铁质蓄水器", "gt_rc_tank", 2, "multiblock", 3, 3, 4, { multiblock: true })
-  };
-  function specForGtIdle(type, origin) {
-    const hit = GTIDLE_SPECS[type];
-    if (hit) return hit;
-    const low = type.toLowerCase();
-    const tier = low.startsWith("hv") ? 4 : low.startsWith("mv") ? 3 : low.startsWith("lv") ? 2 : 1;
-    const tileKey = tier >= 4 ? "gt_assembler_hv" : tier === 3 ? "gt_assembler_mv" : tier === 2 ? "lv_assembler" : "steam_furnace";
-    return {
-      name: origin?.replace(/^制造 · |^工厂建造 · /, "") || type,
-      w: 1,
-      d: 1,
-      h: 1,
-      tier,
-      tileKey,
-      category: "machine"
-    };
-  }
-  const DIM_LABELS = {
-    overworld: "主世界",
-    garden1: "花园 1",
-    nether: "下界",
-    end: "末地",
-    moon: "月球"
-  };
-  function mapStatus(raw) {
-    const s = (raw.status ?? "").trim();
-    if ("paused" in raw && raw.paused) return "off";
-    if ("active" in raw && raw.active) return "running";
-    if (/运行|工作|发电|产汽|产出|采矿|冶炼|加工|抽水/.test(s)) return "running";
-    if (/缺电|无电|电压|跳闸|过载/.test(s)) return "no-power";
-    if (/等待|缺料|缺少|输入/.test(s)) return "no-input";
-    if (/满|堵/.test(s)) return "output-full";
-    if (/空转|待机|就绪/.test(s)) return "idle";
-    return "idle";
-  }
-  function mapMedium(kind) {
-    if (kind === "wire") return "power";
-    if (kind === "pipe") return "fluid";
-    return "item";
-  }
-  function nonZero(rec) {
-    const out = {};
-    if (!rec) return out;
-    for (const [k, v] of Object.entries(rec)) {
-      if (typeof v === "number" && v > 0) out[k] = v;
-    }
-    return out;
-  }
-  function listGtIdleDims(raw) {
-    const nodeDim = /* @__PURE__ */ new Map();
-    const counts = /* @__PURE__ */ new Map();
-    for (const d of raw.devices) {
-      if (!d.deployed) continue;
-      nodeDim.set(d.id, d.dim);
-      counts.set(d.dim, (counts.get(d.dim) ?? 0) + 1);
-    }
-    for (const c of raw.containers) {
-      if (!c.deployed) continue;
-      nodeDim.set(c.id, c.dim);
-      counts.set(c.dim, (counts.get(c.dim) ?? 0) + 1);
-    }
-    const edgeCounts = /* @__PURE__ */ new Map();
-    for (const e of raw.edges) {
-      const da = nodeDim.get(e.from), db = nodeDim.get(e.to);
-      if (da && da === db) edgeCounts.set(da, (edgeCounts.get(da) ?? 0) + 1);
-    }
-    return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id, count]) => ({
-      id,
-      label: DIM_LABELS[id] ?? id,
-      count,
-      edges: edgeCounts.get(id) ?? 0
-    }));
-  }
-  function resolveGridOverlap(nodes, margin = 1) {
-    const occupied = /* @__PURE__ */ new Set();
-    const softBlocked = /* @__PURE__ */ new Set();
-    const order = [...nodes].sort((a, b) => {
-      const areaA = a.meta.spec.w * a.meta.spec.d;
-      const areaB = b.meta.spec.w * b.meta.spec.d;
-      if (areaA !== areaB) return areaB - areaA;
-      return a.id.localeCompare(b.id);
-    });
-    const fits = (x, y, w, d, respectMargin) => {
-      for (let dx = 0; dx < w; dx++) {
-        for (let dy = 0; dy < d; dy++) {
-          const k = `${x + dx},${y + dy}`;
-          if (occupied.has(k)) return false;
-          if (respectMargin && softBlocked.has(k)) return false;
-        }
-      }
-      return true;
-    };
-    const mark = (x, y, w, d) => {
-      for (let dx = 0; dx < w; dx++) {
-        for (let dy = 0; dy < d; dy++) occupied.add(`${x + dx},${y + dy}`);
-      }
-      for (let dx = -margin; dx < w + margin; dx++) {
-        for (let dy = -margin; dy < d + margin; dy++) softBlocked.add(`${x + dx},${y + dy}`);
-      }
-    };
-    for (const n of order) {
-      const { w, d } = n.meta.spec;
-      const bx = Math.round(n.tx);
-      const by = Math.round(n.ty);
-      let placed = false;
-      outer:
-        for (const respectMargin of [true, false]) {
-          for (let r = 0; r <= 48; r++) {
-            for (let dx = -r; dx <= r; dx++) {
-              for (let dy = -r; dy <= r; dy++) {
-                if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
-                const cx = bx + dx;
-                const cy = by + dy;
-                if (fits(cx, cy, w, d, respectMargin)) {
-                  n.x = cx;
-                  n.y = cy;
-                  mark(cx, cy, w, d);
-                  placed = true;
-                  break outer;
-                }
-              }
-            }
-          }
-        }
-      if (!placed) {
-        n.x = bx;
-        n.y = by;
-        mark(bx, by, w, d);
-      }
-    }
-  }
-  function layoutByTopology(nodes, edges) {
-    const byId = new Map(nodes.map((n) => [n.id, n]));
-    const adj = /* @__PURE__ */ new Map();
-    const outAdj = /* @__PURE__ */ new Map();
-    const inDeg = /* @__PURE__ */ new Map();
-    for (const n of nodes) {
-      adj.set(n.id, /* @__PURE__ */ new Set());
-      outAdj.set(n.id, /* @__PURE__ */ new Set());
-      inDeg.set(n.id, 0);
-    }
-    const activeEdges = [];
-    for (const e of edges) {
-      if (!byId.has(e.from) || !byId.has(e.to) || e.from === e.to) continue;
-      adj.get(e.from).add(e.to);
-      adj.get(e.to).add(e.from);
-      if (!outAdj.get(e.from).has(e.to)) {
-        outAdj.get(e.from).add(e.to);
-        inDeg.set(e.to, (inDeg.get(e.to) ?? 0) + 1);
-      }
-      activeEdges.push([e.from, e.to]);
-    }
-    const seen = /* @__PURE__ */ new Set();
-    const comps = [];
-    const isolated = [];
-    for (const n of nodes) {
-      if (seen.has(n.id)) continue;
-      const comp = [];
-      const q = [n.id];
-      seen.add(n.id);
-      while (q.length) {
-        const u = q.shift();
-        comp.push(byId.get(u));
-        for (const v of adj.get(u)) {
-          if (!seen.has(v)) {
-            seen.add(v);
-            q.push(v);
-          }
-        }
-      }
-      if (comp.length === 1) isolated.push(comp[0]);
-      else comps.push(comp);
-    }
-    comps.sort((a, b) => b.length - a.length);
-    let cursorY = 2;
-    for (const comp of comps) {
-      const compSet = new Set(comp.map((n) => n.id));
-      const layer = /* @__PURE__ */ new Map();
-      const roots = comp.filter((n) => (inDeg.get(n.id) ?? 0) === 0 || n.meta.spec.category === "generator");
-      const q = [];
-      for (const r of roots.length ? roots : [comp[0]]) {
-        layer.set(r.id, 0);
-        q.push(r.id);
-      }
-      while (q.length) {
-        const u = q.shift();
-        const lu = layer.get(u);
-        for (const v of outAdj.get(u)) {
-          if (!compSet.has(v)) continue;
-          if (!layer.has(v)) {
-            layer.set(v, Math.min(lu + 1, 10));
-            q.push(v);
-          }
-        }
-        for (const v of adj.get(u)) {
-          if (!compSet.has(v)) continue;
-          if (!layer.has(v)) {
-            layer.set(v, Math.min(lu + 1, 10));
-            q.push(v);
-          }
-        }
-      }
-      for (const n of comp) if (!layer.has(n.id)) layer.set(n.id, 0);
-      const byLayer = /* @__PURE__ */ new Map();
-      for (const n of comp) {
-        const l = layer.get(n.id);
-        (byLayer.get(l) ?? byLayer.set(l, []).get(l)).push(n);
-      }
-      const layers = [...byLayer.keys()].sort((a, b) => a - b);
-      const posX = /* @__PURE__ */ new Map();
-      const posY = /* @__PURE__ */ new Map();
-      let maxRowH = 0;
-      for (let li = 0; li < layers.length; li++) {
-        const arr = byLayer.get(layers[li]);
-        if (li === 0) {
-          arr.sort((a, b) => adj.get(b.id).size - adj.get(a.id).size || a.id.localeCompare(b.id));
-        } else {
-          arr.sort((a, b) => {
-            const avg = (id) => {
-              const ns = [...adj.get(id)].filter((v) => posX.has(v));
-              return ns.length ? ns.reduce((s, v) => s + posX.get(v), 0) / ns.length : 0;
-            };
-            return avg(a.id) - avg(b.id);
-          });
-        }
-        const perRow = Math.max(8, Math.min(14, Math.ceil(Math.sqrt(comp.length) * 1.4)));
-        for (let i = 0; i < arr.length; i++) {
-          const row = Math.floor(i / perRow);
-          const col = i % perRow;
-          const n = arr[i];
-          posX.set(n.id, 2 + col * 3.2);
-          posY.set(n.id, cursorY + li * 4.2 + row * 3);
-          maxRowH = Math.max(maxRowH, li * 4.2 + row * 3 + n.meta.spec.d + 2);
-        }
-      }
-      const compEdges = activeEdges.filter(([u, v]) => compSet.has(u) && compSet.has(v));
-      for (let iter = 0; iter < 35; iter++) {
-        const fx = /* @__PURE__ */ new Map();
-        const fy = /* @__PURE__ */ new Map();
-        for (const n of comp) {
-          fx.set(n.id, 0);
-          fy.set(n.id, 0);
-        }
-        for (const [u, v] of compEdges) {
-          const dx = posX.get(v) - posX.get(u);
-          const dy = posY.get(v) - posY.get(u);
-          const dist = Math.hypot(dx, dy) || 0.01;
-          const ideal = 2.6 + (byId.get(u).meta.spec.w + byId.get(v).meta.spec.w) * 0.4;
-          const pull = (dist - ideal) * 0.14;
-          const ux = dx / dist * pull, uy = dy / dist * pull;
-          fx.set(u, fx.get(u) + ux);
-          fy.set(u, fy.get(u) + uy);
-          fx.set(v, fx.get(v) - ux);
-          fy.set(v, fy.get(v) - uy);
-        }
-        for (let i = 0; i < comp.length; i++) {
-          const a = comp[i];
-          for (let j = i + 1; j < comp.length; j++) {
-            const b = comp[j];
-            const dx = posX.get(b.id) - posX.get(a.id);
-            const dy = posY.get(b.id) - posY.get(a.id);
-            const dist = Math.hypot(dx, dy) || 0.01;
-            const minSep = Math.max(a.meta.spec.w, a.meta.spec.d) * 0.65 + Math.max(b.meta.spec.w, b.meta.spec.d) * 0.65 + 1.5;
-            if (dist < minSep * 1.4) {
-              const push = (minSep * 1.4 - dist) / dist * 0.45;
-              const rx = dx * push, ry = dy * push;
-              fx.set(a.id, fx.get(a.id) - rx);
-              fy.set(a.id, fy.get(a.id) - ry);
-              fx.set(b.id, fx.get(b.id) + rx);
-              fy.set(b.id, fy.get(b.id) + ry);
-            }
-          }
-        }
-        const step = 0.5 * (1 - iter / 40);
-        for (const n of comp) {
-          posX.set(n.id, posX.get(n.id) + Math.max(-2.5, Math.min(2.5, fx.get(n.id) * step)));
-          posY.set(n.id, posY.get(n.id) + Math.max(-2.5, Math.min(2.5, fy.get(n.id) * step)));
-        }
-      }
-      let minX = Infinity, minY = Infinity, maxY = -Infinity;
-      for (const n of comp) {
-        minX = Math.min(minX, posX.get(n.id));
-        minY = Math.min(minY, posY.get(n.id));
-      }
-      for (const n of comp) {
-        n.tx = posX.get(n.id) - minX + 2;
-        n.ty = posY.get(n.id) - minY + cursorY;
-        maxY = Math.max(maxY, n.ty + n.meta.spec.d);
-      }
-      cursorY = Math.ceil(maxY) + 4;
-    }
-    if (isolated.length) {
-      let x = 2;
-      for (const n of isolated) {
-        n.tx = x;
-        n.ty = cursorY;
-        x += n.meta.spec.w + 2;
-        if (x > 34) {
-          x = 2;
-          cursorY += 4;
-        }
-      }
-    }
-  }
-  function buildGtIdleScene(raw, dim, layout = "preserve") {
-    const dims = listGtIdleDims(raw);
-    const chosenDim = dim && dims.some((d) => d.id === dim) ? dim : dims[0]?.id ?? "overworld";
-    const meta = /* @__PURE__ */ new Map();
-    const placed = [];
-    for (const d of raw.devices) {
-      if (!d.deployed || d.dim !== chosenDim) continue;
-      const spec = specForGtIdle(d.type, d.origin);
-      const pos = raw.positions?.[`connection:${chosenDim}:${d.id}`];
-      const items = {
-        ...nonZero(d.itemBuffer?.in),
-        ...nonZero(d.itemBuffer?.out)
-      };
-      const fluids = {
-        ...nonZero(d.buffer),
-        ...nonZero(d.fluids)
-      };
-      const m = {
-        id: d.id,
-        gtType: d.type,
-        entityKind: "device",
-        spec,
-        statusText: d.status || (d.paused ? "已暂停" : "运行/待机"),
-        lastRecipe: d.active?.recipe ?? d.lastRecipe ?? null,
-        dim: chosenDim,
-        origPos: pos ? { x: pos.x, y: pos.y, w: pos.w, h: pos.h } : void 0,
-        items,
-        fluids,
-        energy: d.energy ?? 0
-      };
-      meta.set(d.id, m);
-      placed.push({ id: d.id, meta: m, tx: 0, ty: 0, x: 0, y: 0 });
-    }
-    for (const c of raw.containers) {
-      if (!c.deployed || c.dim !== chosenDim) continue;
-      const spec = specForGtIdle(c.type, c.origin);
-      const pos = raw.positions?.[`connection:${chosenDim}:${c.id}`];
-      const m = {
-        id: c.id,
-        gtType: c.type,
-        entityKind: "container",
-        spec,
-        statusText: c.status || "储物",
-        lastRecipe: null,
-        dim: chosenDim,
-        origPos: pos ? { x: pos.x, y: pos.y, w: pos.w, h: pos.h } : void 0,
-        items: nonZero(c.inventory),
-        fluids: nonZero(c.fluids),
-        energy: 0
-      };
-      meta.set(c.id, m);
-      placed.push({ id: c.id, meta: m, tx: 0, ty: 0, x: 0, y: 0 });
-    }
-    const dimEdges = raw.edges.filter((e) => meta.has(e.from) && meta.has(e.to));
-    const positioned = placed.filter((p) => p.meta.origPos);
-    let minPxX = Infinity, minPxY = Infinity, maxPxX = -Infinity, maxPxY = -Infinity;
-    for (const p of positioned) {
-      minPxX = Math.min(minPxX, p.meta.origPos.x);
-      minPxY = Math.min(minPxY, p.meta.origPos.y);
-      maxPxX = Math.max(maxPxX, p.meta.origPos.x);
-      maxPxY = Math.max(maxPxY, p.meta.origPos.y);
-    }
-    if (!isFinite(minPxX)) {
-      minPxX = 0;
-      minPxY = 0;
-      maxPxX = 1e3;
-      maxPxY = 1e3;
-    }
-    const spanX = Math.max(260, maxPxX - minPxX);
-    const spanY = Math.max(320, maxPxY - minPxY);
-    const pxPerCellX = Math.max(90, Math.min(240, spanX / Math.max(20, Math.min(48, Math.sqrt(placed.length) * 4.5))));
-    const pxPerCellY = Math.max(120, Math.min(280, spanY / Math.max(20, Math.min(48, Math.sqrt(placed.length) * 4.5))));
-    const scale = { originX: minPxX, originY: minPxY, pxPerCellX, pxPerCellY };
-    if (layout === "topology") {
-      layoutByTopology(placed, dimEdges);
-    } else {
-      const maxY = positioned.length ? (maxPxY - minPxY) / pxPerCellY : 0;
-      let unposX = 2;
-      const unposY = Math.ceil(maxY) + 4;
-      for (const p of placed) {
-        if (p.meta.origPos) {
-          p.tx = (p.meta.origPos.x - minPxX) / pxPerCellX + 2;
-          p.ty = (p.meta.origPos.y - minPxY) / pxPerCellY + 2;
-        } else {
-          p.tx = unposX;
-          p.ty = unposY;
-          unposX += p.meta.spec.w + 2;
-        }
-      }
-    }
-    resolveGridOverlap(placed, 1);
-    let minGX = Infinity, minGY = Infinity;
-    for (const p of placed) {
-      minGX = Math.min(minGX, p.x);
-      minGY = Math.min(minGY, p.y);
-    }
-    const shiftX = isFinite(minGX) ? 2 - minGX : 0;
-    const shiftY = isFinite(minGY) ? 2 - minGY : 0;
-    for (const p of placed) {
-      p.x += shiftX;
-      p.y += shiftY;
-    }
-    let maxCX = 0, maxCY = 0;
-    for (const p of placed) {
-      maxCX = Math.max(maxCX, chunkOf(p.x + p.meta.spec.w));
-      maxCY = Math.max(maxCY, chunkOf(p.y + p.meta.spec.d));
-    }
-    const chunks = [];
-    for (let cx = 0; cx <= maxCX; cx++) {
-      for (let cy = 0; cy <= maxCY; cy++) chunks.push(chunkKey(cx, cy));
-    }
-    const rawDevMap = new Map(raw.devices.map((d) => [d.id, d]));
-    const rawContMap = new Map(raw.containers.map((c) => [c.id, c]));
-    const nodes = placed.map((p) => {
-      const rawEntity = rawDevMap.get(p.id) ?? rawContMap.get(p.id);
-      const m = createNode(p.id, p.meta.gtType, p.x, p.y, 0);
-      m.status = mapStatus(rawEntity);
-      m.progress = "progress" in rawEntity && typeof rawEntity.progress === "number" ? rawEntity.progress : 0;
-      return m;
-    });
-    const wireSeen = /* @__PURE__ */ new Set();
-    const wires = [];
-    for (const e of dimEdges) {
-      const medium = mapMedium(e.kind);
-      const key = medium === "power" ? `p:${[e.from, e.to].sort().join("|")}` : `${medium}:${e.from}->${e.to}`;
-      if (wireSeen.has(key)) continue;
-      wireSeen.add(key);
-      wires.push({
-        id: e.id,
-        a: e.from,
-        b: e.to,
-        medium,
-        material: e.material || (medium === "power" ? "tin_cable_4x" : medium === "fluid" ? "steam_pipe" : "item_pipe"),
-        level: 0
-      });
-    }
-    const state = { chunks, nodes, wires };
-    const stats = computeSceneStats(state, meta);
-    return { raw, dim: chosenDim, dims, layout, state, meta, scale, stats };
-  }
-  function computeSceneStats(state, meta) {
-    const byId = new Map(state.nodes.map((m) => [m.id, m]));
-    let totalWireLen = 0;
-    for (const w of state.wires) {
-      const a = byId.get(w.a), b = byId.get(w.b);
-      if (a && b) totalWireLen += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-    }
-    const multiblocks = state.nodes.filter((m) => {
-      const s = meta.get(m.id)?.spec;
-      return !!s && (s.w > 1 || s.d > 1);
-    }).length;
-    return {
-      nodes: state.nodes.length,
-      wires: state.wires.length,
-      chunks: state.chunks.length,
-      totalWireLen,
-      avgWireLen: state.wires.length ? +(totalWireLen / state.wires.length).toFixed(1) : 0,
-      multiblocks
-    };
-  }
-  function moveGtIdleMachine(scene, machineId, newX, newY) {
-    const m = scene.state.nodes.find((x) => x.id === machineId);
-    const nm = scene.meta.get(machineId);
-    if (!m || !nm) return { ok: false, msg: "未找到机器" };
-    const { w, d } = nm.spec;
-    for (const other of scene.state.nodes) {
-      if (other.id === machineId) continue;
-      const os = scene.meta.get(other.id)?.spec ?? { w: 1, d: 1 };
-      const overlapX = newX < other.x + os.w && newX + w > other.x;
-      const overlapY = newY < other.y + os.d && newY + d > other.y;
-      if (overlapX && overlapY) return { ok: false, msg: `与 ${scene.meta.get(other.id)?.spec.name ?? other.id} 重叠` };
-    }
-    m.x = newX;
-    m.y = newY;
-    const cxs = [chunkOf(newX), chunkOf(newX + w - 1)];
-    const cys = [chunkOf(newY), chunkOf(newY + d - 1)];
-    for (const cx of cxs) {
-      for (const cy of cys) {
-        const k = chunkKey(cx, cy);
-        if (!scene.state.chunks.includes(k)) scene.state.chunks.push(k);
-      }
-    }
-    scene.stats = computeSceneStats(scene.state, scene.meta);
-    return { ok: true };
   }
   const TILE = 16;
   const COLS = 32;
@@ -1193,6 +1039,8 @@ void main() {
     overlay = "normal";
     highlightedWire = null;
     selectedId = null;
+    /** 拖拽/移动机器时的实时 3D 预览状态（含机器虚影与简化连线预览） */
+    movePreview = null;
     animFrame = 0;
     flowPhase = 0;
     zoom = 0.5;
@@ -1380,12 +1228,13 @@ void main() {
         this.shadowQuads = shb.count / 6;
       }
       this.quadCount += this.shadowQuads;
+      const focusId = this.movePreview?.id ?? this.selectedId;
       const connectedPeers = /* @__PURE__ */ new Set();
-      const hasSelection = !!this.selectedId;
-      if (this.selectedId) {
+      const hasSelection = !!focusId;
+      if (focusId) {
         for (const w of s.wires) {
-          if (w.a === this.selectedId) connectedPeers.add(w.b);
-          else if (w.b === this.selectedId) connectedPeers.add(w.a);
+          if (w.a === focusId) connectedPeers.add(w.b);
+          else if (w.b === focusId) connectedPeers.add(w.a);
         }
       }
       const sb = new MeshBuilder();
@@ -1402,7 +1251,18 @@ void main() {
           ghostB.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, [0.16, 0.2, 0.26], 0, rot);
           continue;
         }
-        let tint = m.id === this.selectedId ? [1.26, 1.24, 1.05] : connectedPeers.has(m.id) ? [1.1, 1.13, 1.18] : [1, 1, 1];
+        if (this.movePreview && this.movePreview.id === m.id) {
+          const mp = this.movePreview;
+          const pTint = mp.ok ? [0.72, 1.18, 0.92] : [1.25, 0.45, 0.45];
+          if (isMulti && def.coilKey && def.h >= 4 && this.atlas.has(def.coilKey)) {
+            ghostB.box(mp.x, mp.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, pTint, 0, 0);
+            ghostB.box(mp.x, mp.y, def.w, def.d, def.h - 2, def.coilKey, def.coilKey, def.coilKey, this.atlas, pTint, 1, 0);
+            ghostB.box(mp.x, mp.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, pTint, def.h - 1, 0);
+          } else {
+            ghostB.box(mp.x, mp.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, pTint, 0, rot);
+          }
+        }
+        let tint = this.movePreview && this.movePreview.id === m.id ? [0.48, 0.52, 0.58] : m.id === this.selectedId ? [1.26, 1.24, 1.05] : connectedPeers.has(m.id) ? [1.1, 1.13, 1.18] : [1, 1, 1];
         if (this.overlay === "power") {
           tint = def.isPowerNode ? m.status === "no-power" ? [1.1, 0.55, 0.55] : [1.05, 1.12, 1.2] : [0.42, 0.45, 0.5];
         } else if (this.overlay === "fluid") {
@@ -1489,12 +1349,31 @@ void main() {
         fluid: [0.42, 0.9, 1],
         power: [1, 0.48, 0.96]
       };
+      const nodeById = new Map(s.nodes.map((n) => [n.id, n]));
+      const previewEndpoint = (m) => {
+        const def = resolveVisual(m) ?? { w: 1, d: 1, h: 1 };
+        if (this.movePreview && this.movePreview.id === m.id) {
+          return { x: this.movePreview.x, y: this.movePreview.y, w: def.w, d: def.d, h: def.h };
+        }
+        return { x: m.x, y: m.y, w: def.w, d: def.d, h: def.h };
+      };
       for (const w of s.wires) {
-        const path = paths[w.id] ?? [];
+        const isPreviewWire = !!this.movePreview && (w.a === this.movePreview.id || w.b === this.movePreview.id);
+        let path = paths[w.id] ?? [];
+        if (isPreviewWire) {
+          const ma = nodeById.get(w.a), mb2 = nodeById.get(w.b);
+          if (ma && mb2) {
+            const pa = previewEndpoint(ma), pb2 = previewEndpoint(mb2);
+            const ax = pa.x + Math.floor(pa.w / 2), ay = pa.y + Math.floor(pa.d / 2);
+            const bx = pb2.x + Math.floor(pb2.w / 2), by = pb2.y + Math.floor(pb2.d / 2);
+            const pz = w.medium === "power" ? 1 : 0;
+            path = ax === bx || ay === by ? [[ax, ay, pz], [bx, by, pz]] : [[ax, ay, pz], [bx, ay, pz], [bx, by, pz]];
+          }
+        }
         if (!path.length) continue;
         const isTripped = !!w.tripped;
         const isHoverWire = w.id === this.highlightedWire;
-        const isSelectedWire = hasSelection && (w.a === this.selectedId || w.b === this.selectedId);
+        const isSelectedWire = hasSelection && (w.a === focusId || w.b === focusId);
         const isEmphasized = isHoverWire || isSelectedWire;
         const ovMatch = this.overlay === "normal" || this.overlay === w.medium;
         let col = isTripped ? [1, 0.28, 0.28] : isHoverWire ? [0.65, 1, 1] : isSelectedWire ? HIGHLIGHT_COLOR[w.medium] ?? [1, 0.92, 0.55] : PIPE_COLOR[w.medium] ?? [1, 1, 1];
@@ -1549,8 +1428,8 @@ void main() {
             [Math.min(1.25, col[0] * 1.12), Math.min(1.25, col[1] * 1.12), Math.min(1.25, col[2] * 1.12)]
           );
         }
-        const aM = s.nodes.find((m) => m.id === w.a);
-        const bM = s.nodes.find((m) => m.id === w.b);
+        const aM = isPreviewWire ? void 0 : nodeById.get(w.a);
+        const bM = isPreviewWire ? void 0 : nodeById.get(w.b);
         const drawPortStub = (m, cell) => {
           if (!m || !cell) return;
           const def = resolveVisual(m);
@@ -1626,7 +1505,8 @@ void main() {
       const a = this.atlas;
       if (a.has(`mb:${type}:body`)) {
         const body = `mb:${type}:body`;
-        return { top: body, side: body, front: body };
+        const top2 = a.has(`mb:${type}:top`) ? `mb:${type}:top` : body;
+        return { top: top2, side: body, front: body };
       }
       if (type === "stone_furnace" && !a.has("m:stone_furnace:front")) {
         return {
@@ -2174,10 +2054,19 @@ html.gt3d-boost2d .connection-board .node-warning {
   animation: none !important;
 }
 
-/* 3) 消除 450+ 个 isolation:isolate 与 504 个 port-symbol transform 引发的 308 层 Layerize 爆炸 */
+/* 3) 消除 450+ 个 isolation:isolate 与 504 个 port-symbol transform 引发的 308 层 Layerize 爆炸；
+      注意原版 .stock-meter i 用了 z-index:-1 依赖 isolation，去掉 isolation 后把填充条提回 z-index:0、文字层提回 z-index:1，
+      既彻底消除 300+ 合成层又完整保留流体/气体/电力进度条！ */
 html.gt3d-boost2d .connection-board .node-recipe,
 html.gt3d-boost2d .connection-board .stock-meter {
   isolation: auto !important;
+}
+html.gt3d-boost2d .connection-board .stock-meter > i {
+  z-index: 0 !important;
+}
+html.gt3d-boost2d .connection-board .stock-meter > span {
+  position: relative !important;
+  z-index: 1 !important;
 }
 html.gt3d-boost2d .connection-board .port .port-symbol {
   transform: none !important;
@@ -2467,13 +2356,14 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
     }
   }
   const ATLAS_UV = {
+    hash: "1aacac6eff",
     size: 512,
     tileSize: 16,
     cols: 32,
-    usedSlots: 481,
-    uv: { "__white": [977e-6, 977e-6, 0.030273, 0.030273], "platform_tile": [0.032227, 977e-6, 0.061523, 0.030273], "bbf_chimney": [0.063477, 977e-6, 0.092773, 0.030273], "bbf_chimney_active": [0.094727, 977e-6, 0.124023, 0.030273], "casing:ulv:side": [0.125977, 977e-6, 0.155273, 0.030273], "casing:ulv:top": [0.157227, 977e-6, 0.186523, 0.030273], "casing:bronze:side": [0.188477, 977e-6, 0.217773, 0.030273], "casing:bronze:top": [0.219727, 977e-6, 0.249023, 0.030273], "casing:bronze_bricks:side": [0.250977, 977e-6, 0.280273, 0.030273], "casing:bronze_bricks:top": [0.282227, 977e-6, 0.311523, 0.030273], "casing:steel:side": [0.313477, 977e-6, 0.342773, 0.030273], "casing:steel:top": [0.344727, 977e-6, 0.374023, 0.030273], "casing:lv:side": [0.375977, 977e-6, 0.405273, 0.030273], "casing:lv:top": [0.407227, 977e-6, 0.436523, 0.030273], "casing:mv:side": [0.438477, 977e-6, 0.467773, 0.030273], "casing:mv:top": [0.469727, 977e-6, 0.499023, 0.030273], "casing:hv:side": [0.500977, 977e-6, 0.530273, 0.030273], "casing:hv:top": [0.532227, 977e-6, 0.561523, 0.030273], "casing:solid_steel:side": [0.563477, 977e-6, 0.592773, 0.030273], "casing:solid_steel:top": [0.594727, 977e-6, 0.624023, 0.030273], "casing:tank:side": [0.625977, 977e-6, 0.655273, 0.030273], "casing:tank:top": [0.657227, 977e-6, 0.686523, 0.030273], "casing:plascrete:side": [0.688477, 977e-6, 0.717773, 0.030273], "casing:plascrete:top": [0.719727, 977e-6, 0.749023, 0.030273], "casing:bronze_plated:side": [0.750977, 977e-6, 0.780273, 0.030273], "casing:bronze_plated:top": [0.782227, 977e-6, 0.811523, 0.030273], "casing:mc_chest:side": [0.813477, 977e-6, 0.842773, 0.030273], "casing:mc_chest:top": [0.844727, 977e-6, 0.874023, 0.030273], "casing:mc_furnace:side": [0.875977, 977e-6, 0.905273, 0.030273], "casing:mc_furnace:top": [0.907227, 977e-6, 0.936523, 0.030273], "casing:mc_bench:side": [0.938477, 977e-6, 0.967773, 0.030273], "casing:mc_bench:top": [0.969727, 977e-6, 0.999023, 0.030273], "casing:mc_obsidian:side": [977e-6, 0.032227, 0.030273, 0.061523], "casing:mc_obsidian:top": [0.032227, 0.032227, 0.061523, 0.061523], "casing:mc_garden_portal:side": [0.063477, 0.032227, 0.092773, 0.061523], "casing:mc_garden_portal:top": [0.094727, 0.032227, 0.124023, 0.061523], "casing:mc_drawer:side": [0.125977, 0.032227, 0.155273, 0.061523], "casing:mc_drawer:top": [0.157227, 0.032227, 0.186523, 0.061523], "casing:mc_gold_tank:side": [0.188477, 0.032227, 0.217773, 0.061523], "casing:mc_gold_tank:top": [0.219727, 0.032227, 0.249023, 0.061523], "casing:mc_glass_tank:side": [0.250977, 0.032227, 0.280273, 0.061523], "casing:mc_glass_tank:top": [0.282227, 0.032227, 0.311523, 0.061523], "casing:mc_cauldron:side": [0.313477, 0.032227, 0.342773, 0.061523], "casing:mc_cauldron:top": [0.344727, 0.032227, 0.374023, 0.061523], "casing:mc_trash_item:side": [0.375977, 0.032227, 0.405273, 0.061523], "casing:mc_trash_item:top": [0.407227, 0.032227, 0.436523, 0.061523], "casing:mc_trash_fluid:side": [0.438477, 0.032227, 0.467773, 0.061523], "casing:mc_trash_fluid:top": [0.469727, 0.032227, 0.499023, 0.061523], "casing:mc_beehouse:side": [0.500977, 0.032227, 0.530273, 0.061523], "casing:mc_beehouse:top": [0.532227, 0.032227, 0.561523, 0.061523], "casing:mc_oak:side": [0.563477, 0.032227, 0.592773, 0.061523], "casing:mc_oak:top": [0.594727, 0.032227, 0.624023, 0.061523], "m:steam_furnace:side": [0.625977, 0.032227, 0.655273, 0.061523], "m:steam_furnace:front": [0.657227, 0.032227, 0.686523, 0.061523], "m:steam_furnace:front:active": [0.688477, 0.032227, 0.717773, 0.061523], "m:steam_furnace:top": [0.719727, 0.032227, 0.749023, 0.061523], "m:steam_furnace:item": [0.657227, 0.032227, 0.686523, 0.061523], "m:steam_macerator:side": [0.750977, 0.032227, 0.780273, 0.061523], "m:steam_macerator:front": [0.782227, 0.032227, 0.811523, 0.061523], "m:steam_macerator:front:active": [0.813477, 0.032227, 0.842773, 0.061523], "m:steam_macerator:top": [0.844727, 0.032227, 0.874023, 0.061523], "m:steam_macerator:top:active": [0.875977, 0.032227, 0.905273, 0.061523], "m:steam_macerator:top:active:0": [0.907227, 0.032227, 0.936523, 0.061523], "m:steam_macerator:top:active:1": [0.938477, 0.032227, 0.967773, 0.061523], "m:steam_macerator:top:active:2": [0.969727, 0.032227, 0.999023, 0.061523], "m:steam_macerator:top:active:3": [977e-6, 0.063477, 0.030273, 0.092773], "m:steam_macerator:item": [0.782227, 0.032227, 0.811523, 0.061523], "m:steam_compressor:side": [0.032227, 0.063477, 0.061523, 0.092773], "m:steam_compressor:front": [0.063477, 0.063477, 0.092773, 0.092773], "m:steam_compressor:front:active": [0.094727, 0.063477, 0.124023, 0.092773], "m:steam_compressor:top": [0.125977, 0.063477, 0.155273, 0.092773], "m:steam_compressor:top:active": [0.157227, 0.063477, 0.186523, 0.092773], "m:steam_compressor:item": [0.063477, 0.063477, 0.092773, 0.092773], "m:steam_alloy_furnace:side": [0.188477, 0.063477, 0.217773, 0.092773], "m:steam_alloy_furnace:front": [0.219727, 0.063477, 0.249023, 0.092773], "m:steam_alloy_furnace:front:active": [0.250977, 0.063477, 0.280273, 0.092773], "m:steam_alloy_furnace:top": [0.282227, 0.063477, 0.311523, 0.092773], "m:steam_alloy_furnace:item": [0.219727, 0.063477, 0.249023, 0.092773], "m:rubber_extractor:side": [0.313477, 0.063477, 0.342773, 0.092773], "m:rubber_extractor:front": [0.344727, 0.063477, 0.374023, 0.092773], "m:rubber_extractor:front:active": [0.375977, 0.063477, 0.405273, 0.092773], "m:rubber_extractor:top": [0.407227, 0.063477, 0.436523, 0.092773], "m:rubber_extractor:top:active": [0.438477, 0.063477, 0.467773, 0.092773], "m:rubber_extractor:item": [0.344727, 0.063477, 0.374023, 0.092773], "m:miner:side": [0.469727, 0.063477, 0.499023, 0.092773], "m:miner:front": [0.500977, 0.063477, 0.530273, 0.092773], "m:miner:front:active": [0.532227, 0.063477, 0.561523, 0.092773], "m:miner:top": [0.563477, 0.063477, 0.592773, 0.092773], "m:miner:top:active": [0.594727, 0.063477, 0.624023, 0.092773], "m:miner:top:active:0": [0.625977, 0.063477, 0.655273, 0.092773], "m:miner:top:active:1": [0.657227, 0.063477, 0.686523, 0.092773], "m:miner:top:active:2": [0.688477, 0.063477, 0.717773, 0.092773], "m:miner:top:active:3": [0.719727, 0.063477, 0.749023, 0.092773], "m:miner:item": [0.500977, 0.063477, 0.530273, 0.092773], "m:lv_macerator:side": [0.750977, 0.063477, 0.780273, 0.092773], "m:lv_macerator:front": [0.782227, 0.063477, 0.811523, 0.092773], "m:lv_macerator:front:active": [0.813477, 0.063477, 0.842773, 0.092773], "m:lv_macerator:top": [0.844727, 0.063477, 0.874023, 0.092773], "m:lv_macerator:top:active": [0.875977, 0.063477, 0.905273, 0.092773], "m:lv_macerator:top:active:0": [0.907227, 0.063477, 0.936523, 0.092773], "m:lv_macerator:top:active:1": [0.938477, 0.063477, 0.967773, 0.092773], "m:lv_macerator:top:active:2": [0.969727, 0.063477, 0.999023, 0.092773], "m:lv_macerator:top:active:3": [977e-6, 0.094727, 0.030273, 0.124023], "m:lv_macerator:item": [0.782227, 0.063477, 0.811523, 0.092773], "m:lv_alloy_furnace:side": [0.032227, 0.094727, 0.061523, 0.124023], "m:lv_alloy_furnace:front": [0.063477, 0.094727, 0.092773, 0.124023], "m:lv_alloy_furnace:front:active": [0.094727, 0.094727, 0.124023, 0.124023], "m:lv_alloy_furnace:top": [0.125977, 0.094727, 0.155273, 0.124023], "m:lv_alloy_furnace:item": [0.063477, 0.094727, 0.092773, 0.124023], "m:lv_bender:side": [0.157227, 0.094727, 0.186523, 0.124023], "m:lv_bender:front": [0.188477, 0.094727, 0.217773, 0.124023], "m:lv_bender:front:active": [0.219727, 0.094727, 0.249023, 0.124023], "m:lv_bender:top": [0.250977, 0.094727, 0.280273, 0.124023], "m:lv_bender:item": [0.188477, 0.094727, 0.217773, 0.124023], "m:lv_wiremill:side": [0.282227, 0.094727, 0.311523, 0.124023], "m:lv_wiremill:front": [0.313477, 0.094727, 0.342773, 0.124023], "m:lv_wiremill:front:active": [0.344727, 0.094727, 0.374023, 0.124023], "m:lv_wiremill:top": [0.375977, 0.094727, 0.405273, 0.124023], "m:lv_wiremill:top:active": [0.407227, 0.094727, 0.436523, 0.124023], "m:lv_wiremill:item": [0.313477, 0.094727, 0.342773, 0.124023], "m:lv_assembler:side": [0.438477, 0.094727, 0.467773, 0.124023], "m:lv_assembler:front": [0.469727, 0.094727, 0.499023, 0.124023], "m:lv_assembler:front:active": [0.500977, 0.094727, 0.530273, 0.124023], "m:lv_assembler:top": [0.532227, 0.094727, 0.561523, 0.124023], "m:lv_assembler:top:active": [0.563477, 0.094727, 0.592773, 0.124023], "m:lv_assembler:item": [0.469727, 0.094727, 0.499023, 0.124023], "m:lv_miner:side": [0.594727, 0.094727, 0.624023, 0.124023], "m:lv_miner:front": [0.625977, 0.094727, 0.655273, 0.124023], "m:lv_miner:front:active": [0.657227, 0.094727, 0.686523, 0.124023], "m:lv_miner:top": [0.688477, 0.094727, 0.717773, 0.124023], "m:lv_miner:top:active": [0.719727, 0.094727, 0.749023, 0.124023], "m:lv_miner:top:active:0": [0.750977, 0.094727, 0.780273, 0.124023], "m:lv_miner:top:active:1": [0.782227, 0.094727, 0.811523, 0.124023], "m:lv_miner:top:active:2": [0.813477, 0.094727, 0.842773, 0.124023], "m:lv_miner:top:active:3": [0.844727, 0.094727, 0.874023, 0.124023], "m:lv_miner:item": [0.625977, 0.094727, 0.655273, 0.124023], "m:water_pump:side": [0.875977, 0.094727, 0.905273, 0.124023], "m:water_pump:front": [0.907227, 0.094727, 0.936523, 0.124023], "m:water_pump:front:active": [0.938477, 0.094727, 0.967773, 0.124023], "m:water_pump:top": [0.969727, 0.094727, 0.999023, 0.124023], "m:water_pump:top:active": [977e-6, 0.125977, 0.030273, 0.155273], "m:water_pump:item": [0.907227, 0.094727, 0.936523, 0.124023], "m:gt_centrifuge_lv:side": [0.032227, 0.125977, 0.061523, 0.155273], "m:gt_centrifuge_lv:front": [0.063477, 0.125977, 0.092773, 0.155273], "m:gt_centrifuge_lv:front:active": [0.094727, 0.125977, 0.124023, 0.155273], "m:gt_centrifuge_lv:front:active:0": [0.125977, 0.125977, 0.155273, 0.155273], "m:gt_centrifuge_lv:front:active:1": [0.157227, 0.125977, 0.186523, 0.155273], "m:gt_centrifuge_lv:front:active:2": [0.188477, 0.125977, 0.217773, 0.155273], "m:gt_centrifuge_lv:front:active:3": [0.219727, 0.125977, 0.249023, 0.155273], "m:gt_centrifuge_lv:top": [0.250977, 0.125977, 0.280273, 0.155273], "m:gt_centrifuge_lv:top:active": [0.282227, 0.125977, 0.311523, 0.155273], "m:gt_centrifuge_lv:top:active:0": [0.313477, 0.125977, 0.342773, 0.155273], "m:gt_centrifuge_lv:top:active:1": [0.344727, 0.125977, 0.374023, 0.155273], "m:gt_centrifuge_lv:top:active:2": [0.375977, 0.125977, 0.405273, 0.155273], "m:gt_centrifuge_lv:top:active:3": [0.407227, 0.125977, 0.436523, 0.155273], "m:gt_centrifuge_lv:item": [0.063477, 0.125977, 0.092773, 0.155273], "m:gt_centrifuge_mv:side": [0.438477, 0.125977, 0.467773, 0.155273], "m:gt_centrifuge_mv:front": [0.469727, 0.125977, 0.499023, 0.155273], "m:gt_centrifuge_mv:front:active": [0.500977, 0.125977, 0.530273, 0.155273], "m:gt_centrifuge_mv:front:active:0": [0.532227, 0.125977, 0.561523, 0.155273], "m:gt_centrifuge_mv:front:active:1": [0.563477, 0.125977, 0.592773, 0.155273], "m:gt_centrifuge_mv:front:active:2": [0.594727, 0.125977, 0.624023, 0.155273], "m:gt_centrifuge_mv:front:active:3": [0.625977, 0.125977, 0.655273, 0.155273], "m:gt_centrifuge_mv:top": [0.657227, 0.125977, 0.686523, 0.155273], "m:gt_centrifuge_mv:top:active": [0.688477, 0.125977, 0.717773, 0.155273], "m:gt_centrifuge_mv:top:active:0": [0.719727, 0.125977, 0.749023, 0.155273], "m:gt_centrifuge_mv:top:active:1": [0.750977, 0.125977, 0.780273, 0.155273], "m:gt_centrifuge_mv:top:active:2": [0.782227, 0.125977, 0.811523, 0.155273], "m:gt_centrifuge_mv:top:active:3": [0.813477, 0.125977, 0.842773, 0.155273], "m:gt_centrifuge_mv:item": [0.469727, 0.125977, 0.499023, 0.155273], "m:gt_electrolyzer_lv:side": [0.844727, 0.125977, 0.874023, 0.155273], "m:gt_electrolyzer_lv:front": [0.875977, 0.125977, 0.905273, 0.155273], "m:gt_electrolyzer_lv:front:active": [0.907227, 0.125977, 0.936523, 0.155273], "m:gt_electrolyzer_lv:top": [0.938477, 0.125977, 0.967773, 0.155273], "m:gt_electrolyzer_lv:item": [0.875977, 0.125977, 0.905273, 0.155273], "m:gt_electrolyzer_mv:side": [0.969727, 0.125977, 0.999023, 0.155273], "m:gt_electrolyzer_mv:front": [977e-6, 0.157227, 0.030273, 0.186523], "m:gt_electrolyzer_mv:front:active": [0.032227, 0.157227, 0.061523, 0.186523], "m:gt_electrolyzer_mv:top": [0.063477, 0.157227, 0.092773, 0.186523], "m:gt_electrolyzer_mv:item": [977e-6, 0.157227, 0.030273, 0.186523], "m:gt_chemical_reactor_lv:side": [0.094727, 0.157227, 0.124023, 0.186523], "m:gt_chemical_reactor_lv:front": [0.125977, 0.157227, 0.155273, 0.186523], "m:gt_chemical_reactor_lv:front:active": [0.157227, 0.157227, 0.186523, 0.186523], "m:gt_chemical_reactor_lv:top": [0.188477, 0.157227, 0.217773, 0.186523], "m:gt_chemical_reactor_lv:item": [0.125977, 0.157227, 0.155273, 0.186523], "m:gt_chemical_reactor_mv:side": [0.219727, 0.157227, 0.249023, 0.186523], "m:gt_chemical_reactor_mv:front": [0.250977, 0.157227, 0.280273, 0.186523], "m:gt_chemical_reactor_mv:front:active": [0.282227, 0.157227, 0.311523, 0.186523], "m:gt_chemical_reactor_mv:top": [0.313477, 0.157227, 0.342773, 0.186523], "m:gt_chemical_reactor_mv:item": [0.250977, 0.157227, 0.280273, 0.186523], "m:gt_fluid_extractor_lv:side": [0.344727, 0.157227, 0.374023, 0.186523], "m:gt_fluid_extractor_lv:front": [0.375977, 0.157227, 0.405273, 0.186523], "m:gt_fluid_extractor_lv:front:active": [0.407227, 0.157227, 0.436523, 0.186523], "m:gt_fluid_extractor_lv:top": [0.438477, 0.157227, 0.467773, 0.186523], "m:gt_fluid_extractor_lv:top:active": [0.469727, 0.157227, 0.499023, 0.186523], "m:gt_fluid_extractor_lv:item": [0.375977, 0.157227, 0.405273, 0.186523], "m:gt_brewery_lv:side": [0.500977, 0.157227, 0.530273, 0.186523], "m:gt_brewery_lv:front": [0.532227, 0.157227, 0.561523, 0.186523], "m:gt_brewery_lv:front:active": [0.563477, 0.157227, 0.592773, 0.186523], "m:gt_brewery_lv:top": [0.594727, 0.157227, 0.624023, 0.186523], "m:gt_brewery_lv:item": [0.532227, 0.157227, 0.561523, 0.186523], "m:gt_electric_furnace_lv:side": [0.625977, 0.157227, 0.655273, 0.186523], "m:gt_electric_furnace_lv:front": [0.657227, 0.157227, 0.686523, 0.186523], "m:gt_electric_furnace_lv:front:active": [0.688477, 0.157227, 0.717773, 0.186523], "m:gt_electric_furnace_lv:top": [0.719727, 0.157227, 0.749023, 0.186523], "m:gt_electric_furnace_lv:item": [0.657227, 0.157227, 0.686523, 0.186523], "m:gt_distillery_lv:side": [0.750977, 0.157227, 0.780273, 0.186523], "m:gt_distillery_lv:front": [0.782227, 0.157227, 0.811523, 0.186523], "m:gt_distillery_lv:front:active": [0.813477, 0.157227, 0.842773, 0.186523], "m:gt_distillery_lv:top": [0.844727, 0.157227, 0.874023, 0.186523], "m:gt_distillery_lv:item": [0.782227, 0.157227, 0.811523, 0.186523], "m:gt_fluid_canner_lv:side": [0.875977, 0.157227, 0.905273, 0.186523], "m:gt_fluid_canner_lv:front": [0.907227, 0.157227, 0.936523, 0.186523], "m:gt_fluid_canner_lv:front:active": [0.938477, 0.157227, 0.967773, 0.186523], "m:gt_fluid_canner_lv:top": [0.969727, 0.157227, 0.999023, 0.186523], "m:gt_fluid_canner_lv:item": [0.907227, 0.157227, 0.936523, 0.186523], "m:gt_canner_lv:side": [977e-6, 0.188477, 0.030273, 0.217773], "m:gt_canner_lv:front": [0.032227, 0.188477, 0.061523, 0.217773], "m:gt_canner_lv:front:active": [0.063477, 0.188477, 0.092773, 0.217773], "m:gt_canner_lv:top": [0.094727, 0.188477, 0.124023, 0.217773], "m:gt_canner_lv:item": [0.032227, 0.188477, 0.061523, 0.217773], "m:gt_pump_lv:side": [0.125977, 0.188477, 0.155273, 0.217773], "m:gt_pump_lv:front": [0.157227, 0.188477, 0.186523, 0.217773], "m:gt_pump_lv:front:active": [0.188477, 0.188477, 0.217773, 0.217773], "m:gt_pump_lv:top": [0.219727, 0.188477, 0.249023, 0.217773], "m:gt_pump_lv:top:active": [0.250977, 0.188477, 0.280273, 0.217773], "m:gt_pump_lv:item": [0.157227, 0.188477, 0.186523, 0.217773], "m:gt_circuit_assembler_lv:side": [0.282227, 0.188477, 0.311523, 0.217773], "m:gt_circuit_assembler_lv:front": [0.313477, 0.188477, 0.342773, 0.217773], "m:gt_circuit_assembler_lv:front:active": [0.344727, 0.188477, 0.374023, 0.217773], "m:gt_circuit_assembler_lv:top": [0.375977, 0.188477, 0.405273, 0.217773], "m:gt_circuit_assembler_lv:top:active": [0.407227, 0.188477, 0.436523, 0.217773], "m:gt_circuit_assembler_lv:item": [0.313477, 0.188477, 0.342773, 0.217773], "m:gt_polarizer_lv:side": [0.438477, 0.188477, 0.467773, 0.217773], "m:gt_polarizer_lv:front": [0.469727, 0.188477, 0.499023, 0.217773], "m:gt_polarizer_lv:front:active": [0.500977, 0.188477, 0.530273, 0.217773], "m:gt_polarizer_lv:top": [0.532227, 0.188477, 0.561523, 0.217773], "m:gt_polarizer_lv:top:active": [0.563477, 0.188477, 0.592773, 0.217773], "m:gt_polarizer_lv:item": [0.469727, 0.188477, 0.499023, 0.217773], "m:gt_extruder_mv:side": [0.594727, 0.188477, 0.624023, 0.217773], "m:gt_extruder_mv:front": [0.625977, 0.188477, 0.655273, 0.217773], "m:gt_extruder_mv:front:active": [0.657227, 0.188477, 0.686523, 0.217773], "m:gt_extruder_mv:top": [0.688477, 0.188477, 0.717773, 0.217773], "m:gt_extruder_mv:top:active": [0.719727, 0.188477, 0.749023, 0.217773], "m:gt_extruder_mv:item": [0.625977, 0.188477, 0.655273, 0.217773], "m:gt_lathe_lv:side": [0.750977, 0.188477, 0.780273, 0.217773], "m:gt_lathe_lv:front": [0.782227, 0.188477, 0.811523, 0.217773], "m:gt_lathe_lv:front:active": [0.813477, 0.188477, 0.842773, 0.217773], "m:gt_lathe_lv:top": [0.844727, 0.188477, 0.874023, 0.217773], "m:gt_lathe_lv:item": [0.782227, 0.188477, 0.811523, 0.217773], "m:gt_ore_washer_lv:side": [0.875977, 0.188477, 0.905273, 0.217773], "m:gt_ore_washer_lv:front": [0.907227, 0.188477, 0.936523, 0.217773], "m:gt_ore_washer_lv:front:active": [0.938477, 0.188477, 0.967773, 0.217773], "m:gt_ore_washer_lv:top": [0.969727, 0.188477, 0.999023, 0.217773], "m:gt_ore_washer_lv:item": [0.907227, 0.188477, 0.936523, 0.217773], "m:gt_forge_hammer_lv:side": [977e-6, 0.219727, 0.030273, 0.249023], "m:gt_forge_hammer_lv:front": [0.032227, 0.219727, 0.061523, 0.249023], "m:gt_forge_hammer_lv:front:active": [0.063477, 0.219727, 0.092773, 0.249023], "m:gt_forge_hammer_lv:top": [0.094727, 0.219727, 0.124023, 0.249023], "m:gt_forge_hammer_lv:item": [0.032227, 0.219727, 0.061523, 0.249023], "m:gt_assembler_mv:side": [0.125977, 0.219727, 0.155273, 0.249023], "m:gt_assembler_mv:front": [0.157227, 0.219727, 0.186523, 0.249023], "m:gt_assembler_mv:front:active": [0.188477, 0.219727, 0.217773, 0.249023], "m:gt_assembler_mv:top": [0.219727, 0.219727, 0.249023, 0.249023], "m:gt_assembler_mv:top:active": [0.250977, 0.219727, 0.280273, 0.249023], "m:gt_assembler_mv:item": [0.157227, 0.219727, 0.186523, 0.249023], "m:gt_assembler_hv:side": [0.282227, 0.219727, 0.311523, 0.249023], "m:gt_assembler_hv:front": [0.313477, 0.219727, 0.342773, 0.249023], "m:gt_assembler_hv:front:active": [0.344727, 0.219727, 0.374023, 0.249023], "m:gt_assembler_hv:top": [0.375977, 0.219727, 0.405273, 0.249023], "m:gt_assembler_hv:top:active": [0.407227, 0.219727, 0.436523, 0.249023], "m:gt_assembler_hv:item": [0.313477, 0.219727, 0.342773, 0.249023], "m:gt_mixer_lv:side": [0.438477, 0.219727, 0.467773, 0.249023], "m:gt_mixer_lv:front": [0.469727, 0.219727, 0.499023, 0.249023], "m:gt_mixer_lv:front:active": [0.500977, 0.219727, 0.530273, 0.249023], "m:gt_mixer_lv:front:active:0": [0.532227, 0.219727, 0.561523, 0.249023], "m:gt_mixer_lv:front:active:1": [0.563477, 0.219727, 0.592773, 0.249023], "m:gt_mixer_lv:front:active:2": [0.594727, 0.219727, 0.624023, 0.249023], "m:gt_mixer_lv:front:active:3": [0.625977, 0.219727, 0.655273, 0.249023], "m:gt_mixer_lv:top": [0.657227, 0.219727, 0.686523, 0.249023], "m:gt_mixer_lv:top:active": [0.688477, 0.219727, 0.717773, 0.249023], "m:gt_mixer_lv:top:active:0": [0.719727, 0.219727, 0.749023, 0.249023], "m:gt_mixer_lv:top:active:1": [0.750977, 0.219727, 0.780273, 0.249023], "m:gt_mixer_lv:top:active:2": [0.782227, 0.219727, 0.811523, 0.249023], "m:gt_mixer_lv:top:active:3": [0.813477, 0.219727, 0.842773, 0.249023], "m:gt_mixer_lv:item": [0.469727, 0.219727, 0.499023, 0.249023], "m:gt_mixer_mv:side": [0.844727, 0.219727, 0.874023, 0.249023], "m:gt_mixer_mv:front": [0.875977, 0.219727, 0.905273, 0.249023], "m:gt_mixer_mv:front:active": [0.907227, 0.219727, 0.936523, 0.249023], "m:gt_mixer_mv:front:active:0": [0.938477, 0.219727, 0.967773, 0.249023], "m:gt_mixer_mv:front:active:1": [0.969727, 0.219727, 0.999023, 0.249023], "m:gt_mixer_mv:front:active:2": [977e-6, 0.250977, 0.030273, 0.280273], "m:gt_mixer_mv:front:active:3": [0.032227, 0.250977, 0.061523, 0.280273], "m:gt_mixer_mv:top": [0.063477, 0.250977, 0.092773, 0.280273], "m:gt_mixer_mv:top:active": [0.094727, 0.250977, 0.124023, 0.280273], "m:gt_mixer_mv:top:active:0": [0.125977, 0.250977, 0.155273, 0.280273], "m:gt_mixer_mv:top:active:1": [0.157227, 0.250977, 0.186523, 0.280273], "m:gt_mixer_mv:top:active:2": [0.188477, 0.250977, 0.217773, 0.280273], "m:gt_mixer_mv:top:active:3": [0.219727, 0.250977, 0.249023, 0.280273], "m:gt_mixer_mv:item": [0.875977, 0.219727, 0.905273, 0.249023], "m:gt_sifter_lv:side": [0.250977, 0.250977, 0.280273, 0.280273], "m:gt_sifter_lv:front": [0.282227, 0.250977, 0.311523, 0.280273], "m:gt_sifter_lv:front:active": [0.313477, 0.250977, 0.342773, 0.280273], "m:gt_sifter_lv:front:active:0": [0.344727, 0.250977, 0.374023, 0.280273], "m:gt_sifter_lv:front:active:1": [0.375977, 0.250977, 0.405273, 0.280273], "m:gt_sifter_lv:front:active:2": [0.407227, 0.250977, 0.436523, 0.280273], "m:gt_sifter_lv:front:active:3": [0.438477, 0.250977, 0.467773, 0.280273], "m:gt_sifter_lv:top": [0.469727, 0.250977, 0.499023, 0.280273], "m:gt_sifter_lv:top:active": [0.500977, 0.250977, 0.530273, 0.280273], "m:gt_sifter_lv:item": [0.282227, 0.250977, 0.311523, 0.280273], "m:gt_cutter_lv:side": [0.532227, 0.250977, 0.561523, 0.280273], "m:gt_cutter_lv:front": [0.563477, 0.250977, 0.592773, 0.280273], "m:gt_cutter_lv:front:active": [0.594727, 0.250977, 0.624023, 0.280273], "m:gt_cutter_lv:top": [0.625977, 0.250977, 0.655273, 0.280273], "m:gt_cutter_lv:item": [0.563477, 0.250977, 0.592773, 0.280273], "m:gt_cutter_mv:side": [0.657227, 0.250977, 0.686523, 0.280273], "m:gt_cutter_mv:front": [0.688477, 0.250977, 0.717773, 0.280273], "m:gt_cutter_mv:front:active": [0.719727, 0.250977, 0.749023, 0.280273], "m:gt_cutter_mv:top": [0.750977, 0.250977, 0.780273, 0.280273], "m:gt_cutter_mv:item": [0.688477, 0.250977, 0.717773, 0.280273], "m:gt_laser_engraver_lv:side": [0.782227, 0.250977, 0.811523, 0.280273], "m:gt_laser_engraver_lv:front": [0.813477, 0.250977, 0.842773, 0.280273], "m:gt_laser_engraver_lv:front:active": [0.844727, 0.250977, 0.874023, 0.280273], "m:gt_laser_engraver_lv:front:active:0": [0.875977, 0.250977, 0.905273, 0.280273], "m:gt_laser_engraver_lv:front:active:1": [0.907227, 0.250977, 0.936523, 0.280273], "m:gt_laser_engraver_lv:front:active:2": [0.938477, 0.250977, 0.967773, 0.280273], "m:gt_laser_engraver_lv:front:active:3": [0.969727, 0.250977, 0.999023, 0.280273], "m:gt_laser_engraver_lv:top": [977e-6, 0.282227, 0.030273, 0.311523], "m:gt_laser_engraver_lv:item": [0.813477, 0.250977, 0.842773, 0.280273], "m:gt_laser_engraver_mv:side": [0.032227, 0.282227, 0.061523, 0.311523], "m:gt_laser_engraver_mv:front": [0.063477, 0.282227, 0.092773, 0.311523], "m:gt_laser_engraver_mv:front:active": [0.094727, 0.282227, 0.124023, 0.311523], "m:gt_laser_engraver_mv:front:active:0": [0.125977, 0.282227, 0.155273, 0.311523], "m:gt_laser_engraver_mv:front:active:1": [0.157227, 0.282227, 0.186523, 0.311523], "m:gt_laser_engraver_mv:front:active:2": [0.188477, 0.282227, 0.217773, 0.311523], "m:gt_laser_engraver_mv:front:active:3": [0.219727, 0.282227, 0.249023, 0.311523], "m:gt_laser_engraver_mv:top": [0.250977, 0.282227, 0.280273, 0.311523], "m:gt_laser_engraver_mv:item": [0.063477, 0.282227, 0.092773, 0.311523], "m:gt_chemical_bath_mv:side": [0.282227, 0.282227, 0.311523, 0.311523], "m:gt_chemical_bath_mv:front": [0.313477, 0.282227, 0.342773, 0.311523], "m:gt_chemical_bath_mv:front:active": [0.344727, 0.282227, 0.374023, 0.311523], "m:gt_chemical_bath_mv:top": [0.375977, 0.282227, 0.405273, 0.311523], "m:gt_chemical_bath_mv:item": [0.313477, 0.282227, 0.342773, 0.311523], "m:gt_compressor_lv:side": [0.407227, 0.282227, 0.436523, 0.311523], "m:gt_compressor_lv:front": [0.438477, 0.282227, 0.467773, 0.311523], "m:gt_compressor_lv:front:active": [0.469727, 0.282227, 0.499023, 0.311523], "m:gt_compressor_lv:top": [0.500977, 0.282227, 0.530273, 0.311523], "m:gt_compressor_lv:top:active": [0.532227, 0.282227, 0.561523, 0.311523], "m:gt_compressor_lv:item": [0.438477, 0.282227, 0.467773, 0.311523], "m:gt_fluid_solidifier_lv:side": [0.563477, 0.282227, 0.592773, 0.311523], "m:gt_fluid_solidifier_lv:front": [0.594727, 0.282227, 0.624023, 0.311523], "m:gt_fluid_solidifier_lv:front:active": [0.625977, 0.282227, 0.655273, 0.311523], "m:gt_fluid_solidifier_lv:top": [0.657227, 0.282227, 0.686523, 0.311523], "m:gt_fluid_solidifier_lv:item": [0.594727, 0.282227, 0.624023, 0.311523], "m:gt_forming_press_lv:side": [0.688477, 0.282227, 0.717773, 0.311523], "m:gt_forming_press_lv:front": [0.719727, 0.282227, 0.749023, 0.311523], "m:gt_forming_press_lv:front:active": [0.750977, 0.282227, 0.780273, 0.311523], "m:gt_forming_press_lv:top": [0.782227, 0.282227, 0.811523, 0.311523], "m:gt_forming_press_lv:top:active": [0.813477, 0.282227, 0.842773, 0.311523], "m:gt_forming_press_lv:item": [0.719727, 0.282227, 0.749023, 0.311523], "m:steam_boiler:side": [0.844727, 0.282227, 0.874023, 0.311523], "m:steam_boiler:front": [0.875977, 0.282227, 0.905273, 0.311523], "m:steam_boiler:front:active": [0.907227, 0.282227, 0.936523, 0.311523], "m:steam_boiler:front:active:0": [0.938477, 0.282227, 0.967773, 0.311523], "m:steam_boiler:front:active:1": [0.969727, 0.282227, 0.999023, 0.311523], "m:steam_boiler:front:active:2": [977e-6, 0.313477, 0.030273, 0.342773], "m:steam_boiler:front:active:3": [0.032227, 0.313477, 0.061523, 0.342773], "m:steam_boiler:top": [0.063477, 0.313477, 0.092773, 0.342773], "m:steam_boiler:item": [0.875977, 0.282227, 0.905273, 0.311523], "m:gt_hp_solar:side": [0.094727, 0.313477, 0.124023, 0.342773], "m:gt_hp_solar:front": [0.125977, 0.313477, 0.155273, 0.342773], "m:gt_hp_solar:top": [0.157227, 0.313477, 0.186523, 0.342773], "m:gt_hp_solar:item": [0.125977, 0.313477, 0.155273, 0.342773], "m:steam_turbine:side": [0.188477, 0.313477, 0.217773, 0.342773], "m:steam_turbine:front": [0.219727, 0.313477, 0.249023, 0.342773], "m:steam_turbine:front:active": [0.250977, 0.313477, 0.280273, 0.342773], "m:steam_turbine:front:active:0": [0.282227, 0.313477, 0.311523, 0.342773], "m:steam_turbine:front:active:1": [0.313477, 0.313477, 0.342773, 0.342773], "m:steam_turbine:front:active:2": [0.344727, 0.313477, 0.374023, 0.342773], "m:steam_turbine:front:active:3": [0.375977, 0.313477, 0.405273, 0.342773], "m:steam_turbine:top": [0.407227, 0.313477, 0.436523, 0.342773], "m:steam_turbine:item": [0.219727, 0.313477, 0.249023, 0.342773], "m:gt_steam_turbine_mv:side": [0.438477, 0.313477, 0.467773, 0.342773], "m:gt_steam_turbine_mv:front": [0.469727, 0.313477, 0.499023, 0.342773], "m:gt_steam_turbine_mv:front:active": [0.500977, 0.313477, 0.530273, 0.342773], "m:gt_steam_turbine_mv:front:active:0": [0.532227, 0.313477, 0.561523, 0.342773], "m:gt_steam_turbine_mv:front:active:1": [0.563477, 0.313477, 0.592773, 0.342773], "m:gt_steam_turbine_mv:front:active:2": [0.594727, 0.313477, 0.624023, 0.342773], "m:gt_steam_turbine_mv:front:active:3": [0.625977, 0.313477, 0.655273, 0.342773], "m:gt_steam_turbine_mv:top": [0.657227, 0.313477, 0.686523, 0.342773], "m:gt_steam_turbine_mv:item": [0.469727, 0.313477, 0.499023, 0.342773], "m:gt_diesel_lv:side": [0.688477, 0.313477, 0.717773, 0.342773], "m:gt_diesel_lv:front": [0.719727, 0.313477, 0.749023, 0.342773], "m:gt_diesel_lv:front:active": [0.750977, 0.313477, 0.780273, 0.342773], "m:gt_diesel_lv:front:active:0": [0.782227, 0.313477, 0.811523, 0.342773], "m:gt_diesel_lv:front:active:1": [0.813477, 0.313477, 0.842773, 0.342773], "m:gt_diesel_lv:front:active:2": [0.844727, 0.313477, 0.874023, 0.342773], "m:gt_diesel_lv:front:active:3": [0.875977, 0.313477, 0.905273, 0.342773], "m:gt_diesel_lv:top": [0.907227, 0.313477, 0.936523, 0.342773], "m:gt_diesel_lv:top:active": [0.938477, 0.313477, 0.967773, 0.342773], "m:gt_diesel_lv:top:active:0": [0.969727, 0.313477, 0.999023, 0.342773], "m:gt_diesel_lv:top:active:1": [977e-6, 0.344727, 0.030273, 0.374023], "m:gt_diesel_lv:top:active:2": [0.032227, 0.344727, 0.061523, 0.374023], "m:gt_diesel_lv:top:active:3": [0.063477, 0.344727, 0.092773, 0.374023], "m:gt_diesel_lv:item": [0.719727, 0.313477, 0.749023, 0.342773], "m:gt_diesel_mv:side": [0.094727, 0.344727, 0.124023, 0.374023], "m:gt_diesel_mv:front": [0.125977, 0.344727, 0.155273, 0.374023], "m:gt_diesel_mv:front:active": [0.157227, 0.344727, 0.186523, 0.374023], "m:gt_diesel_mv:front:active:0": [0.188477, 0.344727, 0.217773, 0.374023], "m:gt_diesel_mv:front:active:1": [0.219727, 0.344727, 0.249023, 0.374023], "m:gt_diesel_mv:front:active:2": [0.250977, 0.344727, 0.280273, 0.374023], "m:gt_diesel_mv:front:active:3": [0.282227, 0.344727, 0.311523, 0.374023], "m:gt_diesel_mv:top": [0.313477, 0.344727, 0.342773, 0.374023], "m:gt_diesel_mv:top:active": [0.344727, 0.344727, 0.374023, 0.374023], "m:gt_diesel_mv:top:active:0": [0.375977, 0.344727, 0.405273, 0.374023], "m:gt_diesel_mv:top:active:1": [0.407227, 0.344727, 0.436523, 0.374023], "m:gt_diesel_mv:top:active:2": [0.438477, 0.344727, 0.467773, 0.374023], "m:gt_diesel_mv:top:active:3": [0.469727, 0.344727, 0.499023, 0.374023], "m:gt_diesel_mv:item": [0.125977, 0.344727, 0.155273, 0.374023], "m:gt_diesel_hv:side": [0.500977, 0.344727, 0.530273, 0.374023], "m:gt_diesel_hv:front": [0.532227, 0.344727, 0.561523, 0.374023], "m:gt_diesel_hv:front:active": [0.563477, 0.344727, 0.592773, 0.374023], "m:gt_diesel_hv:front:active:0": [0.594727, 0.344727, 0.624023, 0.374023], "m:gt_diesel_hv:front:active:1": [0.625977, 0.344727, 0.655273, 0.374023], "m:gt_diesel_hv:front:active:2": [0.657227, 0.344727, 0.686523, 0.374023], "m:gt_diesel_hv:front:active:3": [0.688477, 0.344727, 0.717773, 0.374023], "m:gt_diesel_hv:top": [0.719727, 0.344727, 0.749023, 0.374023], "m:gt_diesel_hv:top:active": [0.750977, 0.344727, 0.780273, 0.374023], "m:gt_diesel_hv:top:active:0": [0.782227, 0.344727, 0.811523, 0.374023], "m:gt_diesel_hv:top:active:1": [0.813477, 0.344727, 0.842773, 0.374023], "m:gt_diesel_hv:top:active:2": [0.844727, 0.344727, 0.874023, 0.374023], "m:gt_diesel_hv:top:active:3": [0.875977, 0.344727, 0.905273, 0.374023], "m:gt_diesel_hv:item": [0.532227, 0.344727, 0.561523, 0.374023], "m:gt_gas_turbine_mv:side": [0.907227, 0.344727, 0.936523, 0.374023], "m:gt_gas_turbine_mv:front": [0.938477, 0.344727, 0.967773, 0.374023], "m:gt_gas_turbine_mv:front:active": [0.969727, 0.344727, 0.999023, 0.374023], "m:gt_gas_turbine_mv:front:active:0": [977e-6, 0.375977, 0.030273, 0.405273], "m:gt_gas_turbine_mv:front:active:1": [0.032227, 0.375977, 0.061523, 0.405273], "m:gt_gas_turbine_mv:front:active:2": [0.063477, 0.375977, 0.092773, 0.405273], "m:gt_gas_turbine_mv:front:active:3": [0.094727, 0.375977, 0.124023, 0.405273], "m:gt_gas_turbine_mv:top": [0.125977, 0.375977, 0.155273, 0.405273], "m:gt_gas_turbine_mv:item": [0.938477, 0.344727, 0.967773, 0.374023], "m:chest:side": [0.157227, 0.375977, 0.186523, 0.405273], "m:chest:front": [0.188477, 0.375977, 0.217773, 0.405273], "m:chest:top": [0.219727, 0.375977, 0.249023, 0.405273], "m:chest:item": [0.188477, 0.375977, 0.217773, 0.405273], "m:battery_buffer:side": [0.250977, 0.375977, 0.280273, 0.405273], "m:battery_buffer:front": [0.282227, 0.375977, 0.311523, 0.405273], "m:battery_buffer:top": [0.313477, 0.375977, 0.342773, 0.405273], "m:battery_buffer:item": [0.282227, 0.375977, 0.311523, 0.405273], "m:gt_battery_mv:side": [0.344727, 0.375977, 0.374023, 0.405273], "m:gt_battery_mv:front": [0.375977, 0.375977, 0.405273, 0.405273], "m:gt_battery_mv:top": [0.407227, 0.375977, 0.436523, 0.405273], "m:gt_battery_mv:item": [0.375977, 0.375977, 0.405273, 0.405273], "m:gt_transformer_mvlv:side": [0.438477, 0.375977, 0.467773, 0.405273], "m:gt_transformer_mvlv:front": [0.469727, 0.375977, 0.499023, 0.405273], "m:gt_transformer_mvlv:top": [0.500977, 0.375977, 0.530273, 0.405273], "m:gt_transformer_mvlv:item": [0.469727, 0.375977, 0.499023, 0.405273], "m:gt_tank:side": [0.532227, 0.375977, 0.561523, 0.405273], "m:gt_tank:front": [0.563477, 0.375977, 0.592773, 0.405273], "m:gt_tank:top": [0.594727, 0.375977, 0.624023, 0.405273], "m:gt_tank:item": [0.563477, 0.375977, 0.592773, 0.405273], "m:gt_drawer:side": [0.625977, 0.375977, 0.655273, 0.405273], "m:gt_drawer:front": [0.657227, 0.375977, 0.686523, 0.405273], "m:gt_drawer:top": [0.688477, 0.375977, 0.717773, 0.405273], "m:gt_drawer:item": [0.657227, 0.375977, 0.686523, 0.405273], "m:stone_furnace:side": [0.719727, 0.375977, 0.749023, 0.405273], "m:stone_furnace:front": [0.750977, 0.375977, 0.780273, 0.405273], "m:stone_furnace:front:active": [0.782227, 0.375977, 0.811523, 0.405273], "m:stone_furnace:top": [0.813477, 0.375977, 0.842773, 0.405273], "m:stone_furnace:item": [0.750977, 0.375977, 0.780273, 0.405273], "m:mc_bench:side": [0.844727, 0.375977, 0.874023, 0.405273], "m:mc_bench:front": [0.875977, 0.375977, 0.905273, 0.405273], "m:mc_bench:top": [0.907227, 0.375977, 0.936523, 0.405273], "m:mc_bench:item": [0.875977, 0.375977, 0.905273, 0.405273], "m:mc_nether_portal:side": [0.938477, 0.375977, 0.967773, 0.405273], "m:mc_nether_portal:front": [0.969727, 0.375977, 0.999023, 0.405273], "m:mc_nether_portal:top": [977e-6, 0.407227, 0.030273, 0.436523], "m:mc_nether_portal:item": [0.969727, 0.375977, 0.999023, 0.405273], "m:mc_garden_portal:side": [0.032227, 0.407227, 0.061523, 0.436523], "m:mc_garden_portal:front": [0.063477, 0.407227, 0.092773, 0.436523], "m:mc_garden_portal:top": [0.094727, 0.407227, 0.124023, 0.436523], "m:mc_garden_portal:item": [0.063477, 0.407227, 0.092773, 0.436523], "m:mc_drawer_1:side": [0.125977, 0.407227, 0.155273, 0.436523], "m:mc_drawer_1:front": [0.157227, 0.407227, 0.186523, 0.436523], "m:mc_drawer_1:top": [0.188477, 0.407227, 0.217773, 0.436523], "m:mc_drawer_1:item": [0.157227, 0.407227, 0.186523, 0.436523], "m:mc_drawer_2:side": [0.219727, 0.407227, 0.249023, 0.436523], "m:mc_drawer_2:front": [0.250977, 0.407227, 0.280273, 0.436523], "m:mc_drawer_2:top": [0.282227, 0.407227, 0.311523, 0.436523], "m:mc_drawer_2:item": [0.250977, 0.407227, 0.280273, 0.436523], "m:mc_drawer_4:side": [0.313477, 0.407227, 0.342773, 0.436523], "m:mc_drawer_4:front": [0.344727, 0.407227, 0.374023, 0.436523], "m:mc_drawer_4:top": [0.375977, 0.407227, 0.405273, 0.436523], "m:mc_drawer_4:item": [0.344727, 0.407227, 0.374023, 0.436523], "m:mc_gold_tank:side": [0.407227, 0.407227, 0.436523, 0.436523], "m:mc_gold_tank:front": [0.438477, 0.407227, 0.467773, 0.436523], "m:mc_gold_tank:top": [0.469727, 0.407227, 0.499023, 0.436523], "m:mc_gold_tank:item": [0.438477, 0.407227, 0.467773, 0.436523], "m:mc_glass_tank:side": [0.500977, 0.407227, 0.530273, 0.436523], "m:mc_glass_tank:front": [0.532227, 0.407227, 0.561523, 0.436523], "m:mc_glass_tank:top": [0.563477, 0.407227, 0.592773, 0.436523], "m:mc_glass_tank:item": [0.532227, 0.407227, 0.561523, 0.436523], "m:mc_cauldron:side": [0.594727, 0.407227, 0.624023, 0.436523], "m:mc_cauldron:front": [0.625977, 0.407227, 0.655273, 0.436523], "m:mc_cauldron:top": [0.657227, 0.407227, 0.686523, 0.436523], "m:mc_cauldron:item": [0.625977, 0.407227, 0.655273, 0.436523], "m:mc_trash_item:side": [0.688477, 0.407227, 0.717773, 0.436523], "m:mc_trash_item:front": [0.719727, 0.407227, 0.749023, 0.436523], "m:mc_trash_item:top": [0.750977, 0.407227, 0.780273, 0.436523], "m:mc_trash_item:item": [0.719727, 0.407227, 0.749023, 0.436523], "m:mc_trash_fluid:side": [0.782227, 0.407227, 0.811523, 0.436523], "m:mc_trash_fluid:front": [0.813477, 0.407227, 0.842773, 0.436523], "m:mc_trash_fluid:top": [0.844727, 0.407227, 0.874023, 0.436523], "m:mc_trash_fluid:item": [0.813477, 0.407227, 0.842773, 0.436523], "m:mc_beehouse:side": [0.875977, 0.407227, 0.905273, 0.436523], "m:mc_beehouse:front": [0.907227, 0.407227, 0.936523, 0.436523], "m:mc_beehouse:top": [0.938477, 0.407227, 0.967773, 0.436523], "m:mc_beehouse:item": [0.907227, 0.407227, 0.936523, 0.436523], "m:mc_pattern_chest:side": [0.969727, 0.407227, 0.999023, 0.436523], "m:mc_pattern_chest:front": [977e-6, 0.438477, 0.030273, 0.467773], "m:mc_pattern_chest:top": [0.032227, 0.438477, 0.061523, 0.467773], "m:mc_pattern_chest:item": [977e-6, 0.438477, 0.030273, 0.467773], "m:mc_tinker_table:side": [0.063477, 0.438477, 0.092773, 0.467773], "m:mc_tinker_table:front": [0.094727, 0.438477, 0.124023, 0.467773], "m:mc_tinker_table:top": [0.125977, 0.438477, 0.155273, 0.467773], "m:mc_tinker_table:item": [0.094727, 0.438477, 0.124023, 0.467773], "mb:brick_blast_furnace:body": [0.157227, 0.438477, 0.186523, 0.467773], "mb:brick_blast_furnace:ctrl": [0.188477, 0.438477, 0.217773, 0.467773], "mb:brick_blast_furnace:ctrl:active": [0.219727, 0.438477, 0.249023, 0.467773], "mb:coke_oven:body": [0.250977, 0.438477, 0.280273, 0.467773], "mb:coke_oven:ctrl": [0.282227, 0.438477, 0.311523, 0.467773], "mb:coke_oven:ctrl:active": [0.313477, 0.438477, 0.342773, 0.467773], "mb:gt_ebf:body": [0.344727, 0.438477, 0.374023, 0.467773], "mb:gt_ebf:ctrl": [0.375977, 0.438477, 0.405273, 0.467773], "mb:gt_ebf:ctrl:active": [0.407227, 0.438477, 0.436523, 0.467773], "mb:gt_ebf:coil": [0.438477, 0.438477, 0.467773, 0.467773], "mb:gt_cleanroom:body": [0.469727, 0.438477, 0.499023, 0.467773], "mb:gt_cleanroom:ctrl": [0.500977, 0.438477, 0.530273, 0.467773], "mb:gt_steam_grinder:body": [0.532227, 0.438477, 0.561523, 0.467773], "mb:gt_steam_grinder:ctrl": [0.563477, 0.438477, 0.592773, 0.467773], "mb:gt_steam_grinder:ctrl:active": [0.594727, 0.438477, 0.624023, 0.467773], "mb:gt_rc_tank:body": [0.625977, 0.438477, 0.655273, 0.467773], "mb:gt_rc_tank:ctrl": [0.657227, 0.438477, 0.686523, 0.467773], "mb:mc_smeltery:body": [0.688477, 0.438477, 0.717773, 0.467773], "mb:mc_smeltery:ctrl": [0.719727, 0.438477, 0.749023, 0.467773], "mb:mc_smeltery:ctrl:active": [0.750977, 0.438477, 0.780273, 0.467773], "vanilla:dchest_front_l": [0.782227, 0.438477, 0.811523, 0.467773], "vanilla:dchest_front_r": [0.813477, 0.438477, 0.842773, 0.467773], "vanilla:dchest_top_l": [0.844727, 0.438477, 0.874023, 0.467773], "vanilla:dchest_top_r": [0.875977, 0.438477, 0.905273, 0.467773], "vanilla:chest_side": [0.907227, 0.438477, 0.936523, 0.467773], "pipe:item": [0.938477, 0.438477, 0.967773, 0.467773], "pipe:fluid": [0.969727, 0.438477, 0.999023, 0.467773], "pipe:power": [977e-6, 0.469727, 0.030273, 0.499023] }
+    usedSlots: 484,
+    uv: { "__white": [977e-6, 977e-6, 0.030273, 0.030273], "platform_tile": [0.032227, 977e-6, 0.061523, 0.030273], "bbf_chimney": [0.063477, 977e-6, 0.092773, 0.030273], "bbf_chimney_active": [0.094727, 977e-6, 0.124023, 0.030273], "casing:ulv:side": [0.125977, 977e-6, 0.155273, 0.030273], "casing:ulv:top": [0.157227, 977e-6, 0.186523, 0.030273], "casing:bronze:side": [0.188477, 977e-6, 0.217773, 0.030273], "casing:bronze:top": [0.219727, 977e-6, 0.249023, 0.030273], "casing:bronze_bricks:side": [0.250977, 977e-6, 0.280273, 0.030273], "casing:bronze_bricks:top": [0.282227, 977e-6, 0.311523, 0.030273], "casing:steel:side": [0.313477, 977e-6, 0.342773, 0.030273], "casing:steel:top": [0.344727, 977e-6, 0.374023, 0.030273], "casing:lv:side": [0.375977, 977e-6, 0.405273, 0.030273], "casing:lv:top": [0.407227, 977e-6, 0.436523, 0.030273], "casing:mv:side": [0.438477, 977e-6, 0.467773, 0.030273], "casing:mv:top": [0.469727, 977e-6, 0.499023, 0.030273], "casing:hv:side": [0.500977, 977e-6, 0.530273, 0.030273], "casing:hv:top": [0.532227, 977e-6, 0.561523, 0.030273], "casing:solid_steel:side": [0.563477, 977e-6, 0.592773, 0.030273], "casing:solid_steel:top": [0.594727, 977e-6, 0.624023, 0.030273], "casing:tank:side": [0.625977, 977e-6, 0.655273, 0.030273], "casing:tank:top": [0.657227, 977e-6, 0.686523, 0.030273], "casing:plascrete:side": [0.688477, 977e-6, 0.717773, 0.030273], "casing:plascrete:top": [0.719727, 977e-6, 0.749023, 0.030273], "casing:bronze_plated:side": [0.750977, 977e-6, 0.780273, 0.030273], "casing:bronze_plated:top": [0.782227, 977e-6, 0.811523, 0.030273], "casing:mc_chest:side": [0.813477, 977e-6, 0.842773, 0.030273], "casing:mc_chest:top": [0.844727, 977e-6, 0.874023, 0.030273], "casing:mc_furnace:side": [0.875977, 977e-6, 0.905273, 0.030273], "casing:mc_furnace:top": [0.907227, 977e-6, 0.936523, 0.030273], "casing:mc_bench:side": [0.938477, 977e-6, 0.967773, 0.030273], "casing:mc_bench:top": [0.969727, 977e-6, 0.999023, 0.030273], "casing:mc_obsidian:side": [977e-6, 0.032227, 0.030273, 0.061523], "casing:mc_obsidian:top": [0.032227, 0.032227, 0.061523, 0.061523], "casing:mc_garden_portal:side": [0.063477, 0.032227, 0.092773, 0.061523], "casing:mc_garden_portal:top": [0.094727, 0.032227, 0.124023, 0.061523], "casing:mc_drawer:side": [0.125977, 0.032227, 0.155273, 0.061523], "casing:mc_drawer:top": [0.157227, 0.032227, 0.186523, 0.061523], "casing:mc_gold_tank:side": [0.188477, 0.032227, 0.217773, 0.061523], "casing:mc_gold_tank:top": [0.219727, 0.032227, 0.249023, 0.061523], "casing:mc_glass_tank:side": [0.250977, 0.032227, 0.280273, 0.061523], "casing:mc_glass_tank:top": [0.282227, 0.032227, 0.311523, 0.061523], "casing:mc_cauldron:side": [0.313477, 0.032227, 0.342773, 0.061523], "casing:mc_cauldron:top": [0.344727, 0.032227, 0.374023, 0.061523], "casing:mc_trash_item:side": [0.375977, 0.032227, 0.405273, 0.061523], "casing:mc_trash_item:top": [0.407227, 0.032227, 0.436523, 0.061523], "casing:mc_trash_fluid:side": [0.438477, 0.032227, 0.467773, 0.061523], "casing:mc_trash_fluid:top": [0.469727, 0.032227, 0.499023, 0.061523], "casing:mc_beehouse:side": [0.500977, 0.032227, 0.530273, 0.061523], "casing:mc_beehouse:top": [0.532227, 0.032227, 0.561523, 0.061523], "casing:mc_oak:side": [0.563477, 0.032227, 0.592773, 0.061523], "casing:mc_oak:top": [0.594727, 0.032227, 0.624023, 0.061523], "m:steam_furnace:side": [0.625977, 0.032227, 0.655273, 0.061523], "m:steam_furnace:front": [0.657227, 0.032227, 0.686523, 0.061523], "m:steam_furnace:front:active": [0.688477, 0.032227, 0.717773, 0.061523], "m:steam_furnace:top": [0.719727, 0.032227, 0.749023, 0.061523], "m:steam_furnace:item": [0.657227, 0.032227, 0.686523, 0.061523], "m:steam_macerator:side": [0.750977, 0.032227, 0.780273, 0.061523], "m:steam_macerator:front": [0.782227, 0.032227, 0.811523, 0.061523], "m:steam_macerator:front:active": [0.813477, 0.032227, 0.842773, 0.061523], "m:steam_macerator:top": [0.844727, 0.032227, 0.874023, 0.061523], "m:steam_macerator:top:active": [0.875977, 0.032227, 0.905273, 0.061523], "m:steam_macerator:top:active:0": [0.907227, 0.032227, 0.936523, 0.061523], "m:steam_macerator:top:active:1": [0.938477, 0.032227, 0.967773, 0.061523], "m:steam_macerator:top:active:2": [0.969727, 0.032227, 0.999023, 0.061523], "m:steam_macerator:top:active:3": [977e-6, 0.063477, 0.030273, 0.092773], "m:steam_macerator:item": [0.782227, 0.032227, 0.811523, 0.061523], "m:steam_compressor:side": [0.032227, 0.063477, 0.061523, 0.092773], "m:steam_compressor:front": [0.063477, 0.063477, 0.092773, 0.092773], "m:steam_compressor:front:active": [0.094727, 0.063477, 0.124023, 0.092773], "m:steam_compressor:top": [0.125977, 0.063477, 0.155273, 0.092773], "m:steam_compressor:top:active": [0.157227, 0.063477, 0.186523, 0.092773], "m:steam_compressor:item": [0.063477, 0.063477, 0.092773, 0.092773], "m:steam_alloy_furnace:side": [0.188477, 0.063477, 0.217773, 0.092773], "m:steam_alloy_furnace:front": [0.219727, 0.063477, 0.249023, 0.092773], "m:steam_alloy_furnace:front:active": [0.250977, 0.063477, 0.280273, 0.092773], "m:steam_alloy_furnace:top": [0.282227, 0.063477, 0.311523, 0.092773], "m:steam_alloy_furnace:item": [0.219727, 0.063477, 0.249023, 0.092773], "m:rubber_extractor:side": [0.313477, 0.063477, 0.342773, 0.092773], "m:rubber_extractor:front": [0.344727, 0.063477, 0.374023, 0.092773], "m:rubber_extractor:front:active": [0.375977, 0.063477, 0.405273, 0.092773], "m:rubber_extractor:top": [0.407227, 0.063477, 0.436523, 0.092773], "m:rubber_extractor:top:active": [0.438477, 0.063477, 0.467773, 0.092773], "m:rubber_extractor:item": [0.344727, 0.063477, 0.374023, 0.092773], "m:miner:side": [0.469727, 0.063477, 0.499023, 0.092773], "m:miner:front": [0.500977, 0.063477, 0.530273, 0.092773], "m:miner:front:active": [0.532227, 0.063477, 0.561523, 0.092773], "m:miner:top": [0.563477, 0.063477, 0.592773, 0.092773], "m:miner:top:active": [0.594727, 0.063477, 0.624023, 0.092773], "m:miner:top:active:0": [0.625977, 0.063477, 0.655273, 0.092773], "m:miner:top:active:1": [0.657227, 0.063477, 0.686523, 0.092773], "m:miner:top:active:2": [0.688477, 0.063477, 0.717773, 0.092773], "m:miner:top:active:3": [0.719727, 0.063477, 0.749023, 0.092773], "m:miner:item": [0.500977, 0.063477, 0.530273, 0.092773], "m:lv_macerator:side": [0.750977, 0.063477, 0.780273, 0.092773], "m:lv_macerator:front": [0.782227, 0.063477, 0.811523, 0.092773], "m:lv_macerator:front:active": [0.813477, 0.063477, 0.842773, 0.092773], "m:lv_macerator:top": [0.844727, 0.063477, 0.874023, 0.092773], "m:lv_macerator:top:active": [0.875977, 0.063477, 0.905273, 0.092773], "m:lv_macerator:top:active:0": [0.907227, 0.063477, 0.936523, 0.092773], "m:lv_macerator:top:active:1": [0.938477, 0.063477, 0.967773, 0.092773], "m:lv_macerator:top:active:2": [0.969727, 0.063477, 0.999023, 0.092773], "m:lv_macerator:top:active:3": [977e-6, 0.094727, 0.030273, 0.124023], "m:lv_macerator:item": [0.782227, 0.063477, 0.811523, 0.092773], "m:lv_alloy_furnace:side": [0.032227, 0.094727, 0.061523, 0.124023], "m:lv_alloy_furnace:front": [0.063477, 0.094727, 0.092773, 0.124023], "m:lv_alloy_furnace:front:active": [0.094727, 0.094727, 0.124023, 0.124023], "m:lv_alloy_furnace:top": [0.125977, 0.094727, 0.155273, 0.124023], "m:lv_alloy_furnace:item": [0.063477, 0.094727, 0.092773, 0.124023], "m:lv_bender:side": [0.157227, 0.094727, 0.186523, 0.124023], "m:lv_bender:front": [0.188477, 0.094727, 0.217773, 0.124023], "m:lv_bender:front:active": [0.219727, 0.094727, 0.249023, 0.124023], "m:lv_bender:top": [0.250977, 0.094727, 0.280273, 0.124023], "m:lv_bender:item": [0.188477, 0.094727, 0.217773, 0.124023], "m:lv_wiremill:side": [0.282227, 0.094727, 0.311523, 0.124023], "m:lv_wiremill:front": [0.313477, 0.094727, 0.342773, 0.124023], "m:lv_wiremill:front:active": [0.344727, 0.094727, 0.374023, 0.124023], "m:lv_wiremill:top": [0.375977, 0.094727, 0.405273, 0.124023], "m:lv_wiremill:top:active": [0.407227, 0.094727, 0.436523, 0.124023], "m:lv_wiremill:item": [0.313477, 0.094727, 0.342773, 0.124023], "m:lv_assembler:side": [0.438477, 0.094727, 0.467773, 0.124023], "m:lv_assembler:front": [0.469727, 0.094727, 0.499023, 0.124023], "m:lv_assembler:front:active": [0.500977, 0.094727, 0.530273, 0.124023], "m:lv_assembler:top": [0.532227, 0.094727, 0.561523, 0.124023], "m:lv_assembler:top:active": [0.563477, 0.094727, 0.592773, 0.124023], "m:lv_assembler:item": [0.469727, 0.094727, 0.499023, 0.124023], "m:lv_miner:side": [0.594727, 0.094727, 0.624023, 0.124023], "m:lv_miner:front": [0.625977, 0.094727, 0.655273, 0.124023], "m:lv_miner:front:active": [0.657227, 0.094727, 0.686523, 0.124023], "m:lv_miner:top": [0.688477, 0.094727, 0.717773, 0.124023], "m:lv_miner:top:active": [0.719727, 0.094727, 0.749023, 0.124023], "m:lv_miner:top:active:0": [0.750977, 0.094727, 0.780273, 0.124023], "m:lv_miner:top:active:1": [0.782227, 0.094727, 0.811523, 0.124023], "m:lv_miner:top:active:2": [0.813477, 0.094727, 0.842773, 0.124023], "m:lv_miner:top:active:3": [0.844727, 0.094727, 0.874023, 0.124023], "m:lv_miner:item": [0.625977, 0.094727, 0.655273, 0.124023], "m:water_pump:side": [0.875977, 0.094727, 0.905273, 0.124023], "m:water_pump:front": [0.907227, 0.094727, 0.936523, 0.124023], "m:water_pump:front:active": [0.938477, 0.094727, 0.967773, 0.124023], "m:water_pump:top": [0.969727, 0.094727, 0.999023, 0.124023], "m:water_pump:top:active": [977e-6, 0.125977, 0.030273, 0.155273], "m:water_pump:item": [0.907227, 0.094727, 0.936523, 0.124023], "m:gt_centrifuge_lv:side": [0.032227, 0.125977, 0.061523, 0.155273], "m:gt_centrifuge_lv:front": [0.063477, 0.125977, 0.092773, 0.155273], "m:gt_centrifuge_lv:front:active": [0.094727, 0.125977, 0.124023, 0.155273], "m:gt_centrifuge_lv:front:active:0": [0.125977, 0.125977, 0.155273, 0.155273], "m:gt_centrifuge_lv:front:active:1": [0.157227, 0.125977, 0.186523, 0.155273], "m:gt_centrifuge_lv:front:active:2": [0.188477, 0.125977, 0.217773, 0.155273], "m:gt_centrifuge_lv:front:active:3": [0.219727, 0.125977, 0.249023, 0.155273], "m:gt_centrifuge_lv:top": [0.250977, 0.125977, 0.280273, 0.155273], "m:gt_centrifuge_lv:top:active": [0.282227, 0.125977, 0.311523, 0.155273], "m:gt_centrifuge_lv:top:active:0": [0.313477, 0.125977, 0.342773, 0.155273], "m:gt_centrifuge_lv:top:active:1": [0.344727, 0.125977, 0.374023, 0.155273], "m:gt_centrifuge_lv:top:active:2": [0.375977, 0.125977, 0.405273, 0.155273], "m:gt_centrifuge_lv:top:active:3": [0.407227, 0.125977, 0.436523, 0.155273], "m:gt_centrifuge_lv:item": [0.063477, 0.125977, 0.092773, 0.155273], "m:gt_centrifuge_mv:side": [0.438477, 0.125977, 0.467773, 0.155273], "m:gt_centrifuge_mv:front": [0.469727, 0.125977, 0.499023, 0.155273], "m:gt_centrifuge_mv:front:active": [0.500977, 0.125977, 0.530273, 0.155273], "m:gt_centrifuge_mv:front:active:0": [0.532227, 0.125977, 0.561523, 0.155273], "m:gt_centrifuge_mv:front:active:1": [0.563477, 0.125977, 0.592773, 0.155273], "m:gt_centrifuge_mv:front:active:2": [0.594727, 0.125977, 0.624023, 0.155273], "m:gt_centrifuge_mv:front:active:3": [0.625977, 0.125977, 0.655273, 0.155273], "m:gt_centrifuge_mv:top": [0.657227, 0.125977, 0.686523, 0.155273], "m:gt_centrifuge_mv:top:active": [0.688477, 0.125977, 0.717773, 0.155273], "m:gt_centrifuge_mv:top:active:0": [0.719727, 0.125977, 0.749023, 0.155273], "m:gt_centrifuge_mv:top:active:1": [0.750977, 0.125977, 0.780273, 0.155273], "m:gt_centrifuge_mv:top:active:2": [0.782227, 0.125977, 0.811523, 0.155273], "m:gt_centrifuge_mv:top:active:3": [0.813477, 0.125977, 0.842773, 0.155273], "m:gt_centrifuge_mv:item": [0.469727, 0.125977, 0.499023, 0.155273], "m:gt_electrolyzer_lv:side": [0.844727, 0.125977, 0.874023, 0.155273], "m:gt_electrolyzer_lv:front": [0.875977, 0.125977, 0.905273, 0.155273], "m:gt_electrolyzer_lv:front:active": [0.907227, 0.125977, 0.936523, 0.155273], "m:gt_electrolyzer_lv:top": [0.938477, 0.125977, 0.967773, 0.155273], "m:gt_electrolyzer_lv:item": [0.875977, 0.125977, 0.905273, 0.155273], "m:gt_electrolyzer_mv:side": [0.969727, 0.125977, 0.999023, 0.155273], "m:gt_electrolyzer_mv:front": [977e-6, 0.157227, 0.030273, 0.186523], "m:gt_electrolyzer_mv:front:active": [0.032227, 0.157227, 0.061523, 0.186523], "m:gt_electrolyzer_mv:top": [0.063477, 0.157227, 0.092773, 0.186523], "m:gt_electrolyzer_mv:item": [977e-6, 0.157227, 0.030273, 0.186523], "m:gt_chemical_reactor_lv:side": [0.094727, 0.157227, 0.124023, 0.186523], "m:gt_chemical_reactor_lv:front": [0.125977, 0.157227, 0.155273, 0.186523], "m:gt_chemical_reactor_lv:front:active": [0.157227, 0.157227, 0.186523, 0.186523], "m:gt_chemical_reactor_lv:top": [0.188477, 0.157227, 0.217773, 0.186523], "m:gt_chemical_reactor_lv:item": [0.125977, 0.157227, 0.155273, 0.186523], "m:gt_chemical_reactor_mv:side": [0.219727, 0.157227, 0.249023, 0.186523], "m:gt_chemical_reactor_mv:front": [0.250977, 0.157227, 0.280273, 0.186523], "m:gt_chemical_reactor_mv:front:active": [0.282227, 0.157227, 0.311523, 0.186523], "m:gt_chemical_reactor_mv:top": [0.313477, 0.157227, 0.342773, 0.186523], "m:gt_chemical_reactor_mv:item": [0.250977, 0.157227, 0.280273, 0.186523], "m:gt_fluid_extractor_lv:side": [0.344727, 0.157227, 0.374023, 0.186523], "m:gt_fluid_extractor_lv:front": [0.375977, 0.157227, 0.405273, 0.186523], "m:gt_fluid_extractor_lv:front:active": [0.407227, 0.157227, 0.436523, 0.186523], "m:gt_fluid_extractor_lv:top": [0.438477, 0.157227, 0.467773, 0.186523], "m:gt_fluid_extractor_lv:top:active": [0.469727, 0.157227, 0.499023, 0.186523], "m:gt_fluid_extractor_lv:item": [0.375977, 0.157227, 0.405273, 0.186523], "m:gt_brewery_lv:side": [0.500977, 0.157227, 0.530273, 0.186523], "m:gt_brewery_lv:front": [0.532227, 0.157227, 0.561523, 0.186523], "m:gt_brewery_lv:front:active": [0.563477, 0.157227, 0.592773, 0.186523], "m:gt_brewery_lv:top": [0.594727, 0.157227, 0.624023, 0.186523], "m:gt_brewery_lv:item": [0.532227, 0.157227, 0.561523, 0.186523], "m:gt_electric_furnace_lv:side": [0.625977, 0.157227, 0.655273, 0.186523], "m:gt_electric_furnace_lv:front": [0.657227, 0.157227, 0.686523, 0.186523], "m:gt_electric_furnace_lv:front:active": [0.688477, 0.157227, 0.717773, 0.186523], "m:gt_electric_furnace_lv:top": [0.719727, 0.157227, 0.749023, 0.186523], "m:gt_electric_furnace_lv:item": [0.657227, 0.157227, 0.686523, 0.186523], "m:gt_distillery_lv:side": [0.750977, 0.157227, 0.780273, 0.186523], "m:gt_distillery_lv:front": [0.782227, 0.157227, 0.811523, 0.186523], "m:gt_distillery_lv:front:active": [0.813477, 0.157227, 0.842773, 0.186523], "m:gt_distillery_lv:top": [0.844727, 0.157227, 0.874023, 0.186523], "m:gt_distillery_lv:item": [0.782227, 0.157227, 0.811523, 0.186523], "m:gt_fluid_canner_lv:side": [0.875977, 0.157227, 0.905273, 0.186523], "m:gt_fluid_canner_lv:front": [0.907227, 0.157227, 0.936523, 0.186523], "m:gt_fluid_canner_lv:front:active": [0.938477, 0.157227, 0.967773, 0.186523], "m:gt_fluid_canner_lv:top": [0.969727, 0.157227, 0.999023, 0.186523], "m:gt_fluid_canner_lv:item": [0.907227, 0.157227, 0.936523, 0.186523], "m:gt_canner_lv:side": [977e-6, 0.188477, 0.030273, 0.217773], "m:gt_canner_lv:front": [0.032227, 0.188477, 0.061523, 0.217773], "m:gt_canner_lv:front:active": [0.063477, 0.188477, 0.092773, 0.217773], "m:gt_canner_lv:top": [0.094727, 0.188477, 0.124023, 0.217773], "m:gt_canner_lv:item": [0.032227, 0.188477, 0.061523, 0.217773], "m:gt_pump_lv:side": [0.125977, 0.188477, 0.155273, 0.217773], "m:gt_pump_lv:front": [0.157227, 0.188477, 0.186523, 0.217773], "m:gt_pump_lv:front:active": [0.188477, 0.188477, 0.217773, 0.217773], "m:gt_pump_lv:top": [0.219727, 0.188477, 0.249023, 0.217773], "m:gt_pump_lv:top:active": [0.250977, 0.188477, 0.280273, 0.217773], "m:gt_pump_lv:item": [0.157227, 0.188477, 0.186523, 0.217773], "m:gt_circuit_assembler_lv:side": [0.282227, 0.188477, 0.311523, 0.217773], "m:gt_circuit_assembler_lv:front": [0.313477, 0.188477, 0.342773, 0.217773], "m:gt_circuit_assembler_lv:front:active": [0.344727, 0.188477, 0.374023, 0.217773], "m:gt_circuit_assembler_lv:top": [0.375977, 0.188477, 0.405273, 0.217773], "m:gt_circuit_assembler_lv:top:active": [0.407227, 0.188477, 0.436523, 0.217773], "m:gt_circuit_assembler_lv:item": [0.313477, 0.188477, 0.342773, 0.217773], "m:gt_polarizer_lv:side": [0.438477, 0.188477, 0.467773, 0.217773], "m:gt_polarizer_lv:front": [0.469727, 0.188477, 0.499023, 0.217773], "m:gt_polarizer_lv:front:active": [0.500977, 0.188477, 0.530273, 0.217773], "m:gt_polarizer_lv:top": [0.532227, 0.188477, 0.561523, 0.217773], "m:gt_polarizer_lv:top:active": [0.563477, 0.188477, 0.592773, 0.217773], "m:gt_polarizer_lv:item": [0.469727, 0.188477, 0.499023, 0.217773], "m:gt_extruder_mv:side": [0.594727, 0.188477, 0.624023, 0.217773], "m:gt_extruder_mv:front": [0.625977, 0.188477, 0.655273, 0.217773], "m:gt_extruder_mv:front:active": [0.657227, 0.188477, 0.686523, 0.217773], "m:gt_extruder_mv:top": [0.688477, 0.188477, 0.717773, 0.217773], "m:gt_extruder_mv:top:active": [0.719727, 0.188477, 0.749023, 0.217773], "m:gt_extruder_mv:item": [0.625977, 0.188477, 0.655273, 0.217773], "m:gt_lathe_lv:side": [0.750977, 0.188477, 0.780273, 0.217773], "m:gt_lathe_lv:front": [0.782227, 0.188477, 0.811523, 0.217773], "m:gt_lathe_lv:front:active": [0.813477, 0.188477, 0.842773, 0.217773], "m:gt_lathe_lv:top": [0.844727, 0.188477, 0.874023, 0.217773], "m:gt_lathe_lv:item": [0.782227, 0.188477, 0.811523, 0.217773], "m:gt_ore_washer_lv:side": [0.875977, 0.188477, 0.905273, 0.217773], "m:gt_ore_washer_lv:front": [0.907227, 0.188477, 0.936523, 0.217773], "m:gt_ore_washer_lv:front:active": [0.938477, 0.188477, 0.967773, 0.217773], "m:gt_ore_washer_lv:top": [0.969727, 0.188477, 0.999023, 0.217773], "m:gt_ore_washer_lv:item": [0.907227, 0.188477, 0.936523, 0.217773], "m:gt_forge_hammer_lv:side": [977e-6, 0.219727, 0.030273, 0.249023], "m:gt_forge_hammer_lv:front": [0.032227, 0.219727, 0.061523, 0.249023], "m:gt_forge_hammer_lv:front:active": [0.063477, 0.219727, 0.092773, 0.249023], "m:gt_forge_hammer_lv:top": [0.094727, 0.219727, 0.124023, 0.249023], "m:gt_forge_hammer_lv:item": [0.032227, 0.219727, 0.061523, 0.249023], "m:gt_assembler_mv:side": [0.125977, 0.219727, 0.155273, 0.249023], "m:gt_assembler_mv:front": [0.157227, 0.219727, 0.186523, 0.249023], "m:gt_assembler_mv:front:active": [0.188477, 0.219727, 0.217773, 0.249023], "m:gt_assembler_mv:top": [0.219727, 0.219727, 0.249023, 0.249023], "m:gt_assembler_mv:top:active": [0.250977, 0.219727, 0.280273, 0.249023], "m:gt_assembler_mv:item": [0.157227, 0.219727, 0.186523, 0.249023], "m:gt_assembler_hv:side": [0.282227, 0.219727, 0.311523, 0.249023], "m:gt_assembler_hv:front": [0.313477, 0.219727, 0.342773, 0.249023], "m:gt_assembler_hv:front:active": [0.344727, 0.219727, 0.374023, 0.249023], "m:gt_assembler_hv:top": [0.375977, 0.219727, 0.405273, 0.249023], "m:gt_assembler_hv:top:active": [0.407227, 0.219727, 0.436523, 0.249023], "m:gt_assembler_hv:item": [0.313477, 0.219727, 0.342773, 0.249023], "m:gt_mixer_lv:side": [0.438477, 0.219727, 0.467773, 0.249023], "m:gt_mixer_lv:front": [0.469727, 0.219727, 0.499023, 0.249023], "m:gt_mixer_lv:front:active": [0.500977, 0.219727, 0.530273, 0.249023], "m:gt_mixer_lv:front:active:0": [0.532227, 0.219727, 0.561523, 0.249023], "m:gt_mixer_lv:front:active:1": [0.563477, 0.219727, 0.592773, 0.249023], "m:gt_mixer_lv:front:active:2": [0.594727, 0.219727, 0.624023, 0.249023], "m:gt_mixer_lv:front:active:3": [0.625977, 0.219727, 0.655273, 0.249023], "m:gt_mixer_lv:top": [0.657227, 0.219727, 0.686523, 0.249023], "m:gt_mixer_lv:top:active": [0.688477, 0.219727, 0.717773, 0.249023], "m:gt_mixer_lv:top:active:0": [0.719727, 0.219727, 0.749023, 0.249023], "m:gt_mixer_lv:top:active:1": [0.750977, 0.219727, 0.780273, 0.249023], "m:gt_mixer_lv:top:active:2": [0.782227, 0.219727, 0.811523, 0.249023], "m:gt_mixer_lv:top:active:3": [0.813477, 0.219727, 0.842773, 0.249023], "m:gt_mixer_lv:item": [0.469727, 0.219727, 0.499023, 0.249023], "m:gt_mixer_mv:side": [0.844727, 0.219727, 0.874023, 0.249023], "m:gt_mixer_mv:front": [0.875977, 0.219727, 0.905273, 0.249023], "m:gt_mixer_mv:front:active": [0.907227, 0.219727, 0.936523, 0.249023], "m:gt_mixer_mv:front:active:0": [0.938477, 0.219727, 0.967773, 0.249023], "m:gt_mixer_mv:front:active:1": [0.969727, 0.219727, 0.999023, 0.249023], "m:gt_mixer_mv:front:active:2": [977e-6, 0.250977, 0.030273, 0.280273], "m:gt_mixer_mv:front:active:3": [0.032227, 0.250977, 0.061523, 0.280273], "m:gt_mixer_mv:top": [0.063477, 0.250977, 0.092773, 0.280273], "m:gt_mixer_mv:top:active": [0.094727, 0.250977, 0.124023, 0.280273], "m:gt_mixer_mv:top:active:0": [0.125977, 0.250977, 0.155273, 0.280273], "m:gt_mixer_mv:top:active:1": [0.157227, 0.250977, 0.186523, 0.280273], "m:gt_mixer_mv:top:active:2": [0.188477, 0.250977, 0.217773, 0.280273], "m:gt_mixer_mv:top:active:3": [0.219727, 0.250977, 0.249023, 0.280273], "m:gt_mixer_mv:item": [0.875977, 0.219727, 0.905273, 0.249023], "m:gt_sifter_lv:side": [0.250977, 0.250977, 0.280273, 0.280273], "m:gt_sifter_lv:front": [0.282227, 0.250977, 0.311523, 0.280273], "m:gt_sifter_lv:front:active": [0.313477, 0.250977, 0.342773, 0.280273], "m:gt_sifter_lv:front:active:0": [0.344727, 0.250977, 0.374023, 0.280273], "m:gt_sifter_lv:front:active:1": [0.375977, 0.250977, 0.405273, 0.280273], "m:gt_sifter_lv:front:active:2": [0.407227, 0.250977, 0.436523, 0.280273], "m:gt_sifter_lv:front:active:3": [0.438477, 0.250977, 0.467773, 0.280273], "m:gt_sifter_lv:top": [0.469727, 0.250977, 0.499023, 0.280273], "m:gt_sifter_lv:top:active": [0.500977, 0.250977, 0.530273, 0.280273], "m:gt_sifter_lv:item": [0.282227, 0.250977, 0.311523, 0.280273], "m:gt_cutter_lv:side": [0.532227, 0.250977, 0.561523, 0.280273], "m:gt_cutter_lv:front": [0.563477, 0.250977, 0.592773, 0.280273], "m:gt_cutter_lv:front:active": [0.594727, 0.250977, 0.624023, 0.280273], "m:gt_cutter_lv:top": [0.625977, 0.250977, 0.655273, 0.280273], "m:gt_cutter_lv:item": [0.563477, 0.250977, 0.592773, 0.280273], "m:gt_cutter_mv:side": [0.657227, 0.250977, 0.686523, 0.280273], "m:gt_cutter_mv:front": [0.688477, 0.250977, 0.717773, 0.280273], "m:gt_cutter_mv:front:active": [0.719727, 0.250977, 0.749023, 0.280273], "m:gt_cutter_mv:top": [0.750977, 0.250977, 0.780273, 0.280273], "m:gt_cutter_mv:item": [0.688477, 0.250977, 0.717773, 0.280273], "m:gt_laser_engraver_lv:side": [0.782227, 0.250977, 0.811523, 0.280273], "m:gt_laser_engraver_lv:front": [0.813477, 0.250977, 0.842773, 0.280273], "m:gt_laser_engraver_lv:front:active": [0.844727, 0.250977, 0.874023, 0.280273], "m:gt_laser_engraver_lv:front:active:0": [0.875977, 0.250977, 0.905273, 0.280273], "m:gt_laser_engraver_lv:front:active:1": [0.907227, 0.250977, 0.936523, 0.280273], "m:gt_laser_engraver_lv:front:active:2": [0.938477, 0.250977, 0.967773, 0.280273], "m:gt_laser_engraver_lv:front:active:3": [0.969727, 0.250977, 0.999023, 0.280273], "m:gt_laser_engraver_lv:top": [977e-6, 0.282227, 0.030273, 0.311523], "m:gt_laser_engraver_lv:item": [0.813477, 0.250977, 0.842773, 0.280273], "m:gt_laser_engraver_mv:side": [0.032227, 0.282227, 0.061523, 0.311523], "m:gt_laser_engraver_mv:front": [0.063477, 0.282227, 0.092773, 0.311523], "m:gt_laser_engraver_mv:front:active": [0.094727, 0.282227, 0.124023, 0.311523], "m:gt_laser_engraver_mv:front:active:0": [0.125977, 0.282227, 0.155273, 0.311523], "m:gt_laser_engraver_mv:front:active:1": [0.157227, 0.282227, 0.186523, 0.311523], "m:gt_laser_engraver_mv:front:active:2": [0.188477, 0.282227, 0.217773, 0.311523], "m:gt_laser_engraver_mv:front:active:3": [0.219727, 0.282227, 0.249023, 0.311523], "m:gt_laser_engraver_mv:top": [0.250977, 0.282227, 0.280273, 0.311523], "m:gt_laser_engraver_mv:item": [0.063477, 0.282227, 0.092773, 0.311523], "m:gt_chemical_bath_mv:side": [0.282227, 0.282227, 0.311523, 0.311523], "m:gt_chemical_bath_mv:front": [0.313477, 0.282227, 0.342773, 0.311523], "m:gt_chemical_bath_mv:front:active": [0.344727, 0.282227, 0.374023, 0.311523], "m:gt_chemical_bath_mv:top": [0.375977, 0.282227, 0.405273, 0.311523], "m:gt_chemical_bath_mv:item": [0.313477, 0.282227, 0.342773, 0.311523], "m:gt_compressor_lv:side": [0.407227, 0.282227, 0.436523, 0.311523], "m:gt_compressor_lv:front": [0.438477, 0.282227, 0.467773, 0.311523], "m:gt_compressor_lv:front:active": [0.469727, 0.282227, 0.499023, 0.311523], "m:gt_compressor_lv:top": [0.500977, 0.282227, 0.530273, 0.311523], "m:gt_compressor_lv:top:active": [0.532227, 0.282227, 0.561523, 0.311523], "m:gt_compressor_lv:item": [0.438477, 0.282227, 0.467773, 0.311523], "m:gt_fluid_solidifier_lv:side": [0.563477, 0.282227, 0.592773, 0.311523], "m:gt_fluid_solidifier_lv:front": [0.594727, 0.282227, 0.624023, 0.311523], "m:gt_fluid_solidifier_lv:front:active": [0.625977, 0.282227, 0.655273, 0.311523], "m:gt_fluid_solidifier_lv:top": [0.657227, 0.282227, 0.686523, 0.311523], "m:gt_fluid_solidifier_lv:item": [0.594727, 0.282227, 0.624023, 0.311523], "m:gt_forming_press_lv:side": [0.688477, 0.282227, 0.717773, 0.311523], "m:gt_forming_press_lv:front": [0.719727, 0.282227, 0.749023, 0.311523], "m:gt_forming_press_lv:front:active": [0.750977, 0.282227, 0.780273, 0.311523], "m:gt_forming_press_lv:top": [0.782227, 0.282227, 0.811523, 0.311523], "m:gt_forming_press_lv:top:active": [0.813477, 0.282227, 0.842773, 0.311523], "m:gt_forming_press_lv:item": [0.719727, 0.282227, 0.749023, 0.311523], "m:steam_boiler:side": [0.844727, 0.282227, 0.874023, 0.311523], "m:steam_boiler:front": [0.875977, 0.282227, 0.905273, 0.311523], "m:steam_boiler:front:active": [0.907227, 0.282227, 0.936523, 0.311523], "m:steam_boiler:front:active:0": [0.938477, 0.282227, 0.967773, 0.311523], "m:steam_boiler:front:active:1": [0.969727, 0.282227, 0.999023, 0.311523], "m:steam_boiler:front:active:2": [977e-6, 0.313477, 0.030273, 0.342773], "m:steam_boiler:front:active:3": [0.032227, 0.313477, 0.061523, 0.342773], "m:steam_boiler:top": [0.063477, 0.313477, 0.092773, 0.342773], "m:steam_boiler:item": [0.875977, 0.282227, 0.905273, 0.311523], "m:gt_hp_solar:side": [0.094727, 0.313477, 0.124023, 0.342773], "m:gt_hp_solar:front": [0.125977, 0.313477, 0.155273, 0.342773], "m:gt_hp_solar:top": [0.157227, 0.313477, 0.186523, 0.342773], "m:gt_hp_solar:item": [0.125977, 0.313477, 0.155273, 0.342773], "m:steam_turbine:side": [0.188477, 0.313477, 0.217773, 0.342773], "m:steam_turbine:front": [0.219727, 0.313477, 0.249023, 0.342773], "m:steam_turbine:front:active": [0.250977, 0.313477, 0.280273, 0.342773], "m:steam_turbine:front:active:0": [0.282227, 0.313477, 0.311523, 0.342773], "m:steam_turbine:front:active:1": [0.313477, 0.313477, 0.342773, 0.342773], "m:steam_turbine:front:active:2": [0.344727, 0.313477, 0.374023, 0.342773], "m:steam_turbine:front:active:3": [0.375977, 0.313477, 0.405273, 0.342773], "m:steam_turbine:top": [0.407227, 0.313477, 0.436523, 0.342773], "m:steam_turbine:item": [0.219727, 0.313477, 0.249023, 0.342773], "m:gt_steam_turbine_mv:side": [0.438477, 0.313477, 0.467773, 0.342773], "m:gt_steam_turbine_mv:front": [0.469727, 0.313477, 0.499023, 0.342773], "m:gt_steam_turbine_mv:front:active": [0.500977, 0.313477, 0.530273, 0.342773], "m:gt_steam_turbine_mv:front:active:0": [0.532227, 0.313477, 0.561523, 0.342773], "m:gt_steam_turbine_mv:front:active:1": [0.563477, 0.313477, 0.592773, 0.342773], "m:gt_steam_turbine_mv:front:active:2": [0.594727, 0.313477, 0.624023, 0.342773], "m:gt_steam_turbine_mv:front:active:3": [0.625977, 0.313477, 0.655273, 0.342773], "m:gt_steam_turbine_mv:top": [0.657227, 0.313477, 0.686523, 0.342773], "m:gt_steam_turbine_mv:item": [0.469727, 0.313477, 0.499023, 0.342773], "m:gt_diesel_lv:side": [0.688477, 0.313477, 0.717773, 0.342773], "m:gt_diesel_lv:front": [0.719727, 0.313477, 0.749023, 0.342773], "m:gt_diesel_lv:front:active": [0.750977, 0.313477, 0.780273, 0.342773], "m:gt_diesel_lv:front:active:0": [0.782227, 0.313477, 0.811523, 0.342773], "m:gt_diesel_lv:front:active:1": [0.813477, 0.313477, 0.842773, 0.342773], "m:gt_diesel_lv:front:active:2": [0.844727, 0.313477, 0.874023, 0.342773], "m:gt_diesel_lv:front:active:3": [0.875977, 0.313477, 0.905273, 0.342773], "m:gt_diesel_lv:top": [0.907227, 0.313477, 0.936523, 0.342773], "m:gt_diesel_lv:top:active": [0.938477, 0.313477, 0.967773, 0.342773], "m:gt_diesel_lv:top:active:0": [0.969727, 0.313477, 0.999023, 0.342773], "m:gt_diesel_lv:top:active:1": [977e-6, 0.344727, 0.030273, 0.374023], "m:gt_diesel_lv:top:active:2": [0.032227, 0.344727, 0.061523, 0.374023], "m:gt_diesel_lv:top:active:3": [0.063477, 0.344727, 0.092773, 0.374023], "m:gt_diesel_lv:item": [0.719727, 0.313477, 0.749023, 0.342773], "m:gt_diesel_mv:side": [0.094727, 0.344727, 0.124023, 0.374023], "m:gt_diesel_mv:front": [0.125977, 0.344727, 0.155273, 0.374023], "m:gt_diesel_mv:front:active": [0.157227, 0.344727, 0.186523, 0.374023], "m:gt_diesel_mv:front:active:0": [0.188477, 0.344727, 0.217773, 0.374023], "m:gt_diesel_mv:front:active:1": [0.219727, 0.344727, 0.249023, 0.374023], "m:gt_diesel_mv:front:active:2": [0.250977, 0.344727, 0.280273, 0.374023], "m:gt_diesel_mv:front:active:3": [0.282227, 0.344727, 0.311523, 0.374023], "m:gt_diesel_mv:top": [0.313477, 0.344727, 0.342773, 0.374023], "m:gt_diesel_mv:top:active": [0.344727, 0.344727, 0.374023, 0.374023], "m:gt_diesel_mv:top:active:0": [0.375977, 0.344727, 0.405273, 0.374023], "m:gt_diesel_mv:top:active:1": [0.407227, 0.344727, 0.436523, 0.374023], "m:gt_diesel_mv:top:active:2": [0.438477, 0.344727, 0.467773, 0.374023], "m:gt_diesel_mv:top:active:3": [0.469727, 0.344727, 0.499023, 0.374023], "m:gt_diesel_mv:item": [0.125977, 0.344727, 0.155273, 0.374023], "m:gt_diesel_hv:side": [0.500977, 0.344727, 0.530273, 0.374023], "m:gt_diesel_hv:front": [0.532227, 0.344727, 0.561523, 0.374023], "m:gt_diesel_hv:front:active": [0.563477, 0.344727, 0.592773, 0.374023], "m:gt_diesel_hv:front:active:0": [0.594727, 0.344727, 0.624023, 0.374023], "m:gt_diesel_hv:front:active:1": [0.625977, 0.344727, 0.655273, 0.374023], "m:gt_diesel_hv:front:active:2": [0.657227, 0.344727, 0.686523, 0.374023], "m:gt_diesel_hv:front:active:3": [0.688477, 0.344727, 0.717773, 0.374023], "m:gt_diesel_hv:top": [0.719727, 0.344727, 0.749023, 0.374023], "m:gt_diesel_hv:top:active": [0.750977, 0.344727, 0.780273, 0.374023], "m:gt_diesel_hv:top:active:0": [0.782227, 0.344727, 0.811523, 0.374023], "m:gt_diesel_hv:top:active:1": [0.813477, 0.344727, 0.842773, 0.374023], "m:gt_diesel_hv:top:active:2": [0.844727, 0.344727, 0.874023, 0.374023], "m:gt_diesel_hv:top:active:3": [0.875977, 0.344727, 0.905273, 0.374023], "m:gt_diesel_hv:item": [0.532227, 0.344727, 0.561523, 0.374023], "m:gt_gas_turbine_mv:side": [0.907227, 0.344727, 0.936523, 0.374023], "m:gt_gas_turbine_mv:front": [0.938477, 0.344727, 0.967773, 0.374023], "m:gt_gas_turbine_mv:front:active": [0.969727, 0.344727, 0.999023, 0.374023], "m:gt_gas_turbine_mv:front:active:0": [977e-6, 0.375977, 0.030273, 0.405273], "m:gt_gas_turbine_mv:front:active:1": [0.032227, 0.375977, 0.061523, 0.405273], "m:gt_gas_turbine_mv:front:active:2": [0.063477, 0.375977, 0.092773, 0.405273], "m:gt_gas_turbine_mv:front:active:3": [0.094727, 0.375977, 0.124023, 0.405273], "m:gt_gas_turbine_mv:top": [0.125977, 0.375977, 0.155273, 0.405273], "m:gt_gas_turbine_mv:item": [0.938477, 0.344727, 0.967773, 0.374023], "m:chest:side": [0.157227, 0.375977, 0.186523, 0.405273], "m:chest:front": [0.188477, 0.375977, 0.217773, 0.405273], "m:chest:top": [0.219727, 0.375977, 0.249023, 0.405273], "m:chest:item": [0.188477, 0.375977, 0.217773, 0.405273], "m:battery_buffer:side": [0.250977, 0.375977, 0.280273, 0.405273], "m:battery_buffer:front": [0.282227, 0.375977, 0.311523, 0.405273], "m:battery_buffer:top": [0.313477, 0.375977, 0.342773, 0.405273], "m:battery_buffer:item": [0.282227, 0.375977, 0.311523, 0.405273], "m:gt_battery_mv:side": [0.344727, 0.375977, 0.374023, 0.405273], "m:gt_battery_mv:front": [0.375977, 0.375977, 0.405273, 0.405273], "m:gt_battery_mv:top": [0.407227, 0.375977, 0.436523, 0.405273], "m:gt_battery_mv:item": [0.375977, 0.375977, 0.405273, 0.405273], "m:gt_transformer_mvlv:side": [0.438477, 0.375977, 0.467773, 0.405273], "m:gt_transformer_mvlv:front": [0.469727, 0.375977, 0.499023, 0.405273], "m:gt_transformer_mvlv:top": [0.500977, 0.375977, 0.530273, 0.405273], "m:gt_transformer_mvlv:item": [0.469727, 0.375977, 0.499023, 0.405273], "m:gt_tank:side": [0.532227, 0.375977, 0.561523, 0.405273], "m:gt_tank:front": [0.563477, 0.375977, 0.592773, 0.405273], "m:gt_tank:top": [0.594727, 0.375977, 0.624023, 0.405273], "m:gt_tank:item": [0.563477, 0.375977, 0.592773, 0.405273], "m:gt_drawer:side": [0.625977, 0.375977, 0.655273, 0.405273], "m:gt_drawer:front": [0.657227, 0.375977, 0.686523, 0.405273], "m:gt_drawer:top": [0.688477, 0.375977, 0.717773, 0.405273], "m:gt_drawer:item": [0.657227, 0.375977, 0.686523, 0.405273], "m:stone_furnace:side": [0.719727, 0.375977, 0.749023, 0.405273], "m:stone_furnace:front": [0.750977, 0.375977, 0.780273, 0.405273], "m:stone_furnace:front:active": [0.782227, 0.375977, 0.811523, 0.405273], "m:stone_furnace:top": [0.813477, 0.375977, 0.842773, 0.405273], "m:stone_furnace:item": [0.750977, 0.375977, 0.780273, 0.405273], "m:mc_bench:side": [0.844727, 0.375977, 0.874023, 0.405273], "m:mc_bench:front": [0.875977, 0.375977, 0.905273, 0.405273], "m:mc_bench:top": [0.907227, 0.375977, 0.936523, 0.405273], "m:mc_bench:item": [0.875977, 0.375977, 0.905273, 0.405273], "m:mc_nether_portal:side": [0.938477, 0.375977, 0.967773, 0.405273], "m:mc_nether_portal:front": [0.969727, 0.375977, 0.999023, 0.405273], "m:mc_nether_portal:top": [977e-6, 0.407227, 0.030273, 0.436523], "m:mc_nether_portal:item": [0.969727, 0.375977, 0.999023, 0.405273], "m:mc_garden_portal:side": [0.032227, 0.407227, 0.061523, 0.436523], "m:mc_garden_portal:front": [0.063477, 0.407227, 0.092773, 0.436523], "m:mc_garden_portal:top": [0.094727, 0.407227, 0.124023, 0.436523], "m:mc_garden_portal:item": [0.063477, 0.407227, 0.092773, 0.436523], "m:mc_drawer_1:side": [0.125977, 0.407227, 0.155273, 0.436523], "m:mc_drawer_1:front": [0.157227, 0.407227, 0.186523, 0.436523], "m:mc_drawer_1:top": [0.188477, 0.407227, 0.217773, 0.436523], "m:mc_drawer_1:item": [0.157227, 0.407227, 0.186523, 0.436523], "m:mc_drawer_2:side": [0.219727, 0.407227, 0.249023, 0.436523], "m:mc_drawer_2:front": [0.250977, 0.407227, 0.280273, 0.436523], "m:mc_drawer_2:top": [0.282227, 0.407227, 0.311523, 0.436523], "m:mc_drawer_2:item": [0.250977, 0.407227, 0.280273, 0.436523], "m:mc_drawer_4:side": [0.313477, 0.407227, 0.342773, 0.436523], "m:mc_drawer_4:front": [0.344727, 0.407227, 0.374023, 0.436523], "m:mc_drawer_4:top": [0.375977, 0.407227, 0.405273, 0.436523], "m:mc_drawer_4:item": [0.344727, 0.407227, 0.374023, 0.436523], "m:mc_gold_tank:side": [0.407227, 0.407227, 0.436523, 0.436523], "m:mc_gold_tank:front": [0.438477, 0.407227, 0.467773, 0.436523], "m:mc_gold_tank:top": [0.469727, 0.407227, 0.499023, 0.436523], "m:mc_gold_tank:item": [0.438477, 0.407227, 0.467773, 0.436523], "m:mc_glass_tank:side": [0.500977, 0.407227, 0.530273, 0.436523], "m:mc_glass_tank:front": [0.532227, 0.407227, 0.561523, 0.436523], "m:mc_glass_tank:top": [0.563477, 0.407227, 0.592773, 0.436523], "m:mc_glass_tank:item": [0.532227, 0.407227, 0.561523, 0.436523], "m:mc_cauldron:side": [0.594727, 0.407227, 0.624023, 0.436523], "m:mc_cauldron:front": [0.625977, 0.407227, 0.655273, 0.436523], "m:mc_cauldron:top": [0.657227, 0.407227, 0.686523, 0.436523], "m:mc_cauldron:item": [0.625977, 0.407227, 0.655273, 0.436523], "m:mc_trash_item:side": [0.688477, 0.407227, 0.717773, 0.436523], "m:mc_trash_item:front": [0.719727, 0.407227, 0.749023, 0.436523], "m:mc_trash_item:top": [0.750977, 0.407227, 0.780273, 0.436523], "m:mc_trash_item:item": [0.719727, 0.407227, 0.749023, 0.436523], "m:mc_trash_fluid:side": [0.782227, 0.407227, 0.811523, 0.436523], "m:mc_trash_fluid:front": [0.813477, 0.407227, 0.842773, 0.436523], "m:mc_trash_fluid:top": [0.844727, 0.407227, 0.874023, 0.436523], "m:mc_trash_fluid:item": [0.813477, 0.407227, 0.842773, 0.436523], "m:mc_beehouse:side": [0.875977, 0.407227, 0.905273, 0.436523], "m:mc_beehouse:front": [0.907227, 0.407227, 0.936523, 0.436523], "m:mc_beehouse:top": [0.938477, 0.407227, 0.967773, 0.436523], "m:mc_beehouse:item": [0.907227, 0.407227, 0.936523, 0.436523], "m:mc_pattern_chest:side": [0.969727, 0.407227, 0.999023, 0.436523], "m:mc_pattern_chest:front": [977e-6, 0.438477, 0.030273, 0.467773], "m:mc_pattern_chest:top": [0.032227, 0.438477, 0.061523, 0.467773], "m:mc_pattern_chest:item": [977e-6, 0.438477, 0.030273, 0.467773], "m:mc_tinker_table:side": [0.063477, 0.438477, 0.092773, 0.467773], "m:mc_tinker_table:front": [0.094727, 0.438477, 0.124023, 0.467773], "m:mc_tinker_table:top": [0.125977, 0.438477, 0.155273, 0.467773], "m:mc_tinker_table:item": [0.094727, 0.438477, 0.124023, 0.467773], "mb:brick_blast_furnace:body": [0.157227, 0.438477, 0.186523, 0.467773], "mb:brick_blast_furnace:ctrl": [0.188477, 0.438477, 0.217773, 0.467773], "mb:brick_blast_furnace:ctrl:active": [0.219727, 0.438477, 0.249023, 0.467773], "mb:coke_oven:body": [0.250977, 0.438477, 0.280273, 0.467773], "mb:coke_oven:ctrl": [0.282227, 0.438477, 0.311523, 0.467773], "mb:coke_oven:ctrl:active": [0.313477, 0.438477, 0.342773, 0.467773], "mb:gt_ebf:body": [0.344727, 0.438477, 0.374023, 0.467773], "mb:gt_ebf:ctrl": [0.375977, 0.438477, 0.405273, 0.467773], "mb:gt_ebf:ctrl:active": [0.407227, 0.438477, 0.436523, 0.467773], "mb:gt_ebf:coil": [0.438477, 0.438477, 0.467773, 0.467773], "mb:gt_cleanroom:body": [0.469727, 0.438477, 0.499023, 0.467773], "mb:gt_cleanroom:ctrl": [0.500977, 0.438477, 0.530273, 0.467773], "mb:gt_steam_grinder:body": [0.532227, 0.438477, 0.561523, 0.467773], "mb:gt_steam_grinder:ctrl": [0.563477, 0.438477, 0.592773, 0.467773], "mb:gt_steam_grinder:ctrl:active": [0.594727, 0.438477, 0.624023, 0.467773], "mb:gt_rc_tank:body": [0.625977, 0.438477, 0.655273, 0.467773], "mb:gt_rc_tank:ctrl": [0.657227, 0.438477, 0.686523, 0.467773], "mb:mc_smeltery:body": [0.688477, 0.438477, 0.717773, 0.467773], "mb:mc_smeltery:ctrl": [0.719727, 0.438477, 0.749023, 0.467773], "mb:mc_smeltery:ctrl:active": [0.750977, 0.438477, 0.780273, 0.467773], "mb:mc_rc_water_tank:body": [0.782227, 0.438477, 0.811523, 0.467773], "mb:mc_rc_water_tank:ctrl": [0.813477, 0.438477, 0.842773, 0.467773], "mb:mc_rc_water_tank:top": [0.844727, 0.438477, 0.874023, 0.467773], "vanilla:dchest_front_l": [0.875977, 0.438477, 0.905273, 0.467773], "vanilla:dchest_front_r": [0.907227, 0.438477, 0.936523, 0.467773], "vanilla:dchest_top_l": [0.938477, 0.438477, 0.967773, 0.467773], "vanilla:dchest_top_r": [0.969727, 0.438477, 0.999023, 0.467773], "vanilla:chest_side": [977e-6, 0.469727, 0.030273, 0.499023], "pipe:item": [0.032227, 0.469727, 0.061523, 0.499023], "pipe:fluid": [0.063477, 0.469727, 0.092773, 0.499023], "pipe:power": [0.094727, 0.469727, 0.124023, 0.499023] }
   };
-  const ATLAS_CDN_URL = "https://cdn.jsdelivr.net/gh/liooil/gtidle-3d@master/public/assets/gt5u/atlas.png";
+  const ATLAS_CDN_URL = `https://cdn.jsdelivr.net/gh/liooil/gtidle-3d@master/public/assets/gt5u/atlas.png?v=${ATLAS_UV.hash}`;
   function loadHostImg(url) {
     if (!url) return Promise.resolve(null);
     return new Promise((resolve) => {
@@ -2859,7 +2749,6 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
   const DEFAULT_ZOOM = 0.5;
   const WHEEL_STEP = 1.15;
   const BTN_STEP = 1.25;
-  const LAYOUT_STORAGE_PREFIX = "gtidle3d.pos3d.v1.";
   class GtIdle3DWidget {
     constructor(bridge) {
       this.bridge = bridge;
@@ -2894,7 +2783,6 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
     open = false;
     mode = "select";
     wireKind = "item";
-    layoutMode = "preserve";
     currentDim = "overworld";
     selectedId = null;
     movingId = null;
@@ -2916,6 +2804,8 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
     dragging = false;
     moved = false;
     dragStart = { x: 0, y: 0, cx: 0, cy: 0 };
+    /** 正在按住直接拖拽的机器（移动模式下按住机器拖动，或任意模式按住机器拖动） */
+    dragMove = null;
     toasts = [];
     mountStyles() {
       if (document.getElementById("gt3d-style")) return;
@@ -2999,12 +2889,6 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
           <button class="gt3d-btn" data-gt3d-wkind="wire">电缆</button>
         </div>
         <div class="gt3d-group" id="gt3d-dims"></div>
-        <div class="gt3d-sep"></div>
-        <div class="gt3d-group">
-          <button class="gt3d-btn active" data-gt3d-layout="preserve" title="按原版 2D 卡片方位映射，并保留手动移动坐标">保形</button>
-          <button class="gt3d-btn" data-gt3d-layout="topology" title="按拓扑分层 + 弹簧松弛重排并覆盖当前维度 3D 坐标">拓扑重排</button>
-          <button class="gt3d-btn" id="gt3d-btn-reset-pos" title="清除本维度保存的 3D 手动位置">重置位置</button>
-        </div>
         <div class="gt3d-spacer"></div>
         <div class="gt3d-group">
           <button class="gt3d-btn ov-active" data-gt3d-ov="normal">常规</button>
@@ -3041,11 +2925,6 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         this.rebuildFromLive(false);
         this.toast("已从 GTIdle 实时同步", "ok");
       });
-      this.rootEl.querySelector("#gt3d-btn-reset-pos").addEventListener("click", () => {
-        localStorage.removeItem(LAYOUT_STORAGE_PREFIX + this.currentDim);
-        this.rebuildFromLive(true);
-        this.toast("已重置本维度 3D 坐标", "info");
-      });
       this.rootEl.querySelectorAll("[data-gt3d-mode]").forEach((btn) => {
         btn.addEventListener("click", () => this.setMode(btn.dataset.gt3dMode));
       });
@@ -3053,16 +2932,6 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         btn.addEventListener("click", () => {
           this.wireKind = btn.dataset.gt3dWkind;
           this.rootEl.querySelectorAll("[data-gt3d-wkind]").forEach((b) => b.classList.toggle("active", b === btn));
-        });
-      });
-      this.rootEl.querySelectorAll("[data-gt3d-layout]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          this.layoutMode = btn.dataset.gt3dLayout;
-          this.rootEl.querySelectorAll("[data-gt3d-layout]").forEach((b) => b.classList.toggle("active", b === btn));
-          localStorage.removeItem(LAYOUT_STORAGE_PREFIX + this.currentDim);
-          this.rebuildFromLive(true);
-          this.savePositions3D();
-          this.toast(this.layoutMode === "topology" ? "已按拓扑重排缩短管线" : "已切换为保形 2D 方位", "ok");
         });
       });
       this.rootEl.querySelectorAll("[data-gt3d-ov]").forEach((btn) => {
@@ -3117,10 +2986,14 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         } else if (e.key === "Escape") {
           if (this.modalNodeId) {
             this.closeNodeModal();
-          } else if (this.movingId || this.wireSourceId) {
+          } else if (this.movingId || this.dragMove || this.wireSourceId) {
             this.movingId = null;
+            this.dragMove = null;
             this.wireSourceId = null;
-            this.renderer?.setCursor(null);
+            if (this.renderer) {
+              this.renderer.movePreview = null;
+              this.renderer.setCursor(null);
+            }
             this.refreshInspector(true);
             this.needsRebuild = true;
           } else {
@@ -3179,64 +3052,11 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         this.raf = 0;
       }
     }
-    loadSavedPositions(dim) {
-      try {
-        const raw = localStorage.getItem(LAYOUT_STORAGE_PREFIX + dim);
-        return raw ? JSON.parse(raw) : {};
-      } catch {
-        return {};
-      }
-    }
-    savePositions3D() {
-      if (!this.scene) return;
-      const out = {};
-      for (const m of this.scene.state.nodes) {
-        out[m.id] = { x: m.x, y: m.y, rot: m.rot };
-      }
-      try {
-        localStorage.setItem(LAYOUT_STORAGE_PREFIX + this.scene.dim, JSON.stringify(out));
-      } catch {
-      }
-    }
-    /** 从活体 GTIdle Game.state 重建场景并合并已保存的 3D 坐标 */
+    /** 直接以 GTIdle 的 Game.state.positions 为唯一数据源映射 3D 场景 */
     rebuildFromLive(recenter) {
       const raw = this.bridge.Game.state;
-      const scene = buildGtIdleScene(raw, this.currentDim, this.layoutMode);
+      const scene = buildGtIdleScene(raw, this.currentDim);
       this.currentDim = scene.dim;
-      const saved = this.loadSavedPositions(scene.dim);
-      const savedKeys = Object.keys(saved);
-      if (savedKeys.length) {
-        const occupied = /* @__PURE__ */ new Set();
-        for (const m of scene.state.nodes) {
-          const sp = scene.meta.get(m.id)?.spec ?? { w: 1, d: 1 };
-          const pos = saved[m.id];
-          if (!pos) continue;
-          let ok = true;
-          for (let dx = 0; dx < sp.w && ok; dx++) {
-            for (let dy = 0; dy < sp.d && ok; dy++) {
-              if (occupied.has(`${pos.x + dx},${pos.y + dy}`)) ok = false;
-            }
-          }
-          if (ok) {
-            m.x = pos.x;
-            m.y = pos.y;
-            if (pos.rot !== void 0) m.rot = pos.rot;
-            for (let dx = 0; dx < sp.w; dx++) {
-              for (let dy = 0; dy < sp.d; dy++) occupied.add(`${m.x + dx},${m.y + dy}`);
-            }
-          }
-        }
-        for (const m of scene.state.nodes) {
-          const sp = scene.meta.get(m.id)?.spec ?? { w: 1, d: 1 };
-          for (const cx of [chunkOf(m.x), chunkOf(m.x + sp.w - 1)]) {
-            for (const cy of [chunkOf(m.y), chunkOf(m.y + sp.d - 1)]) {
-              const k = chunkKey(cx, cy);
-              if (!scene.state.chunks.includes(k)) scene.state.chunks.push(k);
-            }
-          }
-        }
-        scene.stats = computeSceneStats(scene.state, scene.meta);
-      }
       this.scene = scene;
       this.pathsDirty = true;
       this.lastTopologySig = this.topologySignature();
@@ -3261,10 +3081,18 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
     topologySignature() {
       const raw = this.bridge.Game.state;
       const dim = this.currentDim;
-      const devs = raw.devices.filter((d) => d.deployed && d.dim === dim).map((d) => d.id).join(",");
-      const conts = raw.containers.filter((c) => c.deployed && c.dim === dim).map((c) => c.id).join(",");
+      const positions = raw.positions || {};
+      const prefix = `connection:${dim}:`;
+      const devPart = raw.devices.filter((d) => d.deployed && d.dim === dim).map((d) => {
+        const p = positions[prefix + d.id];
+        return p ? `${d.id}@${p.x},${p.y}` : d.id;
+      }).join(",");
+      const contPart = raw.containers.filter((c) => c.deployed && c.dim === dim).map((c) => {
+        const p = positions[prefix + c.id];
+        return p ? `${c.id}@${p.x},${p.y}` : c.id;
+      }).join(",");
       const edges = raw.edges.map((e) => `${e.id}:${e.from}>${e.to}`).join(",");
-      return `${dim}|${devs}|${conts}|${edges}`;
+      return `${dim}|${devPart}|${contPart}|${edges}`;
     }
     /** 轻量热同步：每 250ms 从活体 Game.state 拉最新状态、进度、缓冲；仅拓扑变动时才重路由 */
     syncLiveState() {
@@ -3371,7 +3199,11 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
     }
     setMode(m) {
       this.mode = m;
-      if (m !== "move") this.movingId = null;
+      if (m !== "move") {
+        this.movingId = null;
+        this.dragMove = null;
+        if (this.renderer) this.renderer.movePreview = null;
+      }
       if (m !== "wire") this.wireSourceId = null;
       this.renderer?.setCursor(null);
       this.rootEl.querySelectorAll("[data-gt3d-mode]").forEach((b) => {
@@ -3381,7 +3213,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       wk.style.display = m === "wire" ? "flex" : "none";
       const labels = {
         select: "选择模式",
-        move: "移动模式（点机器抓起，再点空地放下）",
+        move: "移动模式（按住机器直接拖拽，或单击抓起再点空地放下 · 右键/Esc 取消）",
         wire: "连线模式（点出口机器 → 点入口机器，调用原版 Game.connect）"
       };
       this.badgeEl.textContent = labels[m];
@@ -3427,23 +3259,99 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       this.renderer.resize();
       this.renderer.updateCamera();
     }
+    clearMoveState() {
+      this.movingId = null;
+      this.dragMove = null;
+      if (this.renderer) {
+        this.renderer.movePreview = null;
+        this.renderer.setCursor(null);
+      }
+    }
+    commitMove(id, nx, ny) {
+      if (!this.scene) return false;
+      const m = this.scene.state.nodes.find((x) => x.id === id);
+      if (m && m.x === nx && m.y === ny) {
+        this.clearMoveState();
+        this.refreshInspector(true);
+        this.needsRebuild = true;
+        return true;
+      }
+      const res = liveMoveNode(this.bridge, this.scene.dim, id, nx, ny);
+      if (!res.ok) {
+        this.toast(res.msg ?? "此处不可放置", "err");
+        return false;
+      }
+      this.clearMoveState();
+      this.rebuildFromLive(false);
+      this.toast(`已移至 (${nx}, ${ny}) 并同步写回 2D (${res.px}, ${res.py}) · 3D 路由 ${this.routeMs}ms`, "ok");
+      return true;
+    }
     onDown(e) {
-      if (!this.renderer) return;
+      if (!this.renderer || !this.scene) return;
       this.canvasEl.setPointerCapture(e.pointerId);
       this.dragging = true;
       this.moved = false;
       this.dragStart = { x: e.clientX, y: e.clientY, cx: this.renderer.center[0], cy: this.renderer.center[1] };
       if (e.button === 2) {
-        this.movingId = null;
+        this.clearMoveState();
         this.wireSourceId = null;
-        this.renderer.setCursor(null);
         this.refreshInspector(true);
         this.needsRebuild = true;
+        return;
+      }
+      if (e.button === 0 && this.mode === "move" && !this.movingId) {
+        const hit = this.renderer.pickMachine(this.scene.state, e.clientX, e.clientY, (m) => this.resolveVisual(m));
+        if (hit) {
+          const cell = this.renderer.pickCell(e.clientX, e.clientY);
+          const grabDx = cell ? cell.x - hit.x : 0;
+          const grabDy = cell ? cell.y - hit.y : 0;
+          this.dragMove = {
+            id: hit.id,
+            grabDx,
+            grabDy,
+            startX: hit.x,
+            startY: hit.y,
+            curX: hit.x,
+            curY: hit.y,
+            ok: true,
+            active: false
+          };
+          this.selectedId = hit.id;
+          this.refreshInspector(true);
+          this.needsRebuild = true;
+        }
       }
     }
     onMove(e) {
       if (!this.renderer || !this.scene) return;
-      if (this.dragging) {
+      if (this.dragging && this.dragMove && e.buttons & 1) {
+        const dx = e.clientX - this.dragStart.x;
+        const dy = e.clientY - this.dragStart.y;
+        if (!this.dragMove.active && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
+          this.dragMove.active = true;
+          this.moved = true;
+        }
+        if (this.dragMove.active) {
+          const cell2 = this.renderer.pickCell(e.clientX, e.clientY);
+          if (cell2) {
+            const dm = this.dragMove;
+            const sp = this.scene.meta.get(dm.id)?.spec ?? { w: 1, d: 1 };
+            const nx = cell2.x - dm.grabDx;
+            const ny = cell2.y - dm.grabDy;
+            if (nx !== dm.curX || ny !== dm.curY || !this.renderer.movePreview) {
+              const ok = nx === dm.startX && ny === dm.startY || this.canMoveTo(dm.id, nx, ny, sp.w, sp.d);
+              dm.curX = nx;
+              dm.curY = ny;
+              dm.ok = ok;
+              this.renderer.movePreview = { id: dm.id, x: nx, y: ny, ok };
+              this.renderer.setCursor({ x: nx, y: ny, w: sp.w, d: sp.d, ok, color: ok ? [0.3, 0.88, 0.62] : [0.95, 0.3, 0.3] });
+              this.needsRebuild = true;
+            }
+          }
+          return;
+        }
+      }
+      if (this.dragging && !this.dragMove) {
         const dx = e.clientX - this.dragStart.x;
         const dy = e.clientY - this.dragStart.y;
         if (Math.abs(dx) > 3 || Math.abs(dy) > 3) this.moved = true;
@@ -3465,6 +3373,20 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
     onUp(e) {
       if (!this.dragging) return;
       this.dragging = false;
+      if (this.dragMove) {
+        const dm = this.dragMove;
+        this.dragMove = null;
+        if (dm.active && e.button === 0 && this.open) {
+          if (!dm.ok) {
+            this.clearMoveState();
+            this.toast("目标位置在 2D 画布上被占用或超出边界，已回弹原位", "err");
+            this.needsRebuild = true;
+          } else {
+            this.commitMove(dm.id, dm.curX, dm.curY);
+          }
+          return;
+        }
+      }
       if (this.moved || e.button !== 0 || !this.open) return;
       this.handleClick(e.clientX, e.clientY);
     }
@@ -3475,7 +3397,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         const ov = this.scene.meta.get(o.id)?.spec ?? { w: 1, d: 1 };
         if (x < o.x + ov.w && x + w > o.x && y < o.y + ov.d && y + d > o.y) return false;
       }
-      return true;
+      return canMoveLiveNode(this.bridge, this.scene.dim, id, x, y).ok;
     }
     updateCursor() {
       if (!this.renderer || !this.scene || !this.hoverCell) return;
@@ -3485,11 +3407,14 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         if (!m || !sp) return;
         const nx = this.hoverCell.x - Math.floor((sp.w - 1) / 2);
         const ny = this.hoverCell.y - Math.floor((sp.d - 1) / 2);
-        const ok = this.canMoveTo(m.id, nx, ny, sp.w, sp.d);
+        const ok = nx === m.x && ny === m.y || this.canMoveTo(m.id, nx, ny, sp.w, sp.d);
+        this.renderer.movePreview = { id: m.id, x: nx, y: ny, ok };
         this.renderer.setCursor({ x: nx, y: ny, w: sp.w, d: sp.d, ok, color: ok ? [0.3, 0.88, 0.62] : [0.95, 0.3, 0.3] });
       } else if (this.mode === "wire") {
+        this.renderer.movePreview = null;
         this.renderer.setCursor({ x: this.hoverCell.x, y: this.hoverCell.y, w: 1, d: 1, ok: true, color: [0.35, 0.72, 0.96] });
       } else {
+        this.renderer.movePreview = null;
         this.renderer.setCursor(null);
       }
     }
@@ -3499,7 +3424,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       if (this.mode === "move") {
         if (!this.movingId) {
           if (!hit) {
-            this.toast("请点击一台要移动的机器", "info");
+            this.toast("请按住机器直接拖拽，或单击机器后点击空地放下", "info");
             return;
           }
           this.movingId = hit.id;
@@ -3507,7 +3432,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
           this.updateCursor();
           this.refreshInspector(true);
           this.needsRebuild = true;
-          this.toast("已抓起，点击目标空地放下", "info");
+          this.toast("已抓起，移动鼠标预览位置并点击放下（右键/Esc 取消）", "info");
           return;
         }
         const cell = this.renderer.pickCell(px, py);
@@ -3515,20 +3440,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         const sp = this.scene.meta.get(this.movingId)?.spec ?? { w: 1, d: 1 };
         const nx = cell.x - Math.floor((sp.w - 1) / 2);
         const ny = cell.y - Math.floor((sp.d - 1) / 2);
-        const res = moveGtIdleMachine(this.scene, this.movingId, nx, ny);
-        if (!res.ok) {
-          this.toast(res.msg ?? "此处被占用", "err");
-          return;
-        }
-        this.savePositions3D();
-        this.pathsDirty = true;
-        this.computeRoutes();
-        this.movingId = null;
-        this.renderer.setCursor(null);
-        this.refreshHUD();
-        this.refreshInspector(true);
-        this.needsRebuild = true;
-        this.toast(`已移至 (${nx}, ${ny}) · 3D 路由 ${this.routeMs}ms`, "ok");
+        this.commitMove(this.movingId, nx, ny);
         return;
       }
       if (this.mode === "wire") {
@@ -3924,6 +3836,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       <div class="gt3d-sec">
         <div class="gt3d-row"><span>状态</span><span>${nm.statusText}</span></div>
         <div class="gt3d-row"><span>3D 格坐标</span><span>(${m.x}, ${m.y})</span></div>
+        ${nm.origPos ? `<div class="gt3d-row"><span>2D 原版坐标</span><span>(${nm.origPos.x}, ${nm.origPos.y})</span></div>` : ""}
         ${nm.energy > 0 ? `<div class="gt3d-row"><span>电量</span><span>${Math.round(nm.energy)} EU</span></div>` : ""}
         ${nm.lastRecipe ? `<div class="gt3d-sub" style="margin-top:4px;word-break:break-all">配方：${nm.lastRecipe}</div>` : ""}
       </div>

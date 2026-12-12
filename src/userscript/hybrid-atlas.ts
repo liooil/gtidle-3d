@@ -6,7 +6,7 @@ import { getPageWindow, type GtIdleLiveBridge } from './bridge';
 declare const GM_getResourceURL: ((name: string) => string) | undefined;
 
 export const ATLAS_CDN_URL =
-  'https://cdn.jsdelivr.net/gh/liooil/gtidle-3d@master/public/assets/gt5u/atlas.png';
+  `https://cdn.jsdelivr.net/gh/liooil/gtidle-3d@master/public/assets/gt5u/atlas.png?v=${ATLAS_UV.hash}`;
 
 function loadHostImg(url: string): Promise<HTMLImageElement | null> {
   if (!url) return Promise.resolve(null);

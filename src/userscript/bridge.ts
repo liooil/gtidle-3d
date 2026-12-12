@@ -1,4 +1,4 @@
-import type { GtIdleSave } from '../gtidle/importer';
+import { cellToPx, type GtIdleBoardBounds, type GtIdleSave } from '../gtidle/importer';
 
 export interface GtIdleLiveBridge {
   Game: {
@@ -17,6 +17,8 @@ export interface GtIdleLiveBridge {
     ports?: (id: string) => { key: string; kind: string; direction: string; fluid?: string }[];
     save: () => unknown;
     setDimension?: (dim: string) => void;
+    moveNode?: (id: string, x: number, y: number) => { x: number; y: number; w: number; h: number };
+    boardBounds?: (dim?: string) => GtIdleBoardBounds | null | undefined;
     dimensions?: () => { id: string; name: string }[];
     energyCapacity?: (d: unknown) => number;
     setCircuit?: (id: string, n: number) => unknown;
@@ -224,6 +226,102 @@ export function liveDisconnect(bridge: GtIdleLiveBridge, edgeId: string): { ok: 
   } catch (e) {
     return { ok: false, msg: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/**
+ * 检查在 2D 像素坐标系中把 nodeId 移动到目标 3D 格 (gx, gy) 是否合法：
+ * 严格遵循 GTIdle 的 boardBounds 边界与 rectFree（卡片矩形无重叠）规则，
+ * 用于在 3D 移动模式下给悬停光标实时标红/标绿。
+ */
+export function canMoveLiveNode(
+  bridge: GtIdleLiveBridge,
+  dim: string,
+  nodeId: string,
+  gx: number,
+  gy: number,
+): { ok: boolean; reason?: string; px: number; py: number } {
+  const { x: tx, y: ty } = cellToPx(gx, gy);
+  const positions = bridge.Game.state.positions || {};
+  const key = `connection:${dim}:${nodeId}`;
+  const cur = positions[key];
+  if (!cur) return { ok: false, reason: '该容器尚未添加到 2D 连接画布', px: tx, py: ty };
+
+  const w = cur.w || 240;
+  const h = cur.h || 520;
+  const bounds = bridge.Game.boardBounds?.(dim) ?? bridge.Game.state.boardBounds?.[dim];
+  if (bounds && (tx < bounds.left || ty < bounds.top || tx + w > bounds.right || ty + h > bounds.bottom)) {
+    return { ok: false, reason: '超出 2D 网格边界，请先在 2D 画布扩张边缘', px: tx, py: ty };
+  }
+
+  const prefix = `connection:${dim}:`;
+  for (const [k, p] of Object.entries(positions)) {
+    if (k === key || !k.startsWith(prefix) || !p) continue;
+    const ow = p.w || 240;
+    const oh = p.h || 520;
+    if (tx < p.x + ow && tx + w > p.x && ty < p.y + oh && ty + h > p.y) {
+      return { ok: false, reason: '在 2D 画布上会与相邻卡片重叠（需至少留出 2D 卡片间距）', px: tx, py: ty };
+    }
+  }
+  return { ok: true, px: tx, py: ty };
+}
+
+/**
+ * 直接通过 GTIdle 原生 Game.moveNode(id, tx, ty) 写回唯一数据源（Game.state.positions）：
+ * - 先尝试精确目标点 (gx * 160, gy * 320)；
+ * - 若因 2D 高卡片（如 h=800px）轻微擦边，自动在 20px 栅格上做极小范围螺旋微调（±20..±100px）；
+ * - 全程走原版 Game.moveNode 校验与 Game.save()，100% 保证 2D 与存档合法。
+ */
+export function liveMoveNode(
+  bridge: GtIdleLiveBridge,
+  dim: string,
+  nodeId: string,
+  gx: number,
+  gy: number,
+): { ok: boolean; msg?: string; px?: number; py?: number } {
+  const { Game, attempt } = bridge;
+  if (typeof Game.moveNode !== 'function') {
+    return { ok: false, msg: '当前 GTIdle 版本未暴露 Game.moveNode 接口' };
+  }
+  const key = `connection:${dim}:${nodeId}`;
+  if (!Game.state.positions?.[key]) {
+    return { ok: false, msg: '该容器未挂载在 2D 连接画布上，无法移动位置' };
+  }
+
+  // 确保 activeDim 对齐当前 3D 维度
+  if (bridge.ui.dim !== dim) {
+    bridge.ui.dim = dim;
+  }
+  Game.setDimension?.(dim);
+
+  const base = cellToPx(gx, gy);
+  const offsets: [number, number][] = [[0, 0]];
+  for (let r = 20; r <= 100; r += 20) {
+    offsets.push([r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, r], [r, -r], [-r, -r]);
+  }
+
+  let lastErr = '';
+  for (const [dx, dy] of offsets) {
+    const tx = base.x + dx;
+    const ty = base.y + dy;
+    let ok = true;
+    try {
+      const res = attempt(() => {
+        try {
+          return Game.moveNode!(nodeId, tx, ty);
+        } catch (e) {
+          ok = false;
+          lastErr = e instanceof Error ? e.message : String(e);
+          throw e;
+        }
+      });
+      if (ok && res !== false) {
+        return { ok: true, px: tx, py: ty };
+      }
+    } catch (e) {
+      lastErr = e instanceof Error ? e.message : String(e);
+    }
+  }
+  return { ok: false, msg: lastErr || '该位置在 2D 画布上被其他卡片占用或超出边界' };
 }
 
 export function liveTogglePause(bridge: GtIdleLiveBridge, deviceId: string): boolean {

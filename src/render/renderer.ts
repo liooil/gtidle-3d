@@ -199,6 +199,8 @@ export class Renderer {
   overlay: OverlayMode = 'normal';
   highlightedWire: string | null = null;
   selectedId: string | null = null;
+  /** 拖拽/移动机器时的实时 3D 预览状态（含机器虚影与简化连线预览） */
+  movePreview: { id: string; x: number; y: number; ok: boolean } | null = null;
   animFrame = 0;
   flowPhase = 0;
   zoom = 0.5;
@@ -431,12 +433,13 @@ export class Renderer {
     this.quadCount += this.shadowQuads;
 
     // ── 选中态关联拓扑：找出与选中机器直接相连的所有对端机器 ──
+    const focusId = this.movePreview?.id ?? this.selectedId;
     const connectedPeers = new Set<string>();
-    const hasSelection = !!this.selectedId;
-    if (this.selectedId) {
+    const hasSelection = !!focusId;
+    if (focusId) {
       for (const w of s.wires) {
-        if (w.a === this.selectedId) connectedPeers.add(w.b);
-        else if (w.b === this.selectedId) connectedPeers.add(w.a);
+        if (w.a === focusId) connectedPeers.add(w.b);
+        else if (w.b === focusId) connectedPeers.add(w.a);
       }
     }
 
@@ -455,12 +458,26 @@ export class Renderer {
         ghostB.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, [0.16, 0.2, 0.26], 0, rot);
         continue;
       }
+      // 如果当前机器正在拖拽移动，则在目标位置画 3D 半透明虚影，原位轻微压暗
+      if (this.movePreview && this.movePreview.id === m.id) {
+        const mp = this.movePreview;
+        const pTint: [number, number, number] = mp.ok ? [0.72, 1.18, 0.92] : [1.25, 0.45, 0.45];
+        if (isMulti && def.coilKey && def.h >= 4 && this.atlas.has(def.coilKey)) {
+          ghostB.box(mp.x, mp.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, pTint, 0, 0);
+          ghostB.box(mp.x, mp.y, def.w, def.d, def.h - 2, def.coilKey, def.coilKey, def.coilKey, this.atlas, pTint, 1, 0);
+          ghostB.box(mp.x, mp.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, pTint, def.h - 1, 0);
+        } else {
+          ghostB.box(mp.x, mp.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, pTint, 0, rot);
+        }
+      }
       let tint: [number, number, number] =
-        m.id === this.selectedId
-          ? [1.26, 1.24, 1.05]
-          : connectedPeers.has(m.id)
-            ? [1.1, 1.13, 1.18]
-            : [1, 1, 1];
+        this.movePreview && this.movePreview.id === m.id
+          ? [0.48, 0.52, 0.58]
+          : m.id === this.selectedId
+            ? [1.26, 1.24, 1.05]
+            : connectedPeers.has(m.id)
+              ? [1.1, 1.13, 1.18]
+              : [1, 1, 1];
       if (this.overlay === 'power') {
         tint = def.isPowerNode ? (m.status === 'no-power' ? [1.1, 0.55, 0.55] : [1.05, 1.12, 1.2]) : [0.42, 0.45, 0.5];
       } else if (this.overlay === 'fluid') {
@@ -536,13 +553,36 @@ export class Renderer {
       power: [1.0, 0.48, 0.96],
     };
 
+    const nodeById = new Map(s.nodes.map(n => [n.id, n]));
+    const previewEndpoint = (m: SceneNode): { x: number; y: number; w: number; d: number; h: number } => {
+      const def = resolveVisual(m) ?? { w: 1, d: 1, h: 1 };
+      if (this.movePreview && this.movePreview.id === m.id) {
+        return { x: this.movePreview.x, y: this.movePreview.y, w: def.w, d: def.d, h: def.h };
+      }
+      return { x: m.x, y: m.y, w: def.w, d: def.d, h: def.h };
+    };
+
     for (const w of s.wires) {
-      const path = paths[w.id] ?? [];
+      const isPreviewWire = !!this.movePreview && (w.a === this.movePreview.id || w.b === this.movePreview.id);
+      let path = paths[w.id] ?? [];
+      if (isPreviewWire) {
+        const ma = nodeById.get(w.a), mb = nodeById.get(w.b);
+        if (ma && mb) {
+          const pa = previewEndpoint(ma), pb2 = previewEndpoint(mb);
+          const ax = pa.x + Math.floor(pa.w / 2), ay = pa.y + Math.floor(pa.d / 2);
+          const bx = pb2.x + Math.floor(pb2.w / 2), by = pb2.y + Math.floor(pb2.d / 2);
+          // 简化局部预览布线：直接起低架正交折线（零 A* 开销，放下后再做完整 3D 体素 A*）
+          const pz = w.medium === 'power' ? 1 : 0;
+          path = ax === bx || ay === by
+            ? [[ax, ay, pz], [bx, by, pz]]
+            : [[ax, ay, pz], [bx, ay, pz], [bx, by, pz]];
+        }
+      }
       if (!path.length) continue;
 
       const isTripped = !!w.tripped;
       const isHoverWire = w.id === this.highlightedWire;
-      const isSelectedWire = hasSelection && (w.a === this.selectedId || w.b === this.selectedId);
+      const isSelectedWire = hasSelection && (w.a === focusId || w.b === focusId);
       const isEmphasized = isHoverWire || isSelectedWire;
       const ovMatch = this.overlay === 'normal' || this.overlay === w.medium;
 
@@ -607,9 +647,9 @@ export class Renderer {
         );
       }
 
-      // 端口短接
-      const aM = s.nodes.find(m => m.id === w.a);
-      const bM = s.nodes.find(m => m.id === w.b);
+      // 端口短接（简化预览线已直接连至机器中心，无需短接）
+      const aM = isPreviewWire ? undefined : nodeById.get(w.a);
+      const bM = isPreviewWire ? undefined : nodeById.get(w.b);
       const drawPortStub = (m: SceneNode | undefined, cell: Cell | undefined) => {
         if (!m || !cell) return;
         const def = resolveVisual(m);
@@ -685,7 +725,8 @@ export class Renderer {
     const a = this.atlas;
     if (a.has(`mb:${type}:body`)) {
       const body = `mb:${type}:body`;
-      return { top: body, side: body, front: body };
+      const top = a.has(`mb:${type}:top`) ? `mb:${type}:top` : body;
+      return { top, side: body, front: body };
     }
     if (type === 'stone_furnace' && !a.has('m:stone_furnace:front')) {
       return {

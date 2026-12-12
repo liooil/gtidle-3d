@@ -1,19 +1,18 @@
 import {
   buildGtIdleScene,
-  computeSceneStats,
-  moveGtIdleMachine,
   type GtIdleScene,
-  type LayoutMode,
 } from '../gtidle/importer';
 import { Renderer, type OverlayMode, type RenderVisual } from '../render/renderer';
 import { computePaths3D, type Cell, type RouteMetrics } from '../core/routing';
-import { chunkKey, chunkOf, type SceneNode } from '../core/types';
+import type { SceneNode } from '../core/types';
 import { Board2DBooster } from './boost2d';
 import { HybridAtlasManager } from './hybrid-atlas';
 import {
+  canMoveLiveNode,
   focusBoard2D,
   liveConnect,
   liveDisconnect,
+  liveMoveNode,
   liveTogglePause,
   type GtIdleLiveBridge,
 } from './bridge';
@@ -27,10 +26,6 @@ const MAX_ZOOM = 2.5;
 const DEFAULT_ZOOM = 0.5;
 const WHEEL_STEP = 1.15;
 const BTN_STEP = 1.25;
-const LAYOUT_STORAGE_PREFIX = 'gtidle3d.pos3d.v1.';
-
-interface SavedCoord { x: number; y: number; rot?: 0 | 1 | 2 | 3; }
-
 export class GtIdle3DWidget {
   private hybridAtlas: HybridAtlasManager | null = null;
   private renderer: Renderer | null = null;
@@ -58,7 +53,6 @@ export class GtIdle3DWidget {
   open = false;
   mode: ToolMode = 'select';
   wireKind: WireKind = 'item';
-  layoutMode: LayoutMode = 'preserve';
   currentDim = 'overworld';
   selectedId: string | null = null;
   movingId: string | null = null;
@@ -81,6 +75,8 @@ export class GtIdle3DWidget {
   private dragging = false;
   private moved = false;
   private dragStart = { x: 0, y: 0, cx: 0, cy: 0 };
+  /** 正在按住直接拖拽的机器（移动模式下按住机器拖动，或任意模式按住机器拖动） */
+  private dragMove: { id: string; grabDx: number; grabDy: number; startX: number; startY: number; curX: number; curY: number; ok: boolean; active: boolean } | null = null;
   private toasts: { text: string; kind: string; until: number }[] = [];
 
   constructor(private bridge: GtIdleLiveBridge) {
@@ -183,12 +179,6 @@ export class GtIdle3DWidget {
           <button class="gt3d-btn" data-gt3d-wkind="wire">电缆</button>
         </div>
         <div class="gt3d-group" id="gt3d-dims"></div>
-        <div class="gt3d-sep"></div>
-        <div class="gt3d-group">
-          <button class="gt3d-btn active" data-gt3d-layout="preserve" title="按原版 2D 卡片方位映射，并保留手动移动坐标">保形</button>
-          <button class="gt3d-btn" data-gt3d-layout="topology" title="按拓扑分层 + 弹簧松弛重排并覆盖当前维度 3D 坐标">拓扑重排</button>
-          <button class="gt3d-btn" id="gt3d-btn-reset-pos" title="清除本维度保存的 3D 手动位置">重置位置</button>
-        </div>
         <div class="gt3d-spacer"></div>
         <div class="gt3d-group">
           <button class="gt3d-btn ov-active" data-gt3d-ov="normal">常规</button>
@@ -227,11 +217,7 @@ export class GtIdle3DWidget {
       this.rebuildFromLive(false);
       this.toast('已从 GTIdle 实时同步', 'ok');
     });
-    this.rootEl.querySelector('#gt3d-btn-reset-pos')!.addEventListener('click', () => {
-      localStorage.removeItem(LAYOUT_STORAGE_PREFIX + this.currentDim);
-      this.rebuildFromLive(true);
-      this.toast('已重置本维度 3D 坐标', 'info');
-    });
+
 
     this.rootEl.querySelectorAll<HTMLButtonElement>('[data-gt3d-mode]').forEach(btn => {
       btn.addEventListener('click', () => this.setMode(btn.dataset.gt3dMode as ToolMode));
@@ -242,17 +228,7 @@ export class GtIdle3DWidget {
         this.rootEl.querySelectorAll<HTMLButtonElement>('[data-gt3d-wkind]').forEach(b => b.classList.toggle('active', b === btn));
       });
     });
-    this.rootEl.querySelectorAll<HTMLButtonElement>('[data-gt3d-layout]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        this.layoutMode = btn.dataset.gt3dLayout as LayoutMode;
-        this.rootEl.querySelectorAll<HTMLButtonElement>('[data-gt3d-layout]').forEach(b => b.classList.toggle('active', b === btn));
-        // 切换为拓扑重排时清除旧手动坐标并保存新重排结果
-        localStorage.removeItem(LAYOUT_STORAGE_PREFIX + this.currentDim);
-        this.rebuildFromLive(true);
-        this.savePositions3D();
-        this.toast(this.layoutMode === 'topology' ? '已按拓扑重排缩短管线' : '已切换为保形 2D 方位', 'ok');
-      });
-    });
+
     this.rootEl.querySelectorAll<HTMLButtonElement>('[data-gt3d-ov]').forEach(btn => {
       btn.addEventListener('click', () => {
         if (!this.renderer) return;
@@ -312,10 +288,11 @@ export class GtIdle3DWidget {
       } else if (e.key === 'Escape') {
         if (this.modalNodeId) {
           this.closeNodeModal();
-        } else if (this.movingId || this.wireSourceId) {
+        } else if (this.movingId || this.dragMove || this.wireSourceId) {
           this.movingId = null;
+          this.dragMove = null;
           this.wireSourceId = null;
-          this.renderer?.setCursor(null);
+          if (this.renderer) { this.renderer.movePreview = null; this.renderer.setCursor(null); }
           this.refreshInspector(true);
           this.needsRebuild = true;
         } else {
@@ -384,71 +361,11 @@ export class GtIdle3DWidget {
     }
   }
 
-  private loadSavedPositions(dim: string): Record<string, SavedCoord> {
-    try {
-      const raw = localStorage.getItem(LAYOUT_STORAGE_PREFIX + dim);
-      return raw ? (JSON.parse(raw) as Record<string, SavedCoord>) : {};
-    } catch {
-      return {};
-    }
-  }
-
-  private savePositions3D(): void {
-    if (!this.scene) return;
-    const out: Record<string, SavedCoord> = {};
-    for (const m of this.scene.state.nodes) {
-      out[m.id] = { x: m.x, y: m.y, rot: m.rot };
-    }
-    try {
-      localStorage.setItem(LAYOUT_STORAGE_PREFIX + this.scene.dim, JSON.stringify(out));
-    } catch {
-      /* ignore quota */
-    }
-  }
-
-  /** 从活体 GTIdle Game.state 重建场景并合并已保存的 3D 坐标 */
+  /** 直接以 GTIdle 的 Game.state.positions 为唯一数据源映射 3D 场景 */
   rebuildFromLive(recenter: boolean): void {
     const raw = this.bridge.Game.state;
-    const scene = buildGtIdleScene(raw, this.currentDim, this.layoutMode);
+    const scene = buildGtIdleScene(raw, this.currentDim);
     this.currentDim = scene.dim;
-
-    // 合并 localStorage 中玩家手动调整过的 3D 坐标
-    const saved = this.loadSavedPositions(scene.dim);
-    const savedKeys = Object.keys(saved);
-    if (savedKeys.length) {
-      const occupied = new Set<string>();
-      // 先把已有保存坐标的节点按原位放回（无冲突则采用）
-      for (const m of scene.state.nodes) {
-        const sp = scene.meta.get(m.id)?.spec ?? { w: 1, d: 1 };
-        const pos = saved[m.id];
-        if (!pos) continue;
-        let ok = true;
-        for (let dx = 0; dx < sp.w && ok; dx++) {
-          for (let dy = 0; dy < sp.d && ok; dy++) {
-            if (occupied.has(`${pos.x + dx},${pos.y + dy}`)) ok = false;
-          }
-        }
-        if (ok) {
-          m.x = pos.x;
-          m.y = pos.y;
-          if (pos.rot !== undefined) m.rot = pos.rot;
-          for (let dx = 0; dx < sp.w; dx++) {
-            for (let dy = 0; dy < sp.d; dy++) occupied.add(`${m.x + dx},${m.y + dy}`);
-          }
-        }
-      }
-      // 补齐覆盖所有机器的区块
-      for (const m of scene.state.nodes) {
-        const sp = scene.meta.get(m.id)?.spec ?? { w: 1, d: 1 };
-        for (const cx of [chunkOf(m.x), chunkOf(m.x + sp.w - 1)]) {
-          for (const cy of [chunkOf(m.y), chunkOf(m.y + sp.d - 1)]) {
-            const k = chunkKey(cx, cy);
-            if (!scene.state.chunks.includes(k)) scene.state.chunks.push(k);
-          }
-        }
-      }
-      scene.stats = computeSceneStats(scene.state, scene.meta);
-    }
 
     this.scene = scene;
     this.pathsDirty = true;
@@ -476,10 +393,24 @@ export class GtIdle3DWidget {
   private topologySignature(): string {
     const raw = this.bridge.Game.state;
     const dim = this.currentDim;
-    const devs = raw.devices.filter(d => d.deployed && d.dim === dim).map(d => d.id).join(',');
-    const conts = raw.containers.filter(c => c.deployed && c.dim === dim).map(c => c.id).join(',');
+    const positions = raw.positions || {};
+    const prefix = `connection:${dim}:`;
+    const devPart = raw.devices
+      .filter(d => d.deployed && d.dim === dim)
+      .map(d => {
+        const p = positions[prefix + d.id];
+        return p ? `${d.id}@${p.x},${p.y}` : d.id;
+      })
+      .join(',');
+    const contPart = raw.containers
+      .filter(c => c.deployed && c.dim === dim)
+      .map(c => {
+        const p = positions[prefix + c.id];
+        return p ? `${c.id}@${p.x},${p.y}` : c.id;
+      })
+      .join(',');
     const edges = raw.edges.map(e => `${e.id}:${e.from}>${e.to}`).join(',');
-    return `${dim}|${devs}|${conts}|${edges}`;
+    return `${dim}|${devPart}|${contPart}|${edges}`;
   }
 
   /** 轻量热同步：每 250ms 从活体 Game.state 拉最新状态、进度、缓冲；仅拓扑变动时才重路由 */
@@ -594,7 +525,11 @@ export class GtIdle3DWidget {
 
   private setMode(m: ToolMode): void {
     this.mode = m;
-    if (m !== 'move') this.movingId = null;
+    if (m !== 'move') {
+      this.movingId = null;
+      this.dragMove = null;
+      if (this.renderer) this.renderer.movePreview = null;
+    }
     if (m !== 'wire') this.wireSourceId = null;
     this.renderer?.setCursor(null);
     this.rootEl.querySelectorAll<HTMLButtonElement>('[data-gt3d-mode]').forEach(b => {
@@ -604,7 +539,7 @@ export class GtIdle3DWidget {
     wk.style.display = m === 'wire' ? 'flex' : 'none';
     const labels: Record<ToolMode, string> = {
       select: '选择模式',
-      move: '移动模式（点机器抓起，再点空地放下）',
+      move: '移动模式（按住机器直接拖拽，或单击抓起再点空地放下 · 右键/Esc 取消）',
       wire: '连线模式（点出口机器 → 点入口机器，调用原版 Game.connect）',
     };
     this.badgeEl.textContent = labels[m];
@@ -656,24 +591,110 @@ export class GtIdle3DWidget {
     this.renderer.updateCamera();
   }
 
+  private clearMoveState(): void {
+    this.movingId = null;
+    this.dragMove = null;
+    if (this.renderer) {
+      this.renderer.movePreview = null;
+      this.renderer.setCursor(null);
+    }
+  }
+
+  private commitMove(id: string, nx: number, ny: number): boolean {
+    if (!this.scene) return false;
+    const m = this.scene.state.nodes.find(x => x.id === id);
+    if (m && m.x === nx && m.y === ny) {
+      this.clearMoveState();
+      this.refreshInspector(true);
+      this.needsRebuild = true;
+      return true;
+    }
+    const res = liveMoveNode(this.bridge, this.scene.dim, id, nx, ny);
+    if (!res.ok) {
+      this.toast(res.msg ?? '此处不可放置', 'err');
+      return false;
+    }
+    this.clearMoveState();
+    this.rebuildFromLive(false);
+    this.toast(`已移至 (${nx}, ${ny}) 并同步写回 2D (${res.px}, ${res.py}) · 3D 路由 ${this.routeMs}ms`, 'ok');
+    return true;
+  }
+
   private onDown(e: PointerEvent): void {
-    if (!this.renderer) return;
+    if (!this.renderer || !this.scene) return;
     this.canvasEl.setPointerCapture(e.pointerId);
     this.dragging = true;
     this.moved = false;
     this.dragStart = { x: e.clientX, y: e.clientY, cx: this.renderer.center[0], cy: this.renderer.center[1] };
+
     if (e.button === 2) {
-      this.movingId = null;
+      this.clearMoveState();
       this.wireSourceId = null;
-      this.renderer.setCursor(null);
       this.refreshInspector(true);
       this.needsRebuild = true;
+      return;
+    }
+
+    // 在「移动模式」下，左键点中机器（且未处于单击抓起等待落点态）→ 直接进入按住拖拽机器态！
+    // 点中空白处则照常拖拽平移视角
+    if (e.button === 0 && this.mode === 'move' && !this.movingId) {
+      const hit = this.renderer.pickMachine(this.scene.state, e.clientX, e.clientY, m => this.resolveVisual(m));
+      if (hit) {
+        const cell = this.renderer.pickCell(e.clientX, e.clientY);
+        const grabDx = cell ? cell.x - hit.x : 0;
+        const grabDy = cell ? cell.y - hit.y : 0;
+        this.dragMove = {
+          id: hit.id,
+          grabDx,
+          grabDy,
+          startX: hit.x,
+          startY: hit.y,
+          curX: hit.x,
+          curY: hit.y,
+          ok: true,
+          active: false,
+        };
+        this.selectedId = hit.id;
+        this.refreshInspector(true);
+        this.needsRebuild = true;
+      }
     }
   }
 
   private onMove(e: PointerEvent): void {
     if (!this.renderer || !this.scene) return;
-    if (this.dragging) {
+
+    // 1) 按住机器直接拖拽：实时更新 3D 虚影位置 + 简化正交连线预览（零 A* 延迟，满帧跟手）
+    if (this.dragging && this.dragMove && (e.buttons & 1)) {
+      const dx = e.clientX - this.dragStart.x;
+      const dy = e.clientY - this.dragStart.y;
+      if (!this.dragMove.active && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
+        this.dragMove.active = true;
+        this.moved = true;
+      }
+      if (this.dragMove.active) {
+        const cell = this.renderer.pickCell(e.clientX, e.clientY);
+        if (cell) {
+          const dm = this.dragMove;
+          const sp = this.scene.meta.get(dm.id)?.spec ?? { w: 1, d: 1 };
+          const nx = cell.x - dm.grabDx;
+          const ny = cell.y - dm.grabDy;
+          if (nx !== dm.curX || ny !== dm.curY || !this.renderer.movePreview) {
+            const ok = (nx === dm.startX && ny === dm.startY) || this.canMoveTo(dm.id, nx, ny, sp.w, sp.d);
+            dm.curX = nx;
+            dm.curY = ny;
+            dm.ok = ok;
+            this.renderer.movePreview = { id: dm.id, x: nx, y: ny, ok };
+            this.renderer.setCursor({ x: nx, y: ny, w: sp.w, d: sp.d, ok, color: ok ? [0.3, 0.88, 0.62] : [0.95, 0.3, 0.3] });
+            this.needsRebuild = true;
+          }
+        }
+        return;
+      }
+    }
+
+    // 2) 普通平移视角
+    if (this.dragging && !this.dragMove) {
       const dx = e.clientX - this.dragStart.x;
       const dy = e.clientY - this.dragStart.y;
       if (Math.abs(dx) > 3 || Math.abs(dy) > 3) this.moved = true;
@@ -685,6 +706,8 @@ export class GtIdle3DWidget {
         return;
       }
     }
+
+    // 3) 悬停光标与「单击抓起」移动模式的实时 3D 虚影 + 连线预览
     const cell = this.renderer.pickCell(e.clientX, e.clientY);
     const changed = !cell || !this.hoverCell || cell.x !== this.hoverCell.x || cell.y !== this.hoverCell.y;
     this.hoverCell = cell;
@@ -696,6 +719,24 @@ export class GtIdle3DWidget {
   private onUp(e: PointerEvent): void {
     if (!this.dragging) return;
     this.dragging = false;
+
+    // 释放正在拖拽的机器 → 校验并写回 GTIdle 2D 坐标，完成后触发完整 3D 体素 A* 布线
+    if (this.dragMove) {
+      const dm = this.dragMove;
+      this.dragMove = null;
+      if (dm.active && e.button === 0 && this.open) {
+        if (!dm.ok) {
+          this.clearMoveState();
+          this.toast('目标位置在 2D 画布上被占用或超出边界，已回弹原位', 'err');
+          this.needsRebuild = true;
+        } else {
+          this.commitMove(dm.id, dm.curX, dm.curY);
+        }
+        return;
+      }
+      // 未发生拖拽（短按单击）：走下方单击逻辑（支持单击抓起 → 再单击放下）
+    }
+
     if (this.moved || e.button !== 0 || !this.open) return;
     this.handleClick(e.clientX, e.clientY);
   }
@@ -707,7 +748,7 @@ export class GtIdle3DWidget {
       const ov = this.scene.meta.get(o.id)?.spec ?? { w: 1, d: 1 };
       if (x < o.x + ov.w && x + w > o.x && y < o.y + ov.d && y + d > o.y) return false;
     }
-    return true;
+    return canMoveLiveNode(this.bridge, this.scene.dim, id, x, y).ok;
   }
 
   private updateCursor(): void {
@@ -718,11 +759,14 @@ export class GtIdle3DWidget {
       if (!m || !sp) return;
       const nx = this.hoverCell.x - Math.floor((sp.w - 1) / 2);
       const ny = this.hoverCell.y - Math.floor((sp.d - 1) / 2);
-      const ok = this.canMoveTo(m.id, nx, ny, sp.w, sp.d);
+      const ok = (nx === m.x && ny === m.y) || this.canMoveTo(m.id, nx, ny, sp.w, sp.d);
+      this.renderer.movePreview = { id: m.id, x: nx, y: ny, ok };
       this.renderer.setCursor({ x: nx, y: ny, w: sp.w, d: sp.d, ok, color: ok ? [0.3, 0.88, 0.62] : [0.95, 0.3, 0.3] });
     } else if (this.mode === 'wire') {
+      this.renderer.movePreview = null;
       this.renderer.setCursor({ x: this.hoverCell.x, y: this.hoverCell.y, w: 1, d: 1, ok: true, color: [0.35, 0.72, 0.96] });
     } else {
+      this.renderer.movePreview = null;
       this.renderer.setCursor(null);
     }
   }
@@ -733,13 +777,13 @@ export class GtIdle3DWidget {
 
     if (this.mode === 'move') {
       if (!this.movingId) {
-        if (!hit) { this.toast('请点击一台要移动的机器', 'info'); return; }
+        if (!hit) { this.toast('请按住机器直接拖拽，或单击机器后点击空地放下', 'info'); return; }
         this.movingId = hit.id;
         this.selectedId = hit.id;
         this.updateCursor();
         this.refreshInspector(true);
         this.needsRebuild = true;
-        this.toast('已抓起，点击目标空地放下', 'info');
+        this.toast('已抓起，移动鼠标预览位置并点击放下（右键/Esc 取消）', 'info');
         return;
       }
       const cell = this.renderer.pickCell(px, py);
@@ -747,17 +791,7 @@ export class GtIdle3DWidget {
       const sp = this.scene.meta.get(this.movingId)?.spec ?? { w: 1, d: 1 };
       const nx = cell.x - Math.floor((sp.w - 1) / 2);
       const ny = cell.y - Math.floor((sp.d - 1) / 2);
-      const res = moveGtIdleMachine(this.scene, this.movingId, nx, ny);
-      if (!res.ok) { this.toast(res.msg ?? '此处被占用', 'err'); return; }
-      this.savePositions3D();
-      this.pathsDirty = true;
-      this.computeRoutes();
-      this.movingId = null;
-      this.renderer.setCursor(null);
-      this.refreshHUD();
-      this.refreshInspector(true);
-      this.needsRebuild = true;
-      this.toast(`已移至 (${nx}, ${ny}) · 3D 路由 ${this.routeMs}ms`, 'ok');
+      this.commitMove(this.movingId, nx, ny);
       return;
     }
 
@@ -1165,6 +1199,7 @@ export class GtIdle3DWidget {
       <div class="gt3d-sec">
         <div class="gt3d-row"><span>状态</span><span>${nm.statusText}</span></div>
         <div class="gt3d-row"><span>3D 格坐标</span><span>(${m.x}, ${m.y})</span></div>
+        ${nm.origPos ? `<div class="gt3d-row"><span>2D 原版坐标</span><span>(${nm.origPos.x}, ${nm.origPos.y})</span></div>` : ''}
         ${nm.energy > 0 ? `<div class="gt3d-row"><span>电量</span><span>${Math.round(nm.energy)} EU</span></div>` : ''}
         ${nm.lastRecipe ? `<div class="gt3d-sub" style="margin-top:4px;word-break:break-all">配方：${nm.lastRecipe}</div>` : ''}
       </div>
