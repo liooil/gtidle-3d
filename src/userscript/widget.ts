@@ -17,6 +17,19 @@ import {
   type GtIdleLiveBridge,
 } from './bridge';
 import { USERSCRIPT_CSS } from './styles';
+import {
+  cellIconHtml,
+  cellLabel,
+  formatCount,
+  getDisplayCells,
+  organizeLiveStorage,
+  takeAllMachineOutputs,
+  transferFluidCarrier,
+  transferTo3DNode,
+  transferToMachineSlot,
+  transferToStorage,
+  type TransferSource,
+} from './transfer';
 
 type ToolMode = 'select' | 'move' | 'wire';
 type WireKind = 'item' | 'pipe' | 'wire';
@@ -52,12 +65,26 @@ export class GtIdle3DWidget {
   private toastsEl!: HTMLElement;
   private showNamesBtnEl!: HTMLButtonElement;
   private showIdsBtnEl!: HTMLButtonElement;
+  private bagEl!: HTMLElement;
+  private bagBtnEl!: HTMLButtonElement;
   private dimsEl!: HTMLElement;
   private zoomLabelEl!: HTMLElement;
 
   open = false;
+  bagOpen = false;
   showNames = true;
   showIds = false;
+  private lastBagSig = '';
+  private itemDrag: {
+    src: TransferSource;
+    startX: number;
+    startY: number;
+    active: boolean;
+    ghostEl: HTMLElement | null;
+    hoverNodeId: string | null;
+    hoverDropEl: HTMLElement | null;
+  } | null = null;
+  private bagWinDrag: { startX: number; startY: number; left: number; top: number } | null = null;
   private labelEls = new Map<string, HTMLElement>();
   mode: ToolMode = 'select';
   wireKind: WireKind = 'item';
@@ -154,6 +181,7 @@ export class GtIdle3DWidget {
         <div class="gt3d-stat" id="gt3d-stat-power">加载中…</div>
         <div class="gt3d-stat" id="gt3d-stat-meta">—</div>
         <div class="gt3d-spacer"></div>
+        <button class="gt3d-btn" id="gt3d-btn-bag" title="打开/关闭随身背包抽屉（可拖到 3D 机器/箱子投放）">背包 <kbd>B</kbd></button>
         <button class="gt3d-btn" id="gt3d-btn-boost2d" title="开关原版 2D 连接画布流畅加速">2D 加速：关</button>
         <button class="gt3d-btn" id="gt3d-btn-sync" title="强制重新同步 GTIdle 状态">同步</button>
         <button class="gt3d-btn danger" id="gt3d-btn-close">返回 2D <kbd>F9</kbd></button>
@@ -162,7 +190,7 @@ export class GtIdle3DWidget {
       <aside class="gt3d-left">
         <div class="gt3d-title">区块小地图</div>
         <canvas class="gt3d-minimap" id="gt3d-minimap" width="210" height="210"></canvas>
-        <div class="gt3d-hint">左键拖拽平移 · 滚轮缩放 · 双击机器开详情窗 · U 键透视夹层</div>
+        <div class="gt3d-hint">拖拽平移 · 滚轮缩放 · 双击开双栏搬运窗 · B 键背包 · U 键夹层</div>
         <div class="gt3d-title">高扇出枢纽 / 异常</div>
         <div class="gt3d-list" id="gt3d-hubs"></div>
       </aside>
@@ -171,6 +199,18 @@ export class GtIdle3DWidget {
         <canvas class="gt3d-gl" id="gt3d-gl"></canvas>
         <div class="gt3d-labels" id="gt3d-labels"></div>
         <div class="gt3d-badge" id="gt3d-badge">选择模式</div>
+        <aside class="gt3d-bag" id="gt3d-bag">
+          <div class="gt3d-bag-head" id="gt3d-bag-head">
+            <strong>随身背包</strong>
+            <span class="gt3d-sub" id="gt3d-bag-usage" style="margin-right:auto">0 / 0</span>
+            <button class="gt3d-btn" id="gt3d-bag-sort" style="padding:2px 7px;font-size:11px">整理</button>
+            <button class="gt3d-btn" id="gt3d-bag-close" style="padding:2px 7px;font-size:11px">×</button>
+          </div>
+          <div class="gt3d-bag-body">
+            <div class="gt3d-cell-grid" id="gt3d-bag-grid" data-gt3d-drop-storage="inventory"></div>
+            <div class="gt3d-hint" style="margin:0">拖到 3D 机器/箱子上直接投放 · Shift+点击或双击放入当前选中容器</div>
+          </div>
+        </aside>
         <div class="gt3d-toasts" id="gt3d-toasts"></div>
       </main>
 
@@ -228,11 +268,37 @@ export class GtIdle3DWidget {
     this.dimsEl = shell.querySelector('#gt3d-dims')!;
     this.zoomLabelEl = shell.querySelector('#gt3d-zlabel')!;
     this.boostTopBtnEl = shell.querySelector('#gt3d-btn-boost2d')!;
+    this.bagEl = shell.querySelector('#gt3d-bag')!;
+    this.bagBtnEl = shell.querySelector('#gt3d-btn-bag')!;
   }
 
   private bindEvents(): void {
     this.rootEl.querySelector('#gt3d-btn-close')!.addEventListener('click', () => this.close());
     this.boostTopBtnEl.addEventListener('click', () => this.toggleBoost2D());
+    this.bagBtnEl.addEventListener('click', () => this.toggleBag());
+    this.rootEl.querySelector('#gt3d-bag-close')!.addEventListener('click', () => this.toggleBag(false));
+    this.rootEl.querySelector('#gt3d-bag-sort')!.addEventListener('click', () => {
+      const r = organizeLiveStorage(this.bridge, this.currentDim, 'inventory');
+      if (!r.ok) this.toast(r.msg ?? '整理失败', 'err');
+      else { this.syncLiveState(); this.toast('已整理随身背包', 'ok'); }
+    });
+    // 允许拖动悬浮背包标题栏调整位置
+    this.rootEl.querySelector('#gt3d-bag-head')!.addEventListener('pointerdown', e => {
+      const pe = e as PointerEvent;
+      if ((pe.target as HTMLElement).tagName === 'BUTTON' || pe.button !== 0) return;
+      const stageRect = this.bagEl.parentElement!.getBoundingClientRect();
+      const bagRect = this.bagEl.getBoundingClientRect();
+      this.bagWinDrag = {
+        startX: pe.clientX,
+        startY: pe.clientY,
+        left: bagRect.left - stageRect.left,
+        top: bagRect.top - stageRect.top,
+      };
+      this.bagEl.style.left = `${this.bagWinDrag.left}px`;
+      this.bagEl.style.top = `${this.bagWinDrag.top}px`;
+      this.bagEl.style.bottom = 'auto';
+    });
+    this.bindItemTransferEvents();
     this.showNamesBtnEl.addEventListener('click', () => {
       this.showNames = !this.showNames;
       try { localStorage.setItem(SHOW_NAMES_KEY, this.showNames ? '1' : '0'); } catch {}
@@ -312,6 +378,7 @@ export class GtIdle3DWidget {
       if (e.key === '1') this.setMode('select');
       else if (e.key === '3') this.setMode('wire');
       else if (e.key === '4') this.setMode('move');
+      else if (e.key === 'b' || e.key === 'B') this.toggleBag();
       else if (e.key === 'u' || e.key === 'U') {
         if (!this.renderer) return;
         this.renderer.mezzanine = !this.renderer.mezzanine;
@@ -504,6 +571,7 @@ export class GtIdle3DWidget {
     this.refreshHUD();
     this.refreshInspector(false);
     if (this.modalNodeId) this.renderNodeModal();
+    if (this.bagOpen) this.refreshBagPanel(false);
   }
 
   private resolveVisual(m: SceneNode): RenderVisual | null {
@@ -921,6 +989,262 @@ export class GtIdle3DWidget {
    * 弹窗采用「首次构建 DOM 骨架 + 后续 250ms 仅原地更新文本/进度条/变动槽位」：
    * 绝不重刷整个 modalEl.innerHTML，彻底消除按钮点不下去、输入框失焦和画面闪烁。
    */
+  private toggleBag(force?: boolean): void {
+    this.bagOpen = force !== undefined ? force : !this.bagOpen;
+    this.bagEl.classList.toggle('open', this.bagOpen);
+    this.bagBtnEl.classList.toggle('active', this.bagOpen);
+    if (this.bagOpen) this.refreshBagPanel(true);
+  }
+
+  private renderStorageCellsHtml(storageId: string): string {
+    const rows = getDisplayCells(this.bridge, storageId, this.currentDim);
+    if (!rows.length) return '<div class="gt3d-hint" style="margin:0">暂无格子</div>';
+    return rows.map(({ cell, index, total }) => {
+      if (!cell) {
+        return `<button type="button" class="gt3d-cell" data-gt3d-cell-kind="storage" data-gt3d-owner="${this.esc(storageId)}" data-gt3d-idx="${index}" title="空格"></button>`;
+      }
+      const tip = cellLabel(this.bridge, cell, total);
+      const entAttr = cell.entity ? ` data-gt3d-ent="${this.esc(cell.entity)}"` : '';
+      return `<button type="button" class="gt3d-cell filled" data-gt3d-cell-kind="storage" data-gt3d-owner="${this.esc(storageId)}" data-gt3d-idx="${index}" data-gt3d-item="${this.esc(cell.item)}" data-gt3d-n="${cell.n}"${entAttr} title="${this.esc(tip)}（拖拽搬运 / Shift+点击或双击快捷转移）">${cellIconHtml(this.bridge, cell)}<span class="cq">${formatCount(total)}</span></button>`;
+    }).join('');
+  }
+
+  private renderMachineCellsHtml(deviceId: string, side: 'in' | 'out'): string {
+    const rawNode = this.bridge.Game.node(deviceId);
+    if (!rawNode || !this.bridge.Game.itemSlots || !this.bridge.Game.machineItemCells) return '';
+    const cap = this.bridge.Game.itemSlots(rawNode)[side] || 0;
+    if (cap <= 0) return '';
+    const cells = this.bridge.Game.machineItemCells(rawNode, side);
+    const out: string[] = [];
+    for (let i = 0; i < cap; i++) {
+      const c = cells[i];
+      if (!c) {
+        out.push(`<button type="button" class="gt3d-cell" data-gt3d-cell-kind="machine" data-gt3d-owner="${this.esc(deviceId)}" data-gt3d-side="${side}" data-gt3d-idx="${i}" title="${side === 'in' ? '输入空格（拖入物品）' : '输出空格'}"></button>`);
+      } else {
+        const name = this.itemLabel(c.item);
+        out.push(`<button type="button" class="gt3d-cell filled" data-gt3d-cell-kind="machine" data-gt3d-owner="${this.esc(deviceId)}" data-gt3d-side="${side}" data-gt3d-idx="${i}" data-gt3d-item="${this.esc(c.item)}" data-gt3d-n="${c.n}" title="${this.esc(name)} × ${c.n}（拖拽搬运 / Shift+点击或双击取回背包）">${this.bridge.itemImage ? this.bridge.itemImage(c.item) : ''}<span class="cq">${formatCount(c.n)}</span></button>`);
+      }
+    }
+    return out.join('');
+  }
+
+  private refreshBagPanel(force: boolean): void {
+    if (!this.bagOpen) return;
+    const rows = getDisplayCells(this.bridge, 'inventory', this.currentDim);
+    const sig = JSON.stringify(rows.map(r => r.cell ? [r.index, r.cell.item, r.total, r.cell.entity ?? ''] : [r.index]));
+    if (!force && sig === this.lastBagSig) return;
+    this.lastBagSig = sig;
+    const usage = this.bridge.Game.storage?.('inventory', this.currentDim);
+    const cap = this.bridge.Game.sharedCapacity?.() ?? rows.length;
+    const uEl = this.bagEl.querySelector('#gt3d-bag-usage');
+    if (uEl && usage) uEl.textContent = `${usage.used} / ${cap}`;
+    const grid = this.bagEl.querySelector('#gt3d-bag-grid');
+    if (grid) grid.innerHTML = this.renderStorageCellsHtml('inventory');
+  }
+
+  /**
+   * 统一物品格子交互引擎（作用于双击弹窗、悬浮背包与右侧检查器）：
+   * - 按住有物格子拖拽：可拖放到弹窗内任意目标格/流体槽、悬浮背包格，或直接拖到 3D 画布上的任意机器/箱子/储罐上投放！
+   * - Shift+单击 或 双击：一键快捷在「机器/容器 ↔ 随身背包」之间整格转移。
+   */
+  private bindItemTransferEvents(): void {
+    const parseSource = (el: HTMLElement): TransferSource | null => {
+      const kind = el.dataset.gt3dCellKind as 'storage' | 'machine' | undefined;
+      const ownerId = el.dataset.gt3dOwner;
+      const item = el.dataset.gt3dItem;
+      if (!kind || !ownerId || !item) return null;
+      return {
+        kind,
+        ownerId,
+        index: Number(el.dataset.gt3dIdx ?? 0),
+        side: (el.dataset.gt3dSide as 'in' | 'out' | undefined),
+        item,
+        n: Number(el.dataset.gt3dN ?? 1),
+        entity: el.dataset.gt3dEnt || undefined,
+      };
+    };
+
+    const doQuickTransfer = (el: HTMLElement) => {
+      const src = parseSource(el);
+      if (!src) return;
+      let res;
+      if (src.kind === 'machine') {
+        res = transferToStorage(this.bridge, this.currentDim, src, 'inventory', null);
+      } else if (src.ownerId !== 'inventory') {
+        res = transferToStorage(this.bridge, this.currentDim, src, 'inventory', null);
+      } else {
+        // 从随身背包快速移入：优先移入当前打开弹窗的节点，其次当前 3D 选中的节点
+        const targetId = this.modalNodeId || this.selectedId;
+        if (!targetId) {
+          this.toast('请先在 3D 地图选中一台机器/箱子，或直接把物品拖到 3D 建筑上', 'info');
+          return;
+        }
+        res = transferTo3DNode(this.bridge, this.currentDim, src, targetId, false);
+      }
+      if (!res.ok) this.toast(res.msg ?? '转移失败', 'err');
+      else {
+        this.syncLiveState();
+        this.refreshBagPanel(true);
+        if (this.modalNodeId) this.renderNodeModal();
+      }
+    };
+
+    this.rootEl.addEventListener('pointerdown', e => {
+      const pe = e as PointerEvent;
+      if (pe.button !== 0) return;
+      const cellEl = (pe.target as HTMLElement | null)?.closest('.gt3d-cell.filled') as HTMLElement | null;
+      if (!cellEl) return;
+      const src = parseSource(cellEl);
+      if (!src) return;
+      pe.stopPropagation();
+      this.itemDrag = {
+        src,
+        startX: pe.clientX,
+        startY: pe.clientY,
+        active: false,
+        ghostEl: null,
+        hoverNodeId: null,
+        hoverDropEl: null,
+      };
+    });
+
+    this.rootEl.addEventListener('click', e => {
+      const me = e as MouseEvent;
+      if (!me.shiftKey) return;
+      const cellEl = (me.target as HTMLElement | null)?.closest('.gt3d-cell.filled') as HTMLElement | null;
+      if (!cellEl) return;
+      me.preventDefault();
+      me.stopPropagation();
+      doQuickTransfer(cellEl);
+    });
+
+    this.rootEl.addEventListener('dblclick', e => {
+      const cellEl = (e.target as HTMLElement | null)?.closest('.gt3d-cell.filled') as HTMLElement | null;
+      if (!cellEl) return;
+      e.preventDefault();
+      e.stopPropagation();
+      doQuickTransfer(cellEl);
+    });
+
+    window.addEventListener('pointermove', e => {
+      if (this.bagWinDrag) {
+        const dx = e.clientX - this.bagWinDrag.startX;
+        const dy = e.clientY - this.bagWinDrag.startY;
+        this.bagEl.style.left = `${Math.max(0, this.bagWinDrag.left + dx)}px`;
+        this.bagEl.style.top = `${Math.max(0, this.bagWinDrag.top + dy)}px`;
+        return;
+      }
+      const d = this.itemDrag;
+      if (!d) return;
+      if (!d.active && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > 5) {
+        d.active = true;
+        const g = document.createElement('div');
+        g.className = 'gt3d-drag-ghost';
+        g.innerHTML = `${this.bridge.itemImage ? this.bridge.itemImage(d.src.item) : ''}<span>${this.esc(this.itemLabel(d.src.item))} × ${d.src.n}</span><span class="gt3d-sub" id="gt3d-ghost-hint"></span>`;
+        document.body.appendChild(g);
+        d.ghostEl = g;
+      }
+      if (!d.active || !d.ghostEl) return;
+      d.ghostEl.style.left = `${e.clientX}px`;
+      d.ghostEl.style.top = `${e.clientY}px`;
+
+      // 高亮鼠标下方的 DOM 格子/流体槽 或 3D 场景中的机器/箱子！
+      d.hoverDropEl?.classList.remove('drop-over');
+      d.hoverDropEl = null;
+      d.hoverNodeId = null;
+
+      const under = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+      const dropTarget = under?.closest('.gt3d-cell,[data-gt3d-drop-fluid],[data-gt3d-drop-storage]') as HTMLElement | null;
+      const hintEl = d.ghostEl.querySelector('#gt3d-ghost-hint') as HTMLElement | null;
+
+      if (dropTarget) {
+        dropTarget.classList.add('drop-over');
+        d.hoverDropEl = dropTarget;
+        d.ghostEl.classList.add('target-ok');
+        if (hintEl) hintEl.textContent = '→ 放入此格';
+      } else if (under === this.canvasEl && this.renderer && this.scene) {
+        const hit = this.renderer.pickMachine(this.scene.state, e.clientX, e.clientY, m => this.resolveVisual(m));
+        if (hit) {
+          d.hoverNodeId = hit.id;
+          const nm = this.scene.meta.get(hit.id);
+          const label = nm?.customLabel || (nm ? this.itemLabel(nm.gtType) : hit.id);
+          this.renderer.selectedId = hit.id;
+          this.needsRebuild = true;
+          d.ghostEl.classList.add('target-ok');
+          if (hintEl) hintEl.textContent = `→ 投放到「${label}」`;
+        } else {
+          d.ghostEl.classList.remove('target-ok');
+          if (hintEl) hintEl.textContent = '';
+        }
+      } else {
+        d.ghostEl.classList.remove('target-ok');
+        if (hintEl) hintEl.textContent = '';
+      }
+    });
+
+    const finishDrag = (e: PointerEvent) => {
+      if (this.bagWinDrag) {
+        this.bagWinDrag = null;
+      }
+      const d = this.itemDrag;
+      if (!d) return;
+      this.itemDrag = null;
+      d.hoverDropEl?.classList.remove('drop-over');
+      d.ghostEl?.remove();
+      if (!d.active || !this.open) return;
+
+      const under = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+      const cellTarget = under?.closest('.gt3d-cell') as HTMLElement | null;
+      const fluidTarget = under?.closest('[data-gt3d-drop-fluid]') as HTMLElement | null;
+      const storageArea = under?.closest('[data-gt3d-drop-storage]') as HTMLElement | null;
+
+      let res: { ok: boolean; msg?: string } | null = null;
+      if (cellTarget) {
+        const tk = cellTarget.dataset.gt3dCellKind;
+        const tOwner = cellTarget.dataset.gt3dOwner!;
+        const tIdx = Number(cellTarget.dataset.gt3dIdx ?? 0);
+        if (tk === 'storage') {
+          res = transferToStorage(this.bridge, this.currentDim, d.src, tOwner, tIdx);
+        } else if (tk === 'machine') {
+          const tSide = (cellTarget.dataset.gt3dSide as 'in' | 'out') || 'in';
+          res = transferToMachineSlot(this.bridge, this.currentDim, d.src, tOwner, tSide, tIdx);
+        }
+      } else if (fluidTarget) {
+        const tNode = fluidTarget.dataset.gt3dDropFluid!;
+        const tFluid = fluidTarget.dataset.gt3dFluidId || undefined;
+        const tSlot = fluidTarget.dataset.gt3dFluidSlot !== undefined ? Number(fluidTarget.dataset.gt3dFluidSlot) : null;
+        res = transferFluidCarrier(this.bridge, this.currentDim, d.src, tNode, tFluid, tSlot, e.ctrlKey);
+      } else if (storageArea) {
+        res = transferToStorage(this.bridge, this.currentDim, d.src, storageArea.dataset.gt3dDropStorage!, null);
+      } else if (under === this.canvasEl && this.renderer && this.scene) {
+        const hit = this.renderer.pickMachine(this.scene.state, e.clientX, e.clientY, m => this.resolveVisual(m));
+        if (hit) {
+          res = transferTo3DNode(this.bridge, this.currentDim, d.src, hit.id, e.ctrlKey);
+          if (res.ok) {
+            const nm = this.scene.meta.get(hit.id);
+            const label = nm?.customLabel || (nm ? this.itemLabel(nm.gtType) : hit.id);
+            this.toast(`已投放 ${this.itemLabel(d.src.item)} × ${d.src.n} → ${label}`, 'ok');
+          }
+        }
+      }
+
+      if (res) {
+        if (!res.ok) this.toast(res.msg ?? '搬运失败', 'err');
+        this.syncLiveState();
+        this.refreshBagPanel(true);
+        if (this.modalNodeId) this.renderNodeModal();
+        this.refreshInspector(true);
+      }
+    };
+    window.addEventListener('pointerup', finishDrag);
+    window.addEventListener('pointercancel', finishDrag);
+  }
+
+  /**
+   * 双击弹窗升级为 MC 风格双栏交互：
+   * 上半区为当前机器输入/输出槽、流体槽或容器真实格子；下半区为随身背包格子（支持拖拽 + Shift/双击快捷搬运）。
+   * 保持首次建骨架 + 后续 250ms 仅增量更新，绝不闪烁、不丢点击。
+   */
   private renderNodeModal(): void {
     if (!this.modalNodeId || !this.modalEl || !this.scene) return;
     const id = this.modalNodeId;
@@ -932,13 +1256,13 @@ export class GtIdle3DWidget {
     const rawNode = this.bridge.Game.node(id) as Record<string, any> | null;
     const isDevice = nm.entityKind === 'device';
     const itemDef = this.bridge.ITEMS[nm.gtType] ?? {};
+    const isItemContainer = !isDevice && !!itemDef.slots;
     const baseModalName = itemDef.name || nm.spec.name;
     const title = nm.customLabel
       ? `${nm.customLabel} · ${baseModalName} (${id})`
       : baseModalName + (this.bridge.Game.containerNumber && rawNode ? ` #${this.bridge.Game.containerNumber(rawNode)}` : '');
     const iconHtml = this.bridge.itemImage ? this.bridge.itemImage(nm.gtType) : '';
 
-    // 1) 仅当首次打开或切换了 nodeId 时才构建一次 DOM 骨架并绑定按钮事件
     if (this.modalBuiltForId !== id) {
       this.modalBuiltForId = id;
       this.lastModalItemsSig = '';
@@ -946,13 +1270,14 @@ export class GtIdle3DWidget {
       const filterablePorts = ports.filter(p => p.kind === 'item' || p.kind === 'pipe');
       const isDrawer = /^oakDrawer/.test(nm.gtType);
       const hasCircuit = isDevice && rawNode?.config && typeof rawNode.config.circuit === 'number';
+      const slotsCap = isDevice && rawNode && this.bridge.Game.itemSlots ? this.bridge.Game.itemSlots(rawNode) : { in: 0, out: 0 };
 
       this.modalEl.innerHTML = `
-        <div class="gt3d-modal">
+        <div class="gt3d-modal" style="width:min(620px, 94vw)">
           <div class="gt3d-modal-head">
             ${iconHtml}
             <div style="flex:1;min-width:0">
-              <div class="gt3d-modal-title">${title}</div>
+              <div class="gt3d-modal-title">${this.esc(title)}</div>
               <div class="gt3d-sub" id="gt3d-m-sub"></div>
             </div>
             <button class="gt3d-btn" id="gt3d-m-close">关闭</button>
@@ -972,8 +1297,9 @@ export class GtIdle3DWidget {
 
             <div class="gt3d-actions" style="grid-template-columns:repeat(3, 1fr)">
               ${isDevice ? '<button class="gt3d-btn" id="gt3d-m-pause">暂停机器</button>' : ''}
-              ${isDevice && this.bridge.machineInputDialog ? '<button class="gt3d-btn" id="gt3d-m-input">放入物品</button>' : ''}
+              ${isDevice && slotsCap.out > 0 ? '<button class="gt3d-btn" id="gt3d-m-takeall">全部取出产物</button>' : ''}
               ${isDevice && (this.bridge.factoryRecipePicker || this.bridge.recipeDialog) ? '<button class="gt3d-btn" id="gt3d-m-recipe">配方 / 下单</button>' : ''}
+              ${isItemContainer ? '<button class="gt3d-btn" id="gt3d-m-sort">整理容器</button>' : ''}
               ${this.bridge.configDialog ? '<button class="gt3d-btn" id="gt3d-m-cfg">端口与配置</button>' : ''}
               ${isDrawer && this.bridge.drawerUpgradeDialog ? '<button class="gt3d-btn" id="gt3d-m-drawer">抽屉升级</button>' : ''}
               <button class="gt3d-btn" id="gt3d-m-board2d">2D连接画布</button>
@@ -991,13 +1317,34 @@ export class GtIdle3DWidget {
             ` : ''}
 
             <div class="gt3d-sec" id="gt3d-m-fluids-sec" style="margin-top:0;display:none">
-              <h4>流体缓冲</h4>
+              <div class="gt3d-sec-head"><h4>流体槽（支持拖入桶/流体单元装卸）</h4></div>
               <div id="gt3d-m-fluids"></div>
             </div>
 
+            ${isItemContainer ? `
+              <div class="gt3d-sec" style="margin-top:0">
+                <div class="gt3d-sec-head">
+                  <h4 id="gt3d-m-items-title">容器格子</h4>
+                  <span class="gt3d-sub">拖拽 / Shift+单击 / 双击快速收放</span>
+                </div>
+                <div class="gt3d-cell-grid" id="gt3d-m-items" data-gt3d-drop-storage="${this.esc(id)}"></div>
+              </div>
+            ` : (isDevice && (slotsCap.in > 0 || slotsCap.out > 0)) ? `
+              <div class="gt3d-sec" style="margin-top:0">
+                <div class="gt3d-sec-head">
+                  <h4>机器物品槽（拖拽下方背包物品放入输入格，或双击输出格取回）</h4>
+                </div>
+                ${slotsCap.in > 0 ? '<div class="gt3d-sub" style="margin-bottom:3px">输入格</div><div class="gt3d-cell-grid compact" id="gt3d-m-in"></div>' : ''}
+                ${slotsCap.out > 0 ? '<div class="gt3d-sub" style="margin:6px 0 3px">输出格</div><div class="gt3d-cell-grid compact" id="gt3d-m-out"></div>' : ''}
+              </div>
+            ` : ''}
+
             <div class="gt3d-sec" style="margin-top:0">
-              <h4 id="gt3d-m-items-title">物品缓冲</h4>
-              <div id="gt3d-m-items"></div>
+              <div class="gt3d-sec-head">
+                <h4 id="gt3d-m-bag-title">随身背包</h4>
+                <button class="gt3d-btn" id="gt3d-m-bag-sort" style="padding:2px 8px;font-size:11px">整理背包</button>
+              </div>
+              <div class="gt3d-cell-grid" id="gt3d-m-bag" data-gt3d-drop-storage="inventory"></div>
             </div>
 
             ${filterablePorts.length && this.bridge.filterDialog ? `
@@ -1019,8 +1366,20 @@ export class GtIdle3DWidget {
         this.renderNodeModal();
         this.toast(paused ? '已暂停' : '已启动', 'info');
       });
-      this.modalEl.querySelector('#gt3d-m-input')?.addEventListener('click', () => {
-        this.openNativeDialog(() => this.bridge.machineInputDialog?.(id));
+      this.modalEl.querySelector('#gt3d-m-takeall')?.addEventListener('click', () => {
+        const r = takeAllMachineOutputs(this.bridge, this.currentDim, id);
+        if (!r.ok) this.toast(r.msg ?? '取出失败', 'err');
+        else { this.syncLiveState(); this.renderNodeModal(); this.toast(r.msg ?? '已取出产物', 'ok'); }
+      });
+      this.modalEl.querySelector('#gt3d-m-sort')?.addEventListener('click', () => {
+        const r = organizeLiveStorage(this.bridge, this.currentDim, id);
+        if (!r.ok) this.toast(r.msg ?? '整理失败', 'err');
+        else { this.syncLiveState(); this.renderNodeModal(); this.toast('已整理容器', 'ok'); }
+      });
+      this.modalEl.querySelector('#gt3d-m-bag-sort')?.addEventListener('click', () => {
+        const r = organizeLiveStorage(this.bridge, this.currentDim, 'inventory');
+        if (!r.ok) this.toast(r.msg ?? '整理失败', 'err');
+        else { this.syncLiveState(); this.renderNodeModal(); this.toast('已整理背包', 'ok'); }
       });
       this.modalEl.querySelector('#gt3d-m-recipe')?.addEventListener('click', () => {
         this.openNativeDialog(() => {
@@ -1061,7 +1420,7 @@ export class GtIdle3DWidget {
       });
     }
 
-    // 2) 原地增量更新动态字段（按钮和输入框节点始终保持不变，不闪烁、不丢点击）
+    // 2) 原地增量更新动态字段（按钮和输入框节点不重建）
     const subEl = this.modalEl.querySelector('#gt3d-m-sub');
     if (subEl) subEl.textContent = `${id} · ${nm.gtType} · ${nm.spec.w}×${nm.spec.d}×${nm.spec.h} · 状态：${nm.statusText}`;
 
@@ -1106,39 +1465,73 @@ export class GtIdle3DWidget {
       if (pauseBtn) pauseBtn.textContent = rawNode?.paused ? '启动机器' : '暂停机器';
     }
 
-    // 仅当物品或流体数量真正变化时才刷新列表区域
-    const itemSlots = Object.entries(nm.items).slice(0, 24);
-    const fluidSlots = Object.entries(nm.fluids).slice(0, 12);
+    // 3) 仅当真实格子或流体内容变动时才更新槽位网格（拖动期间不刷新，防止打断拖拽）
+    if (this.itemDrag?.active) return;
+
+    const bagRows = getDisplayCells(this.bridge, 'inventory', this.currentDim);
+    const nodeCells = isItemContainer ? getDisplayCells(this.bridge, id, this.currentDim) : [];
+    const inCells = isDevice && rawNode && this.bridge.Game.machineItemCells ? this.bridge.Game.machineItemCells(rawNode, 'in') : [];
+    const outCells = isDevice && rawNode && this.bridge.Game.machineItemCells ? this.bridge.Game.machineItemCells(rawNode, 'out') : [];
+    const fluidRows = Object.entries(nm.fluids).slice(0, 12);
+    const mFluidSlots = isDevice && rawNode && this.bridge.Game.machineFluidSlots ? this.bridge.Game.machineFluidSlots(rawNode)?.slots ?? [] : [];
+
     const contentSig = JSON.stringify([
-      itemSlots.map(([k, v]) => [k, Math.round(v)]),
-      fluidSlots.map(([k, v]) => [k, Math.round(v)]),
+      bagRows.map(r => r.cell ? [r.index, r.cell.item, r.total, r.cell.entity ?? ''] : [r.index]),
+      nodeCells.map(r => r.cell ? [r.index, r.cell.item, r.total, r.cell.entity ?? ''] : [r.index]),
+      inCells.map(c => c ? [c.item, c.n] : null),
+      outCells.map(c => c ? [c.item, c.n] : null),
+      fluidRows.map(([k, v]) => [k, Math.round(v)]),
+      mFluidSlots.map(s => [s.fluid, Math.round(s.n), s.capacity]),
     ]);
+
     if (contentSig !== this.lastModalItemsSig) {
       this.lastModalItemsSig = contentSig;
+
+      // 流体槽（支持拖入桶/流体单元！）
       const fSec = this.modalEl.querySelector('#gt3d-m-fluids-sec') as HTMLElement | null;
       const fEl = this.modalEl.querySelector('#gt3d-m-fluids');
+      const isTank = !isDevice && !!itemDef.volume;
       if (fSec && fEl) {
-        if (fluidSlots.length) {
+        if (mFluidSlots.length) {
           fSec.style.display = '';
-          fEl.innerHTML = fluidSlots.map(([k, v]) => `<div class="gt3d-row"><span>${this.itemLabel(k)}</span><span>${Math.round(v)} mB</span></div>`).join('');
+          fEl.innerHTML = mFluidSlots.map((s, idx) => `
+            <div class="gt3d-fluid-row" data-gt3d-drop-fluid="${this.esc(id)}" data-gt3d-fluid-id="${this.esc(s.fluid || '')}" data-gt3d-fluid-slot="${idx}">
+              <span>${s.fluid ? this.esc(this.itemLabel(s.fluid)) : '空流体槽'}</span>
+              <span>${Math.round(s.n)} / ${Math.round(s.capacity)} mB</span>
+            </div>`).join('');
+        } else if (fluidRows.length || isTank) {
+          fSec.style.display = '';
+          fEl.innerHTML = fluidRows.length
+            ? fluidRows.map(([k, v]) => `
+                <div class="gt3d-fluid-row" data-gt3d-drop-fluid="${this.esc(id)}" data-gt3d-fluid-id="${this.esc(k)}">
+                  <span>${this.esc(this.itemLabel(k))}</span>
+                  <span>${Math.round(v)} mB</span>
+                </div>`).join('')
+            : `<div class="gt3d-fluid-row" data-gt3d-drop-fluid="${this.esc(id)}"><span>空储罐（拖入桶/单元倒入）</span><span>0 / ${itemDef.volume} mB</span></div>`;
         } else {
           fSec.style.display = 'none';
         }
       }
-      const iTitle = this.modalEl.querySelector('#gt3d-m-items-title');
-      const iEl = this.modalEl.querySelector('#gt3d-m-items');
-      if (iTitle) iTitle.textContent = `物品缓冲（${itemSlots.length} 种）`;
-      if (iEl) {
-        iEl.innerHTML = itemSlots.length
-          ? `<div class="gt3d-slot-grid">${itemSlots.map(([k, v]) => `
-              <div class="gt3d-slot" title="${this.itemLabel(k)}">
-                ${this.bridge.itemImage ? this.bridge.itemImage(k) : ''}
-                <span class="sn">${this.itemLabel(k)}</span>
-                <span class="sq">${Math.round(v)}</span>
-              </div>
-            `).join('')}</div>`
-          : '<div class="gt3d-hint" style="margin:0">空</div>';
+
+      if (isItemContainer) {
+        const iTitle = this.modalEl.querySelector('#gt3d-m-items-title');
+        const iEl = this.modalEl.querySelector('#gt3d-m-items');
+        const used = this.bridge.Game.storage?.(id, this.currentDim)?.used ?? nodeCells.filter(r => r.cell).length;
+        if (iTitle) iTitle.textContent = `容器格子（${used} / ${itemDef.slots}）`;
+        if (iEl) iEl.innerHTML = this.renderStorageCellsHtml(id);
+      } else if (isDevice) {
+        const inEl = this.modalEl.querySelector('#gt3d-m-in');
+        const outEl = this.modalEl.querySelector('#gt3d-m-out');
+        if (inEl) inEl.innerHTML = this.renderMachineCellsHtml(id, 'in');
+        if (outEl) outEl.innerHTML = this.renderMachineCellsHtml(id, 'out');
       }
+
+      const bagTitle = this.modalEl.querySelector('#gt3d-m-bag-title');
+      const bagEl = this.modalEl.querySelector('#gt3d-m-bag');
+      const bagUsage = this.bridge.Game.storage?.('inventory', this.currentDim);
+      const bagCap = this.bridge.Game.sharedCapacity?.() ?? bagRows.length;
+      if (bagTitle && bagUsage) bagTitle.textContent = `随身背包（${bagUsage.used} / ${bagCap}）`;
+      if (bagEl) bagEl.innerHTML = this.renderStorageCellsHtml('inventory');
     }
   }
 
@@ -1328,7 +1721,25 @@ export class GtIdle3DWidget {
         <button class="gt3d-btn" id="gt3d-act-board2d" title="切换到 工厂/连接 2D 画布并居中选中该卡片">2D连接画布</button>
         ${this.bridge.focusEntity ? '<button class="gt3d-btn" id="gt3d-act-2d" title="切换到 工厂/设备 或 库存/容器 列表定位">设备/存储页</button>' : ''}
       </div>
-      ${itemRows.length ? `<div class="gt3d-sec"><h4>物品</h4>${itemRows.map(([k, v]) => `<div class="gt3d-row"><span>${this.itemLabel(k)}</span><span>${Math.round(v)}</span></div>`).join('')}</div>` : ''}
+      ${(() => {
+        const itemDef2 = this.bridge.ITEMS[nm.gtType] ?? {};
+        if (!isDevice && itemDef2.slots) {
+          const filledCells = getDisplayCells(this.bridge, m.id, this.currentDim).filter(r => r.cell).slice(0, 18);
+          if (!filledCells.length) return '';
+          return `<div class="gt3d-sec"><div class="gt3d-sec-head"><h4>物品（可拖到 3D 建筑投放）</h4></div><div class="gt3d-cell-grid compact">${filledCells.map(({ cell, index, total }) => {
+            const entAttr = cell!.entity ? ` data-gt3d-ent="${this.esc(cell!.entity)}"` : '';
+            return `<button type="button" class="gt3d-cell filled" data-gt3d-cell-kind="storage" data-gt3d-owner="${this.esc(m.id)}" data-gt3d-idx="${index}" data-gt3d-item="${this.esc(cell!.item)}" data-gt3d-n="${cell!.n}"${entAttr} title="${this.esc(cellLabel(this.bridge, cell!, total))}（拖到 3D 机器/箱子投放，或双击收回背包）">${cellIconHtml(this.bridge, cell!)}<span class="cq">${formatCount(total)}</span></button>`;
+          }).join('')}</div></div>`;
+        }
+        if (isDevice && rawDev && this.bridge.Game.machineItemCells) {
+          const inHtml = this.renderMachineCellsHtml(m.id, 'in');
+          const outHtml = this.renderMachineCellsHtml(m.id, 'out');
+          if (inHtml || outHtml) {
+            return `<div class="gt3d-sec"><div class="gt3d-sec-head"><h4>输入/输出槽（可拖出）</h4></div><div class="gt3d-cell-grid compact">${inHtml}${outHtml}</div></div>`;
+          }
+        }
+        return itemRows.length ? `<div class="gt3d-sec"><h4>物品</h4>${itemRows.map(([k, v]) => `<div class="gt3d-row"><span>${this.esc(this.itemLabel(k))}</span><span>${Math.round(v)}</span></div>`).join('')}</div>` : '';
+      })()}
       ${fluidRows.length ? `<div class="gt3d-sec"><h4>流体</h4>${fluidRows.map(([k, v]) => `<div class="gt3d-row"><span>${this.itemLabel(k)}</span><span>${Math.round(v)} mB</span></div>`).join('')}</div>` : ''}
       <div class="gt3d-sec"><h4>连线（${wires.length}）</h4>
         <div class="gt3d-list">${wires.slice(0, 18).map(w => {

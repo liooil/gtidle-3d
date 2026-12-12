@@ -320,4 +320,141 @@ export const USERSCRIPT_CSS = `
   cursor: pointer;
 }
 .gt3d-port-chip:hover { border-color: #e0a13c; color: #fff; }
+
+/* ── MC 风格格子网格（用于双击弹窗、悬浮背包、右侧检查器可拖拽格） ── */
+.gt3d-cell-grid {
+  display: grid;
+  grid-template-columns: repeat(9, 40px);
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 2px;
+}
+.gt3d-cell-grid.compact {
+  grid-template-columns: repeat(auto-fill, 38px);
+  max-height: 150px;
+}
+.gt3d-cell {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #0d1218;
+  border: 1px solid #2b3644;
+  border-radius: 4px;
+  cursor: default;
+  user-select: none;
+  touch-action: none;
+}
+.gt3d-cell.filled {
+  cursor: grab;
+  background: #141d26;
+  border-color: #3b4b5e;
+}
+.gt3d-cell.filled:hover {
+  border-color: #e0a13c;
+  background: #1d2834;
+}
+.gt3d-cell.drop-over {
+  border-color: #4fc98a !important;
+  box-shadow: inset 0 0 0 1px #4fc98a;
+  background: #193126 !important;
+}
+.gt3d-cell img {
+  width: 28px;
+  height: 28px;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.gt3d-cell .cq {
+  position: absolute;
+  right: 2px;
+  bottom: 0;
+  font: 600 10px/1.1 ui-monospace, Consolas, monospace;
+  color: #fff;
+  text-shadow: 1px 1px 1px #000, -1px -1px 1px #000;
+  pointer-events: none;
+}
+.gt3d-fluid-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  background: #0f161e;
+  border: 1px solid #253342;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+.gt3d-fluid-row.drop-over {
+  border-color: #4fc98a;
+  background: #173026;
+}
+.gt3d-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.gt3d-sec-head h4 { margin: 0; }
+
+/* ── 悬浮背包抽屉（按 B 键开关） ── */
+.gt3d-bag {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 20;
+  width: 416px;
+  max-width: calc(100% - 28px);
+  background: rgba(18, 23, 30, 0.96);
+  border: 1px solid #354558;
+  border-radius: 7px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+}
+.gt3d-bag.open { display: flex; }
+.gt3d-bag-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  background: #18202a;
+  border-bottom: 1px solid #273240;
+  cursor: move;
+}
+.gt3d-bag-head strong { font-size: 12.5px; color: #eef3fa; }
+.gt3d-bag-body {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* ── 拖拽物品跟随浮标 ── */
+.gt3d-drag-ghost {
+  position: fixed;
+  z-index: 100005;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(15, 22, 30, 0.94);
+  border: 1px solid #e0a13c;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
+  color: #eef4fc;
+  font: 12px/1.2 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  white-space: nowrap;
+}
+.gt3d-drag-ghost.target-ok { border-color: #4fc98a; }
+.gt3d-drag-ghost img { width: 24px; height: 24px; image-rendering: pixelated; }
 `;

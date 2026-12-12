@@ -1,5 +1,17 @@
 import { cellToPx, type GtIdleBoardBounds, type GtIdleSave } from '../gtidle/importer';
 
+export interface StorageCell {
+  item: string;
+  n: number;
+  entity?: string;
+}
+
+export interface DisplayStorageCell {
+  cell: StorageCell | null;
+  index: number;
+  total: number;
+}
+
 export interface GtIdleLiveBridge {
   Game: {
     state: GtIdleSave;
@@ -25,8 +37,25 @@ export interface GtIdleLiveBridge {
     setAutoRecipe?: (id: string, on: boolean) => unknown;
     autoRecipeEnabled?: (d: unknown) => boolean;
     containerNumber?: (d: unknown) => number | string;
-    takeFromMachine?: (id: string, side: string, item: string, count?: number) => unknown;
-    transfer?: (from: string, to: string, item: string, count: number, dim?: string) => unknown;
+    storage?: (id: string, dim?: string) => { used: number; capacity?: number };
+    sharedCapacity?: () => number;
+    storageEntity?: (id: string) => Record<string, any> | null;
+    storageCells?: (id: string, dim?: string) => (StorageCell | null)[];
+    organizeStorage?: (id: string, mode: string, dim?: string) => unknown;
+    moveStorageCell?: (from: string, index: number, to: string, target: number | null, dim?: string) => unknown;
+    itemSlots?: (d: unknown) => { in: number; out: number };
+    machineItemCells?: (d: unknown, side: 'in' | 'out') => ({ item: string; n: number } | null)[];
+    machineFluidSlots?: (d: unknown) => { slots: { fluid: string; n: number; capacity: number }[]; legacy: unknown[] } | null;
+    putStorageCellInMachine?: (storageId: string, index: number, deviceId: string, side: 'in', targetIndex: number, dim?: string) => unknown;
+    takeMachineItemToStorage?: (deviceId: string, side: 'in' | 'out', item: string, n: number, storageId: string, targetIndex: number | null, dim?: string, sourceIndex?: number | null) => unknown;
+    moveMachineCell?: (from: string, side: 'in' | 'out', index: number, to: string, targetSide: 'in' | 'out', targetIndex: number, dim?: string) => unknown;
+    isBucket?: (type?: string) => boolean;
+    isFluidCell?: (item?: string) => boolean;
+    bucketDragDirection?: (bucketId: string, targetId: string, fluid?: string, slotIndex?: number | null) => 'take' | 'pour';
+    useBucketOnMachine?: (bucketId: string, deviceId: string, fluid: string, dim?: string, slotIndex?: number | null, options?: { direction?: 'take' | 'pour' }) => unknown;
+    useBucketOnContainer?: (bucketId: string, containerId: string, dim?: string, options?: { direction?: 'take' | 'pour' }) => unknown;
+    useFluidCellOnMachine?: (storage: string, index: number, deviceId: string, fluid: string, dim?: string, slotIndex?: number | null, options?: { direction?: 'take' | 'pour' }) => unknown;
+    useFluidCellOnContainer?: (storage: string, index: number, containerId: string, dim?: string, options?: { direction?: 'take' | 'pour' }) => unknown;
   };
   ui: {
     dim: string;
@@ -36,8 +65,12 @@ export interface GtIdleLiveBridge {
     selectedPort?: unknown;
     [k: string]: unknown;
   };
-  ITEMS: Record<string, { name?: string; icon?: string; container?: boolean; device?: boolean; volume?: number; voltage?: number; tier?: string; [k: string]: unknown }>;
+  ITEMS: Record<string, { name?: string; icon?: string; container?: boolean; device?: boolean; slots?: number; drawer?: boolean; volume?: number; voltage?: number; tier?: string; [k: string]: unknown }>;
   assetURL?: (iconId: string) => string;
+  storageDisplayCells?: (storage: string, dim: string) => DisplayStorageCell[];
+  storageItemName?: (cell: StorageCell, entity?: Record<string, any> | null) => string;
+  bucketImage?: (entity: Record<string, any>, cls?: string) => string;
+  bucketContentLabel?: (entity: Record<string, any>) => string;
   render: () => void;
   attempt: (fn: () => unknown) => unknown;
   notify?: (msg: string) => void;
@@ -103,6 +136,10 @@ export function probeGtIdleBridge(): GtIdleLiveBridge | null {
             drawerUpgradeDialog: typeof drawerUpgradeDialog === 'function' ? drawerUpgradeDialog : undefined,
             itemImage: typeof itemImage === 'function' ? itemImage : undefined,
             assetURL: typeof assetURL === 'function' ? assetURL : (typeof nativeAssetURL === 'function' ? nativeAssetURL : undefined),
+            storageDisplayCells: typeof storageDisplayCells === 'function' ? storageDisplayCells : undefined,
+            storageItemName: typeof storageItemName === 'function' ? storageItemName : undefined,
+            bucketImage: typeof bucketImage === 'function' ? bucketImage : undefined,
+            bucketContentLabel: typeof bucketContentLabel === 'function' ? bucketContentLabel : undefined,
           };
         }
       } catch (e) {}
