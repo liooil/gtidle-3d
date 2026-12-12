@@ -9,7 +9,7 @@ const atlasHash = uvSrc.match(/hash:\s*"([a-f0-9]+)"/)?.[1] ?? 'dev';
 const HEADER = `// ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器${isLocal ? ' [本地测试版]' : ''}
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.4.1${isLocal ? '-local' : ''}
+// @version      0.4.2${isLocal ? '-local' : ''}
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -17,7 +17,7 @@ const HEADER = `// ==UserScript==
 // @supportURL   https://github.com/liooil/gtidle-3d/issues
 // @match        https://www.bilibili.com/toy/GTIdle/*
 // @match        https://*.bilibilitoy.com/toy/GTIdle/*
-${isLocal ? ['// @match        http://127.0.0.1:*/*', '// @match        http://localhost:*/*', ''].join('\n') : ''}// @resource     atlas https://cdn.jsdelivr.net/gh/liooil/gtidle-3d@master/public/assets/gt5u/atlas.png?v=${atlasHash}
+${isLocal ? ['// @match        http://127.0.0.1:*/*', '// @match        http://localhost:*/*', ''].join('\n') : ''}// @resource     atlas https://cdn.jsdelivr.net/gh/liooil/gtidle-3d@master/public/assets/gt5u/atlas.${atlasHash}.png
 // @grant        GM_getResourceURL
 // @grant        unsafeWindow
 // @run-at       document-idle

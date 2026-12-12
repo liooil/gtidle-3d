@@ -9,7 +9,7 @@ const out = path.resolve('public/assets/gt5u');
 fs.mkdirSync(out, { recursive: true });
 
 for (const f of fs.readdirSync(out)) {
-  if (f.endsWith('.png') && !f.startsWith('mc_') && f !== 'atlas.png') fs.unlinkSync(path.join(out, f));
+  if (f.endsWith('.png') && !f.startsWith('mc_') && !/^atlas(\.[a-f0-9]+)?\.png$/.test(f)) fs.unlinkSync(path.join(out, f));
 }
 
 const blocks = path.join(src, 'blocks');

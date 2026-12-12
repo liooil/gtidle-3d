@@ -220,10 +220,15 @@ const baked = await page.evaluate(async ({ manifest, files }) => {
 
 await browser.close();
 
-// Write raw PNG file to public/assets/gt5u/atlas.png
+// Write raw PNG file to BOTH atlas.png and immutable content-addressed atlas.<hash>.png
 const pngBuf = Buffer.from(baked.dataUrl.split(',')[1], 'base64');
-fs.writeFileSync(outPng, pngBuf);
 const hash = crypto.createHash('sha256').update(pngBuf).digest('hex').slice(0, 10);
+fs.writeFileSync(outPng, pngBuf);
+for (const f of fs.readdirSync(assetsDir)) {
+  if (/^atlas\.[a-f0-9]+\.png$/.test(f)) fs.unlinkSync(path.join(assetsDir, f));
+}
+const hashedPng = path.join(assetsDir, `atlas.${hash}.png`);
+fs.writeFileSync(hashedPng, pngBuf);
 
 // Write pure UV metadata (no base64!) to src/userscript/atlas-uv.ts
 const uvTs = `// 自动生成文件（scripts/build-atlas-png.mjs）：托管图集 atlas.png 的 UV 坐标表（无内联图片）

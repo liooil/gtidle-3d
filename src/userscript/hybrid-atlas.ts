@@ -6,7 +6,7 @@ import { getPageWindow, type GtIdleLiveBridge } from './bridge';
 declare const GM_getResourceURL: ((name: string) => string) | undefined;
 
 export const ATLAS_CDN_URL =
-  `https://cdn.jsdelivr.net/gh/liooil/gtidle-3d@master/public/assets/gt5u/atlas.png?v=${ATLAS_UV.hash}`;
+  `https://cdn.jsdelivr.net/gh/liooil/gtidle-3d@master/public/assets/gt5u/atlas.${ATLAS_UV.hash}.png`;
 
 function loadHostImg(url: string): Promise<HTMLImageElement | null> {
   if (!url) return Promise.resolve(null);
@@ -64,7 +64,7 @@ export class HybridAtlasManager {
 
     for (const c of candidates) {
       const { atlas, loaded } = await Atlas.fromHosted(c.url, ATLAS_UV);
-      if (loaded) {
+      if (loaded && this.verifyLastSlotOpaque(atlas)) {
         this.atlas = atlas;
         this.source = c.tag;
         return;
@@ -77,6 +77,19 @@ export class HybridAtlasManager {
     fb.putTile('platform_tile', (c, T) => { c.fillStyle = '#242a33'; c.fillRect(0, 0, T, T); });
     this.atlas = fb;
     this.source = 'fallback';
+  }
+
+  /** 自检图集最后一个槽位（pipe:power）是否不透明，防止旧版缓存图集导致管道透明/箱子错位 */
+  private verifyLastSlotOpaque(atlas: Atlas): boolean {
+    try {
+      const uv = atlas.uvOf('pipe:power');
+      const px = Math.floor(((uv[0] + uv[2]) / 2) * atlas.size);
+      const py = Math.floor(((uv[1] + uv[3]) / 2) * atlas.size);
+      const alpha = atlas.ctx.getImageData(px, py, 1, 1).data[3];
+      return alpha > 128;
+    } catch {
+      return true;
+    }
   }
 
   /** 对未收录在内置三面映射表中的 GTIdle 未来新机器，动态从宿主同源贴图补图 */
