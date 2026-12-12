@@ -155,6 +155,44 @@ export const USERSCRIPT_CSS = `
   background: radial-gradient(circle at 50% 40%, #141a22 0%, #080a0d 78%);
 }
 .gt3d-gl { display: block; width: 100%; height: 100%; }
+.gt3d-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 4;
+}
+.gt3d-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -100%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgba(11, 15, 20, 0.84);
+  border: 1px solid rgba(90, 114, 142, 0.55);
+  color: #e6edf7;
+  font: 11px/1.35 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px #000;
+  will-change: transform;
+}
+.gt3d-tag.named {
+  border-color: rgba(224, 161, 60, 0.78);
+  color: #ffe8b5;
+}
+.gt3d-tag.selected {
+  border-color: #79e6ff;
+  background: rgba(16, 36, 48, 0.94);
+  z-index: 2;
+}
+.gt3d-tag .tid {
+  font: 10px/1.2 ui-monospace, Consolas, monospace;
+  color: #8cb2d8;
+}
 .gt3d-badge {
   position: absolute;
   left: 12px;

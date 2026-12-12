@@ -26,6 +26,8 @@ const MAX_ZOOM = 2.5;
 const DEFAULT_ZOOM = 0.5;
 const WHEEL_STEP = 1.15;
 const BTN_STEP = 1.25;
+const SHOW_NAMES_KEY = 'gtidle3d.showNames.v1';
+const SHOW_IDS_KEY = 'gtidle3d.showIds.v1';
 export class GtIdle3DWidget {
   private hybridAtlas: HybridAtlasManager | null = null;
   private renderer: Renderer | null = null;
@@ -46,11 +48,17 @@ export class GtIdle3DWidget {
   private statPowerEl!: HTMLElement;
   private statMetaEl!: HTMLElement;
   private badgeEl!: HTMLElement;
+  private labelsEl!: HTMLElement;
   private toastsEl!: HTMLElement;
+  private showNamesBtnEl!: HTMLButtonElement;
+  private showIdsBtnEl!: HTMLButtonElement;
   private dimsEl!: HTMLElement;
   private zoomLabelEl!: HTMLElement;
 
   open = false;
+  showNames = true;
+  showIds = false;
+  private labelEls = new Map<string, HTMLElement>();
   mode: ToolMode = 'select';
   wireKind: WireKind = 'item';
   currentDim = 'overworld';
@@ -81,10 +89,13 @@ export class GtIdle3DWidget {
 
   constructor(private bridge: GtIdleLiveBridge) {
     this.boost2d = new Board2DBooster(bridge);
+    this.showNames = localStorage.getItem(SHOW_NAMES_KEY) !== '0';
+    this.showIds = localStorage.getItem(SHOW_IDS_KEY) === '1';
     this.mountStyles();
     this.mountDOM();
     this.bindEvents();
     this.syncBoostButtons();
+    this.syncLabelButtons();
     this.currentDim = bridge.ui?.dim || 'overworld';
   }
 
@@ -158,6 +169,7 @@ export class GtIdle3DWidget {
 
       <main class="gt3d-stage">
         <canvas class="gt3d-gl" id="gt3d-gl"></canvas>
+        <div class="gt3d-labels" id="gt3d-labels"></div>
         <div class="gt3d-badge" id="gt3d-badge">选择模式</div>
         <div class="gt3d-toasts" id="gt3d-toasts"></div>
       </main>
@@ -180,6 +192,11 @@ export class GtIdle3DWidget {
         </div>
         <div class="gt3d-group" id="gt3d-dims"></div>
         <div class="gt3d-spacer"></div>
+        <div class="gt3d-group">
+          <button class="gt3d-btn" id="gt3d-btn-names" title="在 3D 地图上显示已重命名（rename）的机器/存储名称">显示命名</button>
+          <button class="gt3d-btn" id="gt3d-btn-ids" title="在 3D 地图上显示每台机器/存储的唯一标识（如 d234、c908）">显示 ID</button>
+        </div>
+        <div class="gt3d-sep"></div>
         <div class="gt3d-group">
           <button class="gt3d-btn ov-active" data-gt3d-ov="normal">常规</button>
           <button class="gt3d-btn" data-gt3d-ov="power">电力</button>
@@ -204,7 +221,10 @@ export class GtIdle3DWidget {
     this.statPowerEl = shell.querySelector('#gt3d-stat-power')!;
     this.statMetaEl = shell.querySelector('#gt3d-stat-meta')!;
     this.badgeEl = shell.querySelector('#gt3d-badge')!;
+    this.labelsEl = shell.querySelector('#gt3d-labels')!;
     this.toastsEl = shell.querySelector('#gt3d-toasts')!;
+    this.showNamesBtnEl = shell.querySelector('#gt3d-btn-names')!;
+    this.showIdsBtnEl = shell.querySelector('#gt3d-btn-ids')!;
     this.dimsEl = shell.querySelector('#gt3d-dims')!;
     this.zoomLabelEl = shell.querySelector('#gt3d-zlabel')!;
     this.boostTopBtnEl = shell.querySelector('#gt3d-btn-boost2d')!;
@@ -213,6 +233,18 @@ export class GtIdle3DWidget {
   private bindEvents(): void {
     this.rootEl.querySelector('#gt3d-btn-close')!.addEventListener('click', () => this.close());
     this.boostTopBtnEl.addEventListener('click', () => this.toggleBoost2D());
+    this.showNamesBtnEl.addEventListener('click', () => {
+      this.showNames = !this.showNames;
+      try { localStorage.setItem(SHOW_NAMES_KEY, this.showNames ? '1' : '0'); } catch {}
+      this.syncLabelButtons();
+      this.updateMapLabels();
+    });
+    this.showIdsBtnEl.addEventListener('click', () => {
+      this.showIds = !this.showIds;
+      try { localStorage.setItem(SHOW_IDS_KEY, this.showIds ? '1' : '0'); } catch {}
+      this.syncLabelButtons();
+      this.updateMapLabels();
+    });
     this.rootEl.querySelector('#gt3d-btn-sync')!.addEventListener('click', () => {
       this.rebuildFromLive(false);
       this.toast('已从 GTIdle 实时同步', 'ok');
@@ -314,6 +346,11 @@ export class GtIdle3DWidget {
     else await this.show();
   }
 
+  private syncLabelButtons(): void {
+    this.showNamesBtnEl.classList.toggle('ov-active', this.showNames);
+    this.showIdsBtnEl.classList.toggle('ov-active', this.showIds);
+  }
+
   private syncBoostButtons(): void {
     const on = this.boost2d.enabled;
     this.boostFabEl.classList.toggle('boost-on', on);
@@ -359,6 +396,8 @@ export class GtIdle3DWidget {
       cancelAnimationFrame(this.raf);
       this.raf = 0;
     }
+    this.labelsEl.innerHTML = '';
+    this.labelEls.clear();
   }
 
   /** 直接以 GTIdle 的 Game.state.positions 为唯一数据源映射 3D 场景 */
@@ -440,6 +479,7 @@ export class GtIdle3DWidget {
           : /满|堵/.test(s) ? 'output-full'
           : 'idle';
         m.progress = typeof d.progress === 'number' ? d.progress : 0;
+        nm.customLabel = typeof d.label === 'string' ? d.label.trim() : '';
         nm.statusText = d.paused ? '已暂停' : (d.status || '运行/待机');
         nm.energy = d.energy ?? 0;
         nm.lastRecipe = d.active?.recipe ?? d.lastRecipe ?? null;
@@ -452,6 +492,7 @@ export class GtIdle3DWidget {
       } else {
         const c = contMap.get(m.id);
         if (c) {
+          nm.customLabel = typeof c.label === 'string' ? c.label.trim() : '';
           nm.statusText = c.status || '储物';
           nm.items = {};
           for (const [k, v] of Object.entries(c.inventory ?? {})) if (v > 0) nm.items[k] = v;
@@ -517,6 +558,7 @@ export class GtIdle3DWidget {
           this.needsRebuild = false;
         }
         this.renderer.render();
+        this.updateMapLabels();
         this.drawMinimap();
       }
     };
@@ -890,7 +932,10 @@ export class GtIdle3DWidget {
     const rawNode = this.bridge.Game.node(id) as Record<string, any> | null;
     const isDevice = nm.entityKind === 'device';
     const itemDef = this.bridge.ITEMS[nm.gtType] ?? {};
-    const title = (itemDef.name || nm.spec.name) + (this.bridge.Game.containerNumber && rawNode ? ` #${this.bridge.Game.containerNumber(rawNode)}` : '');
+    const baseModalName = itemDef.name || nm.spec.name;
+    const title = nm.customLabel
+      ? `${nm.customLabel} · ${baseModalName} (${id})`
+      : baseModalName + (this.bridge.Game.containerNumber && rawNode ? ` #${this.bridge.Game.containerNumber(rawNode)}` : '');
     const iconHtml = this.bridge.itemImage ? this.bridge.itemImage(nm.gtType) : '';
 
     // 1) 仅当首次打开或切换了 nodeId 时才构建一次 DOM 骨架并绑定按钮事件
@@ -1140,8 +1185,10 @@ export class GtIdle3DWidget {
       const m = sc.state.nodes.find(x => x.id === id);
       const nm = sc.meta.get(id);
       const warn = m && (m.status === 'no-power' || m.status === 'no-input');
+      const baseName = nm ? (this.itemLabel(nm.gtType) || nm.spec.name) : id;
+      const dispName = nm?.customLabel ? `${nm.customLabel} (${baseName})` : baseName;
       return `<div class="gt3d-item ${warn ? 'warn' : ''}" data-mid="${id}">
-        <span>${nm?.spec.name ?? id}</span>
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${this.esc(dispName)}</span>
         <span class="cnt">${cnt} 线</span>
       </div>`;
     }).join('') || '<div class="gt3d-hint">当前维度暂无连线</div>';
@@ -1160,8 +1207,76 @@ export class GtIdle3DWidget {
     });
   }
 
+  private esc(s: string): string {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
   private itemLabel(id: string): string {
     return this.bridge.ITEMS[id]?.name || id;
+  }
+
+  /** 将 3D 场景中的自定义命名与唯一 ID 投影到画布覆盖层（仅显示在视口内，节点池复用零抖动） */
+  private updateMapLabels(): void {
+    if (!this.renderer || !this.scene) return;
+    if (!this.showNames && !this.showIds) {
+      if (this.labelEls.size) {
+        this.labelsEl.innerHTML = '';
+        this.labelEls.clear();
+      }
+      return;
+    }
+
+    const sc = this.scene;
+    const rect = this.canvasEl.getBoundingClientRect();
+    const cw = rect.width, ch = rect.height;
+    if (cw <= 0 || ch <= 0) return;
+
+    const preview = this.renderer.movePreview;
+    const activeIds = new Set<string>();
+
+    for (const m of sc.state.nodes) {
+      const nm = sc.meta.get(m.id);
+      if (!nm) continue;
+      const hasName = this.showNames && !!nm.customLabel;
+      const hasId = this.showIds;
+      if (!hasName && !hasId) continue;
+
+      const gx = preview && preview.id === m.id ? preview.x : m.x;
+      const gy = preview && preview.id === m.id ? preview.y : m.y;
+      const sp = nm.spec;
+      const pt = this.renderer.worldToScreen(gx + sp.w / 2, gy + sp.d / 2, sp.h + 0.15);
+      const lx = pt.x - rect.left;
+      const ly = pt.y - rect.top;
+      if (lx < -120 || lx > cw + 120 || ly < -40 || ly > ch + 40) continue;
+
+      activeIds.add(m.id);
+      let el = this.labelEls.get(m.id);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'gt3d-tag';
+        this.labelsEl.appendChild(el);
+        this.labelEls.set(m.id, el);
+      }
+
+      const contentKey = `${hasName ? nm.customLabel : ''}|${hasId ? m.id : ''}`;
+      if (el.dataset.k !== contentKey) {
+        el.dataset.k = contentKey;
+        const parts: string[] = [];
+        if (hasName) parts.push(`<span>${this.esc(nm.customLabel)}</span>`);
+        if (hasId) parts.push(`<span class="tid">${this.esc(m.id)}</span>`);
+        el.innerHTML = parts.join('');
+      }
+      el.classList.toggle('named', hasName);
+      el.classList.toggle('selected', m.id === this.selectedId || m.id === preview?.id);
+      el.style.transform = `translate(${Math.round(lx)}px,${Math.round(ly)}px) translate(-50%,-100%)`;
+    }
+
+    for (const [id, el] of this.labelEls) {
+      if (!activeIds.has(id)) {
+        el.remove();
+        this.labelEls.delete(id);
+      }
+    }
   }
 
   private refreshInspector(force: boolean): void {
@@ -1178,7 +1293,7 @@ export class GtIdle3DWidget {
     const nm = sc.meta.get(m.id)!;
     const wires = sc.state.wires.filter(w => w.a === m.id || w.b === m.id);
     const sig = JSON.stringify([
-      m.id, m.x, m.y, m.status, nm.statusText, Math.round(nm.energy),
+      m.id, nm.customLabel, m.x, m.y, m.status, nm.statusText, Math.round(nm.energy),
       Object.entries(nm.items).map(([k, v]) => [k, Math.round(v)]),
       Object.entries(nm.fluids).map(([k, v]) => [k, Math.round(v)]),
       wires.length, this.movingId === m.id,
@@ -1193,10 +1308,12 @@ export class GtIdle3DWidget {
     const fluidRows = Object.entries(nm.fluids).slice(0, 8);
     const medText: Record<string, string> = { item: '物品', fluid: '流体', power: '电力' };
 
+    const baseTitle = this.itemLabel(nm.gtType) || nm.spec.name;
     this.inspectorEl.innerHTML = `
-      <div style="font-size:15px;font-weight:650">${this.itemLabel(nm.gtType) || nm.spec.name}</div>
+      <div style="font-size:15px;font-weight:650">${nm.customLabel ? `${this.esc(nm.customLabel)} <span style="color:#8994a5;font-weight:400;font-size:12px">(${this.esc(baseTitle)})</span>` : this.esc(baseTitle)}</div>
       <div class="gt3d-sub">${m.id} · ${nm.gtType} · ${nm.spec.w}×${nm.spec.d}×${nm.spec.h} · ${tierName}</div>
       <div class="gt3d-sec">
+        ${nm.customLabel ? `<div class="gt3d-row"><span>自定义名称</span><span style="color:#ffe4a8">${this.esc(nm.customLabel)}</span></div>` : ''}
         <div class="gt3d-row"><span>状态</span><span>${nm.statusText}</span></div>
         <div class="gt3d-row"><span>3D 格坐标</span><span>(${m.x}, ${m.y})</span></div>
         ${nm.origPos ? `<div class="gt3d-row"><span>2D 原版坐标</span><span>(${nm.origPos.x}, ${nm.origPos.y})</span></div>` : ''}
@@ -1221,7 +1338,7 @@ export class GtIdle3DWidget {
           const arrow = w.medium === 'power' ? '⚡' : (isOut ? '→' : '←');
           return `<div class="gt3d-wire" data-wid="${w.id}" data-oid="${oid}">
             <div class="gt3d-wire-meta">
-              <div>${arrow} ${on ? (this.itemLabel(on.gtType) || on.spec.name) : oid}</div>
+              <div>${arrow} ${on ? (on.customLabel ? `${this.esc(on.customLabel)} (${this.esc(this.itemLabel(on.gtType) || on.spec.name)})` : this.esc(this.itemLabel(on.gtType) || on.spec.name)) : oid}</div>
               <div class="gt3d-sub">${medText[w.medium]} · ${this.itemLabel(w.material)}</div>
             </div>
             <button class="gt3d-btn danger" data-dis="${w.id}" style="padding:2px 6px;font-size:11px">断</button>

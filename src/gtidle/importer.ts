@@ -39,6 +39,7 @@ export interface GtIdleRawDevice {
   id: string;
   type: string;
   dim: string;
+  label?: string;
   deployed?: boolean;
   origin?: string;
   status?: string;
@@ -57,6 +58,7 @@ export interface GtIdleRawContainer {
   id: string;
   type: string;
   dim: string;
+  label?: string;
   deployed?: boolean;
   origin?: string;
   status?: string;
@@ -106,6 +108,8 @@ export interface GtIdleNodeMeta {
   gtType: string;
   entityKind: 'device' | 'container';
   spec: GtIdleVisualSpec;
+  /** GTIdle / GTOS 自定义重命名（raw.label） */
+  customLabel: string;
   statusText: string;
   lastRecipe: string | null;
   dim: string;
@@ -331,6 +335,7 @@ export function buildGtIdleScene(raw: GtIdleSave, dimId?: string): GtIdleScene {
       gtType,
       entityKind,
       spec,
+      customLabel: typeof rawEntity.label === 'string' ? rawEntity.label.trim() : '',
       statusText: ('paused' in rawEntity && rawEntity.paused) ? '已暂停' : (rawEntity.status || (entityKind === 'container' ? '储物' : '运行/待机')),
       lastRecipe: ('active' in rawEntity && rawEntity.active?.recipe) || ('lastRecipe' in rawEntity ? rawEntity.lastRecipe ?? null : null),
       dim,
