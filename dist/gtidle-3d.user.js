@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.7.2
+// @version      0.8.0
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -114,6 +114,7 @@
     oakDrawer: S("橡木抽屉 (1×1)", "mc_drawer_1", 1, "container"),
     oakDrawer2: S("橡木抽屉 (1×2)", "mc_drawer_2", 1, "container"),
     oakDrawer4: S("橡木抽屉 (2×2)", "mc_drawer_4", 1, "container"),
+    oakCompDrawer: S("橡木压缩抽屉", "mc_drawer_2", 2, "container"),
     glassTank: S("玻璃储罐", "mc_glass_tank", 1, "container"),
     mod_IronTanks_goldTank_0: S("金质储罐", "mc_gold_tank", 2, "container"),
     rcTank_iron_3x4: S("RC 铁质蓄水器", "gt_rc_tank", 2, "multiblock", 3, 3, 4, { multiblock: true })
@@ -1062,6 +1063,8 @@ void main() {
     prog;
     tex;
     chunkTex;
+    decalTex = null;
+    decals = null;
     uVP;
     uTex;
     uAlpha;
@@ -1171,6 +1174,21 @@ void main() {
       const gl = this.gl;
       gl.bindTexture(gl.TEXTURE_2D, this.tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.atlas.canvas);
+    }
+    /** 上传高清贴花画布（如 64×64/格 抽屉物品与数量图集）到独立 GPU 纹理 */
+    syncDecalTexture(canvas) {
+      const gl = this.gl;
+      if (!this.decalTex) {
+        this.decalTex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, this.decalTex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      } else {
+        gl.bindTexture(gl.TEXTURE_2D, this.decalTex);
+      }
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
     }
     resize() {
       const gl = this.gl;
@@ -1283,6 +1301,7 @@ void main() {
       }
       const sb = new MeshBuilder();
       const ghostB = new MeshBuilder();
+      const db = new MeshBuilder();
       for (const m of s.nodes) {
         const def = resolveVisual(m);
         if (!def) continue;
@@ -1369,6 +1388,32 @@ void main() {
             );
           }
         }
+        if (def.frontDecalUV && this.decalTex) {
+          const eps = 0.014;
+          if (rot === 1) {
+            const fx = m.x + def.w + eps;
+            db.quad(
+              [fx, m.y + def.d, 0],
+              [fx, m.y, 0],
+              [fx, m.y, def.h],
+              [fx, m.y + def.d, def.h],
+              def.frontDecalUV,
+              tint,
+              0.96
+            );
+          } else {
+            const fy = m.y + def.d + eps;
+            db.quad(
+              [m.x, fy, 0],
+              [m.x + def.w, fy, 0],
+              [m.x + def.w, fy, def.h],
+              [m.x, fy, def.h],
+              def.frontDecalUV,
+              tint,
+              0.96
+            );
+          }
+        }
         const col = STATUS_COLOR[m.status] ?? [0.6, 0.6, 0.6];
         const z = def.h + 0.018;
         const pad = 0.18;
@@ -1383,8 +1428,9 @@ void main() {
         );
       }
       this.structures = this.upload(this.structures, sb.data, sb.count);
+      this.decals = this.upload(this.decals, db.data, db.count);
       this.ghostBuf = this.upload(this.ghostBuf, ghostB.data, ghostB.count);
-      this.quadCount += (sb.count + ghostB.count) / 6;
+      this.quadCount += (sb.count + db.count + ghostB.count) / 6;
       const pb = new MeshBuilder();
       const hpb = new MeshBuilder();
       const pipeHalfOf = (medium) => medium === "power" ? 0.085 : medium === "fluid" ? 0.135 : 0.12;
@@ -1617,6 +1663,11 @@ void main() {
         gl.bindTexture(gl.TEXTURE_2D, this.tex);
         if (this.shadows) this.draw(this.shadows);
         if (this.structures) this.draw(this.structures);
+        if (this.decalTex && this.decals && this.decals.count > 0) {
+          gl.bindTexture(gl.TEXTURE_2D, this.decalTex);
+          this.draw(this.decals);
+          gl.bindTexture(gl.TEXTURE_2D, this.tex);
+        }
         if (this.pipes) this.draw(this.pipes);
         if (this.highlightPipes && this.highlightPipes.count > 0) {
           this.draw(this.highlightPipes);
@@ -2397,6 +2448,543 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
     dispose() {
       this.setEnabled(false);
       this.styleEl?.remove();
+    }
+  }
+  function getDisplayCells(bridge, storageId, dim) {
+    if (bridge.storageDisplayCells) {
+      try {
+        return bridge.storageDisplayCells(storageId, dim) ?? [];
+      } catch {
+      }
+    }
+    const cells = bridge.Game.storageCells?.(storageId, dim) ?? [];
+    return cells.map((cell, index) => ({ cell, index, total: cell?.n ?? 0 }));
+  }
+  function formatCount(n) {
+    if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+    if (n >= 1e4) return `${(n / 1e3).toFixed(1)}k`;
+    return String(Math.round(n));
+  }
+  function cellLabel(bridge, cell, total) {
+    const ent = cell.entity ? bridge.Game.storageEntity?.(cell.entity) : null;
+    const base = bridge.storageItemName ? bridge.storageItemName(cell, ent) : bridge.ITEMS[cell.item]?.name || cell.item;
+    const extra = ent && bridge.Game.isBucket?.(ent.type) && bridge.bucketContentLabel ? ` · ${bridge.bucketContentLabel(ent)}` : "";
+    return `${base} × ${total ?? cell.n}${extra}`;
+  }
+  function cellIconHtml(bridge, cell) {
+    const ent = cell.entity ? bridge.Game.storageEntity?.(cell.entity) : null;
+    if (ent && bridge.Game.isBucket?.(ent.type) && bridge.bucketImage) {
+      return bridge.bucketImage(ent);
+    }
+    return bridge.itemImage ? bridge.itemImage(cell.item) : "";
+  }
+  function runTx(bridge, dim, fn) {
+    try {
+      if (bridge.ui.dim !== dim) bridge.ui.dim = dim;
+      bridge.Game.setDimension?.(dim);
+      let errMsg = "";
+      let failed = false;
+      const res = bridge.attempt(() => {
+        try {
+          fn();
+        } catch (e) {
+          failed = true;
+          errMsg = e instanceof Error ? e.message : String(e);
+          throw e;
+        }
+      });
+      if (failed || res === false) return { ok: false, msg: errMsg || "搬运失败" };
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, msg: e instanceof Error ? e.message : String(e) };
+    }
+  }
+  function pickMachineInputSlot(bridge, deviceId, item) {
+    const d = bridge.Game.node(deviceId);
+    if (!d || !bridge.Game.itemSlots || !bridge.Game.machineItemCells) return 0;
+    const cap = bridge.Game.itemSlots(d).in;
+    if (cap <= 0) return -1;
+    const cells = bridge.Game.machineItemCells(d, "in");
+    for (let i = 0; i < cap; i++) {
+      const c = cells[i];
+      if (c && c.item === item && c.n < 64) return i;
+    }
+    for (let i = 0; i < cap; i++) {
+      if (!cells[i]) return i;
+    }
+    return 0;
+  }
+  function withPartialStorageCell(bridge, dim, src, count, moveIndex) {
+    const want = count !== void 0 ? Math.max(1, Math.min(src.n, Math.floor(count))) : src.n;
+    if (want >= src.n || src.n <= 1) {
+      moveIndex(src.index);
+      return;
+    }
+    if (!bridge.Game.splitStorageCell) {
+      throw new Error("当前 GTIdle 版本不支持分堆（缺少 splitStorageCell）");
+    }
+    const splitIdx = bridge.Game.splitStorageCell(src.ownerId, src.index, want, dim);
+    try {
+      moveIndex(splitIdx);
+    } catch (err) {
+      try {
+        bridge.Game.moveStorageCell?.(src.ownerId, splitIdx, src.ownerId, src.index, dim);
+      } catch {
+      }
+      throw err;
+    }
+  }
+  function transferToStorage(bridge, dim, src, targetStorageId, targetIndex, count) {
+    const want = count !== void 0 ? Math.max(1, Math.min(src.n, Math.floor(count))) : src.n;
+    if (src.kind === "storage") {
+      if (src.ownerId === targetStorageId && (targetIndex === null || targetIndex === src.index)) {
+        if (want < src.n && targetIndex === null && bridge.Game.splitStorageCell) {
+          return runTx(bridge, dim, () => {
+            bridge.Game.splitStorageCell(src.ownerId, src.index, want, dim);
+          });
+        }
+        return { ok: true };
+      }
+      if (!bridge.Game.moveStorageCell) return { ok: false, msg: "未找到 moveStorageCell 接口" };
+      return runTx(bridge, dim, () => {
+        withPartialStorageCell(bridge, dim, src, want, (idx) => {
+          bridge.Game.moveStorageCell(src.ownerId, idx, targetStorageId, targetIndex, dim);
+        });
+      });
+    }
+    if (!bridge.Game.takeMachineItemToStorage) return { ok: false, msg: "未找到 takeMachineItemToStorage 接口" };
+    return runTx(bridge, dim, () => {
+      bridge.Game.takeMachineItemToStorage(
+        src.ownerId,
+        src.side ?? "out",
+        src.item,
+        want,
+        targetStorageId,
+        targetIndex,
+        dim,
+        src.index
+      );
+    });
+  }
+  function transferToMachineSlot(bridge, dim, src, targetDeviceId, targetSide, targetIndex, count) {
+    if (targetSide !== "in") return { ok: false, msg: "只能向机器的输入格投放物品" };
+    const slot = targetIndex ?? pickMachineInputSlot(bridge, targetDeviceId, src.item);
+    if (slot < 0) return { ok: false, msg: "该机器没有可用的物品输入格" };
+    const want = count !== void 0 ? Math.max(1, Math.min(src.n, Math.floor(count))) : src.n;
+    if (src.kind === "storage") {
+      if (!bridge.Game.putStorageCellInMachine) return { ok: false, msg: "未找到 putStorageCellInMachine 接口" };
+      return runTx(bridge, dim, () => {
+        withPartialStorageCell(bridge, dim, src, want, (idx) => {
+          bridge.Game.putStorageCellInMachine(src.ownerId, idx, targetDeviceId, "in", slot, dim);
+        });
+      });
+    }
+    if (src.ownerId === targetDeviceId && src.side === "in" && src.index === slot) return { ok: true };
+    if (!bridge.Game.moveMachineCell) return { ok: false, msg: "未找到 moveMachineCell 接口" };
+    return runTx(bridge, dim, () => {
+      bridge.Game.moveMachineCell(src.ownerId, src.side ?? "out", src.index, targetDeviceId, "in", slot, dim);
+    });
+  }
+  function transferFluidCarrier(bridge, dim, src, targetNodeId, targetFluid, slotIndex = null, forcePour = false) {
+    if (src.kind !== "storage") return { ok: false, msg: "请从背包或容器拖动桶/流体单元" };
+    const targetNode = bridge.Game.node(targetNodeId);
+    if (!targetNode) return { ok: false, msg: "目标不存在" };
+    const targetDef = bridge.ITEMS[targetNode.type] ?? {};
+    const isContainerTank = !!targetDef.container && !!targetDef.volume;
+    const ent = src.entity ? bridge.Game.storageEntity?.(src.entity) : null;
+    const bucketId = ent && bridge.Game.isBucket?.(ent.type) ? src.entity : null;
+    const isCell = !!bridge.Game.isFluidCell?.(src.item);
+    if (!bucketId && !isCell) return { ok: false, msg: "仅支持桶或流体单元操作流体槽" };
+    const direction = forcePour ? "pour" : isCell ? src.item === "emptyCell" ? "take" : "pour" : bridge.Game.bucketDragDirection?.(bucketId, targetNodeId, targetFluid, slotIndex) ?? "pour";
+    if (isContainerTank) {
+      return runTx(bridge, dim, () => {
+        if (isCell) bridge.Game.useFluidCellOnContainer?.(src.ownerId, src.index, targetNodeId, dim, { direction });
+        else bridge.Game.useBucketOnContainer?.(bucketId, targetNodeId, dim, { direction });
+      });
+    }
+    let fluid = targetFluid || "";
+    if (!fluid) {
+      if (ent?.content?.id) fluid = ent.content.id;
+      else if (bridge.Game.machineFluidSlots) {
+        const fs = bridge.Game.machineFluidSlots(targetNode);
+        fluid = fs?.slots.find((s) => s.fluid)?.fluid ?? "";
+      }
+    }
+    return runTx(bridge, dim, () => {
+      if (isCell) bridge.Game.useFluidCellOnMachine?.(src.ownerId, src.index, targetNodeId, fluid, dim, slotIndex, { direction });
+      else bridge.Game.useBucketOnMachine?.(bucketId, targetNodeId, fluid, dim, slotIndex, { direction });
+    });
+  }
+  function transferTo3DNode(bridge, dim, src, targetNodeId, forcePour = false, count) {
+    const targetNode = bridge.Game.node(targetNodeId);
+    if (!targetNode) return { ok: false, msg: "目标机器不存在" };
+    const def = bridge.ITEMS[targetNode.type] ?? {};
+    const ent = src.entity ? bridge.Game.storageEntity?.(src.entity) : null;
+    const isFluidCarrier = src.kind === "storage" && (ent && bridge.Game.isBucket?.(ent.type) || bridge.Game.isFluidCell?.(src.item));
+    if (def.container && def.volume) {
+      if (!isFluidCarrier) return { ok: false, msg: "储罐只能使用桶或流体单元装卸液体" };
+      return transferFluidCarrier(bridge, dim, src, targetNodeId, void 0, null, forcePour);
+    }
+    if (def.container && def.slots) {
+      return transferToStorage(bridge, dim, src, targetNodeId, null, count);
+    }
+    if (def.device) {
+      if (isFluidCarrier && (bridge.Game.machineFluidSlots?.(targetNode)?.slots.length || targetNode.buffer)) {
+        const fRes = transferFluidCarrier(bridge, dim, src, targetNodeId, void 0, null, forcePour);
+        if (fRes.ok) return fRes;
+      }
+      return transferToMachineSlot(bridge, dim, src, targetNodeId, "in", null, count);
+    }
+    return { ok: false, msg: "该建筑不支持手动投放物品" };
+  }
+  function takeAllMachineOutputs(bridge, dim, deviceId) {
+    const d = bridge.Game.node(deviceId);
+    if (!d || !bridge.Game.machineItemCells || !bridge.Game.takeMachineItemToStorage) {
+      return { ok: false, msg: "无法读取机器输出格" };
+    }
+    const cells = bridge.Game.machineItemCells(d, "out");
+    const filled = cells.map((c, idx) => c ? { c, idx } : null).filter((x) => !!x);
+    if (!filled.length) return { ok: false, msg: "输出格为空" };
+    let taken = 0;
+    let lastErr = "";
+    for (let i = filled.length - 1; i >= 0; i--) {
+      const { c, idx } = filled[i];
+      const r = runTx(bridge, dim, () => {
+        bridge.Game.takeMachineItemToStorage(deviceId, "out", c.item, c.n, "inventory", null, dim, idx);
+      });
+      if (r.ok) taken++;
+      else lastErr = r.msg || "背包空间不足";
+    }
+    if (!taken) return { ok: false, msg: lastErr || "取出失败" };
+    return { ok: true, msg: `已取出 ${taken} 格产物到背包` };
+  }
+  function organizeLiveStorage(bridge, dim, storageId) {
+    if (!bridge.Game.organizeStorage) return { ok: false, msg: "当前版本不支持整理" };
+    return runTx(bridge, dim, () => {
+      bridge.Game.organizeStorage(storageId, "name", dim);
+    });
+  }
+  function rankQuickStackTargets(item, containers) {
+    const list = [];
+    for (const c of containers) {
+      const cnt = c.inventory?.[item] ?? 0;
+      if (cnt > 0) list.push({ id: c.id, count: cnt });
+    }
+    list.sort((a, b) => b.count - a.count || a.id.localeCompare(b.id));
+    return list;
+  }
+  function quickStackBackpackToWorld(bridge, dim) {
+    const { Game, ITEMS } = bridge;
+    if (!Game.storageCells || !Game.moveStorageCell) {
+      return { ok: false, movedStacks: 0, movedItems: 0, skippedFull: 0, details: [], msg: "当前 GTIdle 版本未暴露存储格子搬运接口" };
+    }
+    const validContainers = Game.state.containers.filter((c) => {
+      if (!c.deployed || c.dim !== dim) return false;
+      const def = ITEMS[c.type];
+      if (!def || !def.container || !def.slots || def.global) return false;
+      if (def.trashKind) return false;
+      return true;
+    });
+    if (!validContainers.length) {
+      return { ok: true, movedStacks: 0, movedItems: 0, skippedFull: 0, details: [], msg: "当前维度暂无已部署的储物容器" };
+    }
+    const containerStocks = validContainers.map((c) => {
+      const inv = {};
+      if (c.inventory) {
+        for (const [k, v] of Object.entries(c.inventory)) {
+          if (typeof v === "number" && v > 0) inv[k] = v;
+        }
+      }
+      if (!Object.keys(inv).length) {
+        for (const cell of Game.storageCells(c.id, dim)) {
+          if (cell && !cell.entity && cell.n > 0) {
+            inv[cell.item] = (inv[cell.item] ?? 0) + cell.n;
+          }
+        }
+      }
+      return { id: c.id, type: c.type, label: c.label, inventory: inv };
+    });
+    const labelOf = (c) => {
+      const base = ITEMS[c.type]?.name || c.type;
+      return c.label?.trim() ? `${c.label.trim()} (${base})` : `${base} #${c.id.slice(1)}`;
+    };
+    const metaById = new Map(containerStocks.map((c) => [c.id, c]));
+    if (bridge.ui.dim !== dim) bridge.ui.dim = dim;
+    Game.setDimension?.(dim);
+    const bagCells = Game.storageCells("inventory", dim);
+    const details = [];
+    let movedStacks = 0;
+    let movedItems = 0;
+    let skippedFull = 0;
+    for (let i = bagCells.length - 1; i >= 0; i--) {
+      const cell = Game.storageCells("inventory", dim)[i];
+      if (!cell || cell.n <= 0) continue;
+      if (cell.entity) continue;
+      const itemDef = ITEMS[cell.item];
+      if (itemDef?.tool || itemDef?.equipBackpack) continue;
+      const candidates = rankQuickStackTargets(cell.item, containerStocks);
+      if (!candidates.length) continue;
+      let placed = false;
+      for (const cand of candidates) {
+        try {
+          Game.moveStorageCell("inventory", i, cand.id, null, dim);
+          const targetMeta = metaById.get(cand.id);
+          targetMeta.inventory[cell.item] = (targetMeta.inventory[cell.item] ?? 0) + cell.n;
+          movedStacks++;
+          movedItems += cell.n;
+          details.push({
+            item: cell.item,
+            itemName: ITEMS[cell.item]?.name || cell.item,
+            count: cell.n,
+            targetId: cand.id,
+            targetName: labelOf(targetMeta)
+          });
+          placed = true;
+          break;
+        } catch {
+        }
+      }
+      if (!placed) skippedFull++;
+    }
+    if (movedStacks > 0) {
+      try {
+        Game.save();
+        bridge.render();
+      } catch {
+      }
+    }
+    if (movedStacks === 0) {
+      const msg = skippedFull > 0 ? `未归仓：${skippedFull} 组匹配物品对应的目标箱子已满` : "背包中没有与当前维度箱子匹配的物品";
+      return { ok: true, movedStacks: 0, movedItems: 0, skippedFull, details, msg };
+    }
+    const targetCount = new Set(details.map((d) => d.targetId)).size;
+    const fullNote = skippedFull > 0 ? `（另有 ${skippedFull} 组因箱满跳过）` : "";
+    return {
+      ok: true,
+      movedStacks,
+      movedItems,
+      skippedFull,
+      details,
+      msg: `快速归仓完成：${movedStacks} 组（共 ${movedItems} 个）已放入 ${targetCount} 个箱子${fullNote}`
+    };
+  }
+  function describeQuickStackTarget(bridge, dim, item) {
+    const { Game, ITEMS } = bridge;
+    const candidates = [];
+    for (const c of Game.state.containers) {
+      if (!c.deployed || c.dim !== dim) continue;
+      const def = ITEMS[c.type];
+      if (!def?.container || !def.slots || def.global || def.trashKind) continue;
+      if ((c.inventory?.[item] ?? 0) > 0) candidates.push(c);
+    }
+    const ranked = rankQuickStackTargets(item, candidates);
+    if (!ranked.length) return null;
+    const best = candidates.find((c) => c.id === ranked[0].id);
+    const base = ITEMS[best.type]?.name || best.type;
+    const targetName = best.label?.trim() ? best.label.trim() : `${base} #${best.id.slice(1)}`;
+    return { targetName, count: ranked[0].count };
+  }
+  function matchesItemQuery(bridge, itemId, query) {
+    const q = query.trim();
+    if (!q) return true;
+    const score = bridge.Search?.score;
+    const doc = bridge.Catalog?.itemDocument?.(itemId);
+    if (score && doc) {
+      try {
+        return score(q, doc, itemId) >= 0;
+      } catch {
+      }
+    }
+    const low = q.toLowerCase();
+    const name = (bridge.ITEMS[itemId]?.name || "").toLowerCase();
+    return name.includes(low) || itemId.toLowerCase().includes(low);
+  }
+  function matchesNodeQuery(bridge, info, query) {
+    const q = query.trim();
+    if (!q) return true;
+    const score = bridge.Search?.score;
+    const doc = bridge.Catalog?.itemDocument?.(info.gtType);
+    if (score) {
+      try {
+        return score(q, doc ?? info.gtType, info.id, info.customLabel ?? "", info.statusText ?? "", info.lastRecipe ?? "") >= 0;
+      } catch {
+      }
+    }
+    const low = q.toLowerCase();
+    const base = (bridge.ITEMS[info.gtType]?.name || info.gtType).toLowerCase();
+    return base.includes(low) || info.id.toLowerCase().includes(low) || info.gtType.toLowerCase().includes(low) || (info.customLabel || "").toLowerCase().includes(low);
+  }
+  const CELL_PX = 128;
+  const GRID_COLS = 16;
+  const ATLAS_PX = CELL_PX * GRID_COLS;
+  function loadIcon(url) {
+    if (!url) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = url;
+    });
+  }
+  function drawCountBadge(ctx, text, cx, cy, fontSize, maxWidth) {
+    ctx.save();
+    ctx.font = `700 ${fontSize}px ui-monospace, Consolas, "Segoe UI", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const metrics = ctx.measureText(text);
+    const bw = Math.min(maxWidth, Math.ceil(metrics.width) + 10);
+    const bh = fontSize + 5;
+    ctx.fillStyle = "rgba(18, 12, 6, 0.78)";
+    ctx.fillRect(Math.round(cx - bw / 2), Math.round(cy - bh / 2), bw, bh);
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.95)";
+    ctx.strokeText(text, cx, cy + 0.5, maxWidth);
+    ctx.fillStyle = "#fff9eb";
+    ctx.fillText(text, cx, cy + 0.5, maxWidth);
+    ctx.restore();
+  }
+  class DrawerFaceManager {
+    constructor(bridge) {
+      this.bridge = bridge;
+      this.canvas = document.createElement("canvas");
+      this.canvas.width = ATLAS_PX;
+      this.canvas.height = ATLAS_PX;
+      this.ctx = this.canvas.getContext("2d");
+      this.ctx.imageSmoothingEnabled = false;
+    }
+    canvas;
+    ctx;
+    entries = /* @__PURE__ */ new Map();
+    nextSlot = 0;
+    iconCache = /* @__PURE__ */ new Map();
+    loadingIcons = /* @__PURE__ */ new Set();
+    pendingRedraw = false;
+    dirty = false;
+    readDrawerSlots(gtType, items) {
+      const mode = gtType === "oakDrawer4" ? 4 : gtType === "oakDrawer2" || gtType === "oakCompDrawer" ? 2 : 1;
+      const rows = Object.entries(items).filter(([, n]) => n > 0).map(([item, n]) => ({ item, n })).sort((a, b) => b.n - a.n || a.item.localeCompare(b.item)).slice(0, mode);
+      return { mode, slots: rows };
+    }
+    ensureIcon(itemId) {
+      if (this.iconCache.has(itemId)) return this.iconCache.get(itemId) ?? null;
+      if (this.loadingIcons.has(itemId)) return null;
+      const iconKey = this.bridge.ITEMS[itemId]?.icon;
+      const url = iconKey && this.bridge.assetURL ? this.bridge.assetURL(iconKey) : "";
+      if (!url) {
+        this.iconCache.set(itemId, null);
+        return null;
+      }
+      this.loadingIcons.add(itemId);
+      void loadIcon(url).then((img) => {
+        this.loadingIcons.delete(itemId);
+        this.iconCache.set(itemId, img);
+        this.pendingRedraw = true;
+      });
+      return null;
+    }
+    syncScene(scene) {
+      const forceAll = this.pendingRedraw;
+      this.pendingRedraw = false;
+      let changed = false;
+      for (const m of scene.state.nodes) {
+        const nm = scene.meta.get(m.id);
+        if (!nm || !/^oak.*Drawer/i.test(nm.gtType)) continue;
+        const { mode, slots } = this.readDrawerSlots(nm.gtType, nm.items);
+        if (!slots.length) {
+          if (this.entries.has(m.id)) {
+            this.entries.delete(m.id);
+            changed = true;
+          }
+          continue;
+        }
+        const iconState = slots.map((s) => this.ensureIcon(s.item) ? "1" : "0").join("");
+        const sig = `${mode}|${iconState}|${slots.map((s) => `${s.item}:${Math.round(s.n)}`).join(",")}`;
+        let entry = this.entries.get(m.id);
+        if (!entry) {
+          if (this.nextSlot >= GRID_COLS * GRID_COLS) continue;
+          const slot = this.nextSlot++;
+          const col = slot % GRID_COLS;
+          const row = Math.floor(slot / GRID_COLS);
+          const inset = 1;
+          entry = {
+            slot,
+            sig: "",
+            uv: [
+              (col * CELL_PX + inset) / ATLAS_PX,
+              (row * CELL_PX + inset) / ATLAS_PX,
+              ((col + 1) * CELL_PX - inset) / ATLAS_PX,
+              ((row + 1) * CELL_PX - inset) / ATLAS_PX
+            ]
+          };
+          this.entries.set(m.id, entry);
+        }
+        if (forceAll || entry.sig !== sig) {
+          entry.sig = sig;
+          this.paintDrawerFace(entry.slot, mode, slots);
+          changed = true;
+        }
+      }
+      if (changed) this.dirty = true;
+      return changed;
+    }
+    paintDrawerFace(slotIndex, mode, slots) {
+      const col = slotIndex % GRID_COLS;
+      const row = Math.floor(slotIndex / GRID_COLS);
+      const ox = col * CELL_PX;
+      const oy = row * CELL_PX;
+      const ctx = this.ctx;
+      ctx.save();
+      ctx.clearRect(ox, oy, CELL_PX, CELL_PX);
+      ctx.translate(ox, oy);
+      ctx.imageSmoothingEnabled = false;
+      const drawItemIcon = (itemId, x, y, sz) => {
+        const img = this.iconCache.get(itemId);
+        if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+          const w = img.naturalWidth, h = img.naturalHeight;
+          if (h > w && h % w === 0) {
+            ctx.drawImage(img, 0, 0, w, w, x, y, sz, sz);
+          } else {
+            ctx.drawImage(img, 0, 0, w, h, x, y, sz, sz);
+          }
+        } else {
+          ctx.fillStyle = "rgba(230, 210, 170, 0.75)";
+          ctx.fillRect(x + 4, y + 4, sz - 8, sz - 8);
+        }
+      };
+      if (mode === 1) {
+        const s = slots[0];
+        if (s) {
+          drawItemIcon(s.item, 36, 22, 56);
+          drawCountBadge(ctx, formatCount(s.n), 64, 96, 22, 92);
+        }
+      } else if (mode === 2) {
+        const rowsY = [22, 74];
+        for (let i = 0; i < Math.min(2, slots.length); i++) {
+          const s = slots[i];
+          const y0 = rowsY[i];
+          drawItemIcon(s.item, 24, y0, 32);
+          drawCountBadge(ctx, formatCount(s.n), 82, y0 + 16, 18, 48);
+        }
+      } else {
+        const quads = [[20, 18], [72, 18], [20, 72], [72, 72]];
+        for (let i = 0; i < Math.min(4, slots.length); i++) {
+          const s = slots[i];
+          const [qx, qy] = quads[i];
+          drawItemIcon(s.item, qx + 5, qy + 1, 26);
+          drawCountBadge(ctx, formatCount(s.n), qx + 18, qy + 33, 14, 38);
+        }
+      }
+      ctx.restore();
+    }
+    uvFor(nodeId) {
+      return this.entries.get(nodeId)?.uv ?? null;
+    }
+    reset() {
+      this.entries.clear();
+      this.nextSlot = 0;
+      this.ctx.clearRect(0, 0, ATLAS_PX, ATLAS_PX);
+      this.dirty = true;
     }
   }
   const ATLAS_UV = {
@@ -3241,370 +3829,6 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
   white-space: nowrap;
 }
 `;
-  function getDisplayCells(bridge, storageId, dim) {
-    if (bridge.storageDisplayCells) {
-      try {
-        return bridge.storageDisplayCells(storageId, dim) ?? [];
-      } catch {
-      }
-    }
-    const cells = bridge.Game.storageCells?.(storageId, dim) ?? [];
-    return cells.map((cell, index) => ({ cell, index, total: cell?.n ?? 0 }));
-  }
-  function formatCount(n) {
-    if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
-    if (n >= 1e4) return `${(n / 1e3).toFixed(1)}k`;
-    return String(Math.round(n));
-  }
-  function cellLabel(bridge, cell, total) {
-    const ent = cell.entity ? bridge.Game.storageEntity?.(cell.entity) : null;
-    const base = bridge.storageItemName ? bridge.storageItemName(cell, ent) : bridge.ITEMS[cell.item]?.name || cell.item;
-    const extra = ent && bridge.Game.isBucket?.(ent.type) && bridge.bucketContentLabel ? ` · ${bridge.bucketContentLabel(ent)}` : "";
-    return `${base} × ${total ?? cell.n}${extra}`;
-  }
-  function cellIconHtml(bridge, cell) {
-    const ent = cell.entity ? bridge.Game.storageEntity?.(cell.entity) : null;
-    if (ent && bridge.Game.isBucket?.(ent.type) && bridge.bucketImage) {
-      return bridge.bucketImage(ent);
-    }
-    return bridge.itemImage ? bridge.itemImage(cell.item) : "";
-  }
-  function runTx(bridge, dim, fn) {
-    try {
-      if (bridge.ui.dim !== dim) bridge.ui.dim = dim;
-      bridge.Game.setDimension?.(dim);
-      let errMsg = "";
-      let failed = false;
-      const res = bridge.attempt(() => {
-        try {
-          fn();
-        } catch (e) {
-          failed = true;
-          errMsg = e instanceof Error ? e.message : String(e);
-          throw e;
-        }
-      });
-      if (failed || res === false) return { ok: false, msg: errMsg || "搬运失败" };
-      return { ok: true };
-    } catch (e) {
-      return { ok: false, msg: e instanceof Error ? e.message : String(e) };
-    }
-  }
-  function pickMachineInputSlot(bridge, deviceId, item) {
-    const d = bridge.Game.node(deviceId);
-    if (!d || !bridge.Game.itemSlots || !bridge.Game.machineItemCells) return 0;
-    const cap = bridge.Game.itemSlots(d).in;
-    if (cap <= 0) return -1;
-    const cells = bridge.Game.machineItemCells(d, "in");
-    for (let i = 0; i < cap; i++) {
-      const c = cells[i];
-      if (c && c.item === item && c.n < 64) return i;
-    }
-    for (let i = 0; i < cap; i++) {
-      if (!cells[i]) return i;
-    }
-    return 0;
-  }
-  function withPartialStorageCell(bridge, dim, src, count, moveIndex) {
-    const want = count !== void 0 ? Math.max(1, Math.min(src.n, Math.floor(count))) : src.n;
-    if (want >= src.n || src.n <= 1) {
-      moveIndex(src.index);
-      return;
-    }
-    if (!bridge.Game.splitStorageCell) {
-      throw new Error("当前 GTIdle 版本不支持分堆（缺少 splitStorageCell）");
-    }
-    const splitIdx = bridge.Game.splitStorageCell(src.ownerId, src.index, want, dim);
-    try {
-      moveIndex(splitIdx);
-    } catch (err) {
-      try {
-        bridge.Game.moveStorageCell?.(src.ownerId, splitIdx, src.ownerId, src.index, dim);
-      } catch {
-      }
-      throw err;
-    }
-  }
-  function transferToStorage(bridge, dim, src, targetStorageId, targetIndex, count) {
-    const want = count !== void 0 ? Math.max(1, Math.min(src.n, Math.floor(count))) : src.n;
-    if (src.kind === "storage") {
-      if (src.ownerId === targetStorageId && (targetIndex === null || targetIndex === src.index)) {
-        if (want < src.n && targetIndex === null && bridge.Game.splitStorageCell) {
-          return runTx(bridge, dim, () => {
-            bridge.Game.splitStorageCell(src.ownerId, src.index, want, dim);
-          });
-        }
-        return { ok: true };
-      }
-      if (!bridge.Game.moveStorageCell) return { ok: false, msg: "未找到 moveStorageCell 接口" };
-      return runTx(bridge, dim, () => {
-        withPartialStorageCell(bridge, dim, src, want, (idx) => {
-          bridge.Game.moveStorageCell(src.ownerId, idx, targetStorageId, targetIndex, dim);
-        });
-      });
-    }
-    if (!bridge.Game.takeMachineItemToStorage) return { ok: false, msg: "未找到 takeMachineItemToStorage 接口" };
-    return runTx(bridge, dim, () => {
-      bridge.Game.takeMachineItemToStorage(
-        src.ownerId,
-        src.side ?? "out",
-        src.item,
-        want,
-        targetStorageId,
-        targetIndex,
-        dim,
-        src.index
-      );
-    });
-  }
-  function transferToMachineSlot(bridge, dim, src, targetDeviceId, targetSide, targetIndex, count) {
-    if (targetSide !== "in") return { ok: false, msg: "只能向机器的输入格投放物品" };
-    const slot = targetIndex ?? pickMachineInputSlot(bridge, targetDeviceId, src.item);
-    if (slot < 0) return { ok: false, msg: "该机器没有可用的物品输入格" };
-    const want = count !== void 0 ? Math.max(1, Math.min(src.n, Math.floor(count))) : src.n;
-    if (src.kind === "storage") {
-      if (!bridge.Game.putStorageCellInMachine) return { ok: false, msg: "未找到 putStorageCellInMachine 接口" };
-      return runTx(bridge, dim, () => {
-        withPartialStorageCell(bridge, dim, src, want, (idx) => {
-          bridge.Game.putStorageCellInMachine(src.ownerId, idx, targetDeviceId, "in", slot, dim);
-        });
-      });
-    }
-    if (src.ownerId === targetDeviceId && src.side === "in" && src.index === slot) return { ok: true };
-    if (!bridge.Game.moveMachineCell) return { ok: false, msg: "未找到 moveMachineCell 接口" };
-    return runTx(bridge, dim, () => {
-      bridge.Game.moveMachineCell(src.ownerId, src.side ?? "out", src.index, targetDeviceId, "in", slot, dim);
-    });
-  }
-  function transferFluidCarrier(bridge, dim, src, targetNodeId, targetFluid, slotIndex = null, forcePour = false) {
-    if (src.kind !== "storage") return { ok: false, msg: "请从背包或容器拖动桶/流体单元" };
-    const targetNode = bridge.Game.node(targetNodeId);
-    if (!targetNode) return { ok: false, msg: "目标不存在" };
-    const targetDef = bridge.ITEMS[targetNode.type] ?? {};
-    const isContainerTank = !!targetDef.container && !!targetDef.volume;
-    const ent = src.entity ? bridge.Game.storageEntity?.(src.entity) : null;
-    const bucketId = ent && bridge.Game.isBucket?.(ent.type) ? src.entity : null;
-    const isCell = !!bridge.Game.isFluidCell?.(src.item);
-    if (!bucketId && !isCell) return { ok: false, msg: "仅支持桶或流体单元操作流体槽" };
-    const direction = forcePour ? "pour" : isCell ? src.item === "emptyCell" ? "take" : "pour" : bridge.Game.bucketDragDirection?.(bucketId, targetNodeId, targetFluid, slotIndex) ?? "pour";
-    if (isContainerTank) {
-      return runTx(bridge, dim, () => {
-        if (isCell) bridge.Game.useFluidCellOnContainer?.(src.ownerId, src.index, targetNodeId, dim, { direction });
-        else bridge.Game.useBucketOnContainer?.(bucketId, targetNodeId, dim, { direction });
-      });
-    }
-    let fluid = targetFluid || "";
-    if (!fluid) {
-      if (ent?.content?.id) fluid = ent.content.id;
-      else if (bridge.Game.machineFluidSlots) {
-        const fs = bridge.Game.machineFluidSlots(targetNode);
-        fluid = fs?.slots.find((s) => s.fluid)?.fluid ?? "";
-      }
-    }
-    return runTx(bridge, dim, () => {
-      if (isCell) bridge.Game.useFluidCellOnMachine?.(src.ownerId, src.index, targetNodeId, fluid, dim, slotIndex, { direction });
-      else bridge.Game.useBucketOnMachine?.(bucketId, targetNodeId, fluid, dim, slotIndex, { direction });
-    });
-  }
-  function transferTo3DNode(bridge, dim, src, targetNodeId, forcePour = false, count) {
-    const targetNode = bridge.Game.node(targetNodeId);
-    if (!targetNode) return { ok: false, msg: "目标机器不存在" };
-    const def = bridge.ITEMS[targetNode.type] ?? {};
-    const ent = src.entity ? bridge.Game.storageEntity?.(src.entity) : null;
-    const isFluidCarrier = src.kind === "storage" && (ent && bridge.Game.isBucket?.(ent.type) || bridge.Game.isFluidCell?.(src.item));
-    if (def.container && def.volume) {
-      if (!isFluidCarrier) return { ok: false, msg: "储罐只能使用桶或流体单元装卸液体" };
-      return transferFluidCarrier(bridge, dim, src, targetNodeId, void 0, null, forcePour);
-    }
-    if (def.container && def.slots) {
-      return transferToStorage(bridge, dim, src, targetNodeId, null, count);
-    }
-    if (def.device) {
-      if (isFluidCarrier && (bridge.Game.machineFluidSlots?.(targetNode)?.slots.length || targetNode.buffer)) {
-        const fRes = transferFluidCarrier(bridge, dim, src, targetNodeId, void 0, null, forcePour);
-        if (fRes.ok) return fRes;
-      }
-      return transferToMachineSlot(bridge, dim, src, targetNodeId, "in", null, count);
-    }
-    return { ok: false, msg: "该建筑不支持手动投放物品" };
-  }
-  function takeAllMachineOutputs(bridge, dim, deviceId) {
-    const d = bridge.Game.node(deviceId);
-    if (!d || !bridge.Game.machineItemCells || !bridge.Game.takeMachineItemToStorage) {
-      return { ok: false, msg: "无法读取机器输出格" };
-    }
-    const cells = bridge.Game.machineItemCells(d, "out");
-    const filled = cells.map((c, idx) => c ? { c, idx } : null).filter((x) => !!x);
-    if (!filled.length) return { ok: false, msg: "输出格为空" };
-    let taken = 0;
-    let lastErr = "";
-    for (let i = filled.length - 1; i >= 0; i--) {
-      const { c, idx } = filled[i];
-      const r = runTx(bridge, dim, () => {
-        bridge.Game.takeMachineItemToStorage(deviceId, "out", c.item, c.n, "inventory", null, dim, idx);
-      });
-      if (r.ok) taken++;
-      else lastErr = r.msg || "背包空间不足";
-    }
-    if (!taken) return { ok: false, msg: lastErr || "取出失败" };
-    return { ok: true, msg: `已取出 ${taken} 格产物到背包` };
-  }
-  function organizeLiveStorage(bridge, dim, storageId) {
-    if (!bridge.Game.organizeStorage) return { ok: false, msg: "当前版本不支持整理" };
-    return runTx(bridge, dim, () => {
-      bridge.Game.organizeStorage(storageId, "name", dim);
-    });
-  }
-  function rankQuickStackTargets(item, containers) {
-    const list = [];
-    for (const c of containers) {
-      const cnt = c.inventory?.[item] ?? 0;
-      if (cnt > 0) list.push({ id: c.id, count: cnt });
-    }
-    list.sort((a, b) => b.count - a.count || a.id.localeCompare(b.id));
-    return list;
-  }
-  function quickStackBackpackToWorld(bridge, dim) {
-    const { Game, ITEMS } = bridge;
-    if (!Game.storageCells || !Game.moveStorageCell) {
-      return { ok: false, movedStacks: 0, movedItems: 0, skippedFull: 0, details: [], msg: "当前 GTIdle 版本未暴露存储格子搬运接口" };
-    }
-    const validContainers = Game.state.containers.filter((c) => {
-      if (!c.deployed || c.dim !== dim) return false;
-      const def = ITEMS[c.type];
-      if (!def || !def.container || !def.slots || def.global) return false;
-      if (def.trashKind) return false;
-      return true;
-    });
-    if (!validContainers.length) {
-      return { ok: true, movedStacks: 0, movedItems: 0, skippedFull: 0, details: [], msg: "当前维度暂无已部署的储物容器" };
-    }
-    const containerStocks = validContainers.map((c) => {
-      const inv = {};
-      if (c.inventory) {
-        for (const [k, v] of Object.entries(c.inventory)) {
-          if (typeof v === "number" && v > 0) inv[k] = v;
-        }
-      }
-      if (!Object.keys(inv).length) {
-        for (const cell of Game.storageCells(c.id, dim)) {
-          if (cell && !cell.entity && cell.n > 0) {
-            inv[cell.item] = (inv[cell.item] ?? 0) + cell.n;
-          }
-        }
-      }
-      return { id: c.id, type: c.type, label: c.label, inventory: inv };
-    });
-    const labelOf = (c) => {
-      const base = ITEMS[c.type]?.name || c.type;
-      return c.label?.trim() ? `${c.label.trim()} (${base})` : `${base} #${c.id.slice(1)}`;
-    };
-    const metaById = new Map(containerStocks.map((c) => [c.id, c]));
-    if (bridge.ui.dim !== dim) bridge.ui.dim = dim;
-    Game.setDimension?.(dim);
-    const bagCells = Game.storageCells("inventory", dim);
-    const details = [];
-    let movedStacks = 0;
-    let movedItems = 0;
-    let skippedFull = 0;
-    for (let i = bagCells.length - 1; i >= 0; i--) {
-      const cell = Game.storageCells("inventory", dim)[i];
-      if (!cell || cell.n <= 0) continue;
-      if (cell.entity) continue;
-      const itemDef = ITEMS[cell.item];
-      if (itemDef?.tool || itemDef?.equipBackpack) continue;
-      const candidates = rankQuickStackTargets(cell.item, containerStocks);
-      if (!candidates.length) continue;
-      let placed = false;
-      for (const cand of candidates) {
-        try {
-          Game.moveStorageCell("inventory", i, cand.id, null, dim);
-          const targetMeta = metaById.get(cand.id);
-          targetMeta.inventory[cell.item] = (targetMeta.inventory[cell.item] ?? 0) + cell.n;
-          movedStacks++;
-          movedItems += cell.n;
-          details.push({
-            item: cell.item,
-            itemName: ITEMS[cell.item]?.name || cell.item,
-            count: cell.n,
-            targetId: cand.id,
-            targetName: labelOf(targetMeta)
-          });
-          placed = true;
-          break;
-        } catch {
-        }
-      }
-      if (!placed) skippedFull++;
-    }
-    if (movedStacks > 0) {
-      try {
-        Game.save();
-        bridge.render();
-      } catch {
-      }
-    }
-    if (movedStacks === 0) {
-      const msg = skippedFull > 0 ? `未归仓：${skippedFull} 组匹配物品对应的目标箱子已满` : "背包中没有与当前维度箱子匹配的物品";
-      return { ok: true, movedStacks: 0, movedItems: 0, skippedFull, details, msg };
-    }
-    const targetCount = new Set(details.map((d) => d.targetId)).size;
-    const fullNote = skippedFull > 0 ? `（另有 ${skippedFull} 组因箱满跳过）` : "";
-    return {
-      ok: true,
-      movedStacks,
-      movedItems,
-      skippedFull,
-      details,
-      msg: `快速归仓完成：${movedStacks} 组（共 ${movedItems} 个）已放入 ${targetCount} 个箱子${fullNote}`
-    };
-  }
-  function describeQuickStackTarget(bridge, dim, item) {
-    const { Game, ITEMS } = bridge;
-    const candidates = [];
-    for (const c of Game.state.containers) {
-      if (!c.deployed || c.dim !== dim) continue;
-      const def = ITEMS[c.type];
-      if (!def?.container || !def.slots || def.global || def.trashKind) continue;
-      if ((c.inventory?.[item] ?? 0) > 0) candidates.push(c);
-    }
-    const ranked = rankQuickStackTargets(item, candidates);
-    if (!ranked.length) return null;
-    const best = candidates.find((c) => c.id === ranked[0].id);
-    const base = ITEMS[best.type]?.name || best.type;
-    const targetName = best.label?.trim() ? best.label.trim() : `${base} #${best.id.slice(1)}`;
-    return { targetName, count: ranked[0].count };
-  }
-  function matchesItemQuery(bridge, itemId, query) {
-    const q = query.trim();
-    if (!q) return true;
-    const score = bridge.Search?.score;
-    const doc = bridge.Catalog?.itemDocument?.(itemId);
-    if (score && doc) {
-      try {
-        return score(q, doc, itemId) >= 0;
-      } catch {
-      }
-    }
-    const low = q.toLowerCase();
-    const name = (bridge.ITEMS[itemId]?.name || "").toLowerCase();
-    return name.includes(low) || itemId.toLowerCase().includes(low);
-  }
-  function matchesNodeQuery(bridge, info, query) {
-    const q = query.trim();
-    if (!q) return true;
-    const score = bridge.Search?.score;
-    const doc = bridge.Catalog?.itemDocument?.(info.gtType);
-    if (score) {
-      try {
-        return score(q, doc ?? info.gtType, info.id, info.customLabel ?? "", info.statusText ?? "", info.lastRecipe ?? "") >= 0;
-      } catch {
-      }
-    }
-    const low = q.toLowerCase();
-    const base = (bridge.ITEMS[info.gtType]?.name || info.gtType).toLowerCase();
-    return base.includes(low) || info.id.toLowerCase().includes(low) || info.gtType.toLowerCase().includes(low) || (info.customLabel || "").toLowerCase().includes(low);
-  }
   const MIN_ZOOM = 0.2;
   const MAX_ZOOM = 2.5;
   const DEFAULT_ZOOM = 0.5;
@@ -3617,6 +3841,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
     constructor(bridge) {
       this.bridge = bridge;
       this.boost2d = new Board2DBooster(bridge);
+      this.drawerFaces = new DrawerFaceManager(bridge);
       this.showNames = localStorage.getItem(SHOW_NAMES_KEY) !== "0";
       this.showIds = localStorage.getItem(SHOW_IDS_KEY) === "1";
       this.minimapCollapsed = localStorage.getItem(MINIMAP_COLLAPSED_KEY) === "1";
@@ -3628,6 +3853,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       this.currentDim = bridge.ui?.dim || "overworld";
     }
     hybridAtlas = null;
+    drawerFaces;
     renderer = null;
     scene = null;
     paths = {};
@@ -4209,7 +4435,8 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         coilKey: sp.coilKey,
         isPowerNode: sp.category === "generator" || sp.tier >= 2,
         isFluidNode: /tank|boiler|turbine|pump|collector|fluid/i.test(nm.gtType),
-        isChest: sp.category === "container"
+        isChest: sp.category === "container",
+        frontDecalUV: /^oak.*Drawer/i.test(nm.gtType) ? this.drawerFaces.uvFor(m.id) : null
       };
     }
     computeRoutes() {
@@ -4238,6 +4465,11 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
           this.syncLiveState();
         }
         if (this.renderer && this.scene) {
+          if (this.drawerFaces.syncScene(this.scene)) {
+            this.renderer.syncDecalTexture(this.drawerFaces.canvas);
+            this.drawerFaces.dirty = false;
+            this.needsRebuild = true;
+          }
           if (this.needsRebuild || now - this.lastBuild > 200) {
             this.computeRoutes();
             this.renderer.animFrame = Math.floor(now / 260) % 4;
@@ -5394,6 +5626,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
           this.movingId = null;
           this.wireSourceId = null;
           this.closeAllNodeWindows();
+          this.drawerFaces.reset();
           this.rebuildFromLive(true);
         });
       });

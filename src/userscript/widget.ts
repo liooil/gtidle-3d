@@ -6,6 +6,7 @@ import { Renderer, type OverlayMode, type RenderVisual } from '../render/rendere
 import { computePaths3D, type Cell, type RouteMetrics } from '../core/routing';
 import type { SceneNode } from '../core/types';
 import { Board2DBooster } from './boost2d';
+import { DrawerFaceManager } from './drawer-faces';
 import { HybridAtlasManager } from './hybrid-atlas';
 import {
   canMoveLiveNode,
@@ -58,6 +59,7 @@ interface NodeWindow {
 }
 export class GtIdle3DWidget {
   private hybridAtlas: HybridAtlasManager | null = null;
+  private drawerFaces: DrawerFaceManager;
   private renderer: Renderer | null = null;
   private scene: GtIdleScene | null = null;
   private paths: Record<string, Cell[]> = {};
@@ -151,6 +153,7 @@ export class GtIdle3DWidget {
 
   constructor(private bridge: GtIdleLiveBridge) {
     this.boost2d = new Board2DBooster(bridge);
+    this.drawerFaces = new DrawerFaceManager(bridge);
     this.showNames = localStorage.getItem(SHOW_NAMES_KEY) !== '0';
     this.showIds = localStorage.getItem(SHOW_IDS_KEY) === '1';
     this.minimapCollapsed = localStorage.getItem(MINIMAP_COLLAPSED_KEY) === '1';
@@ -699,6 +702,7 @@ export class GtIdle3DWidget {
       isPowerNode: sp.category === 'generator' || sp.tier >= 2,
       isFluidNode: /tank|boiler|turbine|pump|collector|fluid/i.test(nm.gtType),
       isChest: sp.category === 'container',
+      frontDecalUV: /^oak.*Drawer/i.test(nm.gtType) ? this.drawerFaces.uvFor(m.id) : null,
     };
   }
 
@@ -727,6 +731,11 @@ export class GtIdle3DWidget {
         this.syncLiveState();
       }
       if (this.renderer && this.scene) {
+        if (this.drawerFaces.syncScene(this.scene)) {
+          this.renderer.syncDecalTexture(this.drawerFaces.canvas);
+          this.drawerFaces.dirty = false;
+          this.needsRebuild = true;
+        }
         if (this.needsRebuild || now - this.lastBuild > 200) {
           this.computeRoutes();
           this.renderer.animFrame = Math.floor(now / 260) % 4;
@@ -1991,6 +2000,7 @@ export class GtIdle3DWidget {
         this.movingId = null;
         this.wireSourceId = null;
         this.closeAllNodeWindows();
+        this.drawerFaces.reset();
         this.rebuildFromLive(true);
       });
     });

@@ -119,6 +119,7 @@ export const GTIDLE_SPECS: Record<string, GtIdleVisualSpec> = {
   oakDrawer: S('橡木抽屉 (1×1)', 'mc_drawer_1', 1, 'container'),
   oakDrawer2: S('橡木抽屉 (1×2)', 'mc_drawer_2', 1, 'container'),
   oakDrawer4: S('橡木抽屉 (2×2)', 'mc_drawer_4', 1, 'container'),
+  oakCompDrawer: S('橡木压缩抽屉', 'mc_drawer_2', 2, 'container'),
   glassTank: S('玻璃储罐', 'mc_glass_tank', 1, 'container'),
   mod_IronTanks_goldTank_0: S('金质储罐', 'mc_gold_tank', 2, 'container'),
   rcTank_iron_3x4: S('RC 铁质蓄水器', 'gt_rc_tank', 2, 'multiblock', 3, 3, 4, { multiblock: true }),

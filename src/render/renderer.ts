@@ -170,6 +170,8 @@ export interface RenderVisual {
   isPowerNode?: boolean;
   isFluidNode?: boolean;
   isChest?: boolean;
+  /** 可选高清正面贴花 UV（来自独立 decalTex，用于抽屉正面绘制物品图标与数量） */
+  frontDecalUV?: [number, number, number, number] | null;
 }
 export type VisualResolver = (m: SceneNode) => RenderVisual | null;
 
@@ -179,6 +181,8 @@ export class Renderer {
   private prog: WebGLProgram;
   private tex: WebGLTexture;
   private chunkTex: WebGLTexture;
+  private decalTex: WebGLTexture | null = null;
+  private decals: GLBuf | null = null;
   private uVP: WebGLUniformLocation;
   private uTex: WebGLUniformLocation;
   private uAlpha: WebGLUniformLocation;
@@ -326,6 +330,22 @@ export class Renderer {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.atlas.canvas);
   }
 
+  /** 上传高清贴花画布（如 64×64/格 抽屉物品与数量图集）到独立 GPU 纹理 */
+  syncDecalTexture(canvas: HTMLCanvasElement): void {
+    const gl = this.gl;
+    if (!this.decalTex) {
+      this.decalTex = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D, this.decalTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    } else {
+      gl.bindTexture(gl.TEXTURE_2D, this.decalTex);
+    }
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+  }
+
   resize(): void {
     const gl = this.gl;
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -448,6 +468,7 @@ export class Renderer {
     // ── 建筑 ──
     const sb = new MeshBuilder();
     const ghostB = new MeshBuilder();
+    const db = new MeshBuilder(); // 抽屉正面物品与数量贴花层
     for (const m of s.nodes) {
       const def = resolveVisual(m);
       if (!def) continue;
@@ -531,6 +552,23 @@ export class Renderer {
           );
         }
       }
+      // 抽屉正面物品图标与数量贴花（紧贴正面 +Y / +X，完美跟随等距 3D 透视与深度遮挡）
+      if (def.frontDecalUV && this.decalTex) {
+        const eps = 0.014;
+        if (rot === 1) {
+          const fx = m.x + def.w + eps;
+          db.quad(
+            [fx, m.y + def.d, 0], [fx, m.y, 0], [fx, m.y, def.h], [fx, m.y + def.d, def.h],
+            def.frontDecalUV, tint, 0.96,
+          );
+        } else {
+          const fy = m.y + def.d + eps;
+          db.quad(
+            [m.x, fy, 0], [m.x + def.w, fy, 0], [m.x + def.w, fy, def.h], [m.x, fy, def.h],
+            def.frontDecalUV, tint, 0.96,
+          );
+        }
+      }
       // 状态灯：顶面前缘一条细带，不遮住机器贴图
       const col = STATUS_COLOR[m.status] ?? [0.6, 0.6, 0.6];
       const z = def.h + 0.018;
@@ -542,8 +580,9 @@ export class Renderer {
       );
     }
     this.structures = this.upload(this.structures, sb.data, sb.count);
+    this.decals = this.upload(this.decals, db.data, db.count);
     this.ghostBuf = this.upload(this.ghostBuf, ghostB.data, ghostB.count);
-    this.quadCount += (sb.count + ghostB.count) / 6;
+    this.quadCount += (sb.count + db.count + ghostB.count) / 6;
 
     // ── 管线（真实 3D 体积方管 + 弯头接头 + 选中机器关联连线高亮 + 透视穿透层）──
     const pb = new MeshBuilder();
@@ -810,6 +849,11 @@ export class Renderer {
       gl.bindTexture(gl.TEXTURE_2D, this.tex);
       if (this.shadows) this.draw(this.shadows);
       if (this.structures) this.draw(this.structures);
+      if (this.decalTex && this.decals && this.decals.count > 0) {
+        gl.bindTexture(gl.TEXTURE_2D, this.decalTex);
+        this.draw(this.decals);
+        gl.bindTexture(gl.TEXTURE_2D, this.tex);
+      }
       if (this.pipes) this.draw(this.pipes);
       if (this.highlightPipes && this.highlightPipes.count > 0) {
         this.draw(this.highlightPipes);
