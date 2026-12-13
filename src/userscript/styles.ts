@@ -701,6 +701,80 @@ export const USERSCRIPT_CSS = `
 .gt3d-tip-qstack { margin-top: 3px; font-size: 11px; color: #7ee2a8; }
 .gt3d-tip-keys { margin-top: 4px; font-size: 10.5px; color: #8c9ab0; border-top: 1px solid #222c38; padding-top: 4px; }
 
+/* ── 图文配方条（点击任意原料/产物一键高亮 3D 地图含该物品的箱子，悬停按 R/U 查配方） ── */
+.gt3d-recipe-box {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  background: #0f151d;
+  border: 1px solid #263342;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.gt3d-recipe-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font: 11px/1.2 ui-monospace, Consolas, monospace;
+  color: #93a4ba;
+}
+.gt3d-recipe-pill {
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: #1a2430;
+  border: 1px solid #304154;
+  color: #e6c072;
+  font-size: 10.5px;
+}
+.gt3d-recipe-flow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.gt3d-recipe-arrow {
+  color: #e0a13c;
+  font-weight: 700;
+  font-size: 14px;
+  padding: 0 3px;
+}
+.gt3d-ritem {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #151e28;
+  border: 1px solid #314052;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.gt3d-ritem:hover { border-color: #e0a13c; background: #1f2c3a; }
+.gt3d-ritem.catalyst { border-style: dashed; border-color: #5b7896; }
+.gt3d-ritem img { width: 24px; height: 24px; image-rendering: pixelated; pointer-events: none; }
+.gt3d-ritem .rq {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  font: 600 9.5px/1.1 ui-monospace, Consolas, monospace;
+  color: #fff;
+  text-shadow: 1px 1px 1px #000, -1px -1px 1px #000;
+  pointer-events: none;
+}
+.gt3d-ritem .rf {
+  position: absolute;
+  right: 1px;
+  top: 0;
+  font: 600 8.5px/1 ui-monospace, Consolas, monospace;
+  color: #a8e4ff;
+  text-shadow: 1px 1px 1px #000;
+  pointer-events: none;
+}
+
 /* ── 内联改名控件（右侧属性栏 & 悬浮节点窗体标题栏） ── */
 .gt3d-rename-bar {
   display: flex;
@@ -872,6 +946,12 @@ html[data-ui-theme="ae"] .gt3d-drag-ghost {
 html[data-ui-theme="ae"] .gt3d-port-chip { border-radius: 0; background: #a7adc2; color: #20263a; border-color: #6c7288; }
 html[data-ui-theme="ae"] .gt3d-port-chip:hover { border-color: #087f96; color: #054d5f; }
 html[data-ui-theme="ae"] .gt3d-diag-badge { background: #087f96; color: #fff; border-radius: 0; }
+html[data-ui-theme="ae"] .gt3d-recipe-box { border-radius: 0; background: #b7bdce; border-color: #7d839b; box-shadow: inset 1px 1px #7a7e95; }
+html[data-ui-theme="ae"] .gt3d-recipe-meta { color: #3d445c; }
+html[data-ui-theme="ae"] .gt3d-recipe-pill { border-radius: 0; background: #a7adc2; border-color: #6c7288; color: #194d5e; }
+html[data-ui-theme="ae"] .gt3d-recipe-arrow { color: #05677c; }
+html[data-ui-theme="ae"] .gt3d-ritem { border-radius: 0; background: #a8acbf; border-color: #dce0ee; box-shadow: inset 2px 2px #7a7e95, inset -2px -2px #e9ebf5; }
+html[data-ui-theme="ae"] .gt3d-ritem:hover { background: #c1c7da; border-color: #087f96; }
 
 /* ═══════════════════════════════════════════════════════════
    终末地（Endfield 黑白工业 + 明黄信号色）主题适配
@@ -1043,4 +1123,10 @@ html[data-ui-theme="endfield"] .gt3d-drag-ghost {
 html[data-ui-theme="endfield"] .gt3d-port-chip { border-radius: 0; background: #f0f0ec; color: #161616; border-color: #a8a8a0; }
 html[data-ui-theme="endfield"] .gt3d-port-chip:hover { background: #161616; color: #fffa00; border-color: #161616; }
 html[data-ui-theme="endfield"] .gt3d-diag-badge { background: #fffa00; color: #161616; border-radius: 0; }
+html[data-ui-theme="endfield"] .gt3d-recipe-box { border-radius: 0; background: #f4f4f0; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-recipe-meta { color: #464642; }
+html[data-ui-theme="endfield"] .gt3d-recipe-pill { border-radius: 0; background: #161616; border-color: #161616; color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-recipe-arrow { color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-ritem { border-radius: 0; background: #e6e6e0; border-color: #9e9e96; }
+html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-color: #161616; }
 `;

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.9.0
+// @version      0.9.1
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -406,6 +406,8 @@
             Game: Game,
             ui: typeof ui !== 'undefined' ? ui : { dim: 'overworld' },
             ITEMS: ITEMS,
+            RECIPE_BY_ID: typeof RECIPE_BY_ID !== 'undefined' ? RECIPE_BY_ID : undefined,
+            selectCatalogItem: typeof selectCatalogItem === 'function' ? selectCatalogItem : undefined,
             render: typeof render === 'function' ? render : function(){},
             attempt: typeof attempt === 'function' ? attempt : function(fn){ var r = fn(); if (Game.save) Game.save(); if (typeof render === 'function') render(); return r; },
             notify: typeof notify === 'function' ? notify : undefined,
@@ -3861,6 +3863,80 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
 .gt3d-tip-qstack { margin-top: 3px; font-size: 11px; color: #7ee2a8; }
 .gt3d-tip-keys { margin-top: 4px; font-size: 10.5px; color: #8c9ab0; border-top: 1px solid #222c38; padding-top: 4px; }
 
+/* ── 图文配方条（点击任意原料/产物一键高亮 3D 地图含该物品的箱子，悬停按 R/U 查配方） ── */
+.gt3d-recipe-box {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  background: #0f151d;
+  border: 1px solid #263342;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.gt3d-recipe-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font: 11px/1.2 ui-monospace, Consolas, monospace;
+  color: #93a4ba;
+}
+.gt3d-recipe-pill {
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: #1a2430;
+  border: 1px solid #304154;
+  color: #e6c072;
+  font-size: 10.5px;
+}
+.gt3d-recipe-flow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.gt3d-recipe-arrow {
+  color: #e0a13c;
+  font-weight: 700;
+  font-size: 14px;
+  padding: 0 3px;
+}
+.gt3d-ritem {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #151e28;
+  border: 1px solid #314052;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.gt3d-ritem:hover { border-color: #e0a13c; background: #1f2c3a; }
+.gt3d-ritem.catalyst { border-style: dashed; border-color: #5b7896; }
+.gt3d-ritem img { width: 24px; height: 24px; image-rendering: pixelated; pointer-events: none; }
+.gt3d-ritem .rq {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  font: 600 9.5px/1.1 ui-monospace, Consolas, monospace;
+  color: #fff;
+  text-shadow: 1px 1px 1px #000, -1px -1px 1px #000;
+  pointer-events: none;
+}
+.gt3d-ritem .rf {
+  position: absolute;
+  right: 1px;
+  top: 0;
+  font: 600 8.5px/1 ui-monospace, Consolas, monospace;
+  color: #a8e4ff;
+  text-shadow: 1px 1px 1px #000;
+  pointer-events: none;
+}
+
 /* ── 内联改名控件（右侧属性栏 & 悬浮节点窗体标题栏） ── */
 .gt3d-rename-bar {
   display: flex;
@@ -4032,6 +4108,12 @@ html[data-ui-theme="ae"] .gt3d-drag-ghost {
 html[data-ui-theme="ae"] .gt3d-port-chip { border-radius: 0; background: #a7adc2; color: #20263a; border-color: #6c7288; }
 html[data-ui-theme="ae"] .gt3d-port-chip:hover { border-color: #087f96; color: #054d5f; }
 html[data-ui-theme="ae"] .gt3d-diag-badge { background: #087f96; color: #fff; border-radius: 0; }
+html[data-ui-theme="ae"] .gt3d-recipe-box { border-radius: 0; background: #b7bdce; border-color: #7d839b; box-shadow: inset 1px 1px #7a7e95; }
+html[data-ui-theme="ae"] .gt3d-recipe-meta { color: #3d445c; }
+html[data-ui-theme="ae"] .gt3d-recipe-pill { border-radius: 0; background: #a7adc2; border-color: #6c7288; color: #194d5e; }
+html[data-ui-theme="ae"] .gt3d-recipe-arrow { color: #05677c; }
+html[data-ui-theme="ae"] .gt3d-ritem { border-radius: 0; background: #a8acbf; border-color: #dce0ee; box-shadow: inset 2px 2px #7a7e95, inset -2px -2px #e9ebf5; }
+html[data-ui-theme="ae"] .gt3d-ritem:hover { background: #c1c7da; border-color: #087f96; }
 
 /* ═══════════════════════════════════════════════════════════
    终末地（Endfield 黑白工业 + 明黄信号色）主题适配
@@ -4203,6 +4285,12 @@ html[data-ui-theme="endfield"] .gt3d-drag-ghost {
 html[data-ui-theme="endfield"] .gt3d-port-chip { border-radius: 0; background: #f0f0ec; color: #161616; border-color: #a8a8a0; }
 html[data-ui-theme="endfield"] .gt3d-port-chip:hover { background: #161616; color: #fffa00; border-color: #161616; }
 html[data-ui-theme="endfield"] .gt3d-diag-badge { background: #fffa00; color: #161616; border-radius: 0; }
+html[data-ui-theme="endfield"] .gt3d-recipe-box { border-radius: 0; background: #f4f4f0; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-recipe-meta { color: #464642; }
+html[data-ui-theme="endfield"] .gt3d-recipe-pill { border-radius: 0; background: #161616; border-color: #161616; color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-recipe-arrow { color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-ritem { border-radius: 0; background: #e6e6e0; border-color: #9e9e96; }
+html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-color: #161616; }
 `;
   const MIN_ZOOM = 0.2;
   const MAX_ZOOM = 2.5;
@@ -4277,6 +4365,9 @@ html[data-ui-theme="endfield"] .gt3d-diag-badge { background: #fffa00; color: #1
     lastDiagSig = "";
     lastBagSig = "";
     lastItemQuery = "";
+    pointerPos = null;
+    /** 从 3D 按 R/U 跳去查配方后设为 true，再次按 F9 返回时保留原镜头与打开的浮窗 */
+    preserveViewOnResume = false;
     lastMachineQuery = "";
     itemDrag = null;
     labelEls = /* @__PURE__ */ new Map();
@@ -4621,7 +4712,19 @@ html[data-ui-theme="endfield"] .gt3d-diag-badge { background: #fffa00; color: #1
         else if (e.key === "3") this.setMode("wire");
         else if (e.key === "4") this.setMode("move");
         else if (e.key === "b" || e.key === "B") this.toggleBag();
-        else if (e.key === "u" || e.key === "U") {
+        else if ((e.key === "r" || e.key === "R") && !e.ctrlKey && !e.altKey && !e.metaKey) {
+          const id = this.resolveItemAtPointer();
+          if (id) {
+            e.preventDefault();
+            this.openRecipeLookup(id, "makes");
+          }
+        } else if (e.key === "u" || e.key === "U") {
+          const id = !e.ctrlKey && !e.altKey && !e.metaKey ? this.resolveItemAtPointer() : null;
+          if (id && this.bridge.selectCatalogItem) {
+            e.preventDefault();
+            this.openRecipeLookup(id, "uses");
+            return;
+          }
           if (!this.renderer) return;
           this.renderer.mezzanine = !this.renderer.mezzanine;
           this.needsRebuild = true;
@@ -4722,15 +4825,17 @@ html[data-ui-theme="endfield"] .gt3d-diag-badge { background: #fffa00; color: #1
       if (!this.renderer) {
         this.renderer = new Renderer(this.canvasEl, this.hybridAtlas.atlas);
       }
+      const resume = this.preserveViewOnResume;
+      this.preserveViewOnResume = false;
       this.currentDim = this.bridge.ui?.dim || this.currentDim || "overworld";
       this.syncUITheme();
       this.pullQueriesFrom2D();
-      this.rebuildFromLive(true);
+      this.rebuildFromLive(!resume);
       await this.syncHostTextures();
       this.startLoop();
     }
-    close() {
-      this.closeAllNodeWindows();
+    close(preserveWindows = false) {
+      if (!preserveWindows) this.closeAllNodeWindows();
       this.open = false;
       this.rootEl.classList.remove("open");
       this.dockEl.style.display = "";
@@ -4745,6 +4850,48 @@ html[data-ui-theme="endfield"] .gt3d-diag-badge { background: #fffa00; color: #1
         this.bridge.render();
       } catch {
       }
+    }
+    /**
+     * 响应 R（怎么造）/ U（用途）快捷键：暂时收起 3D 但保留镜头与全部已开浮窗，
+     * 跳到 GTIdle 原版「制造-配方」页，查完按 F9 即可瞬回原位。
+     */
+    openRecipeLookup(itemId, mode) {
+      if (!this.bridge.selectCatalogItem || !this.bridge.ITEMS[itemId]) return;
+      this.preserveViewOnResume = true;
+      this.close(true);
+      this.bridge.selectCatalogItem(itemId, mode);
+      this.bridge.notify?.(`已查看「${this.itemLabel(itemId)}」${mode === "makes" ? "合成配方" : "用途"}（按 F9 返回 3D 原位）`);
+    }
+    /** 解析当前鼠标指针下方对应的物品/流体/机器 ID（支持背包格、窗体槽、流体条、配方图标及 3D 场景中的机器/抽屉） */
+    resolveItemAtPointer() {
+      if (!this.pointerPos) return null;
+      const { x, y } = this.pointerPos;
+      const under = document.elementFromPoint(x, y);
+      if (!under) return null;
+      const itemEl = under.closest("[data-gt3d-item],[data-gt3d-ritem]");
+      if (itemEl) {
+        const id = itemEl.dataset.gt3dItem || itemEl.dataset.gt3dRitem;
+        if (id && this.bridge.ITEMS[id]) return id;
+      }
+      const fluidEl = under.closest("[data-gt3d-fluid-id]");
+      if (fluidEl) {
+        const fid = fluidEl.dataset.gt3dFluidId;
+        if (fid && this.bridge.ITEMS[fid]) return fid;
+      }
+      if (under === this.canvasEl && this.renderer && this.scene) {
+        const hit = this.renderer.pickMachine(this.scene.state, x, y, (m) => this.resolveVisual(m));
+        if (hit) {
+          const nm = this.scene.meta.get(hit.id);
+          if (nm) {
+            if (/^oak.*Drawer/i.test(nm.gtType)) {
+              const topItem = Object.entries(nm.items).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])[0]?.[0];
+              if (topItem && this.bridge.ITEMS[topItem]) return topItem;
+            }
+            if (this.bridge.ITEMS[nm.gtType]) return nm.gtType;
+          }
+        }
+      }
+      return null;
     }
     /** 直接以 GTIdle 的 Game.state.positions 为唯一数据源映射 3D 场景 */
     rebuildFromLive(recenter) {
@@ -5404,7 +5551,7 @@ html[data-ui-theme="endfield"] .gt3d-diag-badge { background: #fffa00; color: #1
       const isBag = owner === "inventory";
       const qstack = isBag && !isEntity ? describeQuickStackTarget(this.bridge, this.currentDim, item) : null;
       const qHtml = qstack ? `<div class="gt3d-tip-qstack">归仓去向：${this.esc(qstack.targetName)}（已有 ×${formatCount(qstack.count)}）</div>` : "";
-      const keysHtml = n > 1 && !isEntity ? '<div class="gt3d-tip-keys">左拖 整组 · 右拖 半组 · Alt/中键拖 1个<br>悬停滚轮 ±1个 · Shift+点 快捷转移</div>' : '<div class="gt3d-tip-keys">左键拖到 3D 建筑或格子 · Shift+点 快捷转移</div>';
+      const keysHtml = n > 1 && !isEntity ? '<div class="gt3d-tip-keys">左拖 整组 · 右拖 半组 · Alt/中键拖 1个<br>Shift+滚轮 ±1个 · Shift+点 转移 · R/U 查配方</div>' : '<div class="gt3d-tip-keys">左键拖到 3D 建筑 · Shift+点 转移 · R/U 查配方</div>';
       this.tipEl.innerHTML = `<div class="gt3d-tip-name">${this.esc(label)}</div>${qHtml}${keysHtml}`;
       this.tipEl.classList.add("show");
       const pad = 12;
@@ -5417,8 +5564,62 @@ html[data-ui-theme="endfield"] .gt3d-diag-badge { background: #fffa00; color: #1
       this.tipEl.style.left = `${Math.max(pad, left)}px`;
       this.tipEl.style.top = `${Math.max(pad, top)}px`;
     }
+    showRecipeItemTooltip(el, x, y) {
+      const id = el.dataset.gt3dRitem;
+      if (!id) {
+        this.hideItemTooltip();
+        return;
+      }
+      const tip = el.dataset.gt3dTip || this.itemLabel(id);
+      const qstack = describeQuickStackTarget(this.bridge, this.currentDim, id);
+      const qHtml = qstack ? `<div class="gt3d-tip-qstack">本维度主力库存：${this.esc(qstack.targetName)}（×${formatCount(qstack.count)}）</div>` : "";
+      this.tipEl.innerHTML = `<div class="gt3d-tip-name">${this.esc(tip)}</div>${qHtml}<div class="gt3d-tip-keys">点击高亮 3D 含料箱子 · R 查配方 · U 查用途</div>`;
+      this.tipEl.classList.add("show");
+      const pad = 12;
+      const tw = this.tipEl.offsetWidth || 220;
+      const th = this.tipEl.offsetHeight || 56;
+      let left = x + 16, top = y + 18;
+      if (left + tw > window.innerWidth - pad) left = x - tw - 14;
+      if (top + th > window.innerHeight - pad) top = y - th - 14;
+      this.tipEl.style.left = `${Math.max(pad, left)}px`;
+      this.tipEl.style.top = `${Math.max(pad, top)}px`;
+    }
     hideItemTooltip() {
       this.tipEl?.classList.remove("show");
+    }
+    /** 将内部 recipeId（如 lv_distill_1128_10）渲染为图文配方条（含点击原料高亮 3D 箱子与 R/U 查配方） */
+    renderRecipeBarHtml(recipeId) {
+      if (!recipeId) return "";
+      const r = this.bridge.RECIPE_BY_ID?.[recipeId];
+      if (!r) return `<div class="gt3d-sub" style="margin-top:4px;word-break:break-all">配方：${this.esc(recipeId)}</div>`;
+      const chip = (itemId, qty, isCatalyst = false) => {
+        const def = this.bridge.ITEMS[itemId];
+        const isFluid = !!def?.fluid;
+        const name = this.itemLabel(itemId);
+        const tip = `${name} × ${qty}${isFluid ? " mB" : ""}${isCatalyst ? "（催化剂/模具，不消耗）" : ""}`;
+        const icon = this.bridge.itemImage ? this.bridge.itemImage(itemId) : "";
+        return `<button type="button" class="gt3d-ritem${isCatalyst ? " catalyst" : ""}" data-gt3d-ritem="${this.esc(itemId)}" data-gt3d-tip="${this.esc(tip)}">${icon}${isFluid ? '<span class="rf">mB</span>' : ""}<span class="rq">${formatCount(qty)}</span></button>`;
+      };
+      const inputs = Object.entries(r.input ?? {}).filter(([, n]) => n > 0);
+      const catalysts = Object.entries(r.catalysts ?? {}).filter(([k, n]) => n > 0 && !this.bridge.ITEMS[k]?.device);
+      const outputs = r.outputs && Object.keys(r.outputs).length ? Object.entries(r.outputs).filter(([, n]) => n > 0) : r.out ? [[r.out, r.n || 1]] : [];
+      const pills = [];
+      if (r.eut) pills.push(`${r.eut} EU/t`);
+      if (r.seconds) pills.push(`${r.seconds}s`);
+      if (r.circuit !== void 0) pills.push(`电路 ${r.circuit}`);
+      if (r.heat) pills.push(`${r.heat}K`);
+      return `<div class="gt3d-recipe-box">
+      <div class="gt3d-recipe-meta">
+        <span>当前配方</span>
+        ${pills.map((p) => `<span class="gt3d-recipe-pill">${this.esc(p)}</span>`).join("")}
+      </div>
+      <div class="gt3d-recipe-flow">
+        ${inputs.map(([k, v]) => chip(k, v)).join("")}
+        ${catalysts.map(([k, v]) => chip(k, v, true)).join("")}
+        <span class="gt3d-recipe-arrow">→</span>
+        ${outputs.map(([k, v]) => chip(k, v)).join("")}
+      </div>
+    </div>`;
     }
     /** 渲染与 GTIdle 原版一致的带流体贴图/颜色填充条 */
     renderFluidBarHtml(nodeId, fluidId, amount, capacity, scope, opts) {
@@ -5537,13 +5738,41 @@ html[data-ui-theme="endfield"] .gt3d-diag-badge { background: #fffa00; color: #1
         }
       };
       this.rootEl.addEventListener("pointermove", (e) => {
+        this.pointerPos = { x: e.clientX, y: e.clientY };
         if (this.itemDrag?.active) {
           this.hideItemTooltip();
           return;
         }
         const cellEl = e.target?.closest(".gt3d-cell.filled");
-        if (cellEl) this.showItemTooltip(cellEl, e.clientX, e.clientY);
-        else this.hideItemTooltip();
+        if (cellEl) {
+          this.showItemTooltip(cellEl, e.clientX, e.clientY);
+          return;
+        }
+        const rItemEl = e.target?.closest(".gt3d-ritem");
+        if (rItemEl) {
+          this.showRecipeItemTooltip(rItemEl, e.clientX, e.clientY);
+          return;
+        }
+        this.hideItemTooltip();
+      });
+      this.rootEl.addEventListener("click", (e) => {
+        const rEl = e.target?.closest(".gt3d-ritem");
+        if (!rEl) return;
+        const itemId = rEl.dataset.gt3dRitem;
+        if (!itemId) return;
+        e.stopPropagation();
+        const name = this.itemLabel(itemId);
+        const next = this.lastItemQuery === name ? "" : name;
+        this.bagSearchEl.value = next;
+        this.bridge.ui.inventoryQuery = next;
+        this.lastItemQuery = next;
+        this.applySyncedSearches(true);
+        if (next) {
+          const hits = this.renderer?.searchMatchIds?.size ?? 0;
+          this.toast(`已高亮含「${name}」的容器（本维度 ${hits} 处，再次点击取消）`, hits ? "ok" : "info");
+        } else {
+          this.toast("已取消物品高亮", "info");
+        }
       });
       this.rootEl.addEventListener("pointerleave", () => this.hideItemTooltip());
       this.rootEl.addEventListener("contextmenu", (e) => {
@@ -5761,7 +5990,7 @@ html[data-ui-theme="endfield"] .gt3d-diag-badge { background: #fffa00; color: #1
               <div class="gt3d-row" style="margin-top:5px"><span>内部电量</span><span data-role="eu"></span></div>
               <div class="gt3d-meter energy"><i data-role="eu-bar" style="width:0%"></i></div>
             </div>
-            <div class="gt3d-sub" data-role="recipe-txt" style="margin-top:5px;display:none"></div>
+            <div data-role="recipe-txt" style="display:none"></div>
           </div>
         ` : ""}
 
@@ -5973,11 +6202,16 @@ html[data-ui-theme="endfield"] .gt3d-diag-badge { background: #fffa00; color: #1
         }
         const recEl = q("recipe-txt");
         if (recEl) {
-          if (nm.lastRecipe) {
-            recEl.style.display = "";
-            recEl.textContent = `配方：${nm.lastRecipe}`;
-          } else {
-            recEl.style.display = "none";
+          const rk = nm.lastRecipe || "";
+          if (recEl.dataset.rk !== rk) {
+            recEl.dataset.rk = rk;
+            if (rk) {
+              recEl.style.display = "";
+              recEl.innerHTML = this.renderRecipeBarHtml(rk);
+            } else {
+              recEl.style.display = "none";
+              recEl.innerHTML = "";
+            }
           }
         }
         const pauseBtn = q("pause");
@@ -6298,6 +6532,7 @@ html[data-ui-theme="endfield"] .gt3d-diag-badge { background: #fffa00; color: #1
       const sig = JSON.stringify([
         m.id,
         nm.customLabel,
+        nm.lastRecipe,
         this.renamingInspectorId === m.id,
         m.x,
         m.y,
@@ -6338,7 +6573,7 @@ html[data-ui-theme="endfield"] .gt3d-diag-badge { background: #fffa00; color: #1
         <div class="gt3d-row"><span>3D 格坐标</span><span>(${m.x}, ${m.y})</span></div>
         ${nm.origPos ? `<div class="gt3d-row"><span>2D 原版坐标</span><span>(${nm.origPos.x}, ${nm.origPos.y})</span></div>` : ""}
         ${nm.energy > 0 ? `<div class="gt3d-row"><span>电量</span><span>${Math.round(nm.energy)} EU</span></div>` : ""}
-        ${nm.lastRecipe ? `<div class="gt3d-sub" style="margin-top:4px;word-break:break-all">配方：${nm.lastRecipe}</div>` : ""}
+        ${nm.lastRecipe ? this.renderRecipeBarHtml(nm.lastRecipe) : ""}
       </div>
       <div class="gt3d-actions">
         <button class="gt3d-btn" id="gt3d-act-modal">打开详情窗</button>

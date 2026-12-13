@@ -12,6 +12,21 @@ export interface DisplayStorageCell {
   total: number;
 }
 
+export interface GtIdleRecipe {
+  id: string;
+  out: string;
+  n: number;
+  input?: Record<string, number>;
+  outputs?: Record<string, number>;
+  catalysts?: Record<string, number>;
+  seconds?: number;
+  eut?: number;
+  eu?: number;
+  circuit?: number;
+  heat?: number;
+  machine?: string;
+}
+
 export interface GtIdleLiveBridge {
   Game: {
     state: GtIdleSave;
@@ -70,7 +85,9 @@ export interface GtIdleLiveBridge {
     factoryQuery?: string;
     [k: string]: unknown;
   };
-  ITEMS: Record<string, { name?: string; icon?: string; container?: boolean; device?: boolean; slots?: number; drawer?: boolean; volume?: number; voltage?: number; tier?: string; [k: string]: unknown }>;
+  ITEMS: Record<string, { name?: string; icon?: string; fluid?: boolean; container?: boolean; device?: boolean; slots?: number; drawer?: boolean; volume?: number; voltage?: number; tier?: string; [k: string]: unknown }>;
+  RECIPE_BY_ID?: Record<string, GtIdleRecipe>;
+  selectCatalogItem?: (id: string, mode?: 'makes' | 'uses' | 'runs' | 'mineral') => void;
   assetURL?: (iconId: string) => string;
   storageDisplayCells?: (storage: string, dim: string) => DisplayStorageCell[];
   storageItemName?: (cell: StorageCell, entity?: Record<string, any> | null) => string;
@@ -129,6 +146,8 @@ export function probeGtIdleBridge(): GtIdleLiveBridge | null {
             Game: Game,
             ui: typeof ui !== 'undefined' ? ui : { dim: 'overworld' },
             ITEMS: ITEMS,
+            RECIPE_BY_ID: typeof RECIPE_BY_ID !== 'undefined' ? RECIPE_BY_ID : undefined,
+            selectCatalogItem: typeof selectCatalogItem === 'function' ? selectCatalogItem : undefined,
             render: typeof render === 'function' ? render : function(){},
             attempt: typeof attempt === 'function' ? attempt : function(fn){ var r = fn(); if (Game.save) Game.save(); if (typeof render === 'function') render(); return r; },
             notify: typeof notify === 'function' ? notify : undefined,
