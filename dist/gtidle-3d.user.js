@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.9.2
+// @version      0.9.3
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -2529,6 +2529,133 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       this.styleEl?.remove();
     }
   }
+  const PLUGIN_VERSION = "0.9.3";
+  const PLUGIN_CHANGELOG = [
+    {
+      version: "0.9.3",
+      date: "2026-12-13",
+      highlights: [
+        "左上角品牌旁新增当前版本号徽标，点击即可弹出版本更新日志（Changelog）窗口",
+        "更新日志弹窗支持经典 / AE / 终末地三套界面风格，并支持点击遮罩或按 Esc 快速关闭"
+      ]
+    },
+    {
+      version: "0.9.2",
+      date: "2026-12-13",
+      highlights: [
+        "顶部状态灯升级为真实迷你进度 / 电量 / 储量 / 流体液位条（深色底槽 + 按比例彩色填充）",
+        "常规视图按设备主职责显示（加工机看进度、电池箱/发电机看电量、箱子/抽屉看占用率、储罐/锅炉看对应流体色液位，工具/传送门/变压器保持顶面干净）",
+        "切换到「电力 Overlay」时，全部具备内部电容的电动加工机与发电/储能设备统一自动切换为电量百分比条"
+      ]
+    },
+    {
+      version: "0.9.1",
+      date: "2026-12-13",
+      highlights: [
+        "机器窗体与右侧属性栏接入图文配方条（显示原料/产物图标、EU/t、耗时、电路号与高炉热量）",
+        "点击配方条任意原料/产物一键高亮 3D 地图中存有该物品的箱子与机器",
+        "3D 视图内支持原生 R / U 查配方快捷键，跳转前保留镜头与已开窗体，按 F9 瞬回原位"
+      ]
+    },
+    {
+      version: "0.9.0",
+      date: "2026-12-13",
+      highlights: [
+        "完整适配 GTIdle 经典 / AE / 终末地三套界面风格，支持顶栏一键循环切换并同步原版设置",
+        "WebGL2 3D 场景背景、预烘焙单 Quad 区块地砖与悬浮小地图随主题实时换装"
+      ]
+    },
+    {
+      version: "0.8.0",
+      date: "2026-12-13",
+      highlights: [
+        "MC Storage Drawers 风格 3D 抽屉正面实时绘制所存物品图标与数量（支持 1×1 / 1×2 / 2×2 抽屉）"
+      ]
+    },
+    {
+      version: "0.7.2",
+      date: "2026-12-13",
+      highlights: [
+        "右侧属性栏与悬浮节点窗体支持直接内联修改或清空机器与箱子的自定义名称（自动校验并同步存档）"
+      ]
+    },
+    {
+      version: "0.7.1",
+      date: "2026-12-13",
+      highlights: [
+        "修复木工机等多槽位机器的输入/输出网格塌缩为单列的问题，并拆分右侧属性栏的输入与输出槽位"
+      ]
+    },
+    {
+      version: "0.7.0",
+      date: "2026-12-13",
+      highlights: [
+        "双击详情窗升级为非遮罩、可自由拖拽的多窗口工作台（可同时打开多个箱子/机器互相拖拽物品）",
+        "打开任意节点窗体时自动联动展开 B 键随身背包，移除窗内重复背包区"
+      ]
+    },
+    {
+      version: "0.6.2",
+      date: "2026-12-13",
+      highlights: [
+        "窗体与属性栏流体槽接入 GTIdle 原生流体贴图与着色填充条"
+      ]
+    },
+    {
+      version: "0.6.1",
+      date: "2026-12-13",
+      highlights: [
+        "移除 230px 固定左栏释放 3D 视野，改为左上角可折叠悬浮小地图 + 顶栏机器搜索 + 「诊断」二级面板"
+      ]
+    },
+    {
+      version: "0.6.0",
+      date: "2026-12-13",
+      highlights: [
+        "MC MouseTweaks 风格精准分堆搬运（左拖整组、右拖半组、Alt/中键拖 1 个、Shift/Alt+滚轮逐个转移）",
+        "3D ↔ 2D 双向同步机器搜索与物品搜索（支持中文/英文/拼音），同步高亮 3D 含料容器",
+        "0 延迟增强悬浮提示（显示物品全名与快速归仓目标箱），修复背包横向滚动条"
+      ]
+    },
+    {
+      version: "0.5.1",
+      date: "2026-12-13",
+      highlights: [
+        "新增一键「快速归仓」（Quick-Stack），自动按本维度库存最多的同类箱子归类背包物品并支持满箱顺延"
+      ]
+    },
+    {
+      version: "0.5.0",
+      date: "2026-12-12",
+      highlights: [
+        "3D 模式支持手动搬运物品：B 键可拖动悬浮背包、MC 风格双栏搬运窗、直接拖拽投放到 3D 建筑与桶/单元装卸液"
+      ]
+    },
+    {
+      version: "0.4.3",
+      date: "2026-12-12",
+      highlights: [
+        "同步读取 GTIdle/GTOS 自定义重命名，底栏新增「显示命名」与「显示 ID」独立悬浮气泡开关"
+      ]
+    },
+    {
+      version: "0.4.1",
+      date: "2026-12-12",
+      highlights: [
+        "以 GTIdle Game.state.positions 为唯一数据源（160×320 固定步距双向同步，无需独立位置存储）",
+        "3D 移动升级为按住直接拖拽 + 半透明 3D 虚影与简化连线预览；新增 Railcraft 木桶风格 RC 集水器材质",
+        "修复开启 2D 加速后流体/气体/电量条被背景遮挡的问题，图集文件名改用不可变内容哈希（v0.4.2）"
+      ]
+    },
+    {
+      version: "0.3.4",
+      date: "2026-12-11",
+      highlights: [
+        "新增「2D 加速」开关并基于 Chrome Trace 深度优化（消除 300+ 合成层爆炸、SVG 滤镜与全画布闪烁 + 离屏裁剪，Layerize 提速 14.7×）",
+        "优化 3D 缩放手感为 20%–250% 细腻对数缩放（v0.3.2），离线缓存完整 GT5U+MC 原版三面图集（v0.3.0）"
+      ]
+    }
+  ];
   function getDisplayCells(bridge, storageId, dim) {
     if (bridge.storageDisplayCells) {
       try {
@@ -3492,6 +3619,73 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
 }
 .gt3d-brand { font-weight: 700; letter-spacing: 0.1em; font-size: 14px; color: #eef2f8; }
 .gt3d-brand span { color: #e0a13c; }
+.gt3d-ver-btn {
+  font: 600 11px/1 ui-monospace, Consolas, monospace;
+  color: #9fb2c8;
+  background: #141c26;
+  border: 1px solid #2e3b4c;
+  border-radius: 999px;
+  padding: 4px 8px;
+  cursor: pointer;
+  transition: border-color 0.12s, color 0.12s, background 0.12s;
+}
+.gt3d-ver-btn:hover { color: #ffcf70; border-color: #e0a13c; background: #1c2734; }
+.gt3d-cl-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 100020;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6, 9, 14, 0.62);
+  backdrop-filter: blur(2px);
+}
+.gt3d-cl-mask.open { display: flex; }
+.gt3d-cl-dialog {
+  width: min(560px, calc(100vw - 36px));
+  max-height: min(76vh, 660px);
+  display: flex;
+  flex-direction: column;
+  background: #12171f;
+  color: #d6dce6;
+  border: 1px solid #354457;
+  border-radius: 8px;
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.72);
+  overflow: hidden;
+}
+.gt3d-cl-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #171e28;
+  border-bottom: 1px solid #263140;
+}
+.gt3d-cl-head strong { font-size: 14px; color: #f0f4fa; }
+.gt3d-cl-body {
+  padding: 12px 16px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.gt3d-cl-entry {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #0e131a;
+  border: 1px solid #232d3b;
+}
+.gt3d-cl-entry.current { border-color: #e0a13c; background: #151b24; }
+.gt3d-cl-ver-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.gt3d-cl-ver { font: 700 13px/1 ui-monospace, Consolas, monospace; color: #f0c068; }
+.gt3d-cl-cur { font: 600 10px/1 system-ui, sans-serif; padding: 2px 6px; border-radius: 999px; background: rgba(224,161,60,0.18); border: 1px solid #e0a13c; color: #ffd480; }
+.gt3d-cl-date { margin-left: auto; font: 11px ui-monospace, Consolas, monospace; color: #7e8b9e; }
+.gt3d-cl-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; line-height: 1.5; color: #cfd7e3; }
 .gt3d-stat {
   font: 11.5px ui-monospace, Consolas, monospace;
   color: #8994a5;
@@ -4255,6 +4449,17 @@ html[data-ui-theme="ae"] .gt3d-bottom {
 }
 html[data-ui-theme="ae"] .gt3d-brand { color: #20263a; text-shadow: 0 1px #ffffff66; }
 html[data-ui-theme="ae"] .gt3d-brand span { color: #05677c; }
+html[data-ui-theme="ae"] .gt3d-ver-btn { border-radius: 0; background: #9fa5bc; color: #1c2438; border-color: #61677e; box-shadow: inset 1px 1px #eceef8, inset -1px -1px #74788f; }
+html[data-ui-theme="ae"] .gt3d-ver-btn:hover { background: #bbcbd6; border-color: #007d97; color: #054e5f; }
+html[data-ui-theme="ae"] .gt3d-cl-dialog { border-radius: 0; background: #c6c8d3; color: #252c40; border: 2px solid #63677c; box-shadow: inset 2px 2px #eceef8, inset -2px -2px #7a7e95, 0 16px 36px rgba(0,0,0,0.5); }
+html[data-ui-theme="ae"] .gt3d-cl-head { background: #aeb3c6; border-bottom-color: #777c94; }
+html[data-ui-theme="ae"] .gt3d-cl-head strong { color: #1b2236; }
+html[data-ui-theme="ae"] .gt3d-cl-entry { border-radius: 0; background: #b7bdce; border-color: #7d839b; }
+html[data-ui-theme="ae"] .gt3d-cl-entry.current { border-color: #007d97; background: #c0ced8; }
+html[data-ui-theme="ae"] .gt3d-cl-ver { color: #055b6e; }
+html[data-ui-theme="ae"] .gt3d-cl-cur { border-radius: 0; background: #007d97; border-color: #007d97; color: #fff; }
+html[data-ui-theme="ae"] .gt3d-cl-date { color: #4a526a; }
+html[data-ui-theme="ae"] .gt3d-cl-list { color: #22293d; }
 html[data-ui-theme="ae"] .gt3d-stat {
   background: #a4a9be;
   color: #363d52;
@@ -4400,6 +4605,18 @@ html[data-ui-theme="endfield"] .gt3d-top {
 }
 html[data-ui-theme="endfield"] .gt3d-brand { color: #ffffff; }
 html[data-ui-theme="endfield"] .gt3d-brand span { color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-ver-btn { border-radius: 0; background: #262626; color: #fffa00; border-color: #464642; }
+html[data-ui-theme="endfield"] .gt3d-ver-btn:hover { background: #fffa00; color: #161616; border-color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-cl-dialog { border-radius: 0; background: #ffffff; color: #161616; border: 2px solid #161616; box-shadow: 6px 6px 0 rgba(22,22,22,0.28); }
+html[data-ui-theme="endfield"] .gt3d-cl-head { background: #161616; border-bottom: 2px solid #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-cl-head strong { color: #ffffff; }
+html[data-ui-theme="endfield"] .gt3d-cl-head .gt3d-btn { background: #2b2b2b; color: #ededed; border-color: #555; }
+html[data-ui-theme="endfield"] .gt3d-cl-entry { border-radius: 0; background: #f4f4f0; border-color: #d0d0ca; }
+html[data-ui-theme="endfield"] .gt3d-cl-entry.current { border-color: #161616; background: #fffde6; }
+html[data-ui-theme="endfield"] .gt3d-cl-ver { color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-cl-cur { border-radius: 0; background: #161616; border-color: #161616; color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-cl-date { color: #5c5c58; }
+html[data-ui-theme="endfield"] .gt3d-cl-list { color: #222220; }
 html[data-ui-theme="endfield"] .gt3d-top .gt3d-stat {
   border-radius: 0;
   background: #242424;
@@ -4599,6 +4816,8 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
     diagBtnEl;
     diagBadgeEl;
     diagBodyEl;
+    changelogMaskEl;
+    verBtnEl;
     badgeEl;
     labelsEl;
     toastsEl;
@@ -4618,6 +4837,7 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
     open = false;
     bagOpen = false;
     diagOpen = false;
+    changelogOpen = false;
     diagTab = "issues";
     minimapCollapsed = false;
     showNames = true;
@@ -4701,6 +4921,7 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
       shell.innerHTML = `
       <header class="gt3d-top">
         <div class="gt3d-brand">GT<span>IDLE</span> 3D</div>
+        <button type="button" class="gt3d-ver-btn" id="gt3d-btn-ver" title="查看更新日志（Changelog）">v${PLUGIN_VERSION}</button>
         <div class="gt3d-stat" id="gt3d-stat-power">加载中…</div>
         <div class="gt3d-top-search" id="gt3d-top-search">
           <input type="search" class="gt3d-search" id="gt3d-machine-search" placeholder="搜机器 / 命名 / ID（与2D同步）" />
@@ -4761,6 +4982,17 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
         </aside>
         <div class="gt3d-toasts" id="gt3d-toasts"></div>
         <div class="gt3d-tip" id="gt3d-tip"></div>
+        <div class="gt3d-cl-mask" id="gt3d-cl-mask" role="dialog" aria-modal="true" aria-label="更新日志">
+          <div class="gt3d-cl-dialog">
+            <div class="gt3d-cl-head">
+              <strong>GTIdle 3D 更新日志</strong>
+              <span class="gt3d-cl-cur">v${PLUGIN_VERSION}</span>
+              <a class="gt3d-btn" href="https://github.com/liooil/gtidle-3d" target="_blank" rel="noopener noreferrer" style="margin-left:auto;text-decoration:none;padding:2px 8px;font-size:11px">GitHub</a>
+              <button type="button" class="gt3d-btn" id="gt3d-cl-close" style="padding:2px 8px;font-size:11px">×</button>
+            </div>
+            <div class="gt3d-cl-body" id="gt3d-cl-body"></div>
+          </div>
+        </div>
       </main>
 
       <aside class="gt3d-right" id="gt3d-inspector">
@@ -4814,6 +5046,9 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
       this.diagBtnEl = shell.querySelector("#gt3d-btn-diag");
       this.diagBadgeEl = shell.querySelector("#gt3d-diag-badge");
       this.diagBodyEl = shell.querySelector("#gt3d-diag-body");
+      this.verBtnEl = shell.querySelector("#gt3d-btn-ver");
+      this.changelogMaskEl = shell.querySelector("#gt3d-cl-mask");
+      this.renderChangelogBody(shell.querySelector("#gt3d-cl-body"));
       this.badgeEl = shell.querySelector("#gt3d-badge");
       this.labelsEl = shell.querySelector("#gt3d-labels");
       this.toastsEl = shell.querySelector("#gt3d-toasts");
@@ -4833,6 +5068,11 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
     }
     bindEvents() {
       this.rootEl.querySelector("#gt3d-btn-close").addEventListener("click", () => this.close());
+      this.verBtnEl.addEventListener("click", () => this.toggleChangelog());
+      this.rootEl.querySelector("#gt3d-cl-close").addEventListener("click", () => this.toggleChangelog(false));
+      this.changelogMaskEl.addEventListener("pointerdown", (e) => {
+        if (e.target === this.changelogMaskEl) this.toggleChangelog(false);
+      });
       this.boostTopBtnEl.addEventListener("click", () => this.toggleBoost2D());
       this.bagBtnEl.addEventListener("click", () => this.toggleBag());
       this.themeBtnEl.addEventListener("click", () => this.cycleUITheme());
@@ -4990,7 +5230,9 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
           this.needsRebuild = true;
           this.toast(this.renderer.mezzanine ? "夹层透视：开（查看地下 3 层管网）" : "夹层透视：关", "info");
         } else if (e.key === "Escape") {
-          if (this.nodeWindows.size > 0) {
+          if (this.changelogOpen) {
+            this.toggleChangelog(false);
+          } else if (this.nodeWindows.size > 0) {
             this.closeTopWindow();
           } else if (this.diagOpen) {
             this.toggleDiag(false);
@@ -5095,6 +5337,7 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
       this.startLoop();
     }
     close(preserveWindows = false) {
+      if (this.changelogOpen) this.toggleChangelog(false);
       if (!preserveWindows) this.closeAllNodeWindows();
       this.open = false;
       this.rootEl.classList.remove("open");
@@ -6579,6 +6822,25 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
         this.lastDiagSig = "";
         this.refreshDiagnostics(true);
       }
+    }
+    toggleChangelog(force) {
+      this.changelogOpen = force !== void 0 ? force : !this.changelogOpen;
+      this.changelogMaskEl.classList.toggle("open", this.changelogOpen);
+      this.verBtnEl.classList.toggle("active", this.changelogOpen);
+    }
+    renderChangelogBody(container) {
+      container.innerHTML = PLUGIN_CHANGELOG.map((entry, idx) => `
+      <section class="gt3d-cl-entry ${idx === 0 ? "current" : ""}">
+        <div class="gt3d-cl-ver-row">
+          <span class="gt3d-cl-ver">v${entry.version}</span>
+          ${idx === 0 ? '<span class="gt3d-cl-cur">当前版本</span>' : ""}
+          <span class="gt3d-cl-date">${entry.date}</span>
+        </div>
+        <ul class="gt3d-cl-list">
+          ${entry.highlights.map((item) => `<li>${item}</li>`).join("")}
+        </ul>
+      </section>
+    `).join("");
     }
     flyToNode(id) {
       if (!this.scene || !this.renderer) return;

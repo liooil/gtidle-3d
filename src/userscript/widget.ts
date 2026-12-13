@@ -6,6 +6,7 @@ import { Renderer, type OverlayMode, type RenderTheme, type RenderVisual } from 
 import { computePaths3D, type Cell, type RouteMetrics } from '../core/routing';
 import type { SceneNode } from '../core/types';
 import { Board2DBooster } from './boost2d';
+import { PLUGIN_CHANGELOG, PLUGIN_VERSION } from './changelog';
 import { DrawerFaceManager } from './drawer-faces';
 import { HybridAtlasManager } from './hybrid-atlas';
 import { computeNodeMeterData, FluidColorCache, resolveTopMeter, type NodeMeterData } from './top-meter';
@@ -86,6 +87,8 @@ export class GtIdle3DWidget {
   private diagBtnEl!: HTMLButtonElement;
   private diagBadgeEl!: HTMLElement;
   private diagBodyEl!: HTMLElement;
+  private changelogMaskEl!: HTMLElement;
+  private verBtnEl!: HTMLButtonElement;
   private badgeEl!: HTMLElement;
   private labelsEl!: HTMLElement;
   private toastsEl!: HTMLElement;
@@ -106,6 +109,7 @@ export class GtIdle3DWidget {
   open = false;
   bagOpen = false;
   diagOpen = false;
+  changelogOpen = false;
   diagTab: DiagTab = 'issues';
   minimapCollapsed = false;
   showNames = true;
@@ -226,6 +230,7 @@ export class GtIdle3DWidget {
     shell.innerHTML = `
       <header class="gt3d-top">
         <div class="gt3d-brand">GT<span>IDLE</span> 3D</div>
+        <button type="button" class="gt3d-ver-btn" id="gt3d-btn-ver" title="查看更新日志（Changelog）">v${PLUGIN_VERSION}</button>
         <div class="gt3d-stat" id="gt3d-stat-power">加载中…</div>
         <div class="gt3d-top-search" id="gt3d-top-search">
           <input type="search" class="gt3d-search" id="gt3d-machine-search" placeholder="搜机器 / 命名 / ID（与2D同步）" />
@@ -286,6 +291,17 @@ export class GtIdle3DWidget {
         </aside>
         <div class="gt3d-toasts" id="gt3d-toasts"></div>
         <div class="gt3d-tip" id="gt3d-tip"></div>
+        <div class="gt3d-cl-mask" id="gt3d-cl-mask" role="dialog" aria-modal="true" aria-label="更新日志">
+          <div class="gt3d-cl-dialog">
+            <div class="gt3d-cl-head">
+              <strong>GTIdle 3D 更新日志</strong>
+              <span class="gt3d-cl-cur">v${PLUGIN_VERSION}</span>
+              <a class="gt3d-btn" href="https://github.com/liooil/gtidle-3d" target="_blank" rel="noopener noreferrer" style="margin-left:auto;text-decoration:none;padding:2px 8px;font-size:11px">GitHub</a>
+              <button type="button" class="gt3d-btn" id="gt3d-cl-close" style="padding:2px 8px;font-size:11px">×</button>
+            </div>
+            <div class="gt3d-cl-body" id="gt3d-cl-body"></div>
+          </div>
+        </div>
       </main>
 
       <aside class="gt3d-right" id="gt3d-inspector">
@@ -340,6 +356,9 @@ export class GtIdle3DWidget {
     this.diagBtnEl = shell.querySelector('#gt3d-btn-diag')!;
     this.diagBadgeEl = shell.querySelector('#gt3d-diag-badge')!;
     this.diagBodyEl = shell.querySelector('#gt3d-diag-body')!;
+    this.verBtnEl = shell.querySelector('#gt3d-btn-ver')!;
+    this.changelogMaskEl = shell.querySelector('#gt3d-cl-mask')!;
+    this.renderChangelogBody(shell.querySelector('#gt3d-cl-body')!);
     this.badgeEl = shell.querySelector('#gt3d-badge')!;
     this.labelsEl = shell.querySelector('#gt3d-labels')!;
     this.toastsEl = shell.querySelector('#gt3d-toasts')!;
@@ -360,6 +379,11 @@ export class GtIdle3DWidget {
 
   private bindEvents(): void {
     this.rootEl.querySelector('#gt3d-btn-close')!.addEventListener('click', () => this.close());
+    this.verBtnEl.addEventListener('click', () => this.toggleChangelog());
+    this.rootEl.querySelector('#gt3d-cl-close')!.addEventListener('click', () => this.toggleChangelog(false));
+    this.changelogMaskEl.addEventListener('pointerdown', e => {
+      if (e.target === this.changelogMaskEl) this.toggleChangelog(false);
+    });
     this.boostTopBtnEl.addEventListener('click', () => this.toggleBoost2D());
     this.bagBtnEl.addEventListener('click', () => this.toggleBag());
     this.themeBtnEl.addEventListener('click', () => this.cycleUITheme());
@@ -516,7 +540,9 @@ export class GtIdle3DWidget {
         this.needsRebuild = true;
         this.toast(this.renderer.mezzanine ? '夹层透视：开（查看地下 3 层管网）' : '夹层透视：关', 'info');
       } else if (e.key === 'Escape') {
-        if (this.nodeWindows.size > 0) {
+        if (this.changelogOpen) {
+          this.toggleChangelog(false);
+        } else if (this.nodeWindows.size > 0) {
           this.closeTopWindow();
         } else if (this.diagOpen) {
           this.toggleDiag(false);
@@ -634,6 +660,7 @@ export class GtIdle3DWidget {
   }
 
   close(preserveWindows = false): void {
+    if (this.changelogOpen) this.toggleChangelog(false);
     if (!preserveWindows) this.closeAllNodeWindows();
     this.open = false;
     this.rootEl.classList.remove('open');
@@ -2251,6 +2278,27 @@ export class GtIdle3DWidget {
       this.lastDiagSig = '';
       this.refreshDiagnostics(true);
     }
+  }
+
+  private toggleChangelog(force?: boolean): void {
+    this.changelogOpen = force !== undefined ? force : !this.changelogOpen;
+    this.changelogMaskEl.classList.toggle('open', this.changelogOpen);
+    this.verBtnEl.classList.toggle('active', this.changelogOpen);
+  }
+
+  private renderChangelogBody(container: HTMLElement): void {
+    container.innerHTML = PLUGIN_CHANGELOG.map((entry, idx) => `
+      <section class="gt3d-cl-entry ${idx === 0 ? 'current' : ''}">
+        <div class="gt3d-cl-ver-row">
+          <span class="gt3d-cl-ver">v${entry.version}</span>
+          ${idx === 0 ? '<span class="gt3d-cl-cur">当前版本</span>' : ''}
+          <span class="gt3d-cl-date">${entry.date}</span>
+        </div>
+        <ul class="gt3d-cl-list">
+          ${entry.highlights.map(item => `<li>${item}</li>`).join('')}
+        </ul>
+      </section>
+    `).join('');
   }
 
   private flyToNode(id: string): void {

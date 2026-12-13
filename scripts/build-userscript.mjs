@@ -5,11 +5,13 @@ import { build } from 'vite';
 const isLocal = process.argv.includes('--local');
 const uvSrc = fs.readFileSync(path.resolve('src/userscript/atlas-uv.ts'), 'utf8');
 const atlasHash = uvSrc.match(/hash:\s*"([a-f0-9]+)"/)?.[1] ?? 'dev';
+const clSrc = fs.readFileSync(path.resolve('src/userscript/changelog.ts'), 'utf8');
+const pluginVersion = clSrc.match(/PLUGIN_VERSION\s*=\s*'([^']+)'/)?.[1] ?? '0.0.0';
 
 const HEADER = `// ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器${isLocal ? ' [本地测试版]' : ''}
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.9.2${isLocal ? '-local' : ''}
+// @version      ${pluginVersion}${isLocal ? '-local' : ''}
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT

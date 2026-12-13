@@ -73,6 +73,73 @@ export const USERSCRIPT_CSS = `
 }
 .gt3d-brand { font-weight: 700; letter-spacing: 0.1em; font-size: 14px; color: #eef2f8; }
 .gt3d-brand span { color: #e0a13c; }
+.gt3d-ver-btn {
+  font: 600 11px/1 ui-monospace, Consolas, monospace;
+  color: #9fb2c8;
+  background: #141c26;
+  border: 1px solid #2e3b4c;
+  border-radius: 999px;
+  padding: 4px 8px;
+  cursor: pointer;
+  transition: border-color 0.12s, color 0.12s, background 0.12s;
+}
+.gt3d-ver-btn:hover { color: #ffcf70; border-color: #e0a13c; background: #1c2734; }
+.gt3d-cl-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 100020;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6, 9, 14, 0.62);
+  backdrop-filter: blur(2px);
+}
+.gt3d-cl-mask.open { display: flex; }
+.gt3d-cl-dialog {
+  width: min(560px, calc(100vw - 36px));
+  max-height: min(76vh, 660px);
+  display: flex;
+  flex-direction: column;
+  background: #12171f;
+  color: #d6dce6;
+  border: 1px solid #354457;
+  border-radius: 8px;
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.72);
+  overflow: hidden;
+}
+.gt3d-cl-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #171e28;
+  border-bottom: 1px solid #263140;
+}
+.gt3d-cl-head strong { font-size: 14px; color: #f0f4fa; }
+.gt3d-cl-body {
+  padding: 12px 16px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.gt3d-cl-entry {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #0e131a;
+  border: 1px solid #232d3b;
+}
+.gt3d-cl-entry.current { border-color: #e0a13c; background: #151b24; }
+.gt3d-cl-ver-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.gt3d-cl-ver { font: 700 13px/1 ui-monospace, Consolas, monospace; color: #f0c068; }
+.gt3d-cl-cur { font: 600 10px/1 system-ui, sans-serif; padding: 2px 6px; border-radius: 999px; background: rgba(224,161,60,0.18); border: 1px solid #e0a13c; color: #ffd480; }
+.gt3d-cl-date { margin-left: auto; font: 11px ui-monospace, Consolas, monospace; color: #7e8b9e; }
+.gt3d-cl-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; line-height: 1.5; color: #cfd7e3; }
 .gt3d-stat {
   font: 11.5px ui-monospace, Consolas, monospace;
   color: #8994a5;
@@ -836,6 +903,17 @@ html[data-ui-theme="ae"] .gt3d-bottom {
 }
 html[data-ui-theme="ae"] .gt3d-brand { color: #20263a; text-shadow: 0 1px #ffffff66; }
 html[data-ui-theme="ae"] .gt3d-brand span { color: #05677c; }
+html[data-ui-theme="ae"] .gt3d-ver-btn { border-radius: 0; background: #9fa5bc; color: #1c2438; border-color: #61677e; box-shadow: inset 1px 1px #eceef8, inset -1px -1px #74788f; }
+html[data-ui-theme="ae"] .gt3d-ver-btn:hover { background: #bbcbd6; border-color: #007d97; color: #054e5f; }
+html[data-ui-theme="ae"] .gt3d-cl-dialog { border-radius: 0; background: #c6c8d3; color: #252c40; border: 2px solid #63677c; box-shadow: inset 2px 2px #eceef8, inset -2px -2px #7a7e95, 0 16px 36px rgba(0,0,0,0.5); }
+html[data-ui-theme="ae"] .gt3d-cl-head { background: #aeb3c6; border-bottom-color: #777c94; }
+html[data-ui-theme="ae"] .gt3d-cl-head strong { color: #1b2236; }
+html[data-ui-theme="ae"] .gt3d-cl-entry { border-radius: 0; background: #b7bdce; border-color: #7d839b; }
+html[data-ui-theme="ae"] .gt3d-cl-entry.current { border-color: #007d97; background: #c0ced8; }
+html[data-ui-theme="ae"] .gt3d-cl-ver { color: #055b6e; }
+html[data-ui-theme="ae"] .gt3d-cl-cur { border-radius: 0; background: #007d97; border-color: #007d97; color: #fff; }
+html[data-ui-theme="ae"] .gt3d-cl-date { color: #4a526a; }
+html[data-ui-theme="ae"] .gt3d-cl-list { color: #22293d; }
 html[data-ui-theme="ae"] .gt3d-stat {
   background: #a4a9be;
   color: #363d52;
@@ -981,6 +1059,18 @@ html[data-ui-theme="endfield"] .gt3d-top {
 }
 html[data-ui-theme="endfield"] .gt3d-brand { color: #ffffff; }
 html[data-ui-theme="endfield"] .gt3d-brand span { color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-ver-btn { border-radius: 0; background: #262626; color: #fffa00; border-color: #464642; }
+html[data-ui-theme="endfield"] .gt3d-ver-btn:hover { background: #fffa00; color: #161616; border-color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-cl-dialog { border-radius: 0; background: #ffffff; color: #161616; border: 2px solid #161616; box-shadow: 6px 6px 0 rgba(22,22,22,0.28); }
+html[data-ui-theme="endfield"] .gt3d-cl-head { background: #161616; border-bottom: 2px solid #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-cl-head strong { color: #ffffff; }
+html[data-ui-theme="endfield"] .gt3d-cl-head .gt3d-btn { background: #2b2b2b; color: #ededed; border-color: #555; }
+html[data-ui-theme="endfield"] .gt3d-cl-entry { border-radius: 0; background: #f4f4f0; border-color: #d0d0ca; }
+html[data-ui-theme="endfield"] .gt3d-cl-entry.current { border-color: #161616; background: #fffde6; }
+html[data-ui-theme="endfield"] .gt3d-cl-ver { color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-cl-cur { border-radius: 0; background: #161616; border-color: #161616; color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-cl-date { color: #5c5c58; }
+html[data-ui-theme="endfield"] .gt3d-cl-list { color: #222220; }
 html[data-ui-theme="endfield"] .gt3d-top .gt3d-stat {
   border-radius: 0;
   background: #242424;
