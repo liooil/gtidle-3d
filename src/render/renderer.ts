@@ -258,6 +258,8 @@ export class Renderer {
   private cursorBuf: GLBuf | null = null;
 
   mezzanine = false;
+  /** 架空管段（z >= 1）常规视图下是否半透明显示（默认开启） */
+  overheadTranslucent = true;
   overlay: OverlayMode = 'normal';
   theme: RenderTheme = 'classic';
   highlightedWire: string | null = null;
@@ -1202,7 +1204,7 @@ export class Renderer {
       if (this.pulses && this.pulses.count > 0) this.draw(this.pulses);
       // 架空管段（z >= 1）：流体 Overlay 实心显示；常规/电力/物流视图用 Depth Prepass 做干净半透明（防自重叠且不遮挡下方机器）
       if (this.overheadPipes && this.overheadPipes.count > 0) {
-        if (this.overlay === 'fluid') {
+        if (!this.overheadTranslucent || this.overlay === 'fluid') {
           this.draw(this.overheadPipes);
           if (this.overheadPulses && this.overheadPulses.count > 0) this.draw(this.overheadPulses);
         } else {

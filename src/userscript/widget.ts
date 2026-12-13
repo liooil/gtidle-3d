@@ -60,6 +60,7 @@ const BTN_STEP = 1.25;
 const SHOW_NAMES_KEY = 'gtidle3d.showNames.v1';
 const SHOW_IDS_KEY = 'gtidle3d.showIds.v1';
 const SHOW_GROUPS_KEY = 'gtidle3d.showGroups.v1';
+const OVERHEAD_TRANSLUCENT_KEY = 'gtidle3d.overheadTranslucent.v1';
 const MINIMAP_COLLAPSED_KEY = 'gtidle3d.minimapCollapsed.v1';
 
 type DiagTab = 'issues' | 'hubs' | 'network';
@@ -109,6 +110,7 @@ export class GtIdle3DWidget {
   private showNamesBtnEl!: HTMLButtonElement;
   private showIdsBtnEl!: HTMLButtonElement;
   private showGroupsBtnEl!: HTMLButtonElement;
+  private overheadTransBtnEl!: HTMLButtonElement;
   private bagEl!: HTMLElement;
   private bagBtnEl!: HTMLButtonElement;
   private themeBtnEl!: HTMLButtonElement;
@@ -130,6 +132,7 @@ export class GtIdle3DWidget {
   showNames = true;
   showIds = false;
   showGroups = true;
+  overheadTranslucent = true;
   private lastDiagSig = '';
   private lastBagSig = '';
   private lastItemQuery = '';
@@ -196,6 +199,7 @@ export class GtIdle3DWidget {
     this.showNames = localStorage.getItem(SHOW_NAMES_KEY) !== '0';
     this.showIds = localStorage.getItem(SHOW_IDS_KEY) === '1';
     this.showGroups = localStorage.getItem(SHOW_GROUPS_KEY) !== '0';
+    this.overheadTranslucent = localStorage.getItem(OVERHEAD_TRANSLUCENT_KEY) !== '0';
     this.minimapCollapsed = localStorage.getItem(MINIMAP_COLLAPSED_KEY) === '1';
     this.mountStyles();
     this.mountDOM();
@@ -354,6 +358,7 @@ export class GtIdle3DWidget {
           <button class="gt3d-btn" id="gt3d-btn-names" title="在 3D 地图上显示已重命名（rename）的机器/存储名称">显示命名</button>
           <button class="gt3d-btn" id="gt3d-btn-ids" title="在 3D 地图上显示每台机器/存储的唯一标识（如 d234、c908）">显示 ID</button>
           <button class="gt3d-btn" id="gt3d-btn-groups" title="在 3D 地板上显示产线编组地坪分区框与标题标牌">显示编组</button>
+          <button class="gt3d-btn" id="gt3d-btn-overhead-trans" title="常规视图下将架空管廊（z >= 1）以干净半透明显示，避免遮挡下方机器（流体视图和选中高亮时仍实心）">架空半透</button>
         </div>
         <div class="gt3d-sep"></div>
         <div class="gt3d-group">
@@ -395,6 +400,7 @@ export class GtIdle3DWidget {
     this.showNamesBtnEl = shell.querySelector('#gt3d-btn-names')!;
     this.showIdsBtnEl = shell.querySelector('#gt3d-btn-ids')!;
     this.showGroupsBtnEl = shell.querySelector('#gt3d-btn-groups')!;
+    this.overheadTransBtnEl = shell.querySelector('#gt3d-btn-overhead-trans')!;
     this.dimsEl = shell.querySelector('#gt3d-dims')!;
     this.zoomLabelEl = shell.querySelector('#gt3d-zlabel')!;
     this.boostTopBtnEl = shell.querySelector('#gt3d-btn-boost2d')!;
@@ -491,6 +497,12 @@ export class GtIdle3DWidget {
       this.syncGroupZones();
       this.updateMapLabels();
       this.needsRebuild = true;
+    });
+    this.overheadTransBtnEl.addEventListener('click', () => {
+      this.overheadTranslucent = !this.overheadTranslucent;
+      try { localStorage.setItem(OVERHEAD_TRANSLUCENT_KEY, this.overheadTranslucent ? '1' : '0'); } catch {}
+      if (this.renderer) this.renderer.overheadTranslucent = this.overheadTranslucent;
+      this.syncLabelButtons();
     });
     this.rootEl.querySelector('#gt3d-btn-sync')!.addEventListener('click', () => {
       this.rebuildFromLive(false);
@@ -659,6 +671,7 @@ export class GtIdle3DWidget {
     this.showNamesBtnEl.classList.toggle('ov-active', this.showNames);
     this.showIdsBtnEl.classList.toggle('ov-active', this.showIds);
     this.showGroupsBtnEl.classList.toggle('ov-active', this.showGroups);
+    this.overheadTransBtnEl.classList.toggle('ov-active', this.overheadTranslucent);
   }
 
   private syncBoostButtons(): void {
@@ -691,6 +704,7 @@ export class GtIdle3DWidget {
     if (!this.renderer) {
       this.renderer = new Renderer(this.canvasEl, this.hybridAtlas.atlas);
     }
+    this.renderer.overheadTranslucent = this.overheadTranslucent;
     const resume = this.preserveViewOnResume;
     this.preserveViewOnResume = false;
     this.currentDim = this.bridge.ui?.dim || this.currentDim || 'overworld';

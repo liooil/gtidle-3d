@@ -5,9 +5,16 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.10.1';
+export const PLUGIN_VERSION = '0.10.2';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.10.2',
+    date: '2026-12-13',
+    highlights: [
+      '底栏新增「架空半透」独立开关（默认开启，持久化到 localStorage），可一键在半透明透视与实心架空管廊之间切换',
+    ],
+  },
   {
     version: '0.10.1',
     date: '2026-12-13',

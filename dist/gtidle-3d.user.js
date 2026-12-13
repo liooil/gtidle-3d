@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.10.1
+// @version      0.10.2
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -1309,6 +1309,8 @@ void main() {
     ghostBuf = null;
     cursorBuf = null;
     mezzanine = false;
+    /** 架空管段（z >= 1）常规视图下是否半透明显示（默认开启） */
+    overheadTranslucent = true;
     overlay = "normal";
     theme = "classic";
     highlightedWire = null;
@@ -2155,7 +2157,7 @@ void main() {
         if (this.pipes) this.draw(this.pipes);
         if (this.pulses && this.pulses.count > 0) this.draw(this.pulses);
         if (this.overheadPipes && this.overheadPipes.count > 0) {
-          if (this.overlay === "fluid") {
+          if (!this.overheadTranslucent || this.overlay === "fluid") {
             this.draw(this.overheadPipes);
             if (this.overheadPulses && this.overheadPulses.count > 0) this.draw(this.overheadPulses);
           } else {
@@ -3184,8 +3186,15 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       this.styleEl?.remove();
     }
   }
-  const PLUGIN_VERSION = "0.10.1";
+  const PLUGIN_VERSION = "0.10.2";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.10.2",
+      date: "2026-12-13",
+      highlights: [
+        "底栏新增「架空半透」独立开关（默认开启，持久化到 localStorage），可一键在半透明透视与实心架空管廊之间切换"
+      ]
+    },
     {
       version: "0.10.1",
       date: "2026-12-13",
@@ -5816,6 +5825,7 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
   const SHOW_NAMES_KEY = "gtidle3d.showNames.v1";
   const SHOW_IDS_KEY = "gtidle3d.showIds.v1";
   const SHOW_GROUPS_KEY = "gtidle3d.showGroups.v1";
+  const OVERHEAD_TRANSLUCENT_KEY = "gtidle3d.overheadTranslucent.v1";
   const MINIMAP_COLLAPSED_KEY = "gtidle3d.minimapCollapsed.v1";
   class GtIdle3DWidget {
     constructor(bridge) {
@@ -5826,6 +5836,7 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
       this.showNames = localStorage.getItem(SHOW_NAMES_KEY) !== "0";
       this.showIds = localStorage.getItem(SHOW_IDS_KEY) === "1";
       this.showGroups = localStorage.getItem(SHOW_GROUPS_KEY) !== "0";
+      this.overheadTranslucent = localStorage.getItem(OVERHEAD_TRANSLUCENT_KEY) !== "0";
       this.minimapCollapsed = localStorage.getItem(MINIMAP_COLLAPSED_KEY) === "1";
       this.mountStyles();
       this.mountDOM();
@@ -5871,6 +5882,7 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
     showNamesBtnEl;
     showIdsBtnEl;
     showGroupsBtnEl;
+    overheadTransBtnEl;
     bagEl;
     bagBtnEl;
     themeBtnEl;
@@ -5891,6 +5903,7 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
     showNames = true;
     showIds = false;
     showGroups = true;
+    overheadTranslucent = true;
     lastDiagSig = "";
     lastBagSig = "";
     lastItemQuery = "";
@@ -6077,6 +6090,7 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
           <button class="gt3d-btn" id="gt3d-btn-names" title="在 3D 地图上显示已重命名（rename）的机器/存储名称">显示命名</button>
           <button class="gt3d-btn" id="gt3d-btn-ids" title="在 3D 地图上显示每台机器/存储的唯一标识（如 d234、c908）">显示 ID</button>
           <button class="gt3d-btn" id="gt3d-btn-groups" title="在 3D 地板上显示产线编组地坪分区框与标题标牌">显示编组</button>
+          <button class="gt3d-btn" id="gt3d-btn-overhead-trans" title="常规视图下将架空管廊（z >= 1）以干净半透明显示，避免遮挡下方机器（流体视图和选中高亮时仍实心）">架空半透</button>
         </div>
         <div class="gt3d-sep"></div>
         <div class="gt3d-group">
@@ -6117,6 +6131,7 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
       this.showNamesBtnEl = shell.querySelector("#gt3d-btn-names");
       this.showIdsBtnEl = shell.querySelector("#gt3d-btn-ids");
       this.showGroupsBtnEl = shell.querySelector("#gt3d-btn-groups");
+      this.overheadTransBtnEl = shell.querySelector("#gt3d-btn-overhead-trans");
       this.dimsEl = shell.querySelector("#gt3d-dims");
       this.zoomLabelEl = shell.querySelector("#gt3d-zlabel");
       this.boostTopBtnEl = shell.querySelector("#gt3d-btn-boost2d");
@@ -6227,6 +6242,15 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
         this.syncGroupZones();
         this.updateMapLabels();
         this.needsRebuild = true;
+      });
+      this.overheadTransBtnEl.addEventListener("click", () => {
+        this.overheadTranslucent = !this.overheadTranslucent;
+        try {
+          localStorage.setItem(OVERHEAD_TRANSLUCENT_KEY, this.overheadTranslucent ? "1" : "0");
+        } catch {
+        }
+        if (this.renderer) this.renderer.overheadTranslucent = this.overheadTranslucent;
+        this.syncLabelButtons();
       });
       this.rootEl.querySelector("#gt3d-btn-sync").addEventListener("click", () => {
         this.rebuildFromLive(false);
@@ -6378,6 +6402,7 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
       this.showNamesBtnEl.classList.toggle("ov-active", this.showNames);
       this.showIdsBtnEl.classList.toggle("ov-active", this.showIds);
       this.showGroupsBtnEl.classList.toggle("ov-active", this.showGroups);
+      this.overheadTransBtnEl.classList.toggle("ov-active", this.overheadTranslucent);
     }
     syncBoostButtons() {
       const on = this.boost2d.enabled;
@@ -6404,6 +6429,7 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
       if (!this.renderer) {
         this.renderer = new Renderer(this.canvasEl, this.hybridAtlas.atlas);
       }
+      this.renderer.overheadTranslucent = this.overheadTranslucent;
       const resume = this.preserveViewOnResume;
       this.preserveViewOnResume = false;
       this.currentDim = this.bridge.ui?.dim || this.currentDim || "overworld";
