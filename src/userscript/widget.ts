@@ -83,6 +83,8 @@ export class GtIdle3DWidget {
   private paths: Record<string, Cell[]> = {};
   private routeMetrics: RouteMetrics = { totalVoxels: 0, elevatedWires: 0, collisions: 0, fallbackWires: 0 };
   private routeMs = 0;
+  /** 按维度缓存已求解的 3D 路由结果（key=dim, 校验 topologySig）：按 F9 或切维度秒开，仅拓扑变更时重算 */
+  private routeCache = new Map<string, { sig: string; paths: Record<string, Cell[]>; metrics: RouteMetrics; ms: number }>();
 
   readonly boost2d: Board2DBooster;
   private rootEl!: HTMLElement;
@@ -505,6 +507,7 @@ export class GtIdle3DWidget {
       this.syncLabelButtons();
     });
     this.rootEl.querySelector('#gt3d-btn-sync')!.addEventListener('click', () => {
+      this.routeCache.delete(this.currentDim);
       this.rebuildFromLive(false);
       this.toast('已从 GTIdle 实时同步', 'ok');
     });
@@ -705,6 +708,7 @@ export class GtIdle3DWidget {
       this.renderer = new Renderer(this.canvasEl, this.hybridAtlas.atlas);
     }
     this.renderer.overheadTranslucent = this.overheadTranslucent;
+    this.renderer.resize();
     const resume = this.preserveViewOnResume;
     this.preserveViewOnResume = false;
     this.currentDim = this.bridge.ui?.dim || this.currentDim || 'overworld';
@@ -987,8 +991,16 @@ export class GtIdle3DWidget {
 
   private computeRoutes(): void {
     if (!this.scene || !this.pathsDirty) return;
-    const t0 = performance.now();
     const sc = this.scene;
+    const cached = this.routeCache.get(sc.dim);
+    if (cached && cached.sig === this.lastTopologySig) {
+      this.paths = cached.paths;
+      this.routeMetrics = cached.metrics;
+      this.routeMs = 0;
+      this.pathsDirty = false;
+      return;
+    }
+    const t0 = performance.now();
     const res = computePaths3D(sc.state, m => {
       const sp = sc.meta.get(m.id)?.spec;
       return { w: sp?.w ?? 1, d: sp?.d ?? 1, h: sp?.h ?? 1 };
@@ -996,6 +1008,7 @@ export class GtIdle3DWidget {
     this.paths = res.paths;
     this.routeMetrics = res.metrics;
     this.routeMs = +(performance.now() - t0).toFixed(1);
+    this.routeCache.set(sc.dim, { sig: this.lastTopologySig, paths: res.paths, metrics: res.metrics, ms: this.routeMs });
     this.pathsDirty = false;
   }
 
@@ -2746,6 +2759,7 @@ export class GtIdle3DWidget {
         this.refreshDiagnostics(true);
       });
       this.diagBodyEl.querySelector('#gt3d-diag-reroute')?.addEventListener('click', () => {
+        if (this.scene) this.routeCache.delete(this.scene.dim);
         this.pathsDirty = true;
         this.computeRoutes();
         this.needsRebuild = true;

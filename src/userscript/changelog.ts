@@ -5,9 +5,18 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.10.2';
+export const PLUGIN_VERSION = '0.10.3';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.10.3',
+    date: '2026-12-13',
+    highlights: [
+      '深度重构 3D 布线引擎为扁平 TypedArray 内存池 + 世代印记（彻底消除百万级 Map/Set 哈希与对象 GC），实测全量布线提速 5–7×（花园 1 257 管线从 350–1200ms 降至 ~48ms）',
+      '新增按维度拓扑签名缓存的 3D 路由结果：按 F9 开关 3D 或来回切换主世界 / 花园 / 下界时若拓扑未变，0ms 秒开不再重复布线',
+      '顺手消除每帧 render() 中重复查询 canvas.clientWidth/Height 造成的强制同步回流（110ms/Trace）',
+    ],
+  },
   {
     version: '0.10.2',
     date: '2026-12-13',

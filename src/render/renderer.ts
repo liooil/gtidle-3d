@@ -277,6 +277,7 @@ export class Renderer {
   zoom = 0.5;
   center: [number, number] = [8, 8];
   private dpr = 1;
+  private sizeDirty = true;
   vp: Mat4 = mat4Multiply(mat4Ortho(-1, 1, -1, 1, 0.1, 1000), mat4LookAt([0, 0, 10], [0, 0, 0], [0, 1, 0]));
   private invVP: Mat4 = mat4Invert(this.vp);
   quadCount = 0;
@@ -474,6 +475,7 @@ export class Renderer {
   }
 
   resize(): void {
+    this.sizeDirty = false;
     const gl = this.gl;
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = Math.max(1, Math.floor(this.canvas.clientWidth * this.dpr));
@@ -1149,7 +1151,7 @@ export class Renderer {
 
   render(): void {
     const gl = this.gl;
-    this.resize();
+    if (this.sizeDirty || this.canvas.width <= 1 || this.canvas.height <= 1) this.resize();
     this.updateCamera();
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(this.prog);
