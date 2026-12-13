@@ -689,4 +689,38 @@ export const USERSCRIPT_CSS = `
 .gt3d-tip-name { font-weight: 650; color: #fff; font-size: 12.5px; }
 .gt3d-tip-qstack { margin-top: 3px; font-size: 11px; color: #7ee2a8; }
 .gt3d-tip-keys { margin-top: 4px; font-size: 10.5px; color: #8c9ab0; border-top: 1px solid #222c38; padding-top: 4px; }
+
+/* ── 内联改名控件（右侧属性栏 & 悬浮节点窗体标题栏） ── */
+.gt3d-rename-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 4px 0 6px;
+}
+.gt3d-rename-bar input {
+  flex: 1;
+  min-width: 0;
+  background: #0c1016;
+  color: #eef4fc;
+  border: 1px solid #48607a;
+  border-radius: 4px;
+  padding: 3px 7px;
+  font: 12px/1.3 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  outline: none;
+}
+.gt3d-rename-bar input:focus { border-color: #e0a13c; }
+.gt3d-head-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.gt3d-head-row .gt3d-head-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 `;

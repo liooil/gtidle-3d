@@ -13,6 +13,7 @@ import {
   liveConnect,
   liveDisconnect,
   liveMoveNode,
+  liveRenameNode,
   liveTogglePause,
   type GtIdleLiveBridge,
 } from './bridge';
@@ -138,6 +139,7 @@ export class GtIdle3DWidget {
   private lastSync = 0;
   private lastTopologySig = '';
   private lastInspectorSig = '';
+  private renamingInspectorId: string | null = null;
 
   private raf = 0;
   private dragging = false;
@@ -1180,6 +1182,25 @@ export class GtIdle3DWidget {
     }
   }
 
+  private commitRename(nodeId: string, nextLabel: string): boolean {
+    const res = liveRenameNode(this.bridge, nodeId, nextLabel);
+    if (!res.ok) {
+      this.toast(res.msg ?? '重命名失败', 'err');
+      return false;
+    }
+    if (this.scene) {
+      const nm = this.scene.meta.get(nodeId);
+      if (nm) nm.customLabel = res.label;
+    }
+    this.renamingInspectorId = null;
+    this.syncLiveState();
+    this.refreshInspector(true);
+    this.refreshAllNodeWindows(true);
+    this.updateMapLabels();
+    this.toast(res.label ? `已命名为「${res.label}」` : '已恢复默认名称', 'ok');
+    return true;
+  }
+
   private toggleBag(force?: boolean): void {
     this.bagOpen = force !== undefined ? force : !this.bagOpen;
     this.bagEl.classList.toggle('open', this.bagOpen);
@@ -1659,10 +1680,16 @@ export class GtIdle3DWidget {
       <div class="gt3d-win-head" data-role="head">
         ${iconHtml}
         <div style="flex:1;min-width:0">
-          <div class="gt3d-win-title">${this.esc(title)}</div>
+          <div class="gt3d-win-title" data-role="title">${this.esc(title)}</div>
           <div class="gt3d-sub" data-role="sub"></div>
         </div>
+        <button type="button" class="gt3d-btn" data-role="rename-btn" title="修改自定义名称（最多 24 字符，留空恢复默认）" style="padding:2px 7px;font-size:11px">改名</button>
         <button type="button" class="gt3d-btn" data-role="close" style="padding:2px 8px;font-size:11.5px">×</button>
+      </div>
+      <div class="gt3d-rename-bar" data-role="rename-bar" style="display:none;padding:6px 12px 0;margin:0">
+        <input type="text" maxlength="24" data-role="rename-input" placeholder="输入新名称（留空恢复默认）" />
+        <button type="button" class="gt3d-btn active" data-role="rename-save" style="padding:2px 8px;font-size:11.5px">保存</button>
+        <button type="button" class="gt3d-btn" data-role="rename-cancel" style="padding:2px 7px;font-size:11.5px">取消</button>
       </div>
       <div class="gt3d-win-body">
         ${isDevice ? `
@@ -1740,6 +1767,36 @@ export class GtIdle3DWidget {
       if ((pe.target as HTMLElement).tagName === 'BUTTON' || pe.button !== 0) return;
       this.startWindowDrag(win.el, pe);
     });
+    const renameBar = q('rename-bar') as HTMLElement | null;
+    const renameInput = q('rename-input') as HTMLInputElement | null;
+    const openWinRename = () => {
+      if (!renameBar || !renameInput) return;
+      renameInput.value = this.scene?.meta.get(id)?.customLabel ?? '';
+      renameBar.style.display = 'flex';
+      renameInput.focus();
+      renameInput.select();
+    };
+    const closeWinRename = () => {
+      if (renameBar) renameBar.style.display = 'none';
+    };
+    q('rename-btn')?.addEventListener('click', () => {
+      if (renameBar?.style.display === 'flex') closeWinRename();
+      else openWinRename();
+    });
+    q('rename-save')?.addEventListener('click', () => {
+      if (renameInput && this.commitRename(id, renameInput.value)) closeWinRename();
+    });
+    q('rename-cancel')?.addEventListener('click', closeWinRename);
+    renameInput?.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (this.commitRename(id, renameInput.value)) closeWinRename();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeWinRename();
+      }
+    });
     q('close')?.addEventListener('click', () => this.closeNodeWindow(id));
     q('pause')?.addEventListener('click', () => {
       const paused = liveTogglePause(this.bridge, id);
@@ -1811,6 +1868,14 @@ export class GtIdle3DWidget {
     const isItemContainer = !isDevice && !!itemDef.slots;
     const q = (role: string) => win.el.querySelector(`[data-role="${role}"]`);
 
+    const titleEl = q('title');
+    if (titleEl) {
+      const baseName = itemDef.name || nm.spec.name;
+      const nextTitle = nm.customLabel
+        ? `${nm.customLabel} · ${baseName} (${id})`
+        : baseName + (this.bridge.Game.containerNumber && rawNode ? ` #${this.bridge.Game.containerNumber(rawNode)}` : '');
+      if (titleEl.textContent !== nextTitle) titleEl.textContent = nextTitle;
+    }
     const subEl = q('sub');
     if (subEl) subEl.textContent = `${id} · ${nm.gtType} · ${nm.spec.w}×${nm.spec.d}×${nm.spec.h} · ${nm.statusText}`;
 
@@ -2205,8 +2270,10 @@ export class GtIdle3DWidget {
     }
     const nm = sc.meta.get(m.id)!;
     const wires = sc.state.wires.filter(w => w.a === m.id || w.b === m.id);
+    // 正在右侧检查器输入新名称时，不重刷检查器 DOM 防止输入框失焦
+    if (!force && this.renamingInspectorId === m.id) return;
     const sig = JSON.stringify([
-      m.id, nm.customLabel, m.x, m.y, m.status, nm.statusText, Math.round(nm.energy),
+      m.id, nm.customLabel, this.renamingInspectorId === m.id, m.x, m.y, m.status, nm.statusText, Math.round(nm.energy),
       Object.entries(nm.items).map(([k, v]) => [k, Math.round(v)]),
       Object.entries(nm.fluids).map(([k, v]) => [k, Math.round(v)]),
       wires.length, this.movingId === m.id,
@@ -2222,8 +2289,19 @@ export class GtIdle3DWidget {
     const medText: Record<string, string> = { item: '物品', fluid: '流体', power: '电力' };
 
     const baseTitle = this.itemLabel(nm.gtType) || nm.spec.name;
+    const isRenaming = this.renamingInspectorId === m.id;
     this.inspectorEl.innerHTML = `
-      <div style="font-size:15px;font-weight:650">${nm.customLabel ? `${this.esc(nm.customLabel)} <span style="color:#8994a5;font-weight:400;font-size:12px">(${this.esc(baseTitle)})</span>` : this.esc(baseTitle)}</div>
+      <div class="gt3d-head-row">
+        <div class="gt3d-head-title" title="${this.esc(nm.customLabel ? `${nm.customLabel} (${baseTitle})` : baseTitle)}">${nm.customLabel ? `${this.esc(nm.customLabel)} <span style="color:#8994a5;font-weight:400;font-size:12px">(${this.esc(baseTitle)})</span>` : this.esc(baseTitle)}</div>
+        <button type="button" class="gt3d-btn" id="gt3d-act-rename" style="padding:2px 7px;font-size:11px;flex:none">改名</button>
+      </div>
+      ${isRenaming ? `
+        <div class="gt3d-rename-bar">
+          <input type="text" maxlength="24" id="gt3d-rename-input" value="${this.esc(nm.customLabel)}" placeholder="输入自定义名称（留空恢复默认）" />
+          <button type="button" class="gt3d-btn active" id="gt3d-rename-save" style="padding:2px 8px;font-size:11.5px">保存</button>
+          <button type="button" class="gt3d-btn" id="gt3d-rename-cancel" style="padding:2px 7px;font-size:11.5px">取消</button>
+        </div>
+      ` : ''}
       <div class="gt3d-sub">${m.id} · ${nm.gtType} · ${nm.spec.w}×${nm.spec.d}×${nm.spec.h} · ${tierName}</div>
       <div class="gt3d-sec">
         ${nm.customLabel ? `<div class="gt3d-row"><span>自定义名称</span><span style="color:#ffe4a8">${this.esc(nm.customLabel)}</span></div>` : ''}
@@ -2301,6 +2379,31 @@ export class GtIdle3DWidget {
       </div>
     `;
 
+    this.inspectorEl.querySelector('#gt3d-act-rename')?.addEventListener('click', () => {
+      this.renamingInspectorId = this.renamingInspectorId === m.id ? null : m.id;
+      this.refreshInspector(true);
+      const inp = this.inspectorEl.querySelector('#gt3d-rename-input') as HTMLInputElement | null;
+      if (inp) { inp.focus(); inp.select(); }
+    });
+    const inspRenameInput = this.inspectorEl.querySelector('#gt3d-rename-input') as HTMLInputElement | null;
+    this.inspectorEl.querySelector('#gt3d-rename-save')?.addEventListener('click', () => {
+      if (inspRenameInput) this.commitRename(m.id, inspRenameInput.value);
+    });
+    this.inspectorEl.querySelector('#gt3d-rename-cancel')?.addEventListener('click', () => {
+      this.renamingInspectorId = null;
+      this.refreshInspector(true);
+    });
+    inspRenameInput?.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.commitRename(m.id, inspRenameInput.value);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        this.renamingInspectorId = null;
+        this.refreshInspector(true);
+      }
+    });
     this.inspectorEl.querySelector('#gt3d-act-move')?.addEventListener('click', () => {
       this.setMode('move');
       this.movingId = m.id;

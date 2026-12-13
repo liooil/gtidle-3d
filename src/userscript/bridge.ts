@@ -37,6 +37,7 @@ export interface GtIdleLiveBridge {
     setAutoRecipe?: (id: string, on: boolean) => unknown;
     autoRecipeEnabled?: (d: unknown) => boolean;
     containerNumber?: (d: unknown) => number | string;
+    configureContainer?: (id: string, label?: string, bookmark?: boolean) => unknown;
     storage?: (id: string, dim?: string) => { used: number; capacity?: number };
     sharedCapacity?: () => number;
     storageEntity?: (id: string) => Record<string, any> | null;
@@ -369,6 +370,53 @@ export function liveMoveNode(
     }
   }
   return { ok: false, msg: lastErr || '该位置在 2D 画布上被其他卡片占用或超出边界' };
+}
+
+/**
+ * 修改机器或箱子的自定义名称（写入 GTIdle 原生 .label 字段并走完整校验与存档）：
+ * - 容器/带容积设备优先调用原版 Game.configureContainer(id, label)（遵守 1-24 字符与容器不重名校验）；
+ * - 普通机器校验 0-24 可见字符后直接更新 device.label（留空恢复默认），并调用 Game.save() + render()。
+ */
+export function liveRenameNode(
+  bridge: GtIdleLiveBridge,
+  nodeId: string,
+  rawLabel: string,
+): { ok: boolean; label: string; msg?: string } {
+  const clean = String(rawLabel ?? '').trim();
+  if (clean.length > 24 || /[\x00-\x1f\x7f]/.test(clean)) {
+    return { ok: false, label: clean, msg: '名称须为 1–24 个可见字符（留空恢复默认）' };
+  }
+
+  const node = bridge.Game.node(nodeId) as { id: string; type: string; label?: string } | null;
+  if (!node) return { ok: false, label: clean, msg: '未找到该节点' };
+
+  const def = bridge.ITEMS[node.type];
+  const isContainerOwner = !!(def?.container || def?.volume);
+
+  try {
+    let errMsg = '';
+    let failed = false;
+    const res = bridge.attempt(() => {
+      try {
+        if (isContainerOwner && typeof bridge.Game.configureContainer === 'function') {
+          bridge.Game.configureContainer(nodeId, clean);
+        } else {
+          if (clean) node.label = clean;
+          else delete node.label;
+        }
+      } catch (e) {
+        failed = true;
+        errMsg = e instanceof Error ? e.message : String(e);
+        throw e;
+      }
+    });
+    if (failed || res === false) {
+      return { ok: false, label: clean, msg: errMsg || '重命名失败' };
+    }
+    return { ok: true, label: clean };
+  } catch (e) {
+    return { ok: false, label: clean, msg: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 export function liveTogglePause(bridge: GtIdleLiveBridge, deviceId: string): boolean {

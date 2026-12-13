@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GtIdleLiveBridge, StorageCell } from '../src/userscript/bridge';
+import { liveRenameNode, type GtIdleLiveBridge, type StorageCell } from '../src/userscript/bridge';
 import { quickStackBackpackToWorld, rankQuickStackTargets, transferToStorage } from '../src/userscript/transfer';
 
 describe('快速归仓（Quick-Stack）算法', () => {
@@ -139,5 +139,40 @@ describe('快速归仓（Quick-Stack）算法', () => {
     expect(r2.ok).toBe(false);
     expect(bag[0]).toEqual({ item: 'iron', n: 63 });
     expect(bag[1]).toBeNull();
+  });
+
+  it('自定义重命名：容器调用原版 configureContainer、普通机器写入/清除 .label，超长与控制字符被拦截', () => {
+    const chest: { id: string; type: string; label?: string } = { id: 'c10', type: 'chest' };
+    const machine: { id: string; type: string; label?: string } = { id: 'd20', type: 'assembler' };
+    let cfgCalls = 0;
+
+    const bridge = {
+      ITEMS: {
+        chest: { name: '木箱', container: true, slots: 27 },
+        assembler: { name: '组装机', device: true },
+      },
+      Game: {
+        node: (id: string) => (id === 'c10' ? chest : id === 'd20' ? machine : null),
+        configureContainer: (id: string, label?: string) => {
+          cfgCalls++;
+          if (id === 'c10') chest.label = label;
+        },
+      },
+      attempt: (fn: () => unknown) => fn(),
+    } as unknown as GtIdleLiveBridge;
+
+    expect(liveRenameNode(bridge, 'c10', '  主力铁箱  ')).toEqual({ ok: true, label: '主力铁箱' });
+    expect(cfgCalls).toBe(1);
+    expect(chest.label).toBe('主力铁箱');
+
+    expect(liveRenameNode(bridge, 'd20', '电路组装一号')).toEqual({ ok: true, label: '电路组装一号' });
+    expect(machine.label).toBe('电路组装一号');
+
+    // 留空恢复默认
+    expect(liveRenameNode(bridge, 'd20', '   ')).toEqual({ ok: true, label: '' });
+    expect(machine.label).toBeUndefined();
+
+    // 超过 24 字符拒绝
+    expect(liveRenameNode(bridge, 'd20', 'a'.repeat(25)).ok).toBe(false);
   });
 });

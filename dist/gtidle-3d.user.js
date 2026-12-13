@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.7.1
+// @version      0.7.2
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -598,6 +598,40 @@
       }
     }
     return { ok: false, msg: lastErr || "该位置在 2D 画布上被其他卡片占用或超出边界" };
+  }
+  function liveRenameNode(bridge, nodeId, rawLabel) {
+    const clean = String(rawLabel ?? "").trim();
+    if (clean.length > 24 || /[\x00-\x1f\x7f]/.test(clean)) {
+      return { ok: false, label: clean, msg: "名称须为 1–24 个可见字符（留空恢复默认）" };
+    }
+    const node = bridge.Game.node(nodeId);
+    if (!node) return { ok: false, label: clean, msg: "未找到该节点" };
+    const def = bridge.ITEMS[node.type];
+    const isContainerOwner = !!(def?.container || def?.volume);
+    try {
+      let errMsg = "";
+      let failed = false;
+      const res = bridge.attempt(() => {
+        try {
+          if (isContainerOwner && typeof bridge.Game.configureContainer === "function") {
+            bridge.Game.configureContainer(nodeId, clean);
+          } else {
+            if (clean) node.label = clean;
+            else delete node.label;
+          }
+        } catch (e) {
+          failed = true;
+          errMsg = e instanceof Error ? e.message : String(e);
+          throw e;
+        }
+      });
+      if (failed || res === false) {
+        return { ok: false, label: clean, msg: errMsg || "重命名失败" };
+      }
+      return { ok: true, label: clean };
+    } catch (e) {
+      return { ok: false, label: clean, msg: e instanceof Error ? e.message : String(e) };
+    }
   }
   function liveTogglePause(bridge, deviceId) {
     const dev = bridge.Game.state.devices.find((d) => d.id === deviceId);
@@ -3172,6 +3206,40 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
 .gt3d-tip-name { font-weight: 650; color: #fff; font-size: 12.5px; }
 .gt3d-tip-qstack { margin-top: 3px; font-size: 11px; color: #7ee2a8; }
 .gt3d-tip-keys { margin-top: 4px; font-size: 10.5px; color: #8c9ab0; border-top: 1px solid #222c38; padding-top: 4px; }
+
+/* ── 内联改名控件（右侧属性栏 & 悬浮节点窗体标题栏） ── */
+.gt3d-rename-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 4px 0 6px;
+}
+.gt3d-rename-bar input {
+  flex: 1;
+  min-width: 0;
+  background: #0c1016;
+  color: #eef4fc;
+  border: 1px solid #48607a;
+  border-radius: 4px;
+  padding: 3px 7px;
+  font: 12px/1.3 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  outline: none;
+}
+.gt3d-rename-bar input:focus { border-color: #e0a13c; }
+.gt3d-head-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.gt3d-head-row .gt3d-head-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 `;
   function getDisplayCells(bridge, storageId, dim) {
     if (bridge.storageDisplayCells) {
@@ -3628,6 +3696,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
     lastSync = 0;
     lastTopologySig = "";
     lastInspectorSig = "";
+    renamingInspectorId = null;
     raf = 0;
     dragging = false;
     moved = false;
@@ -4585,6 +4654,24 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         this.toast(res.msg, "ok");
       }
     }
+    commitRename(nodeId, nextLabel) {
+      const res = liveRenameNode(this.bridge, nodeId, nextLabel);
+      if (!res.ok) {
+        this.toast(res.msg ?? "重命名失败", "err");
+        return false;
+      }
+      if (this.scene) {
+        const nm = this.scene.meta.get(nodeId);
+        if (nm) nm.customLabel = res.label;
+      }
+      this.renamingInspectorId = null;
+      this.syncLiveState();
+      this.refreshInspector(true);
+      this.refreshAllNodeWindows(true);
+      this.updateMapLabels();
+      this.toast(res.label ? `已命名为「${res.label}」` : "已恢复默认名称", "ok");
+      return true;
+    }
     toggleBag(force) {
       this.bagOpen = force !== void 0 ? force : !this.bagOpen;
       this.bagEl.classList.toggle("open", this.bagOpen);
@@ -5004,10 +5091,16 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       <div class="gt3d-win-head" data-role="head">
         ${iconHtml}
         <div style="flex:1;min-width:0">
-          <div class="gt3d-win-title">${this.esc(title)}</div>
+          <div class="gt3d-win-title" data-role="title">${this.esc(title)}</div>
           <div class="gt3d-sub" data-role="sub"></div>
         </div>
+        <button type="button" class="gt3d-btn" data-role="rename-btn" title="修改自定义名称（最多 24 字符，留空恢复默认）" style="padding:2px 7px;font-size:11px">改名</button>
         <button type="button" class="gt3d-btn" data-role="close" style="padding:2px 8px;font-size:11.5px">×</button>
+      </div>
+      <div class="gt3d-rename-bar" data-role="rename-bar" style="display:none;padding:6px 12px 0;margin:0">
+        <input type="text" maxlength="24" data-role="rename-input" placeholder="输入新名称（留空恢复默认）" />
+        <button type="button" class="gt3d-btn active" data-role="rename-save" style="padding:2px 8px;font-size:11.5px">保存</button>
+        <button type="button" class="gt3d-btn" data-role="rename-cancel" style="padding:2px 7px;font-size:11.5px">取消</button>
       </div>
       <div class="gt3d-win-body">
         ${isDevice ? `
@@ -5081,6 +5174,36 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         const pe = e;
         if (pe.target.tagName === "BUTTON" || pe.button !== 0) return;
         this.startWindowDrag(win.el, pe);
+      });
+      const renameBar = q("rename-bar");
+      const renameInput = q("rename-input");
+      const openWinRename = () => {
+        if (!renameBar || !renameInput) return;
+        renameInput.value = this.scene?.meta.get(id)?.customLabel ?? "";
+        renameBar.style.display = "flex";
+        renameInput.focus();
+        renameInput.select();
+      };
+      const closeWinRename = () => {
+        if (renameBar) renameBar.style.display = "none";
+      };
+      q("rename-btn")?.addEventListener("click", () => {
+        if (renameBar?.style.display === "flex") closeWinRename();
+        else openWinRename();
+      });
+      q("rename-save")?.addEventListener("click", () => {
+        if (renameInput && this.commitRename(id, renameInput.value)) closeWinRename();
+      });
+      q("rename-cancel")?.addEventListener("click", closeWinRename);
+      renameInput?.addEventListener("keydown", (e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") {
+          e.preventDefault();
+          if (this.commitRename(id, renameInput.value)) closeWinRename();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          closeWinRename();
+        }
       });
       q("close")?.addEventListener("click", () => this.closeNodeWindow(id));
       q("pause")?.addEventListener("click", () => {
@@ -5165,6 +5288,12 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       const itemDef = this.bridge.ITEMS[nm.gtType] ?? {};
       const isItemContainer = !isDevice && !!itemDef.slots;
       const q = (role) => win.el.querySelector(`[data-role="${role}"]`);
+      const titleEl = q("title");
+      if (titleEl) {
+        const baseName = itemDef.name || nm.spec.name;
+        const nextTitle = nm.customLabel ? `${nm.customLabel} · ${baseName} (${id})` : baseName + (this.bridge.Game.containerNumber && rawNode ? ` #${this.bridge.Game.containerNumber(rawNode)}` : "");
+        if (titleEl.textContent !== nextTitle) titleEl.textContent = nextTitle;
+      }
       const subEl = q("sub");
       if (subEl) subEl.textContent = `${id} · ${nm.gtType} · ${nm.spec.w}×${nm.spec.d}×${nm.spec.h} · ${nm.statusText}`;
       if (isDevice) {
@@ -5514,9 +5643,11 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       }
       const nm = sc.meta.get(m.id);
       const wires = sc.state.wires.filter((w) => w.a === m.id || w.b === m.id);
+      if (!force && this.renamingInspectorId === m.id) return;
       const sig = JSON.stringify([
         m.id,
         nm.customLabel,
+        this.renamingInspectorId === m.id,
         m.x,
         m.y,
         m.status,
@@ -5536,8 +5667,19 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       const fluidRows = Object.entries(nm.fluids).slice(0, 8);
       const medText = { item: "物品", fluid: "流体", power: "电力" };
       const baseTitle = this.itemLabel(nm.gtType) || nm.spec.name;
+      const isRenaming = this.renamingInspectorId === m.id;
       this.inspectorEl.innerHTML = `
-      <div style="font-size:15px;font-weight:650">${nm.customLabel ? `${this.esc(nm.customLabel)} <span style="color:#8994a5;font-weight:400;font-size:12px">(${this.esc(baseTitle)})</span>` : this.esc(baseTitle)}</div>
+      <div class="gt3d-head-row">
+        <div class="gt3d-head-title" title="${this.esc(nm.customLabel ? `${nm.customLabel} (${baseTitle})` : baseTitle)}">${nm.customLabel ? `${this.esc(nm.customLabel)} <span style="color:#8994a5;font-weight:400;font-size:12px">(${this.esc(baseTitle)})</span>` : this.esc(baseTitle)}</div>
+        <button type="button" class="gt3d-btn" id="gt3d-act-rename" style="padding:2px 7px;font-size:11px;flex:none">改名</button>
+      </div>
+      ${isRenaming ? `
+        <div class="gt3d-rename-bar">
+          <input type="text" maxlength="24" id="gt3d-rename-input" value="${this.esc(nm.customLabel)}" placeholder="输入自定义名称（留空恢复默认）" />
+          <button type="button" class="gt3d-btn active" id="gt3d-rename-save" style="padding:2px 8px;font-size:11.5px">保存</button>
+          <button type="button" class="gt3d-btn" id="gt3d-rename-cancel" style="padding:2px 7px;font-size:11.5px">取消</button>
+        </div>
+      ` : ""}
       <div class="gt3d-sub">${m.id} · ${nm.gtType} · ${nm.spec.w}×${nm.spec.d}×${nm.spec.h} · ${tierName}</div>
       <div class="gt3d-sec">
         ${nm.customLabel ? `<div class="gt3d-row"><span>自定义名称</span><span style="color:#ffe4a8">${this.esc(nm.customLabel)}</span></div>` : ""}
@@ -5612,6 +5754,34 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       }).join("") || '<div class="gt3d-hint">暂无连线</div>'}</div>
       </div>
     `;
+      this.inspectorEl.querySelector("#gt3d-act-rename")?.addEventListener("click", () => {
+        this.renamingInspectorId = this.renamingInspectorId === m.id ? null : m.id;
+        this.refreshInspector(true);
+        const inp = this.inspectorEl.querySelector("#gt3d-rename-input");
+        if (inp) {
+          inp.focus();
+          inp.select();
+        }
+      });
+      const inspRenameInput = this.inspectorEl.querySelector("#gt3d-rename-input");
+      this.inspectorEl.querySelector("#gt3d-rename-save")?.addEventListener("click", () => {
+        if (inspRenameInput) this.commitRename(m.id, inspRenameInput.value);
+      });
+      this.inspectorEl.querySelector("#gt3d-rename-cancel")?.addEventListener("click", () => {
+        this.renamingInspectorId = null;
+        this.refreshInspector(true);
+      });
+      inspRenameInput?.addEventListener("keydown", (e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") {
+          e.preventDefault();
+          this.commitRename(m.id, inspRenameInput.value);
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          this.renamingInspectorId = null;
+          this.refreshInspector(true);
+        }
+      });
       this.inspectorEl.querySelector("#gt3d-act-move")?.addEventListener("click", () => {
         this.setMode("move");
         this.movingId = m.id;
