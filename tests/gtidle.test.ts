@@ -29,8 +29,8 @@ function makeSyntheticGtIdleSave(): GtIdleSave {
       { id: 'c2', type: 'rcTank_iron_3x4', dim: 'overworld', deployed: true, fluids: { creosote: 50000 } },
     ],
     edges: [
-      { id: 'e1', kind: 'pipe', material: 'bronzePipeMedium', from: 'd1', to: 'd2' },
-      { id: 'e2', kind: 'wire', material: 'tinWire4', from: 'd2', to: 'd3' },
+      { id: 'e1', kind: 'pipe', material: 'bronzePipeMedium', from: 'd1', to: 'd2', flow: 1200, reverse: true },
+      { id: 'e2', kind: 'wire', material: 'tinWire4', from: 'd2', to: 'd3', flow: 640, signedCurrent: -2 },
       { id: 'e3', kind: 'wire', material: 'tinWire4', from: 'd3', to: 'd4' },
       { id: 'e4', kind: 'item', material: 'itemPipe', from: 'c1', to: 'd4' },
       { id: 'e5', kind: 'item', material: 'itemPipe', from: 'd5', to: 'c1' },
@@ -107,6 +107,15 @@ describe('GTIdle 单一数据源确定性 2D↔3D 映射与图集校验', () => 
     for (const w of sc.state.wires) {
       expect(paths[w.id]?.length ?? 0).toBeGreaterThan(0);
     }
+    const e1 = sc.state.wires.find(w => w.id === 'e1')!;
+    const e2 = sc.state.wires.find(w => w.id === 'e2')!;
+    const e3 = sc.state.wires.find(w => w.id === 'e3')!;
+    expect(e1.flow).toBe(1200);
+    expect(e1.reverse).toBe(true);
+    expect(e2.flow).toBe(640);
+    expect(e2.reverse).toBe(true);
+    expect(e3.flow).toBe(0);
+    expect(e3.reverse).toBe(false);
   });
 
   it('内置 GTIdle 映射表中的全部 tileKey 在预烘焙图集 UV 表中齐全', () => {

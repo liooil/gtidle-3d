@@ -75,6 +75,10 @@ export interface GtIdleRawEdge {
   to: string;
   fluid?: string;
   network?: string | null;
+  flow?: number;
+  reverse?: boolean;
+  signedCurrent?: number;
+  blocked?: string;
 }
 
 export interface GtIdlePosition {
@@ -403,6 +407,8 @@ export function buildGtIdleScene(raw: GtIdleSave, dimId?: string): GtIdleScene {
       tripped: false,
       tripReason: null,
       level: 0,
+      flow: typeof e.flow === 'number' && Number.isFinite(e.flow) ? e.flow : 0,
+      reverse: !!e.reverse || (typeof e.signedCurrent === 'number' && e.signedCurrent < 0),
     });
   }
 

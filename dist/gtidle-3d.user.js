@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.9.4
+// @version      0.9.5
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -361,7 +361,9 @@
         material: e.material || e.kind,
         tripped: false,
         tripReason: null,
-        level: 0
+        level: 0,
+        flow: typeof e.flow === "number" && Number.isFinite(e.flow) ? e.flow : 0,
+        reverse: !!e.reverse || typeof e.signedCurrent === "number" && e.signedCurrent < 0
       });
     }
     const chunkSet = /* @__PURE__ */ new Set();
@@ -946,6 +948,18 @@ void main() {
   class MeshBuilder {
     data = [];
     count = 0;
+    tri(p0, p1, p2, uv, color, shade) {
+      const [u0, v0, u1, v1] = uv;
+      const verts = [
+        [p0, u0, v1],
+        [p1, u1, v1],
+        [p2, (u0 + u1) * 0.5, v0]
+      ];
+      for (const [p, u, v] of verts) {
+        this.data.push(p[0], p[1], p[2], u, v, color[0], color[1], color[2], shade);
+        this.count++;
+      }
+    }
     quad(p0, p1, p2, p3, uv, color, shade) {
       const [u0, v0, u1, v1] = uv;
       const verts = [
@@ -1089,6 +1103,10 @@ void main() {
     structures = null;
     pipes = null;
     highlightPipes = null;
+    pulses = null;
+    highlightPulses = null;
+    pulseTracks = [];
+    lastPulseTime = -1;
     markers = null;
     ghostBuf = null;
     cursorBuf = null;
@@ -1524,6 +1542,7 @@ void main() {
       this.quadCount += (sb.count + db.count + ghostB.count) / 6;
       const pb = new MeshBuilder();
       const hpb = new MeshBuilder();
+      const pulseTracks = [];
       const pipeHalfOf = (medium) => medium === "power" ? 0.085 : medium === "fluid" ? 0.135 : 0.12;
       const HIGHLIGHT_COLOR = this.theme === "endfield" ? { item: [0.92, 0.62, 0.04], fluid: [0.06, 0.58, 0.88], power: [0.78, 0.16, 0.72] } : { item: [1, 0.84, 0.32], fluid: [0.42, 0.9, 1], power: [1, 0.48, 0.96] };
       const nodeById = new Map(s.nodes.map((n) => [n.id, n]));
@@ -1624,36 +1643,40 @@ void main() {
         };
         drawPortStub(aM, path[0]);
         drawPortStub(bM, path[path.length - 1]);
-        if ((w.medium !== "power" || isEmphasized) && (ovMatch || isEmphasized) && path.length >= 2) {
-          const pulseCol = isEmphasized ? [1, 1, 1] : w.medium === "fluid" ? [0.78, 0.96, 1] : [1, 0.92, 0.55];
-          const pr = r * (isEmphasized ? 0.65 : 0.55);
-          for (let i = 0; i < path.length - 1; i++) {
-            const [x0, y0, z0] = path[i];
-            const [x1, y1, z1] = path[i + 1];
-            if (!showUnderground && z0 < 0 && z1 < 0) continue;
-            const segLen = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
-            if (segLen < 0.8) continue;
-            const step = isEmphasized ? 2.5 : 3.5;
-            for (let d = this.flowPhase * step % step; d < segLen; d += step) {
-              const t = d / segLen;
-              const px = x0 + 0.5 + (x1 - x0) * t;
-              const py = y0 + 0.5 + (y1 - y0) * t;
-              const pz = z0 + 0.5 + (z1 - z0) * t + r + 0.025;
-              targetBuf.quad(
-                [px - pr, py - pr, pz],
-                [px + pr, py - pr, pz],
-                [px + pr, py + pr, pz],
-                [px - pr, py + pr, pz],
-                this.atlas.uvOf("__white"),
-                pulseCol,
-                1
-              );
-            }
+        const liveFlow = typeof w.flow === "number" && Number.isFinite(w.flow) ? w.flow : 0;
+        const hasFlow = liveFlow > 1e-4;
+        const allowPulse = path.length >= 2 && (isEmphasized || hasFlow && ovMatch && (w.medium !== "power" || this.overlay === "power"));
+        if (allowPulse) {
+          const ordered = w.reverse ? [...path].reverse() : path;
+          const pts = ordered.map(([cx, cy, cz]) => [cx + 0.5, cy + 0.5, cz + 0.5]);
+          const cumLen = [0];
+          let totalLen = 0;
+          for (let i = 0; i < pts.length - 1; i++) {
+            const a = pts[i], b = pts[i + 1];
+            totalLen += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+            cumLen.push(totalLen);
+          }
+          if (totalLen >= 0.75) {
+            const pulseCol = isEmphasized ? this.theme === "endfield" ? [0.1, 0.1, 0.1] : [1, 1, 1] : w.medium === "fluid" ? w.flowColor ?? [0.72, 0.96, 1] : w.medium === "power" ? [0.98, 0.72, 1] : [1, 0.92, 0.48];
+            const speed = w.medium === "power" ? 3.2 : hasFlow ? Math.min(3.4, 1.8 + Math.log10(1 + liveFlow) * 0.45) : 1.9;
+            pulseTracks.push({
+              pts,
+              cumLen,
+              totalLen,
+              r,
+              step: isEmphasized ? 2.4 : 3.4,
+              speed,
+              color: pulseCol,
+              emphasized: isEmphasized,
+              showUnderground
+            });
           }
         }
       }
       this.pipes = this.upload(this.pipes, pb.data, pb.count);
       this.highlightPipes = this.upload(this.highlightPipes, hpb.data, hpb.count);
+      this.pulseTracks = pulseTracks;
+      this.updateFlowPulses(this.lastPulseTime >= 0 ? this.lastPulseTime : 0);
       this.quadCount += (pb.count + hpb.count) / 6;
       const mb = new MeshBuilder();
       for (const m of s.nodes) {
@@ -1678,6 +1701,59 @@ void main() {
       this.quadCount += mb.count / 6;
     }
     /** 机器三面贴图：优先 GT 合成面（含 4 帧 ACTIVE 动画），其次机壳，最后兜底 */
+    /** 独立 60fps 轻量流向箭头层：每帧只重建活跃/高亮管线的极少顶点，实现丝滑方向流动 */
+    updateFlowPulses(nowSec) {
+      this.lastPulseTime = nowSec;
+      const nb = new MeshBuilder();
+      const hb = new MeshBuilder();
+      const whiteUV = this.atlas.uvOf("__white");
+      for (const tr of this.pulseTracks) {
+        const buf = tr.emphasized ? hb : nb;
+        const offset = (nowSec * tr.speed % tr.step + tr.step) % tr.step;
+        const halfW = tr.r * (tr.emphasized ? 0.95 : 0.82);
+        const headLen = tr.r * (tr.emphasized ? 1.55 : 1.35);
+        const tailLen = tr.r * (tr.emphasized ? 0.72 : 0.62);
+        let segIdx = 0;
+        for (let dist = offset; dist < tr.totalLen - 0.12; dist += tr.step) {
+          while (segIdx < tr.cumLen.length - 2 && tr.cumLen[segIdx + 1] < dist) segIdx++;
+          const s0 = tr.cumLen[segIdx];
+          const s1 = tr.cumLen[segIdx + 1];
+          const segLen = s1 - s0;
+          if (segLen < 1e-4) continue;
+          const a = tr.pts[segIdx];
+          const b = tr.pts[segIdx + 1];
+          if (!tr.showUnderground && a[2] < 0.01 && b[2] < 0.01) continue;
+          const t = (dist - s0) / segLen;
+          const px = a[0] + (b[0] - a[0]) * t;
+          const py = a[1] + (b[1] - a[1]) * t;
+          const pz = a[2] + (b[2] - a[2]) * t;
+          const dx = (b[0] - a[0]) / segLen;
+          const dy = (b[1] - a[1]) / segLen;
+          const dz = (b[2] - a[2]) / segLen;
+          if (Math.abs(dz) > 0.7) {
+            const zTip = pz + dz * headLen;
+            const zBase = pz - dz * tailLen;
+            const fy = py + tr.r + 0.025;
+            buf.tri([px - halfW, fy, zBase], [px + halfW, fy, zBase], [px, fy, zTip], whiteUV, tr.color, 1);
+            const fx = px + tr.r + 0.025;
+            buf.tri([fx, py - halfW, zBase], [fx, py + halfW, zBase], [fx, py, zTip], whiteUV, tr.color, 0.92);
+          } else {
+            const perpX = -dy;
+            const perpY = dx;
+            const zTop = pz + tr.r + 0.026;
+            const tip = [px + dx * headLen, py + dy * headLen, zTop];
+            const left = [px - dx * tailLen + perpX * halfW, py - dy * tailLen + perpY * halfW, zTop];
+            const right = [px - dx * tailLen - perpX * halfW, py - dy * tailLen - perpY * halfW, zTop];
+            buf.tri(left, right, tip, whiteUV, tr.color, 1);
+          }
+        }
+      }
+      this.pulses = this.upload(this.pulses, nb.data, nb.count);
+      this.highlightPulses = this.upload(this.highlightPulses, hb.data, hb.count);
+    }
+    get activePulseTrackCount() {
+      return this.pulseTracks.length;
+    }
     tilesFor(type, active = false, frame = 0, tierHint) {
       const a = this.atlas;
       if (a.has(`mb:${type}:body`)) {
@@ -1741,7 +1817,9 @@ void main() {
         gl.depthMask(true);
         gl.uniform1f(this.uAlpha, 1);
         if (this.pipes) this.draw(this.pipes);
+        if (this.pulses && this.pulses.count > 0) this.draw(this.pulses);
         if (this.highlightPipes && this.highlightPipes.count > 0) this.draw(this.highlightPipes);
+        if (this.highlightPulses && this.highlightPulses.count > 0) this.draw(this.highlightPulses);
         if (this.markers) this.draw(this.markers);
       } else {
         gl.uniform1f(this.uAlpha, 1);
@@ -1756,12 +1834,18 @@ void main() {
           gl.bindTexture(gl.TEXTURE_2D, this.tex);
         }
         if (this.pipes) this.draw(this.pipes);
+        if (this.pulses && this.pulses.count > 0) this.draw(this.pulses);
         if (this.highlightPipes && this.highlightPipes.count > 0) {
           this.draw(this.highlightPipes);
+          if (this.highlightPulses && this.highlightPulses.count > 0) this.draw(this.highlightPulses);
           gl.depthMask(false);
           gl.depthFunc(gl.GREATER);
           gl.uniform1f(this.uAlpha, 0.42);
           this.draw(this.highlightPipes);
+          if (this.highlightPulses && this.highlightPulses.count > 0) {
+            gl.uniform1f(this.uAlpha, 0.72);
+            this.draw(this.highlightPulses);
+          }
           gl.depthFunc(gl.LESS);
           gl.uniform1f(this.uAlpha, 1);
           gl.depthMask(true);
@@ -2537,8 +2621,16 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       this.styleEl?.remove();
     }
   }
-  const PLUGIN_VERSION = "0.9.4";
+  const PLUGIN_VERSION = "0.9.5";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.9.5",
+      date: "2026-12-13",
+      highlights: [
+        "管道流向指示升级为独立 60fps 丝滑方向箭头层，彻底告别原先 5Hz 跳闪白点",
+        "接入 GTIdle 活体实时边流量（edge.flow / reverse）：空闲管道保持安静整洁，仅正在真实传输物品/流体（及选中高亮连线）时按实际流向流动，流体箭头自动按流体着色"
+      ]
+    },
     {
       version: "0.9.4",
       date: "2026-12-13",
@@ -4949,6 +5041,8 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
     drawerFaces;
     fluidColors;
     nodeMeters = /* @__PURE__ */ new Map();
+    /** 管线流量防闪烁保持表：物品管按周期离散脉冲发包，保持最近 ~1.4s 内的真实流量避免一闪一灭 */
+    wireFlowHold = /* @__PURE__ */ new Map();
     renderer = null;
     scene = null;
     paths = {};
@@ -5560,6 +5654,7 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
       this.pathsDirty = true;
       this.lastTopologySig = this.topologySignature();
       this.computeRoutes();
+      this.syncWireFlows(performance.now());
       this.refreshNodeMeters();
       this.renderDimButtons();
       if (recenter) this.centerOnChunks();
@@ -5637,12 +5732,53 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
         }
       }
       this.syncUITheme();
+      this.syncWireFlows(performance.now());
       this.refreshNodeMeters();
       this.pullQueriesFrom2D();
       this.refreshHUD();
       this.refreshInspector(false);
       this.refreshAllNodeWindows(false);
       if (this.bagOpen) this.refreshBagPanel(false);
+    }
+    /** 从 GTIdle 活体边同步真实传输流量、实际流向与流体代表色（带短暂防闪烁保持） */
+    syncWireFlows(nowMs) {
+      if (!this.scene) return;
+      const rawEdges = new Map(this.bridge.Game.state.edges.map((e) => [e.id, e]));
+      const HOLD_MS = 1400;
+      let activeChanged = false;
+      for (const w of this.scene.state.wires) {
+        const re = rawEdges.get(w.id);
+        const prevActive = (w.flow ?? 0) > 1e-4;
+        const prevRev = !!w.reverse;
+        const instantFlow = re && typeof re.flow === "number" && Number.isFinite(re.flow) ? re.flow : 0;
+        const instantRev = !!(re && (re.reverse || typeof re.signedCurrent === "number" && re.signedCurrent < 0));
+        if (instantFlow > 1e-4) {
+          w.flow = instantFlow;
+          w.reverse = instantRev;
+          this.wireFlowHold.set(w.id, { flow: instantFlow, reverse: instantRev, until: nowMs + HOLD_MS });
+        } else {
+          const held = this.wireFlowHold.get(w.id);
+          if (held && held.until > nowMs) {
+            w.flow = held.flow;
+            w.reverse = held.reverse;
+          } else {
+            w.flow = 0;
+            w.reverse = false;
+            this.wireFlowHold.delete(w.id);
+          }
+        }
+        if (w.medium === "fluid" && re?.fluid) {
+          const base = this.fluidColors.colorOf(re.fluid);
+          w.flowColor = [
+            Math.min(1, base[0] * 0.72 + 0.34),
+            Math.min(1, base[1] * 0.72 + 0.34),
+            Math.min(1, base[2] * 0.72 + 0.34)
+          ];
+        }
+        const nextActive = (w.flow ?? 0) > 1e-4;
+        if (nextActive !== prevActive || !!w.reverse !== prevRev) activeChanged = true;
+      }
+      if (activeChanged) this.needsRebuild = true;
     }
     /** 刷新当前维度全部节点的顶条数据（进度 / 电量 / 储量 / 液位） */
     refreshNodeMeters() {
@@ -5725,12 +5861,12 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
           if (this.needsRebuild || now - this.lastBuild > 200) {
             this.computeRoutes();
             this.renderer.animFrame = Math.floor(now / 260) % 4;
-            this.renderer.flowPhase = now / 900 % 1;
             this.renderer.selectedId = this.movingId ?? this.wireSourceId ?? this.selectedId;
             this.renderer.buildScene(this.scene.state, this.paths, this.ghost, (m) => this.resolveVisual(m));
             this.lastBuild = now;
             this.needsRebuild = false;
           }
+          this.renderer.updateFlowPulses(now * 1e-3);
           this.renderer.render();
           this.updateMapLabels();
           if (!this.minimapCollapsed) this.drawMinimap();

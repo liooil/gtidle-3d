@@ -44,6 +44,21 @@ class MeshBuilder {
   data: number[] = [];
   count = 0;
 
+  tri(
+    p0: [number, number, number], p1: [number, number, number], p2: [number, number, number],
+    uv: [number, number, number, number],
+    color: [number, number, number], shade: number,
+  ): void {
+    const [u0, v0, u1, v1] = uv;
+    const verts: [[number, number, number], number, number][] = [
+      [p0, u0, v1], [p1, u1, v1], [p2, (u0 + u1) * 0.5, v0],
+    ];
+    for (const [p, u, v] of verts) {
+      this.data.push(p[0], p[1], p[2], u, v, color[0], color[1], color[2], shade);
+      this.count++;
+    }
+  }
+
   quad(
     p0: [number, number, number], p1: [number, number, number],
     p2: [number, number, number], p3: [number, number, number],
@@ -137,6 +152,20 @@ class MeshBuilder {
 
 interface GLBuf { vao: WebGLVertexArrayObject; vbo: WebGLBuffer; count: number; }
 
+interface FlowPulseTrack {
+  /** 沿实际流动方向展开的 3D 连续点列（已含中心 +0.5 偏移与反转处理） */
+  pts: [number, number, number][];
+  /** 累计弧长表，长度与 pts 相同 */
+  cumLen: number[];
+  totalLen: number;
+  r: number;
+  step: number;
+  speed: number;
+  color: [number, number, number];
+  emphasized: boolean;
+  showUnderground: boolean;
+}
+
 const STATUS_COLOR: Record<NodeStatus, [number, number, number]> = {
   idle: [0.45, 0.5, 0.58],
   running: [0.35, 0.9, 0.55],
@@ -205,6 +234,10 @@ export class Renderer {
   private structures: GLBuf | null = null;
   private pipes: GLBuf | null = null;
   private highlightPipes: GLBuf | null = null;
+  private pulses: GLBuf | null = null;
+  private highlightPulses: GLBuf | null = null;
+  private pulseTracks: FlowPulseTrack[] = [];
+  private lastPulseTime = -1;
   private markers: GLBuf | null = null;
   private ghostBuf: GLBuf | null = null;
   private cursorBuf: GLBuf | null = null;
@@ -686,6 +719,7 @@ export class Renderer {
     // ── 管线（真实 3D 体积方管 + 弯头接头 + 选中机器关联连线高亮 + 透视穿透层）──
     const pb = new MeshBuilder();
     const hpb = new MeshBuilder(); // 关联/悬停高亮管线（额外做一层浅透视叠加，被遮挡或走地下也能一眼看清）
+    const pulseTracks: FlowPulseTrack[] = [];
     const pipeHalfOf = (medium: string): number =>
       medium === 'power' ? 0.085 : medium === 'fluid' ? 0.135 : 0.12;
 
@@ -808,35 +842,52 @@ export class Renderer {
       drawPortStub(aM, path[0]);
       drawPortStub(bM, path[path.length - 1]);
 
-      // 有向流向脉冲方块（沿 3D 路径 a → b 移动）
-      if ((w.medium !== 'power' || isEmphasized) && (ovMatch || isEmphasized) && path.length >= 2) {
-        const pulseCol: [number, number, number] = isEmphasized
-          ? [1.0, 1.0, 1.0]
-          : (w.medium === 'fluid' ? [0.78, 0.96, 1.0] : [1.0, 0.92, 0.55]);
-        const pr = r * (isEmphasized ? 0.65 : 0.55);
-        for (let i = 0; i < path.length - 1; i++) {
-          const [x0, y0, z0] = path[i];
-          const [x1, y1, z1] = path[i + 1];
-          if (!showUnderground && z0 < 0 && z1 < 0) continue;
-          const segLen = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
-          if (segLen < 0.8) continue;
-          const step = isEmphasized ? 2.5 : 3.5;
-          for (let d = (this.flowPhase * step) % step; d < segLen; d += step) {
-            const t = d / segLen;
-            const px = x0 + 0.5 + (x1 - x0) * t;
-            const py = y0 + 0.5 + (y1 - y0) * t;
-            const pz = z0 + 0.5 + (z1 - z0) * t + r + 0.025;
-            targetBuf.quad(
-              [px - pr, py - pr, pz], [px + pr, py - pr, pz],
-              [px + pr, py + pr, pz], [px - pr, py + pr, pz],
-              this.atlas.uvOf('__white'), pulseCol, 1.0,
-            );
-          }
+      // 采集 60fps 独立有向流向箭头轨道：仅在「真实有流量」或「选中/悬停高亮」时流动，平时空闲管保持安静
+      const liveFlow = typeof w.flow === 'number' && Number.isFinite(w.flow) ? w.flow : 0;
+      const hasFlow = liveFlow > 1e-4;
+      const allowPulse = path.length >= 2 && (isEmphasized || (hasFlow && ovMatch && (w.medium !== 'power' || this.overlay === 'power')));
+      if (allowPulse) {
+        const ordered = w.reverse ? [...path].reverse() : path;
+        const pts: [number, number, number][] = ordered.map(([cx, cy, cz]) => [cx + 0.5, cy + 0.5, cz + 0.5]);
+        const cumLen: number[] = [0];
+        let totalLen = 0;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i], b = pts[i + 1];
+          totalLen += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+          cumLen.push(totalLen);
+        }
+        if (totalLen >= 0.75) {
+          const pulseCol: [number, number, number] = isEmphasized
+            ? (this.theme === 'endfield' ? [0.1, 0.1, 0.1] : [1.0, 1.0, 1.0])
+            : w.medium === 'fluid'
+              ? (w.flowColor ?? [0.72, 0.96, 1.0])
+              : w.medium === 'power'
+                ? [0.98, 0.72, 1.0]
+                : [1.0, 0.92, 0.48];
+          // 速度按流量温和调制（既流畅不刺眼，也能直观看出快慢）
+          const speed = w.medium === 'power'
+            ? 3.2
+            : hasFlow
+              ? Math.min(3.4, 1.8 + Math.log10(1 + liveFlow) * 0.45)
+              : 1.9;
+          pulseTracks.push({
+            pts,
+            cumLen,
+            totalLen,
+            r,
+            step: isEmphasized ? 2.4 : 3.4,
+            speed,
+            color: pulseCol,
+            emphasized: isEmphasized,
+            showUnderground,
+          });
         }
       }
     }
     this.pipes = this.upload(this.pipes, pb.data, pb.count);
     this.highlightPipes = this.upload(this.highlightPipes, hpb.data, hpb.count);
+    this.pulseTracks = pulseTracks;
+    this.updateFlowPulses(this.lastPulseTime >= 0 ? this.lastPulseTime : 0);
     this.quadCount += (pb.count + hpb.count) / 6;
 
     // ── 报警标记 ──
@@ -861,6 +912,68 @@ export class Renderer {
 
 
   /** 机器三面贴图：优先 GT 合成面（含 4 帧 ACTIVE 动画），其次机壳，最后兜底 */
+  /** 独立 60fps 轻量流向箭头层：每帧只重建活跃/高亮管线的极少顶点，实现丝滑方向流动 */
+  updateFlowPulses(nowSec: number): void {
+    this.lastPulseTime = nowSec;
+    const nb = new MeshBuilder();
+    const hb = new MeshBuilder();
+    const whiteUV = this.atlas.uvOf('__white');
+
+    for (const tr of this.pulseTracks) {
+      const buf = tr.emphasized ? hb : nb;
+      const offset = ((nowSec * tr.speed) % tr.step + tr.step) % tr.step;
+      const halfW = tr.r * (tr.emphasized ? 0.95 : 0.82);
+      const headLen = tr.r * (tr.emphasized ? 1.55 : 1.35);
+      const tailLen = tr.r * (tr.emphasized ? 0.72 : 0.62);
+
+      let segIdx = 0;
+      for (let dist = offset; dist < tr.totalLen - 0.12; dist += tr.step) {
+        while (segIdx < tr.cumLen.length - 2 && tr.cumLen[segIdx + 1] < dist) segIdx++;
+        const s0 = tr.cumLen[segIdx];
+        const s1 = tr.cumLen[segIdx + 1];
+        const segLen = s1 - s0;
+        if (segLen < 1e-4) continue;
+        const a = tr.pts[segIdx];
+        const b = tr.pts[segIdx + 1];
+        // 跳过未开启夹层透视时的地下段
+        if (!tr.showUnderground && a[2] < 0.01 && b[2] < 0.01) continue;
+        const t = (dist - s0) / segLen;
+        const px = a[0] + (b[0] - a[0]) * t;
+        const py = a[1] + (b[1] - a[1]) * t;
+        const pz = a[2] + (b[2] - a[2]) * t;
+        const dx = (b[0] - a[0]) / segLen;
+        const dy = (b[1] - a[1]) / segLen;
+        const dz = (b[2] - a[2]) / segLen;
+
+        if (Math.abs(dz) > 0.7) {
+          // 垂直立管段：画在 +Y / +X 两个可见侧面上，尖端指向上/下实际流动方向
+          const zTip = pz + dz * headLen;
+          const zBase = pz - dz * tailLen;
+          const fy = py + tr.r + 0.025;
+          buf.tri([px - halfW, fy, zBase], [px + halfW, fy, zBase], [px, fy, zTip], whiteUV, tr.color, 1.0);
+          const fx = px + tr.r + 0.025;
+          buf.tri([fx, py - halfW, zBase], [fx, py + halfW, zBase], [fx, py, zTip], whiteUV, tr.color, 0.92);
+        } else {
+          // 水平管段：画在管顶平面上，尖端严格指向流动方向 (dx, dy)
+          const perpX = -dy;
+          const perpY = dx;
+          const zTop = pz + tr.r + 0.026;
+          const tip: [number, number, number] = [px + dx * headLen, py + dy * headLen, zTop];
+          const left: [number, number, number] = [px - dx * tailLen + perpX * halfW, py - dy * tailLen + perpY * halfW, zTop];
+          const right: [number, number, number] = [px - dx * tailLen - perpX * halfW, py - dy * tailLen - perpY * halfW, zTop];
+          buf.tri(left, right, tip, whiteUV, tr.color, 1.0);
+        }
+      }
+    }
+
+    this.pulses = this.upload(this.pulses, nb.data, nb.count);
+    this.highlightPulses = this.upload(this.highlightPulses, hb.data, hb.count);
+  }
+
+  get activePulseTrackCount(): number {
+    return this.pulseTracks.length;
+  }
+
   private tilesFor(type: string, active = false, frame = 0, tierHint?: number): { top: string; side: string; front: string } {
     const a = this.atlas;
     if (a.has(`mb:${type}:body`)) {
@@ -937,7 +1050,9 @@ export class Renderer {
       gl.depthMask(true);
       gl.uniform1f(this.uAlpha, 1);
       if (this.pipes) this.draw(this.pipes);
+      if (this.pulses && this.pulses.count > 0) this.draw(this.pulses);
       if (this.highlightPipes && this.highlightPipes.count > 0) this.draw(this.highlightPipes);
+      if (this.highlightPulses && this.highlightPulses.count > 0) this.draw(this.highlightPulses);
       if (this.markers) this.draw(this.markers);
     } else {
       gl.uniform1f(this.uAlpha, 1);
@@ -952,13 +1067,19 @@ export class Renderer {
         gl.bindTexture(gl.TEXTURE_2D, this.tex);
       }
       if (this.pipes) this.draw(this.pipes);
+      if (this.pulses && this.pulses.count > 0) this.draw(this.pulses);
       if (this.highlightPipes && this.highlightPipes.count > 0) {
         this.draw(this.highlightPipes);
+        if (this.highlightPulses && this.highlightPulses.count > 0) this.draw(this.highlightPulses);
         // 被建筑或地板遮住的关联管段画一层半透明透视线，不用虚化机器就能完整追清整条连线
         gl.depthMask(false);
         gl.depthFunc(gl.GREATER);
         gl.uniform1f(this.uAlpha, 0.42);
         this.draw(this.highlightPipes);
+        if (this.highlightPulses && this.highlightPulses.count > 0) {
+          gl.uniform1f(this.uAlpha, 0.72);
+          this.draw(this.highlightPulses);
+        }
         gl.depthFunc(gl.LESS);
         gl.uniform1f(this.uAlpha, 1);
         gl.depthMask(true);

@@ -5,9 +5,17 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.9.4';
+export const PLUGIN_VERSION = '0.9.5';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.9.5',
+    date: '2026-12-13',
+    highlights: [
+      '管道流向指示升级为独立 60fps 丝滑方向箭头层，彻底告别原先 5Hz 跳闪白点',
+      '接入 GTIdle 活体实时边流量（edge.flow / reverse）：空闲管道保持安静整洁，仅正在真实传输物品/流体（及选中高亮连线）时按实际流向流动，流体箭头自动按流体着色',
+    ],
+  },
   {
     version: '0.9.4',
     date: '2026-12-13',

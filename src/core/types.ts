@@ -26,6 +26,12 @@ export interface SceneWire {
   tripped?: boolean;
   tripReason?: string | null;
   level?: number;
+  /** GTIdle 活体实时传输速率（>0 表示该管线当前确有物品/流体/电力通过） */
+  flow?: number;
+  /** 流体/电流实际流向是否与 a→b 相反 */
+  reverse?: boolean;
+  /** 流体管道对应的代表色 RGB (0..1) */
+  flowColor?: [number, number, number];
 }
 
 export interface SceneData {

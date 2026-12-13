@@ -64,6 +64,8 @@ export class GtIdle3DWidget {
   private drawerFaces: DrawerFaceManager;
   private fluidColors: FluidColorCache;
   private nodeMeters = new Map<string, NodeMeterData>();
+  /** 管线流量防闪烁保持表：物品管按周期离散脉冲发包，保持最近 ~1.4s 内的真实流量避免一闪一灭 */
+  private wireFlowHold = new Map<string, { flow: number; reverse: boolean; until: number }>();
   private renderer: Renderer | null = null;
   private scene: GtIdleScene | null = null;
   private paths: Record<string, Cell[]> = {};
@@ -733,6 +735,7 @@ export class GtIdle3DWidget {
     this.pathsDirty = true;
     this.lastTopologySig = this.topologySignature();
     this.computeRoutes();
+    this.syncWireFlows(performance.now());
     this.refreshNodeMeters();
     this.renderDimButtons();
     if (recenter) this.centerOnChunks();
@@ -827,12 +830,55 @@ export class GtIdle3DWidget {
       }
     }
     this.syncUITheme();
+    this.syncWireFlows(performance.now());
     this.refreshNodeMeters();
     this.pullQueriesFrom2D();
     this.refreshHUD();
     this.refreshInspector(false);
     this.refreshAllNodeWindows(false);
     if (this.bagOpen) this.refreshBagPanel(false);
+  }
+
+  /** 从 GTIdle 活体边同步真实传输流量、实际流向与流体代表色（带短暂防闪烁保持） */
+  private syncWireFlows(nowMs: number): void {
+    if (!this.scene) return;
+    const rawEdges = new Map(this.bridge.Game.state.edges.map(e => [e.id, e]));
+    const HOLD_MS = 1400;
+    let activeChanged = false;
+    for (const w of this.scene.state.wires) {
+      const re = rawEdges.get(w.id);
+      const prevActive = (w.flow ?? 0) > 1e-4;
+      const prevRev = !!w.reverse;
+      const instantFlow = re && typeof re.flow === 'number' && Number.isFinite(re.flow) ? re.flow : 0;
+      const instantRev = !!(re && (re.reverse || (typeof re.signedCurrent === 'number' && re.signedCurrent < 0)));
+      if (instantFlow > 1e-4) {
+        w.flow = instantFlow;
+        w.reverse = instantRev;
+        this.wireFlowHold.set(w.id, { flow: instantFlow, reverse: instantRev, until: nowMs + HOLD_MS });
+      } else {
+        const held = this.wireFlowHold.get(w.id);
+        if (held && held.until > nowMs) {
+          w.flow = held.flow;
+          w.reverse = held.reverse;
+        } else {
+          w.flow = 0;
+          w.reverse = false;
+          this.wireFlowHold.delete(w.id);
+        }
+      }
+      if (w.medium === 'fluid' && re?.fluid) {
+        const base = this.fluidColors.colorOf(re.fluid);
+        // 稍微提亮流体脉冲箭头，让深色流体（如原油/蓝水）在深色管壁上清晰可读
+        w.flowColor = [
+          Math.min(1, base[0] * 0.72 + 0.34),
+          Math.min(1, base[1] * 0.72 + 0.34),
+          Math.min(1, base[2] * 0.72 + 0.34),
+        ];
+      }
+      const nextActive = (w.flow ?? 0) > 1e-4;
+      if (nextActive !== prevActive || !!w.reverse !== prevRev) activeChanged = true;
+    }
+    if (activeChanged) this.needsRebuild = true;
   }
 
   /** 刷新当前维度全部节点的顶条数据（进度 / 电量 / 储量 / 液位） */
@@ -914,12 +960,13 @@ export class GtIdle3DWidget {
         if (this.needsRebuild || now - this.lastBuild > 200) {
           this.computeRoutes();
           this.renderer.animFrame = Math.floor(now / 260) % 4;
-          this.renderer.flowPhase = (now / 900) % 1;
           this.renderer.selectedId = this.movingId ?? this.wireSourceId ?? this.selectedId;
           this.renderer.buildScene(this.scene.state, this.paths, this.ghost, m => this.resolveVisual(m));
           this.lastBuild = now;
           this.needsRebuild = false;
         }
+        // 独立 60fps 轻量化流向箭头层：每帧丝滑更新，不重传主建筑/管柱网格
+        this.renderer.updateFlowPulses(now * 0.001);
         this.renderer.render();
         this.updateMapLabels();
         if (!this.minimapCollapsed) this.drawMinimap();
