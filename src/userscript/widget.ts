@@ -2255,7 +2255,11 @@ export class GtIdle3DWidget {
           const inHtml = this.renderMachineCellsHtml(m.id, 'in');
           const outHtml = this.renderMachineCellsHtml(m.id, 'out');
           if (inHtml || outHtml) {
-            return `<div class="gt3d-sec"><div class="gt3d-sec-head"><h4>输入/输出槽（可拖出）</h4></div><div class="gt3d-cell-grid compact">${inHtml}${outHtml}</div></div>`;
+            return `<div class="gt3d-sec">
+              <div class="gt3d-sec-head"><h4>机器物品槽（可拖拽搬运）</h4></div>
+              ${inHtml ? `<div class="gt3d-sub" style="margin-bottom:3px">输入</div><div class="gt3d-cell-grid compact">${inHtml}</div>` : ''}
+              ${outHtml ? `<div class="gt3d-sub" style="margin:6px 0 3px">输出</div><div class="gt3d-cell-grid compact">${outHtml}</div>` : ''}
+            </div>`;
           }
         }
         return itemRows.length ? `<div class="gt3d-sec"><h4>物品</h4>${itemRows.map(([k, v]) => `<div class="gt3d-row"><span>${this.esc(this.itemLabel(k))}</span><span>${Math.round(v)}</span></div>`).join('')}</div>` : '';

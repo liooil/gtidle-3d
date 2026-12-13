@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.7.0
+// @version      0.7.1
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -2950,8 +2950,9 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
   width: fit-content;
 }
 .gt3d-cell-grid.compact {
-  grid-template-columns: repeat(auto-fill, 38px);
-  max-height: 150px;
+  width: 100%;
+  grid-template-columns: repeat(auto-fill, 40px);
+  max-height: 196px;
 }
 .gt3d-cell {
   position: relative;
@@ -5568,7 +5569,11 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
           const inHtml = this.renderMachineCellsHtml(m.id, "in");
           const outHtml = this.renderMachineCellsHtml(m.id, "out");
           if (inHtml || outHtml) {
-            return `<div class="gt3d-sec"><div class="gt3d-sec-head"><h4>输入/输出槽（可拖出）</h4></div><div class="gt3d-cell-grid compact">${inHtml}${outHtml}</div></div>`;
+            return `<div class="gt3d-sec">
+              <div class="gt3d-sec-head"><h4>机器物品槽（可拖拽搬运）</h4></div>
+              ${inHtml ? `<div class="gt3d-sub" style="margin-bottom:3px">输入</div><div class="gt3d-cell-grid compact">${inHtml}</div>` : ""}
+              ${outHtml ? `<div class="gt3d-sub" style="margin:6px 0 3px">输出</div><div class="gt3d-cell-grid compact">${outHtml}</div>` : ""}
+            </div>`;
           }
         }
         return itemRows.length ? `<div class="gt3d-sec"><h4>物品</h4>${itemRows.map(([k, v]) => `<div class="gt3d-row"><span>${this.esc(this.itemLabel(k))}</span><span>${Math.round(v)}</span></div>`).join("")}</div>` : "";

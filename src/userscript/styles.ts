@@ -467,8 +467,9 @@ export const USERSCRIPT_CSS = `
   width: fit-content;
 }
 .gt3d-cell-grid.compact {
-  grid-template-columns: repeat(auto-fill, 38px);
-  max-height: 150px;
+  width: 100%;
+  grid-template-columns: repeat(auto-fill, 40px);
+  max-height: 196px;
 }
 .gt3d-cell {
   position: relative;
