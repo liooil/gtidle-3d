@@ -669,6 +669,17 @@ export const USERSCRIPT_CSS = `
   color: #f3c452;
   white-space: nowrap;
 }
+.gt3d-search-badge:empty { display: none; }
+.gt3d-btn.qstack { border-color: #4b6b52; color: #b8f0c8; }
+.gt3d-num-input {
+  width: 64px;
+  background: #0c1015;
+  color: #eef3fa;
+  border: 1px solid #2b3644;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font: 12px ui-monospace, Consolas, monospace;
+}
 
 /* ── 0 延迟增强悬浮提示（高于 3D 壳和弹窗，显示物品名、归仓主力箱与精准分堆按键） ── */
 .gt3d-tip {
@@ -723,4 +734,313 @@ export const USERSCRIPT_CSS = `
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ═══════════════════════════════════════════════════════════
+   AE（Applied Energistics 2 灰紫终端）主题适配
+   ═══════════════════════════════════════════════════════════ */
+html[data-ui-theme="ae"] .gt3d-fab {
+  border-radius: 0;
+  background: #b8bccd;
+  color: #252c40;
+  border: 1px solid #61677e;
+  box-shadow: inset 2px 2px #eceef8, inset -2px -2px #74788f, 0 6px 18px rgba(0,0,0,0.35);
+}
+html[data-ui-theme="ae"] .gt3d-fab:hover { background: #c5c9da; border-color: #087f96; }
+html[data-ui-theme="ae"] .gt3d-fab b { color: #05677c; }
+html[data-ui-theme="ae"] .gt3d-fab.boost-on { background: #bbcbd6; border-color: #007d97; color: #07566b; }
+html[data-ui-theme="ae"] .gt3d-fab kbd { color: #444d65; border-color: #74788f; border-radius: 0; background: #cfd3e2; }
+
+html[data-ui-theme="ae"] .gt3d-shell {
+  background: #1e202a;
+  color: #2c3142;
+}
+html[data-ui-theme="ae"] .gt3d-top,
+html[data-ui-theme="ae"] .gt3d-bottom {
+  background: #b8bccd;
+  border-color: #72768b;
+  box-shadow: inset 2px 2px #eceef8, inset -2px -2px #7a7e95;
+}
+html[data-ui-theme="ae"] .gt3d-brand { color: #20263a; text-shadow: 0 1px #ffffff66; }
+html[data-ui-theme="ae"] .gt3d-brand span { color: #05677c; }
+html[data-ui-theme="ae"] .gt3d-stat {
+  background: #a4a9be;
+  color: #363d52;
+  border-color: #6d7389;
+  border-radius: 0;
+  box-shadow: inset 1px 1px #7a7e95, inset -1px -1px #e9ebf5;
+}
+html[data-ui-theme="ae"] .gt3d-stat b { color: #162033; }
+html[data-ui-theme="ae"] .gt3d-right {
+  background: #c6c8d3;
+  border-left: 2px solid #70758b;
+  color: #2c3142;
+}
+html[data-ui-theme="ae"] .gt3d-stage { background: #1e202a; }
+html[data-ui-theme="ae"] .gt3d-btn {
+  border-radius: 0;
+  background: #9fa5bc;
+  color: #22293d;
+  border-color: #61677e;
+  box-shadow: inset 2px 2px #eceef8, inset -2px -2px #74788f;
+  text-shadow: 0 1px #ffffff55;
+}
+html[data-ui-theme="ae"] .gt3d-btn:hover { background: #b5bbcf; border-color: #467b94; }
+html[data-ui-theme="ae"] .gt3d-btn.active,
+html[data-ui-theme="ae"] .gt3d-btn.ov-active {
+  background: #bbcbd6;
+  border-color: #007d97;
+  color: #064d60;
+  box-shadow: inset 2px 2px #7a7e95, inset -2px -2px #e9ebf5, inset 0 0 0 2px #25a3bd;
+}
+html[data-ui-theme="ae"] .gt3d-btn.danger { background: #c29ca4; border-color: #8c4c57; color: #52131d; }
+html[data-ui-theme="ae"] .gt3d-btn.danger:hover { background: #cfadb4; }
+html[data-ui-theme="ae"] .gt3d-shell kbd { color: #404860; border-color: #70758b; border-radius: 0; background: #cfd3e2; }
+html[data-ui-theme="ae"] .gt3d-sec { border-top-color: #8f94aa; }
+html[data-ui-theme="ae"] .gt3d-sec h4,
+html[data-ui-theme="ae"] .gt3d-title,
+html[data-ui-theme="ae"] .gt3d-sub,
+html[data-ui-theme="ae"] .gt3d-hint { color: #4d536a; }
+html[data-ui-theme="ae"] .gt3d-row span:last-child { color: #1b2236; }
+html[data-ui-theme="ae"] .gt3d-wire,
+html[data-ui-theme="ae"] .gt3d-item {
+  border-radius: 0;
+  background: #b7bdce;
+  border-color: #7d839b;
+  color: #252c40;
+}
+html[data-ui-theme="ae"] .gt3d-wire:hover,
+html[data-ui-theme="ae"] .gt3d-item:hover { background: #c5cbe0; border-color: #087f96; }
+html[data-ui-theme="ae"] .gt3d-item .cnt { color: #444c64; }
+html[data-ui-theme="ae"] .gt3d-btn.qstack { border-color: #05677c; color: #054e5f; background: #a8c4cf; }
+html[data-ui-theme="ae"] .gt3d-search,
+html[data-ui-theme="ae"] .gt3d-num-input,
+html[data-ui-theme="ae"] .gt3d-rename-bar input {
+  border-radius: 0;
+  background: #9299b0;
+  color: #1c2235;
+  border-color: #62697f;
+  box-shadow: inset 2px 2px #7a7e95, inset -2px -2px #e9ebf5;
+}
+html[data-ui-theme="ae"] .gt3d-search::placeholder,
+html[data-ui-theme="ae"] .gt3d-rename-bar input::placeholder { color: #404860; }
+html[data-ui-theme="ae"] .gt3d-search-badge { color: #05677c; font-weight: 700; }
+html[data-ui-theme="ae"] .gt3d-map-card,
+html[data-ui-theme="ae"] .gt3d-bag,
+html[data-ui-theme="ae"] .gt3d-win,
+html[data-ui-theme="ae"] .gt3d-diag,
+html[data-ui-theme="ae"] .gt3d-search-drop {
+  border-radius: 0;
+  background: #c6c8d3;
+  color: #2c3142;
+  border: 2px solid #63677c;
+  box-shadow: inset 2px 2px #eceef8, inset -2px -2px #7a7e95, 0 12px 28px rgba(0,0,0,0.45);
+}
+html[data-ui-theme="ae"] .gt3d-win.focused { border-color: #087f96; }
+html[data-ui-theme="ae"] .gt3d-map-head,
+html[data-ui-theme="ae"] .gt3d-bag-head,
+html[data-ui-theme="ae"] .gt3d-win-head,
+html[data-ui-theme="ae"] .gt3d-diag-head,
+html[data-ui-theme="ae"] .gt3d-diag-tabs {
+  background: #aeb3c6;
+  border-bottom-color: #777c94;
+  color: #20263a;
+}
+html[data-ui-theme="ae"] .gt3d-bag-head strong,
+html[data-ui-theme="ae"] .gt3d-diag-head strong,
+html[data-ui-theme="ae"] .gt3d-win-title { color: #1b2236; }
+html[data-ui-theme="ae"] .gt3d-cell-grid { background: #cdd0dd; border: 1px solid #f2f3fa; box-shadow: inset 1px 1px #858aa0; }
+html[data-ui-theme="ae"] .gt3d-cell {
+  border-radius: 0;
+  background: #a8acbf;
+  border-color: #dce0ee;
+  box-shadow: inset 2px 2px #7a7e95, inset -2px -2px #e9ebf5;
+}
+html[data-ui-theme="ae"] .gt3d-cell.filled { background: #9ea3b8; border-color: #d4d8e8; }
+html[data-ui-theme="ae"] .gt3d-cell.filled:hover { background: #bec5d8; border-color: #087f96; }
+html[data-ui-theme="ae"] .gt3d-cell.search-hit { background: #b8d3df !important; border-color: #008ca7 !important; box-shadow: inset 0 0 0 2px #008ca7; }
+html[data-ui-theme="ae"] .gt3d-meter { border-radius: 0; background: #8f95ac; border-color: #63687e; }
+html[data-ui-theme="ae"] .gt3d-fluid-row { border-radius: 0; background: #555e77; border-color: #6c7792; }
+html[data-ui-theme="ae"] .gt3d-badge { border-radius: 0; background: rgba(184,188,205,0.92); color: #20263a; border-color: #62687e; }
+html[data-ui-theme="ae"] .gt3d-toast { border-radius: 0; background: #c6c8d3; color: #20263a; border-color: #63677c; border-left-color: #087f96; }
+html[data-ui-theme="ae"] .gt3d-tip,
+html[data-ui-theme="ae"] .gt3d-drag-ghost {
+  border-radius: 0;
+  background: rgba(51, 57, 75, 0.96);
+  border: 2px solid #25a4bc;
+  color: #f4f6fc;
+}
+html[data-ui-theme="ae"] .gt3d-port-chip { border-radius: 0; background: #a7adc2; color: #20263a; border-color: #6c7288; }
+html[data-ui-theme="ae"] .gt3d-port-chip:hover { border-color: #087f96; color: #054d5f; }
+html[data-ui-theme="ae"] .gt3d-diag-badge { background: #087f96; color: #fff; border-radius: 0; }
+
+/* ═══════════════════════════════════════════════════════════
+   终末地（Endfield 黑白工业 + 明黄信号色）主题适配
+   ═══════════════════════════════════════════════════════════ */
+html[data-ui-theme="endfield"] .gt3d-fab {
+  border-radius: 0;
+  background: #161616;
+  color: #ededed;
+  border: 1px solid #353535;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.28);
+}
+html[data-ui-theme="endfield"] .gt3d-fab:hover { border-color: #fffa00; background: #222; }
+html[data-ui-theme="endfield"] .gt3d-fab b { color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-fab.boost-on { background: #fffa00; color: #161616; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-fab.boost-on b { color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-fab kbd { border-radius: 0; border-color: #555; color: #c8c8c0; }
+
+html[data-ui-theme="endfield"] .gt3d-shell {
+  background: #eaeae6;
+  color: #161616;
+  font-variant-numeric: tabular-nums;
+}
+html[data-ui-theme="endfield"] .gt3d-top {
+  background: #161616;
+  color: #ededed;
+  border-bottom: 3px solid #fffa00;
+}
+html[data-ui-theme="endfield"] .gt3d-brand { color: #ffffff; }
+html[data-ui-theme="endfield"] .gt3d-brand span { color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-top .gt3d-stat {
+  border-radius: 0;
+  background: #242424;
+  color: #bdbdb6;
+  border-color: #3f3f3c;
+}
+html[data-ui-theme="endfield"] .gt3d-top .gt3d-stat b { color: #ffffff; }
+html[data-ui-theme="endfield"] .gt3d-top .gt3d-btn {
+  border-radius: 0;
+  background: #262626;
+  color: #ededed;
+  border-color: #464642;
+}
+html[data-ui-theme="endfield"] .gt3d-top .gt3d-btn:hover { background: #363632; border-color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-top .gt3d-btn.active { background: #fffa00; color: #161616; border-color: #fffa00; font-weight: 700; }
+html[data-ui-theme="endfield"] .gt3d-top .gt3d-btn.danger { background: #3a1917; border-color: #b3261e; color: #ffd4d0; }
+html[data-ui-theme="endfield"] .gt3d-top .gt3d-search { border-radius: 0; background: #222; color: #fff; border-color: #484844; }
+html[data-ui-theme="endfield"] .gt3d-top .gt3d-search:focus { border-color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-top .gt3d-search-badge { color: #fffa00; }
+
+html[data-ui-theme="endfield"] .gt3d-bottom {
+  background: #ffffff;
+  border-top: 2px solid #161616;
+}
+html[data-ui-theme="endfield"] .gt3d-sep { background: #d4d4ce; }
+html[data-ui-theme="endfield"] .gt3d-right {
+  background: #ffffff;
+  border-left: 2px solid #161616;
+  color: #161616;
+}
+html[data-ui-theme="endfield"] .gt3d-stage { background: #eaeae6; }
+html[data-ui-theme="endfield"] .gt3d-btn {
+  border-radius: 0;
+  background: #f0f0ec;
+  color: #161616;
+  border-color: #bdbdb7;
+}
+html[data-ui-theme="endfield"] .gt3d-btn:hover { background: #e3e3dd; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-btn.active,
+html[data-ui-theme="endfield"] .gt3d-btn.ov-active {
+  background: #161616;
+  color: #fffa00;
+  border-color: #161616;
+  font-weight: 600;
+}
+html[data-ui-theme="endfield"] .gt3d-btn.danger { background: #fff0ef; border-color: #b3261e; color: #b3261e; }
+html[data-ui-theme="endfield"] .gt3d-btn.danger:hover { background: #b3261e; color: #fff; }
+html[data-ui-theme="endfield"] .gt3d-shell kbd { border-radius: 0; border-color: #9e9e96; color: #5c5c58; }
+html[data-ui-theme="endfield"] .gt3d-top kbd { border-color: #555; color: #bdbdb6; }
+html[data-ui-theme="endfield"] .gt3d-sec { border-top-color: #d9d9d4; }
+html[data-ui-theme="endfield"] .gt3d-sec h4,
+html[data-ui-theme="endfield"] .gt3d-title,
+html[data-ui-theme="endfield"] .gt3d-sub,
+html[data-ui-theme="endfield"] .gt3d-hint { color: #5c5c58; }
+html[data-ui-theme="endfield"] .gt3d-row span:last-child { color: #161616; font-weight: 500; }
+html[data-ui-theme="endfield"] .gt3d-wire,
+html[data-ui-theme="endfield"] .gt3d-item {
+  border-radius: 0;
+  background: #f4f4f0;
+  border-color: #d6d6d0;
+  border-left-color: #161616;
+  color: #161616;
+}
+html[data-ui-theme="endfield"] .gt3d-wire:hover,
+html[data-ui-theme="endfield"] .gt3d-item:hover { background: #eaeae4; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-item.warn { border-left-color: #d49200; }
+html[data-ui-theme="endfield"] .gt3d-item.err { border-left-color: #b3261e; }
+html[data-ui-theme="endfield"] .gt3d-item .cnt { color: #5c5c58; }
+html[data-ui-theme="endfield"] .gt3d-btn.qstack { border-color: #fffa00; color: #fffa00; background: #262622; }
+html[data-ui-theme="endfield"] .gt3d-search,
+html[data-ui-theme="endfield"] .gt3d-num-input,
+html[data-ui-theme="endfield"] .gt3d-rename-bar input {
+  border-radius: 0;
+  background: #ffffff;
+  color: #161616;
+  border-color: #9e9e98;
+}
+html[data-ui-theme="endfield"] .gt3d-search:focus,
+html[data-ui-theme="endfield"] .gt3d-rename-bar input:focus { border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-search-badge { color: #161616; background: #fffa00; padding: 1px 4px; }
+
+html[data-ui-theme="endfield"] .gt3d-map-card,
+html[data-ui-theme="endfield"] .gt3d-bag,
+html[data-ui-theme="endfield"] .gt3d-win,
+html[data-ui-theme="endfield"] .gt3d-diag,
+html[data-ui-theme="endfield"] .gt3d-search-drop {
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.96);
+  color: #161616;
+  border: 2px solid #161616;
+  box-shadow: 4px 4px 0 rgba(22, 22, 22, 0.16);
+}
+html[data-ui-theme="endfield"] .gt3d-win.focused { border-color: #161616; box-shadow: 5px 5px 0 rgba(22, 22, 22, 0.28), 0 0 0 2px #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-map-head,
+html[data-ui-theme="endfield"] .gt3d-bag-head,
+html[data-ui-theme="endfield"] .gt3d-win-head,
+html[data-ui-theme="endfield"] .gt3d-diag-head {
+  background: #161616;
+  color: #ededed;
+  border-bottom: 2px solid #fffa00;
+}
+html[data-ui-theme="endfield"] .gt3d-map-head .gt3d-btn,
+html[data-ui-theme="endfield"] .gt3d-bag-head .gt3d-btn,
+html[data-ui-theme="endfield"] .gt3d-win-head .gt3d-btn,
+html[data-ui-theme="endfield"] .gt3d-diag-head .gt3d-btn {
+  background: #2b2b2b;
+  color: #ededed;
+  border-color: #555;
+}
+html[data-ui-theme="endfield"] .gt3d-win-head .gt3d-sub,
+html[data-ui-theme="endfield"] .gt3d-bag-head .gt3d-sub { color: #b8b8b0; }
+html[data-ui-theme="endfield"] .gt3d-bag-head strong,
+html[data-ui-theme="endfield"] .gt3d-diag-head strong,
+html[data-ui-theme="endfield"] .gt3d-win-title { color: #ffffff; }
+html[data-ui-theme="endfield"] .gt3d-diag-tabs { background: #f0f0ec; border-bottom-color: #d6d6d0; }
+html[data-ui-theme="endfield"] .gt3d-minimap { border-radius: 0; border-color: #161616; background: #f4f4f0; }
+
+html[data-ui-theme="endfield"] .gt3d-cell {
+  border-radius: 0;
+  background: #efefeb;
+  border-color: #c8c8c0;
+}
+html[data-ui-theme="endfield"] .gt3d-cell.filled { background: #e3e3dd; border-color: #96968e; }
+html[data-ui-theme="endfield"] .gt3d-cell.filled:hover { background: #fffce0; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-cell.search-hit { background: #fffa00 !important; border-color: #161616 !important; box-shadow: inset 0 0 0 1px #161616; }
+html[data-ui-theme="endfield"] .gt3d-meter { border-radius: 0; background: #e4e4de; border-color: #bdbdb6; }
+html[data-ui-theme="endfield"] .gt3d-fluid-row { border-radius: 0; background: #323438; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-badge { border-radius: 0; background: #161616; color: #fffa00; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-toast { border-radius: 0; background: #161616; color: #fff; border-color: #161616; border-left-color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-tag { border-radius: 0; background: rgba(22, 22, 22, 0.9); border-color: #161616; color: #ffffff; }
+html[data-ui-theme="endfield"] .gt3d-tag.named { border-color: #fffa00; color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-tag .tid { color: #c8c8c0; }
+html[data-ui-theme="endfield"] .gt3d-tip,
+html[data-ui-theme="endfield"] .gt3d-drag-ghost {
+  border-radius: 0;
+  background: #161616;
+  border: 2px solid #fffa00;
+  color: #f4f4f0;
+}
+html[data-ui-theme="endfield"] .gt3d-port-chip { border-radius: 0; background: #f0f0ec; color: #161616; border-color: #a8a8a0; }
+html[data-ui-theme="endfield"] .gt3d-port-chip:hover { background: #161616; color: #fffa00; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-diag-badge { background: #fffa00; color: #161616; border-radius: 0; }
 `;

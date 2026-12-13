@@ -2,7 +2,7 @@ import {
   buildGtIdleScene,
   type GtIdleScene,
 } from '../gtidle/importer';
-import { Renderer, type OverlayMode, type RenderVisual } from '../render/renderer';
+import { Renderer, type OverlayMode, type RenderTheme, type RenderVisual } from '../render/renderer';
 import { computePaths3D, type Cell, type RouteMetrics } from '../core/routing';
 import type { SceneNode } from '../core/types';
 import { Board2DBooster } from './boost2d';
@@ -90,6 +90,8 @@ export class GtIdle3DWidget {
   private showIdsBtnEl!: HTMLButtonElement;
   private bagEl!: HTMLElement;
   private bagBtnEl!: HTMLButtonElement;
+  private themeBtnEl!: HTMLButtonElement;
+  private currentTheme: RenderTheme = 'classic';
   private bagSearchEl!: HTMLInputElement;
   private bagSearchBadgeEl!: HTMLElement;
   private machineSearchEl!: HTMLInputElement;
@@ -227,6 +229,7 @@ export class GtIdle3DWidget {
         <button class="gt3d-btn" id="gt3d-btn-bag" title="打开/关闭随身背包抽屉（可拖到 3D 机器/箱子投放）">背包 <kbd>B</kbd></button>
         <button class="gt3d-btn" id="gt3d-btn-diag" title="打开工厂诊断面板（异常告警、高扇出枢纽、3D 管网状态）">诊断<span class="gt3d-diag-badge" id="gt3d-diag-badge"></span></button>
         <button class="gt3d-btn" id="gt3d-btn-boost2d" title="开关原版 2D 连接画布流畅加速">2D 加速：关</button>
+        <button class="gt3d-btn" id="gt3d-btn-theme" title="切换界面风格（经典 / AE / 终末地，实时同步原版设置与存档）">风格：经典</button>
         <button class="gt3d-btn" id="gt3d-btn-sync" title="强制重新同步 GTIdle 状态">同步</button>
         <button class="gt3d-btn danger" id="gt3d-btn-close">返回 2D <kbd>F9</kbd></button>
       </header>
@@ -261,7 +264,7 @@ export class GtIdle3DWidget {
           <div class="gt3d-bag-head" id="gt3d-bag-head">
             <strong>随身背包</strong>
             <span class="gt3d-sub" id="gt3d-bag-usage" style="margin-right:auto">0 / 0</span>
-            <button class="gt3d-btn" id="gt3d-bag-qstack" title="将背包里与本维度箱子/抽屉同类的物品自动放回拥有该物品最多的箱子" style="padding:2px 7px;font-size:11px;border-color:#4b6b52;color:#b8f0c8">快速归仓</button>
+            <button class="gt3d-btn qstack" id="gt3d-bag-qstack" title="将背包里与本维度箱子/抽屉同类的物品自动放回拥有该物品最多的箱子" style="padding:2px 7px;font-size:11px">快速归仓</button>
             <button class="gt3d-btn" id="gt3d-bag-sort" style="padding:2px 7px;font-size:11px">整理</button>
             <button class="gt3d-btn" id="gt3d-bag-close" style="padding:2px 7px;font-size:11px">×</button>
           </div>
@@ -340,6 +343,7 @@ export class GtIdle3DWidget {
     this.boostTopBtnEl = shell.querySelector('#gt3d-btn-boost2d')!;
     this.bagEl = shell.querySelector('#gt3d-bag')!;
     this.bagBtnEl = shell.querySelector('#gt3d-btn-bag')!;
+    this.themeBtnEl = shell.querySelector('#gt3d-btn-theme')!;
     this.bagSearchEl = shell.querySelector('#gt3d-bag-search')!;
     this.bagSearchBadgeEl = shell.querySelector('#gt3d-bag-search-cnt')!;
     this.machineSearchEl = shell.querySelector('#gt3d-machine-search')!;
@@ -351,6 +355,7 @@ export class GtIdle3DWidget {
     this.rootEl.querySelector('#gt3d-btn-close')!.addEventListener('click', () => this.close());
     this.boostTopBtnEl.addEventListener('click', () => this.toggleBoost2D());
     this.bagBtnEl.addEventListener('click', () => this.toggleBag());
+    this.themeBtnEl.addEventListener('click', () => this.cycleUITheme());
     this.rootEl.querySelector('#gt3d-bag-close')!.addEventListener('click', () => this.toggleBag(false));
     this.rootEl.querySelector('#gt3d-bag-qstack')!.addEventListener('click', () => this.runQuickStack());
     this.rootEl.querySelector('#gt3d-bag-sort')!.addEventListener('click', () => {
@@ -521,6 +526,48 @@ export class GtIdle3DWidget {
     else await this.show();
   }
 
+  private detectHostTheme(): RenderTheme {
+    const raw =
+      (this.bridge.Game.state as { settings?: { uiTheme?: string } }).settings?.uiTheme ||
+      document.documentElement.dataset.uiTheme ||
+      'classic';
+    return raw === 'ae' || raw === 'endfield' ? raw : 'classic';
+  }
+
+  private syncUITheme(): void {
+    const next = this.detectHostTheme();
+    if (document.documentElement.dataset.uiTheme !== next) {
+      document.documentElement.dataset.uiTheme = next;
+    }
+    const labels: Record<RenderTheme, string> = { classic: '经典', ae: 'AE', endfield: '终末地' };
+    this.themeBtnEl.textContent = `风格：${labels[next]}`;
+    if (next !== this.currentTheme) {
+      this.currentTheme = next;
+      if (this.renderer) {
+        this.renderer.setTheme(next);
+        this.needsRebuild = true;
+      }
+    } else if (this.renderer && this.renderer.theme !== next) {
+      this.renderer.setTheme(next);
+      this.needsRebuild = true;
+    }
+  }
+
+  private cycleUITheme(): void {
+    const order: RenderTheme[] = ['classic', 'ae', 'endfield'];
+    const cur = this.detectHostTheme();
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    const st = this.bridge.Game.state as { settings?: { uiTheme?: string } };
+    this.bridge.attempt(() => {
+      st.settings ??= {};
+      st.settings.uiTheme = next;
+      document.documentElement.dataset.uiTheme = next;
+    });
+    this.syncUITheme();
+    const labels: Record<RenderTheme, string> = { classic: '经典深色', ae: 'AE 灰紫终端', endfield: '终末地黑白工业风' };
+    this.toast(`已切换风格：${labels[next]}（已同步原版设置）`, 'ok');
+  }
+
   private syncLabelButtons(): void {
     this.showNamesBtnEl.classList.toggle('ov-active', this.showNames);
     this.showIdsBtnEl.classList.toggle('ov-active', this.showIds);
@@ -557,6 +604,7 @@ export class GtIdle3DWidget {
       this.renderer = new Renderer(this.canvasEl, this.hybridAtlas.atlas);
     }
     this.currentDim = this.bridge.ui?.dim || this.currentDim || 'overworld';
+    this.syncUITheme();
     this.pullQueriesFrom2D();
     this.rebuildFromLive(true);
     await this.syncHostTextures();
@@ -681,6 +729,7 @@ export class GtIdle3DWidget {
         }
       }
     }
+    this.syncUITheme();
     this.pullQueriesFrom2D();
     this.refreshHUD();
     this.refreshInspector(false);
@@ -1728,7 +1777,7 @@ export class GtIdle3DWidget {
           <div class="gt3d-row" style="align-items:center">
             <span>编程电路</span>
             <span style="display:flex;gap:6px;align-items:center">
-              <input data-role="circuit" type="number" min="0" max="24" value="${rawNode!.config.circuit}" style="width:64px;background:#0c1015;color:#eef3fa;border:1px solid #2b3644;border-radius:4px;padding:2px 6px" />
+              <input data-role="circuit" class="gt3d-num-input" type="number" min="0" max="24" value="${rawNode!.config.circuit}" />
               <button type="button" class="gt3d-btn" data-role="circuit-apply" style="padding:2px 8px">应用</button>
             </span>
           </div>
@@ -2489,27 +2538,34 @@ export class GtIdle3DWidget {
     const ctx = this.minimapEl.getContext('2d')!;
     const { x0, y0, span } = this.mapBounds();
     const s = this.minimapEl.width / span;
-    ctx.fillStyle = '#080a0d';
+    const th = this.currentTheme;
+    const pal = th === 'endfield'
+      ? { bg: '#eaeae6', chunk: '#ffffff', border: '#c4c4bc', sel: '#161616', run: '#1c7c48', pow: '#0068a8', idle: '#c27b00', dim: '#d0d0c8', hit: '#161616', vp: '#161616' }
+      : th === 'ae'
+        ? { bg: '#8a8fa6', chunk: '#b5bacd', border: '#6e738a', sel: '#ffffff', run: '#087f96', pow: '#4d5cc2', idle: '#8c6520', dim: '#7e839a', hit: '#00c4e8', vp: '#007d97' }
+        : { bg: '#080a0d', chunk: '#1b2430', border: '#2b3746', sel: '#ffffff', run: '#4fc98a', pow: '#5aa0e0', idle: '#e0a13c', dim: '#2a3340', hit: '#ffe066', vp: 'rgba(224,161,60,0.85)' };
+
+    ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, this.minimapEl.width, this.minimapEl.height);
     for (const key of this.scene.state.chunks) {
       const [cx, cy] = key.split(',').map(Number);
-      ctx.fillStyle = '#1b2430';
+      ctx.fillStyle = pal.chunk;
       ctx.fillRect((cx * 16 - x0) * s, (cy * 16 - y0) * s, 16 * s, 16 * s);
-      ctx.strokeStyle = '#2b3746';
+      ctx.strokeStyle = pal.border;
       ctx.strokeRect((cx * 16 - x0) * s, (cy * 16 - y0) * s, 16 * s, 16 * s);
     }
     for (const m of this.scene.state.nodes) {
       const sp = this.scene.meta.get(m.id)?.spec ?? { w: 1, d: 1 };
       const sMatch = this.renderer.searchMatchIds;
       ctx.fillStyle = m.id === this.selectedId
-        ? '#ffffff'
+        ? pal.sel
         : sMatch
-          ? (sMatch.has(m.id) ? '#ffe066' : '#2a3340')
-          : (m.status === 'running' ? '#4fc98a' : m.status === 'no-power' ? '#5aa0e0' : '#e0a13c');
+          ? (sMatch.has(m.id) ? pal.hit : pal.dim)
+          : (m.status === 'running' ? pal.run : m.status === 'no-power' ? pal.pow : pal.idle);
       ctx.fillRect((m.x - x0) * s, (m.y - y0) * s, Math.max(2, sp.w * s), Math.max(2, sp.d * s));
     }
     const [cx, cy] = this.renderer.center;
-    ctx.strokeStyle = 'rgba(224,161,60,0.85)';
+    ctx.strokeStyle = pal.vp;
     const half = span / (2 * this.renderer.zoom);
     ctx.strokeRect((cx - half / 2 - x0) * s, (cy - half / 2 - y0) * s, half * s, half * s);
   }

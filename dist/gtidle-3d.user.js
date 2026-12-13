@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.8.0
+// @version      0.9.0
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -1052,7 +1052,7 @@ void main() {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      this.chunkTex = this.bakeChunkTexture();
+      this.chunkTex = this.bakeChunkTexture("classic");
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -1082,6 +1082,7 @@ void main() {
     cursorBuf = null;
     mezzanine = false;
     overlay = "normal";
+    theme = "classic";
     highlightedWire = null;
     selectedId = null;
     /** 3D 搜索匹配高亮集合（非 null 时：命中建筑亮金高亮，未命中柔和压暗） */
@@ -1114,52 +1115,109 @@ void main() {
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error("link: " + gl.getProgramInfoLog(p));
       return p;
     }
-    bakeChunkTexture() {
+    /** 切换 3D 渲染主题（经典深灰 / AE2 灰紫终端 / 终末地黑白工业风），同步更新清屏色、区块地砖纹理与接触阴影 */
+    setTheme(next) {
+      if (this.theme === next) return;
+      this.theme = next;
+      const gl = this.gl;
+      if (next === "ae") {
+        gl.clearColor(0.118, 0.125, 0.165, 1);
+      } else if (next === "endfield") {
+        gl.clearColor(0.918, 0.918, 0.902, 1);
+      } else {
+        gl.clearColor(0.043, 0.051, 0.063, 1);
+      }
+      const oldTex = this.chunkTex;
+      this.chunkTex = this.bakeChunkTexture(next);
+      if (oldTex) gl.deleteTexture(oldTex);
+      this.groundSig = "";
+      this.shadowSig = "";
+    }
+    bakeChunkTexture(theme) {
       const gl = this.gl;
       const c = document.createElement("canvas");
       c.width = 256;
       c.height = 256;
       const ctx = c.getContext("2d");
       ctx.imageSmoothingEnabled = false;
-      const uv = this.atlas.uvOf("platform_tile");
-      const S2 = this.atlas.size;
-      const sx = Math.floor(uv[0] * S2);
-      const sy = Math.floor(uv[1] * S2);
-      const sw = Math.max(1, Math.round((uv[2] - uv[0]) * S2));
-      const sh = Math.max(1, Math.round((uv[3] - uv[1]) * S2));
-      const tileCanvas = document.createElement("canvas");
-      tileCanvas.width = 16;
-      tileCanvas.height = 16;
-      const tctx = tileCanvas.getContext("2d");
-      tctx.imageSmoothingEnabled = false;
-      tctx.drawImage(this.atlas.canvas, sx, sy, sw, sh, 0, 0, 16, 16);
-      const srcImg = tctx.getImageData(0, 0, 16, 16).data;
-      const dstImg = ctx.createImageData(256, 256);
-      const dst = dstImg.data;
-      for (let gx = 0; gx < 16; gx++) {
-        for (let gy = 0; gy < 16; gy++) {
-          const n = (gx * 73856093 ^ gy * 19349663) & 255;
-          let shade = 0.92 + n / 255 * 0.16;
-          let tr = 1, tg = 1, tb = 1;
-          if (gx === 0 || gy === 0) {
-            shade *= 1.35;
-            tr = 0.95;
-            tg = 1;
-            tb = 1.06;
-          }
-          for (let py = 0; py < 16; py++) {
-            for (let px = 0; px < 16; px++) {
-              const si = (py * 16 + px) * 4;
-              const di = ((gy * 16 + py) * 256 + (gx * 16 + px)) * 4;
-              dst[di] = Math.min(255, Math.round(srcImg[si] * tr * shade));
-              dst[di + 1] = Math.min(255, Math.round(srcImg[si + 1] * tg * shade));
-              dst[di + 2] = Math.min(255, Math.round(srcImg[si + 2] * tb * shade));
-              dst[di + 3] = 255;
+      if (theme === "classic") {
+        const uv = this.atlas.uvOf("platform_tile");
+        const S2 = this.atlas.size;
+        const sx = Math.floor(uv[0] * S2);
+        const sy = Math.floor(uv[1] * S2);
+        const sw = Math.max(1, Math.round((uv[2] - uv[0]) * S2));
+        const sh = Math.max(1, Math.round((uv[3] - uv[1]) * S2));
+        const tileCanvas = document.createElement("canvas");
+        tileCanvas.width = 16;
+        tileCanvas.height = 16;
+        const tctx = tileCanvas.getContext("2d");
+        tctx.imageSmoothingEnabled = false;
+        tctx.drawImage(this.atlas.canvas, sx, sy, sw, sh, 0, 0, 16, 16);
+        const srcImg = tctx.getImageData(0, 0, 16, 16).data;
+        const dstImg = ctx.createImageData(256, 256);
+        const dst = dstImg.data;
+        for (let gx = 0; gx < 16; gx++) {
+          for (let gy = 0; gy < 16; gy++) {
+            const n = (gx * 73856093 ^ gy * 19349663) & 255;
+            let shade = 0.92 + n / 255 * 0.16;
+            let tr = 1, tg = 1, tb = 1;
+            if (gx === 0 || gy === 0) {
+              shade *= 1.35;
+              tr = 0.95;
+              tg = 1;
+              tb = 1.06;
+            }
+            for (let py = 0; py < 16; py++) {
+              for (let px = 0; px < 16; px++) {
+                const si = (py * 16 + px) * 4;
+                const di = ((gy * 16 + py) * 256 + (gx * 16 + px)) * 4;
+                dst[di] = Math.min(255, Math.round(srcImg[si] * tr * shade));
+                dst[di + 1] = Math.min(255, Math.round(srcImg[si + 1] * tg * shade));
+                dst[di + 2] = Math.min(255, Math.round(srcImg[si + 2] * tb * shade));
+                dst[di + 3] = 255;
+              }
             }
           }
         }
+        ctx.putImageData(dstImg, 0, 0);
+      } else if (theme === "ae") {
+        for (let gx = 0; gx < 16; gx++) {
+          for (let gy = 0; gy < 16; gy++) {
+            const ox = gx * 16, oy = gy * 16;
+            const n = ((gx * 73856093 ^ gy * 19349663) & 15) - 7;
+            const isBorder = gx === 0 || gy === 0;
+            const baseR = (isBorder ? 174 : 158) + n;
+            const baseG = (isBorder ? 190 : 162) + n;
+            const baseB = (isBorder ? 204 : 182) + n;
+            ctx.fillStyle = `rgb(${baseR},${baseG},${baseB})`;
+            ctx.fillRect(ox, oy, 16, 16);
+            ctx.fillStyle = isBorder ? "#32a9c2" : "#cfd3e2";
+            ctx.fillRect(ox, oy, 16, 1);
+            ctx.fillRect(ox, oy, 1, 16);
+            ctx.fillStyle = isBorder ? "#1d768c" : "#7a7f96";
+            ctx.fillRect(ox + 15, oy, 1, 16);
+            ctx.fillRect(ox, oy + 15, 16, 1);
+            ctx.fillStyle = isBorder ? "#d6f7ff" : "#e4e7f2";
+            ctx.fillRect(ox + 2, oy + 2, 1, 1);
+          }
+        }
+      } else {
+        for (let gx = 0; gx < 16; gx++) {
+          for (let gy = 0; gy < 16; gy++) {
+            const ox = gx * 16, oy = gy * 16;
+            const n = ((gx * 73856093 ^ gy * 19349663) & 7) - 3;
+            const isBorder = gx === 0 || gy === 0;
+            const v = (isBorder ? 232 : 241) + n;
+            ctx.fillStyle = `rgb(${v},${v},${v - 2})`;
+            ctx.fillRect(ox, oy, 16, 16);
+            ctx.fillStyle = isBorder ? "#9a9a94" : "#d8d8d3";
+            ctx.fillRect(ox, oy, 16, 1);
+            ctx.fillRect(ox, oy, 1, 16);
+            ctx.fillStyle = isBorder ? "#242424" : "#b2b2ab";
+            ctx.fillRect(ox, oy, 2, 2);
+          }
+        }
       }
-      ctx.putImageData(dstImg, 0, 0);
       const tex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
@@ -1268,10 +1326,11 @@ void main() {
         this.groundQuads = gb.count / 6;
       }
       this.quadCount += this.groundQuads;
-      const shSig = s.nodes.map((m) => `${m.id}:${m.x},${m.y}`).join(";");
+      const shSig = this.theme + "|" + s.nodes.map((m) => `${m.id}:${m.x},${m.y}`).join(";");
       if (shSig !== this.shadowSig || !this.shadows) {
         this.shadowSig = shSig;
         const shb = new MeshBuilder();
+        const shCol = this.theme === "endfield" ? [0.68, 0.68, 0.66] : this.theme === "ae" ? [0.42, 0.44, 0.52] : [0.03, 0.035, 0.045];
         for (const m of s.nodes) {
           const def = resolveVisual(m);
           if (!def) continue;
@@ -1282,7 +1341,7 @@ void main() {
             [m.x + def.w + pad, m.y + def.d + pad, 0.012],
             [m.x - pad, m.y + def.d + pad, 0.012],
             this.atlas.uvOf("__white"),
-            [0.03, 0.035, 0.045],
+            shCol,
             1
           );
         }
@@ -1434,11 +1493,7 @@ void main() {
       const pb = new MeshBuilder();
       const hpb = new MeshBuilder();
       const pipeHalfOf = (medium) => medium === "power" ? 0.085 : medium === "fluid" ? 0.135 : 0.12;
-      const HIGHLIGHT_COLOR = {
-        item: [1, 0.84, 0.32],
-        fluid: [0.42, 0.9, 1],
-        power: [1, 0.48, 0.96]
-      };
+      const HIGHLIGHT_COLOR = this.theme === "endfield" ? { item: [0.92, 0.62, 0.04], fluid: [0.06, 0.58, 0.88], power: [0.78, 0.16, 0.72] } : { item: [1, 0.84, 0.32], fluid: [0.42, 0.9, 1], power: [1, 0.48, 0.96] };
       const nodeById = new Map(s.nodes.map((n) => [n.id, n]));
       const previewEndpoint = (m) => {
         const def = resolveVisual(m) ?? { w: 1, d: 1, h: 1 };
@@ -3774,6 +3829,17 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
   color: #f3c452;
   white-space: nowrap;
 }
+.gt3d-search-badge:empty { display: none; }
+.gt3d-btn.qstack { border-color: #4b6b52; color: #b8f0c8; }
+.gt3d-num-input {
+  width: 64px;
+  background: #0c1015;
+  color: #eef3fa;
+  border: 1px solid #2b3644;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font: 12px ui-monospace, Consolas, monospace;
+}
 
 /* ── 0 延迟增强悬浮提示（高于 3D 壳和弹窗，显示物品名、归仓主力箱与精准分堆按键） ── */
 .gt3d-tip {
@@ -3828,6 +3894,315 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ═══════════════════════════════════════════════════════════
+   AE（Applied Energistics 2 灰紫终端）主题适配
+   ═══════════════════════════════════════════════════════════ */
+html[data-ui-theme="ae"] .gt3d-fab {
+  border-radius: 0;
+  background: #b8bccd;
+  color: #252c40;
+  border: 1px solid #61677e;
+  box-shadow: inset 2px 2px #eceef8, inset -2px -2px #74788f, 0 6px 18px rgba(0,0,0,0.35);
+}
+html[data-ui-theme="ae"] .gt3d-fab:hover { background: #c5c9da; border-color: #087f96; }
+html[data-ui-theme="ae"] .gt3d-fab b { color: #05677c; }
+html[data-ui-theme="ae"] .gt3d-fab.boost-on { background: #bbcbd6; border-color: #007d97; color: #07566b; }
+html[data-ui-theme="ae"] .gt3d-fab kbd { color: #444d65; border-color: #74788f; border-radius: 0; background: #cfd3e2; }
+
+html[data-ui-theme="ae"] .gt3d-shell {
+  background: #1e202a;
+  color: #2c3142;
+}
+html[data-ui-theme="ae"] .gt3d-top,
+html[data-ui-theme="ae"] .gt3d-bottom {
+  background: #b8bccd;
+  border-color: #72768b;
+  box-shadow: inset 2px 2px #eceef8, inset -2px -2px #7a7e95;
+}
+html[data-ui-theme="ae"] .gt3d-brand { color: #20263a; text-shadow: 0 1px #ffffff66; }
+html[data-ui-theme="ae"] .gt3d-brand span { color: #05677c; }
+html[data-ui-theme="ae"] .gt3d-stat {
+  background: #a4a9be;
+  color: #363d52;
+  border-color: #6d7389;
+  border-radius: 0;
+  box-shadow: inset 1px 1px #7a7e95, inset -1px -1px #e9ebf5;
+}
+html[data-ui-theme="ae"] .gt3d-stat b { color: #162033; }
+html[data-ui-theme="ae"] .gt3d-right {
+  background: #c6c8d3;
+  border-left: 2px solid #70758b;
+  color: #2c3142;
+}
+html[data-ui-theme="ae"] .gt3d-stage { background: #1e202a; }
+html[data-ui-theme="ae"] .gt3d-btn {
+  border-radius: 0;
+  background: #9fa5bc;
+  color: #22293d;
+  border-color: #61677e;
+  box-shadow: inset 2px 2px #eceef8, inset -2px -2px #74788f;
+  text-shadow: 0 1px #ffffff55;
+}
+html[data-ui-theme="ae"] .gt3d-btn:hover { background: #b5bbcf; border-color: #467b94; }
+html[data-ui-theme="ae"] .gt3d-btn.active,
+html[data-ui-theme="ae"] .gt3d-btn.ov-active {
+  background: #bbcbd6;
+  border-color: #007d97;
+  color: #064d60;
+  box-shadow: inset 2px 2px #7a7e95, inset -2px -2px #e9ebf5, inset 0 0 0 2px #25a3bd;
+}
+html[data-ui-theme="ae"] .gt3d-btn.danger { background: #c29ca4; border-color: #8c4c57; color: #52131d; }
+html[data-ui-theme="ae"] .gt3d-btn.danger:hover { background: #cfadb4; }
+html[data-ui-theme="ae"] .gt3d-shell kbd { color: #404860; border-color: #70758b; border-radius: 0; background: #cfd3e2; }
+html[data-ui-theme="ae"] .gt3d-sec { border-top-color: #8f94aa; }
+html[data-ui-theme="ae"] .gt3d-sec h4,
+html[data-ui-theme="ae"] .gt3d-title,
+html[data-ui-theme="ae"] .gt3d-sub,
+html[data-ui-theme="ae"] .gt3d-hint { color: #4d536a; }
+html[data-ui-theme="ae"] .gt3d-row span:last-child { color: #1b2236; }
+html[data-ui-theme="ae"] .gt3d-wire,
+html[data-ui-theme="ae"] .gt3d-item {
+  border-radius: 0;
+  background: #b7bdce;
+  border-color: #7d839b;
+  color: #252c40;
+}
+html[data-ui-theme="ae"] .gt3d-wire:hover,
+html[data-ui-theme="ae"] .gt3d-item:hover { background: #c5cbe0; border-color: #087f96; }
+html[data-ui-theme="ae"] .gt3d-item .cnt { color: #444c64; }
+html[data-ui-theme="ae"] .gt3d-btn.qstack { border-color: #05677c; color: #054e5f; background: #a8c4cf; }
+html[data-ui-theme="ae"] .gt3d-search,
+html[data-ui-theme="ae"] .gt3d-num-input,
+html[data-ui-theme="ae"] .gt3d-rename-bar input {
+  border-radius: 0;
+  background: #9299b0;
+  color: #1c2235;
+  border-color: #62697f;
+  box-shadow: inset 2px 2px #7a7e95, inset -2px -2px #e9ebf5;
+}
+html[data-ui-theme="ae"] .gt3d-search::placeholder,
+html[data-ui-theme="ae"] .gt3d-rename-bar input::placeholder { color: #404860; }
+html[data-ui-theme="ae"] .gt3d-search-badge { color: #05677c; font-weight: 700; }
+html[data-ui-theme="ae"] .gt3d-map-card,
+html[data-ui-theme="ae"] .gt3d-bag,
+html[data-ui-theme="ae"] .gt3d-win,
+html[data-ui-theme="ae"] .gt3d-diag,
+html[data-ui-theme="ae"] .gt3d-search-drop {
+  border-radius: 0;
+  background: #c6c8d3;
+  color: #2c3142;
+  border: 2px solid #63677c;
+  box-shadow: inset 2px 2px #eceef8, inset -2px -2px #7a7e95, 0 12px 28px rgba(0,0,0,0.45);
+}
+html[data-ui-theme="ae"] .gt3d-win.focused { border-color: #087f96; }
+html[data-ui-theme="ae"] .gt3d-map-head,
+html[data-ui-theme="ae"] .gt3d-bag-head,
+html[data-ui-theme="ae"] .gt3d-win-head,
+html[data-ui-theme="ae"] .gt3d-diag-head,
+html[data-ui-theme="ae"] .gt3d-diag-tabs {
+  background: #aeb3c6;
+  border-bottom-color: #777c94;
+  color: #20263a;
+}
+html[data-ui-theme="ae"] .gt3d-bag-head strong,
+html[data-ui-theme="ae"] .gt3d-diag-head strong,
+html[data-ui-theme="ae"] .gt3d-win-title { color: #1b2236; }
+html[data-ui-theme="ae"] .gt3d-cell-grid { background: #cdd0dd; border: 1px solid #f2f3fa; box-shadow: inset 1px 1px #858aa0; }
+html[data-ui-theme="ae"] .gt3d-cell {
+  border-radius: 0;
+  background: #a8acbf;
+  border-color: #dce0ee;
+  box-shadow: inset 2px 2px #7a7e95, inset -2px -2px #e9ebf5;
+}
+html[data-ui-theme="ae"] .gt3d-cell.filled { background: #9ea3b8; border-color: #d4d8e8; }
+html[data-ui-theme="ae"] .gt3d-cell.filled:hover { background: #bec5d8; border-color: #087f96; }
+html[data-ui-theme="ae"] .gt3d-cell.search-hit { background: #b8d3df !important; border-color: #008ca7 !important; box-shadow: inset 0 0 0 2px #008ca7; }
+html[data-ui-theme="ae"] .gt3d-meter { border-radius: 0; background: #8f95ac; border-color: #63687e; }
+html[data-ui-theme="ae"] .gt3d-fluid-row { border-radius: 0; background: #555e77; border-color: #6c7792; }
+html[data-ui-theme="ae"] .gt3d-badge { border-radius: 0; background: rgba(184,188,205,0.92); color: #20263a; border-color: #62687e; }
+html[data-ui-theme="ae"] .gt3d-toast { border-radius: 0; background: #c6c8d3; color: #20263a; border-color: #63677c; border-left-color: #087f96; }
+html[data-ui-theme="ae"] .gt3d-tip,
+html[data-ui-theme="ae"] .gt3d-drag-ghost {
+  border-radius: 0;
+  background: rgba(51, 57, 75, 0.96);
+  border: 2px solid #25a4bc;
+  color: #f4f6fc;
+}
+html[data-ui-theme="ae"] .gt3d-port-chip { border-radius: 0; background: #a7adc2; color: #20263a; border-color: #6c7288; }
+html[data-ui-theme="ae"] .gt3d-port-chip:hover { border-color: #087f96; color: #054d5f; }
+html[data-ui-theme="ae"] .gt3d-diag-badge { background: #087f96; color: #fff; border-radius: 0; }
+
+/* ═══════════════════════════════════════════════════════════
+   终末地（Endfield 黑白工业 + 明黄信号色）主题适配
+   ═══════════════════════════════════════════════════════════ */
+html[data-ui-theme="endfield"] .gt3d-fab {
+  border-radius: 0;
+  background: #161616;
+  color: #ededed;
+  border: 1px solid #353535;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.28);
+}
+html[data-ui-theme="endfield"] .gt3d-fab:hover { border-color: #fffa00; background: #222; }
+html[data-ui-theme="endfield"] .gt3d-fab b { color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-fab.boost-on { background: #fffa00; color: #161616; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-fab.boost-on b { color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-fab kbd { border-radius: 0; border-color: #555; color: #c8c8c0; }
+
+html[data-ui-theme="endfield"] .gt3d-shell {
+  background: #eaeae6;
+  color: #161616;
+  font-variant-numeric: tabular-nums;
+}
+html[data-ui-theme="endfield"] .gt3d-top {
+  background: #161616;
+  color: #ededed;
+  border-bottom: 3px solid #fffa00;
+}
+html[data-ui-theme="endfield"] .gt3d-brand { color: #ffffff; }
+html[data-ui-theme="endfield"] .gt3d-brand span { color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-top .gt3d-stat {
+  border-radius: 0;
+  background: #242424;
+  color: #bdbdb6;
+  border-color: #3f3f3c;
+}
+html[data-ui-theme="endfield"] .gt3d-top .gt3d-stat b { color: #ffffff; }
+html[data-ui-theme="endfield"] .gt3d-top .gt3d-btn {
+  border-radius: 0;
+  background: #262626;
+  color: #ededed;
+  border-color: #464642;
+}
+html[data-ui-theme="endfield"] .gt3d-top .gt3d-btn:hover { background: #363632; border-color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-top .gt3d-btn.active { background: #fffa00; color: #161616; border-color: #fffa00; font-weight: 700; }
+html[data-ui-theme="endfield"] .gt3d-top .gt3d-btn.danger { background: #3a1917; border-color: #b3261e; color: #ffd4d0; }
+html[data-ui-theme="endfield"] .gt3d-top .gt3d-search { border-radius: 0; background: #222; color: #fff; border-color: #484844; }
+html[data-ui-theme="endfield"] .gt3d-top .gt3d-search:focus { border-color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-top .gt3d-search-badge { color: #fffa00; }
+
+html[data-ui-theme="endfield"] .gt3d-bottom {
+  background: #ffffff;
+  border-top: 2px solid #161616;
+}
+html[data-ui-theme="endfield"] .gt3d-sep { background: #d4d4ce; }
+html[data-ui-theme="endfield"] .gt3d-right {
+  background: #ffffff;
+  border-left: 2px solid #161616;
+  color: #161616;
+}
+html[data-ui-theme="endfield"] .gt3d-stage { background: #eaeae6; }
+html[data-ui-theme="endfield"] .gt3d-btn {
+  border-radius: 0;
+  background: #f0f0ec;
+  color: #161616;
+  border-color: #bdbdb7;
+}
+html[data-ui-theme="endfield"] .gt3d-btn:hover { background: #e3e3dd; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-btn.active,
+html[data-ui-theme="endfield"] .gt3d-btn.ov-active {
+  background: #161616;
+  color: #fffa00;
+  border-color: #161616;
+  font-weight: 600;
+}
+html[data-ui-theme="endfield"] .gt3d-btn.danger { background: #fff0ef; border-color: #b3261e; color: #b3261e; }
+html[data-ui-theme="endfield"] .gt3d-btn.danger:hover { background: #b3261e; color: #fff; }
+html[data-ui-theme="endfield"] .gt3d-shell kbd { border-radius: 0; border-color: #9e9e96; color: #5c5c58; }
+html[data-ui-theme="endfield"] .gt3d-top kbd { border-color: #555; color: #bdbdb6; }
+html[data-ui-theme="endfield"] .gt3d-sec { border-top-color: #d9d9d4; }
+html[data-ui-theme="endfield"] .gt3d-sec h4,
+html[data-ui-theme="endfield"] .gt3d-title,
+html[data-ui-theme="endfield"] .gt3d-sub,
+html[data-ui-theme="endfield"] .gt3d-hint { color: #5c5c58; }
+html[data-ui-theme="endfield"] .gt3d-row span:last-child { color: #161616; font-weight: 500; }
+html[data-ui-theme="endfield"] .gt3d-wire,
+html[data-ui-theme="endfield"] .gt3d-item {
+  border-radius: 0;
+  background: #f4f4f0;
+  border-color: #d6d6d0;
+  border-left-color: #161616;
+  color: #161616;
+}
+html[data-ui-theme="endfield"] .gt3d-wire:hover,
+html[data-ui-theme="endfield"] .gt3d-item:hover { background: #eaeae4; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-item.warn { border-left-color: #d49200; }
+html[data-ui-theme="endfield"] .gt3d-item.err { border-left-color: #b3261e; }
+html[data-ui-theme="endfield"] .gt3d-item .cnt { color: #5c5c58; }
+html[data-ui-theme="endfield"] .gt3d-btn.qstack { border-color: #fffa00; color: #fffa00; background: #262622; }
+html[data-ui-theme="endfield"] .gt3d-search,
+html[data-ui-theme="endfield"] .gt3d-num-input,
+html[data-ui-theme="endfield"] .gt3d-rename-bar input {
+  border-radius: 0;
+  background: #ffffff;
+  color: #161616;
+  border-color: #9e9e98;
+}
+html[data-ui-theme="endfield"] .gt3d-search:focus,
+html[data-ui-theme="endfield"] .gt3d-rename-bar input:focus { border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-search-badge { color: #161616; background: #fffa00; padding: 1px 4px; }
+
+html[data-ui-theme="endfield"] .gt3d-map-card,
+html[data-ui-theme="endfield"] .gt3d-bag,
+html[data-ui-theme="endfield"] .gt3d-win,
+html[data-ui-theme="endfield"] .gt3d-diag,
+html[data-ui-theme="endfield"] .gt3d-search-drop {
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.96);
+  color: #161616;
+  border: 2px solid #161616;
+  box-shadow: 4px 4px 0 rgba(22, 22, 22, 0.16);
+}
+html[data-ui-theme="endfield"] .gt3d-win.focused { border-color: #161616; box-shadow: 5px 5px 0 rgba(22, 22, 22, 0.28), 0 0 0 2px #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-map-head,
+html[data-ui-theme="endfield"] .gt3d-bag-head,
+html[data-ui-theme="endfield"] .gt3d-win-head,
+html[data-ui-theme="endfield"] .gt3d-diag-head {
+  background: #161616;
+  color: #ededed;
+  border-bottom: 2px solid #fffa00;
+}
+html[data-ui-theme="endfield"] .gt3d-map-head .gt3d-btn,
+html[data-ui-theme="endfield"] .gt3d-bag-head .gt3d-btn,
+html[data-ui-theme="endfield"] .gt3d-win-head .gt3d-btn,
+html[data-ui-theme="endfield"] .gt3d-diag-head .gt3d-btn {
+  background: #2b2b2b;
+  color: #ededed;
+  border-color: #555;
+}
+html[data-ui-theme="endfield"] .gt3d-win-head .gt3d-sub,
+html[data-ui-theme="endfield"] .gt3d-bag-head .gt3d-sub { color: #b8b8b0; }
+html[data-ui-theme="endfield"] .gt3d-bag-head strong,
+html[data-ui-theme="endfield"] .gt3d-diag-head strong,
+html[data-ui-theme="endfield"] .gt3d-win-title { color: #ffffff; }
+html[data-ui-theme="endfield"] .gt3d-diag-tabs { background: #f0f0ec; border-bottom-color: #d6d6d0; }
+html[data-ui-theme="endfield"] .gt3d-minimap { border-radius: 0; border-color: #161616; background: #f4f4f0; }
+
+html[data-ui-theme="endfield"] .gt3d-cell {
+  border-radius: 0;
+  background: #efefeb;
+  border-color: #c8c8c0;
+}
+html[data-ui-theme="endfield"] .gt3d-cell.filled { background: #e3e3dd; border-color: #96968e; }
+html[data-ui-theme="endfield"] .gt3d-cell.filled:hover { background: #fffce0; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-cell.search-hit { background: #fffa00 !important; border-color: #161616 !important; box-shadow: inset 0 0 0 1px #161616; }
+html[data-ui-theme="endfield"] .gt3d-meter { border-radius: 0; background: #e4e4de; border-color: #bdbdb6; }
+html[data-ui-theme="endfield"] .gt3d-fluid-row { border-radius: 0; background: #323438; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-badge { border-radius: 0; background: #161616; color: #fffa00; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-toast { border-radius: 0; background: #161616; color: #fff; border-color: #161616; border-left-color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-tag { border-radius: 0; background: rgba(22, 22, 22, 0.9); border-color: #161616; color: #ffffff; }
+html[data-ui-theme="endfield"] .gt3d-tag.named { border-color: #fffa00; color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-tag .tid { color: #c8c8c0; }
+html[data-ui-theme="endfield"] .gt3d-tip,
+html[data-ui-theme="endfield"] .gt3d-drag-ghost {
+  border-radius: 0;
+  background: #161616;
+  border: 2px solid #fffa00;
+  color: #f4f4f0;
+}
+html[data-ui-theme="endfield"] .gt3d-port-chip { border-radius: 0; background: #f0f0ec; color: #161616; border-color: #a8a8a0; }
+html[data-ui-theme="endfield"] .gt3d-port-chip:hover { background: #161616; color: #fffa00; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-diag-badge { background: #fffa00; color: #161616; border-radius: 0; }
 `;
   const MIN_ZOOM = 0.2;
   const MAX_ZOOM = 2.5;
@@ -3883,6 +4258,8 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
     showIdsBtnEl;
     bagEl;
     bagBtnEl;
+    themeBtnEl;
+    currentTheme = "classic";
     bagSearchEl;
     bagSearchBadgeEl;
     machineSearchEl;
@@ -3983,6 +4360,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         <button class="gt3d-btn" id="gt3d-btn-bag" title="打开/关闭随身背包抽屉（可拖到 3D 机器/箱子投放）">背包 <kbd>B</kbd></button>
         <button class="gt3d-btn" id="gt3d-btn-diag" title="打开工厂诊断面板（异常告警、高扇出枢纽、3D 管网状态）">诊断<span class="gt3d-diag-badge" id="gt3d-diag-badge"></span></button>
         <button class="gt3d-btn" id="gt3d-btn-boost2d" title="开关原版 2D 连接画布流畅加速">2D 加速：关</button>
+        <button class="gt3d-btn" id="gt3d-btn-theme" title="切换界面风格（经典 / AE / 终末地，实时同步原版设置与存档）">风格：经典</button>
         <button class="gt3d-btn" id="gt3d-btn-sync" title="强制重新同步 GTIdle 状态">同步</button>
         <button class="gt3d-btn danger" id="gt3d-btn-close">返回 2D <kbd>F9</kbd></button>
       </header>
@@ -4017,7 +4395,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
           <div class="gt3d-bag-head" id="gt3d-bag-head">
             <strong>随身背包</strong>
             <span class="gt3d-sub" id="gt3d-bag-usage" style="margin-right:auto">0 / 0</span>
-            <button class="gt3d-btn" id="gt3d-bag-qstack" title="将背包里与本维度箱子/抽屉同类的物品自动放回拥有该物品最多的箱子" style="padding:2px 7px;font-size:11px;border-color:#4b6b52;color:#b8f0c8">快速归仓</button>
+            <button class="gt3d-btn qstack" id="gt3d-bag-qstack" title="将背包里与本维度箱子/抽屉同类的物品自动放回拥有该物品最多的箱子" style="padding:2px 7px;font-size:11px">快速归仓</button>
             <button class="gt3d-btn" id="gt3d-bag-sort" style="padding:2px 7px;font-size:11px">整理</button>
             <button class="gt3d-btn" id="gt3d-bag-close" style="padding:2px 7px;font-size:11px">×</button>
           </div>
@@ -4095,6 +4473,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       this.boostTopBtnEl = shell.querySelector("#gt3d-btn-boost2d");
       this.bagEl = shell.querySelector("#gt3d-bag");
       this.bagBtnEl = shell.querySelector("#gt3d-btn-bag");
+      this.themeBtnEl = shell.querySelector("#gt3d-btn-theme");
       this.bagSearchEl = shell.querySelector("#gt3d-bag-search");
       this.bagSearchBadgeEl = shell.querySelector("#gt3d-bag-search-cnt");
       this.machineSearchEl = shell.querySelector("#gt3d-machine-search");
@@ -4105,6 +4484,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       this.rootEl.querySelector("#gt3d-btn-close").addEventListener("click", () => this.close());
       this.boostTopBtnEl.addEventListener("click", () => this.toggleBoost2D());
       this.bagBtnEl.addEventListener("click", () => this.toggleBag());
+      this.themeBtnEl.addEventListener("click", () => this.cycleUITheme());
       this.rootEl.querySelector("#gt3d-bag-close").addEventListener("click", () => this.toggleBag(false));
       this.rootEl.querySelector("#gt3d-bag-qstack").addEventListener("click", () => this.runQuickStack());
       this.rootEl.querySelector("#gt3d-bag-sort").addEventListener("click", () => {
@@ -4277,6 +4657,42 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       if (this.open) this.close();
       else await this.show();
     }
+    detectHostTheme() {
+      const raw = this.bridge.Game.state.settings?.uiTheme || document.documentElement.dataset.uiTheme || "classic";
+      return raw === "ae" || raw === "endfield" ? raw : "classic";
+    }
+    syncUITheme() {
+      const next = this.detectHostTheme();
+      if (document.documentElement.dataset.uiTheme !== next) {
+        document.documentElement.dataset.uiTheme = next;
+      }
+      const labels = { classic: "经典", ae: "AE", endfield: "终末地" };
+      this.themeBtnEl.textContent = `风格：${labels[next]}`;
+      if (next !== this.currentTheme) {
+        this.currentTheme = next;
+        if (this.renderer) {
+          this.renderer.setTheme(next);
+          this.needsRebuild = true;
+        }
+      } else if (this.renderer && this.renderer.theme !== next) {
+        this.renderer.setTheme(next);
+        this.needsRebuild = true;
+      }
+    }
+    cycleUITheme() {
+      const order = ["classic", "ae", "endfield"];
+      const cur = this.detectHostTheme();
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      const st = this.bridge.Game.state;
+      this.bridge.attempt(() => {
+        st.settings ??= {};
+        st.settings.uiTheme = next;
+        document.documentElement.dataset.uiTheme = next;
+      });
+      this.syncUITheme();
+      const labels = { classic: "经典深色", ae: "AE 灰紫终端", endfield: "终末地黑白工业风" };
+      this.toast(`已切换风格：${labels[next]}（已同步原版设置）`, "ok");
+    }
     syncLabelButtons() {
       this.showNamesBtnEl.classList.toggle("ov-active", this.showNames);
       this.showIdsBtnEl.classList.toggle("ov-active", this.showIds);
@@ -4307,6 +4723,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         this.renderer = new Renderer(this.canvasEl, this.hybridAtlas.atlas);
       }
       this.currentDim = this.bridge.ui?.dim || this.currentDim || "overworld";
+      this.syncUITheme();
       this.pullQueriesFrom2D();
       this.rebuildFromLive(true);
       await this.syncHostTextures();
@@ -4413,6 +4830,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
           }
         }
       }
+      this.syncUITheme();
       this.pullQueriesFrom2D();
       this.refreshHUD();
       this.refreshInspector(false);
@@ -5362,7 +5780,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
           <div class="gt3d-row" style="align-items:center">
             <span>编程电路</span>
             <span style="display:flex;gap:6px;align-items:center">
-              <input data-role="circuit" type="number" min="0" max="24" value="${rawNode.config.circuit}" style="width:64px;background:#0c1015;color:#eef3fa;border:1px solid #2b3644;border-radius:4px;padding:2px 6px" />
+              <input data-role="circuit" class="gt3d-num-input" type="number" min="0" max="24" value="${rawNode.config.circuit}" />
               <button type="button" class="gt3d-btn" data-role="circuit-apply" style="padding:2px 8px">应用</button>
             </span>
           </div>
@@ -6101,23 +6519,25 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       const ctx = this.minimapEl.getContext("2d");
       const { x0, y0, span } = this.mapBounds();
       const s = this.minimapEl.width / span;
-      ctx.fillStyle = "#080a0d";
+      const th = this.currentTheme;
+      const pal = th === "endfield" ? { bg: "#eaeae6", chunk: "#ffffff", border: "#c4c4bc", sel: "#161616", run: "#1c7c48", pow: "#0068a8", idle: "#c27b00", dim: "#d0d0c8", hit: "#161616", vp: "#161616" } : th === "ae" ? { bg: "#8a8fa6", chunk: "#b5bacd", border: "#6e738a", sel: "#ffffff", run: "#087f96", pow: "#4d5cc2", idle: "#8c6520", dim: "#7e839a", hit: "#00c4e8", vp: "#007d97" } : { bg: "#080a0d", chunk: "#1b2430", border: "#2b3746", sel: "#ffffff", run: "#4fc98a", pow: "#5aa0e0", idle: "#e0a13c", dim: "#2a3340", hit: "#ffe066", vp: "rgba(224,161,60,0.85)" };
+      ctx.fillStyle = pal.bg;
       ctx.fillRect(0, 0, this.minimapEl.width, this.minimapEl.height);
       for (const key of this.scene.state.chunks) {
         const [cx2, cy2] = key.split(",").map(Number);
-        ctx.fillStyle = "#1b2430";
+        ctx.fillStyle = pal.chunk;
         ctx.fillRect((cx2 * 16 - x0) * s, (cy2 * 16 - y0) * s, 16 * s, 16 * s);
-        ctx.strokeStyle = "#2b3746";
+        ctx.strokeStyle = pal.border;
         ctx.strokeRect((cx2 * 16 - x0) * s, (cy2 * 16 - y0) * s, 16 * s, 16 * s);
       }
       for (const m of this.scene.state.nodes) {
         const sp = this.scene.meta.get(m.id)?.spec ?? { w: 1, d: 1 };
         const sMatch = this.renderer.searchMatchIds;
-        ctx.fillStyle = m.id === this.selectedId ? "#ffffff" : sMatch ? sMatch.has(m.id) ? "#ffe066" : "#2a3340" : m.status === "running" ? "#4fc98a" : m.status === "no-power" ? "#5aa0e0" : "#e0a13c";
+        ctx.fillStyle = m.id === this.selectedId ? pal.sel : sMatch ? sMatch.has(m.id) ? pal.hit : pal.dim : m.status === "running" ? pal.run : m.status === "no-power" ? pal.pow : pal.idle;
         ctx.fillRect((m.x - x0) * s, (m.y - y0) * s, Math.max(2, sp.w * s), Math.max(2, sp.d * s));
       }
       const [cx, cy] = this.renderer.center;
-      ctx.strokeStyle = "rgba(224,161,60,0.85)";
+      ctx.strokeStyle = pal.vp;
       const half = span / (2 * this.renderer.zoom);
       ctx.strokeRect((cx - half / 2 - x0) * s, (cy - half / 2 - y0) * s, half * s, half * s);
     }

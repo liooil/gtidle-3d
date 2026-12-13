@@ -157,6 +157,7 @@ const PIPE_COLOR: Record<string, [number, number, number]> = {
 };
 
 export type OverlayMode = 'normal' | 'power' | 'fluid' | 'item';
+export type RenderTheme = 'classic' | 'ae' | 'endfield';
 
 /** 渲染器所需的最小场景描述（原生 Game 与 GTIdle 存档场景共用同一渲染管线） */
 export interface RenderVisual {
@@ -201,6 +202,7 @@ export class Renderer {
 
   mezzanine = false;
   overlay: OverlayMode = 'normal';
+  theme: RenderTheme = 'classic';
   highlightedWire: string | null = null;
   selectedId: string | null = null;
   /** 3D 搜索匹配高亮集合（非 null 时：命中建筑亮金高亮，未命中柔和压暗） */
@@ -235,9 +237,8 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
-    // 预烘焙一张 256×256 的 16×16 区块地砖纹理（含逐格明度微抖与区块分界线），
-    // 让每个区块只需 1 个 quad + 1 次纯纹理采样（零片元分支、零 sin/mod 开销）
-    this.chunkTex = this.bakeChunkTexture();
+    // 预烘焙一张 256×256 的 16×16 区块地砖纹理（支持 classic / ae / endfield 三套主题）
+    this.chunkTex = this.bakeChunkTexture('classic');
 
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
@@ -264,7 +265,26 @@ export class Renderer {
     return p;
   }
 
-  private bakeChunkTexture(): WebGLTexture {
+  /** 切换 3D 渲染主题（经典深灰 / AE2 灰紫终端 / 终末地黑白工业风），同步更新清屏色、区块地砖纹理与接触阴影 */
+  setTheme(next: RenderTheme): void {
+    if (this.theme === next) return;
+    this.theme = next;
+    const gl = this.gl;
+    if (next === 'ae') {
+      gl.clearColor(0.118, 0.125, 0.165, 1); // #1e202a 深 ME 灰紫
+    } else if (next === 'endfield') {
+      gl.clearColor(0.918, 0.918, 0.902, 1); // #eaeae6 终末地工程纸白
+    } else {
+      gl.clearColor(0.043, 0.051, 0.063, 1); // #0b0d10 经典工业深色
+    }
+    const oldTex = this.chunkTex;
+    this.chunkTex = this.bakeChunkTexture(next);
+    if (oldTex) gl.deleteTexture(oldTex);
+    this.groundSig = '';
+    this.shadowSig = '';
+  }
+
+  private bakeChunkTexture(theme: RenderTheme): WebGLTexture {
     const gl = this.gl;
     const c = document.createElement('canvas');
     c.width = 256;
@@ -272,46 +292,90 @@ export class Renderer {
     const ctx = c.getContext('2d')!;
     ctx.imageSmoothingEnabled = false;
 
-    const uv = this.atlas.uvOf('platform_tile');
-    const S = this.atlas.size;
-    const sx = Math.floor(uv[0] * S);
-    const sy = Math.floor(uv[1] * S);
-    const sw = Math.max(1, Math.round((uv[2] - uv[0]) * S));
-    const sh = Math.max(1, Math.round((uv[3] - uv[1]) * S));
+    if (theme === 'classic') {
+      const uv = this.atlas.uvOf('platform_tile');
+      const S = this.atlas.size;
+      const sx = Math.floor(uv[0] * S);
+      const sy = Math.floor(uv[1] * S);
+      const sw = Math.max(1, Math.round((uv[2] - uv[0]) * S));
+      const sh = Math.max(1, Math.round((uv[3] - uv[1]) * S));
 
-    // 先把单格 platform_tile 读出像素，按格烘焙明度微抖和区块分界线
-    const tileCanvas = document.createElement('canvas');
-    tileCanvas.width = 16;
-    tileCanvas.height = 16;
-    const tctx = tileCanvas.getContext('2d')!;
-    tctx.imageSmoothingEnabled = false;
-    tctx.drawImage(this.atlas.canvas, sx, sy, sw, sh, 0, 0, 16, 16);
-    const srcImg = tctx.getImageData(0, 0, 16, 16).data;
-    const dstImg = ctx.createImageData(256, 256);
-    const dst = dstImg.data;
+      const tileCanvas = document.createElement('canvas');
+      tileCanvas.width = 16;
+      tileCanvas.height = 16;
+      const tctx = tileCanvas.getContext('2d')!;
+      tctx.imageSmoothingEnabled = false;
+      tctx.drawImage(this.atlas.canvas, sx, sy, sw, sh, 0, 0, 16, 16);
+      const srcImg = tctx.getImageData(0, 0, 16, 16).data;
+      const dstImg = ctx.createImageData(256, 256);
+      const dst = dstImg.data;
 
-    for (let gx = 0; gx < 16; gx++) {
-      for (let gy = 0; gy < 16; gy++) {
-        const n = ((gx * 73856093) ^ (gy * 19349663)) & 255;
-        let shade = 0.92 + (n / 255) * 0.16;
-        let tr = 1, tg = 1, tb = 1;
-        if (gx === 0 || gy === 0) {
-          shade *= 1.35;
-          tr = 0.95; tg = 1.0; tb = 1.06;
-        }
-        for (let py = 0; py < 16; py++) {
-          for (let px = 0; px < 16; px++) {
-            const si = (py * 16 + px) * 4;
-            const di = ((gy * 16 + py) * 256 + (gx * 16 + px)) * 4;
-            dst[di] = Math.min(255, Math.round(srcImg[si] * tr * shade));
-            dst[di + 1] = Math.min(255, Math.round(srcImg[si + 1] * tg * shade));
-            dst[di + 2] = Math.min(255, Math.round(srcImg[si + 2] * tb * shade));
-            dst[di + 3] = 255;
+      for (let gx = 0; gx < 16; gx++) {
+        for (let gy = 0; gy < 16; gy++) {
+          const n = ((gx * 73856093) ^ (gy * 19349663)) & 255;
+          let shade = 0.92 + (n / 255) * 0.16;
+          let tr = 1, tg = 1, tb = 1;
+          if (gx === 0 || gy === 0) {
+            shade *= 1.35;
+            tr = 0.95; tg = 1.0; tb = 1.06;
+          }
+          for (let py = 0; py < 16; py++) {
+            for (let px = 0; px < 16; px++) {
+              const si = (py * 16 + px) * 4;
+              const di = ((gy * 16 + py) * 256 + (gx * 16 + px)) * 4;
+              dst[di] = Math.min(255, Math.round(srcImg[si] * tr * shade));
+              dst[di + 1] = Math.min(255, Math.round(srcImg[si + 1] * tg * shade));
+              dst[di + 2] = Math.min(255, Math.round(srcImg[si + 2] * tb * shade));
+              dst[di + 3] = 255;
+            }
           }
         }
       }
+      ctx.putImageData(dstImg, 0, 0);
+    } else if (theme === 'ae') {
+      // AE2 灰紫终端斜边网格板 + ME 青色区块界线
+      for (let gx = 0; gx < 16; gx++) {
+        for (let gy = 0; gy < 16; gy++) {
+          const ox = gx * 16, oy = gy * 16;
+          const n = (((gx * 73856093) ^ (gy * 19349663)) & 15) - 7;
+          const isBorder = gx === 0 || gy === 0;
+          const baseR = (isBorder ? 174 : 158) + n;
+          const baseG = (isBorder ? 190 : 162) + n;
+          const baseB = (isBorder ? 204 : 182) + n;
+          ctx.fillStyle = `rgb(${baseR},${baseG},${baseB})`;
+          ctx.fillRect(ox, oy, 16, 16);
+          // 经典 AE 凹凸像素边
+          ctx.fillStyle = isBorder ? '#32a9c2' : '#cfd3e2';
+          ctx.fillRect(ox, oy, 16, 1);
+          ctx.fillRect(ox, oy, 1, 16);
+          ctx.fillStyle = isBorder ? '#1d768c' : '#7a7f96';
+          ctx.fillRect(ox + 15, oy, 1, 16);
+          ctx.fillRect(ox, oy + 15, 16, 1);
+          // 格角小铆钉点
+          ctx.fillStyle = isBorder ? '#d6f7ff' : '#e4e7f2';
+          ctx.fillRect(ox + 2, oy + 2, 1, 1);
+        }
+      }
+    } else {
+      // 终末地（Endfield）高对比浅白工程网格底板 + 细工业点阵 + 炭黑区块界线
+      for (let gx = 0; gx < 16; gx++) {
+        for (let gy = 0; gy < 16; gy++) {
+          const ox = gx * 16, oy = gy * 16;
+          const n = (((gx * 73856093) ^ (gy * 19349663)) & 7) - 3;
+          const isBorder = gx === 0 || gy === 0;
+          const v = (isBorder ? 232 : 241) + n;
+          ctx.fillStyle = `rgb(${v},${v},${v - 2})`;
+          ctx.fillRect(ox, oy, 16, 16);
+          // 浅灰细网格线 & 区块深炭界线
+          ctx.fillStyle = isBorder ? '#9a9a94' : '#d8d8d3';
+          ctx.fillRect(ox, oy, 16, 1);
+          ctx.fillRect(ox, oy, 1, 16);
+          // 交叉点工程点阵标记
+          ctx.fillStyle = isBorder ? '#242424' : '#b2b2ab';
+          ctx.fillRect(ox, oy, 2, 2);
+        }
+      }
     }
-    ctx.putImageData(dstImg, 0, 0);
 
     const tex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -435,10 +499,14 @@ export class Renderer {
     this.quadCount += this.groundQuads;
 
     // ── 接触阴影（与地面解耦，移动机器不触发地面重建）──
-    const shSig = s.nodes.map(m => `${m.id}:${m.x},${m.y}`).join(';');
+    const shSig = this.theme + '|' + s.nodes.map(m => `${m.id}:${m.x},${m.y}`).join(';');
     if (shSig !== this.shadowSig || !this.shadows) {
       this.shadowSig = shSig;
       const shb = new MeshBuilder();
+      const shCol: [number, number, number] =
+        this.theme === 'endfield' ? [0.68, 0.68, 0.66]
+        : this.theme === 'ae' ? [0.42, 0.44, 0.52]
+        : [0.03, 0.035, 0.045];
       for (const m of s.nodes) {
         const def = resolveVisual(m);
         if (!def) continue;
@@ -446,7 +514,7 @@ export class Renderer {
         shb.quad(
           [m.x - pad, m.y - pad, 0.012], [m.x + def.w + pad, m.y - pad, 0.012],
           [m.x + def.w + pad, m.y + def.d + pad, 0.012], [m.x - pad, m.y + def.d + pad, 0.012],
-          this.atlas.uvOf('__white'), [0.03, 0.035, 0.045], 1.0,
+          this.atlas.uvOf('__white'), shCol, 1.0,
         );
       }
       this.shadows = this.upload(this.shadows, shb.data, shb.count);
@@ -590,11 +658,9 @@ export class Renderer {
     const pipeHalfOf = (medium: string): number =>
       medium === 'power' ? 0.085 : medium === 'fluid' ? 0.135 : 0.12;
 
-    const HIGHLIGHT_COLOR: Record<string, [number, number, number]> = {
-      item: [1.0, 0.84, 0.32],
-      fluid: [0.42, 0.9, 1.0],
-      power: [1.0, 0.48, 0.96],
-    };
+    const HIGHLIGHT_COLOR: Record<string, [number, number, number]> = this.theme === 'endfield'
+      ? { item: [0.92, 0.62, 0.04], fluid: [0.06, 0.58, 0.88], power: [0.78, 0.16, 0.72] }
+      : { item: [1.0, 0.84, 0.32], fluid: [0.42, 0.9, 1.0], power: [1.0, 0.48, 0.96] };
 
     const nodeById = new Map(s.nodes.map(n => [n.id, n]));
     const previewEndpoint = (m: SceneNode): { x: number; y: number; w: number; d: number; h: number } => {
