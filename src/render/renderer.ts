@@ -195,6 +195,16 @@ export interface TopMeter {
   color: [number, number, number];
 }
 
+export interface FloorZone {
+  id: string;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  color: [number, number, number];
+  selected: boolean;
+}
+
 /** 渲染器所需的最小场景描述（原生 Game 与 GTIdle 存档场景共用同一渲染管线） */
 export interface RenderVisual {
   w: number;
@@ -231,6 +241,8 @@ export class Renderer {
   private shadows: GLBuf | null = null;
   private shadowSig = '';
   private shadowQuads = 0;
+  private zoneFill: GLBuf | null = null;
+  private zoneBorder: GLBuf | null = null;
   private structures: GLBuf | null = null;
   private pipes: GLBuf | null = null;
   private highlightPipes: GLBuf | null = null;
@@ -247,10 +259,14 @@ export class Renderer {
   theme: RenderTheme = 'classic';
   highlightedWire: string | null = null;
   selectedId: string | null = null;
+  /** 多选/编组选中高亮集合（含所有成员时整组高亮并连带高亮关联管线） */
+  selectedIds: Set<string> = new Set();
+  /** 3D 地板工业分区框（GTIdle boardGroups 地坪标线） */
+  zones: FloorZone[] = [];
   /** 3D 搜索匹配高亮集合（非 null 时：命中建筑亮金高亮，未命中柔和压暗） */
   searchMatchIds: Set<string> | null = null;
-  /** 拖拽/移动机器时的实时 3D 预览状态（含机器虚影与简化连线预览） */
-  movePreview: { id: string; x: number; y: number; ok: boolean } | null = null;
+  /** 拖拽/移动单台或整组机器时的实时 3D 预览状态（含机器虚影与简化连线预览） */
+  movePreview: { id: string; x: number; y: number; ok: boolean; nodes?: { id: string; x: number; y: number }[] } | null = null;
   animFrame = 0;
   flowPhase = 0;
   zoom = 0.5;
@@ -564,14 +580,52 @@ export class Renderer {
     }
     this.quadCount += this.shadowQuads;
 
-    // ── 选中态关联拓扑：找出与选中机器直接相连的所有对端机器 ──
-    const focusId = this.movePreview?.id ?? this.selectedId;
+    // ── 3D 地板工业分区框（编组地坪填充 + 实线安全划线边框）──
+    const zfb = new MeshBuilder();
+    const zbb = new MeshBuilder();
+    const whiteUV = this.atlas.uvOf('__white');
+    for (const z of this.zones) {
+      const zF = 0.008;
+      const zB = 0.015;
+      const col = z.color;
+      const borderCol: [number, number, number] = z.selected
+        ? [Math.min(1, col[0] * 1.28 + 0.14), Math.min(1, col[1] * 1.28 + 0.14), Math.min(1, col[2] * 1.28 + 0.14)]
+        : col;
+      // 半透明地坪填充
+      zfb.quad([z.x0, z.y0, zF], [z.x1, z.y0, zF], [z.x1, z.y1, zF], [z.x0, z.y1, zF], whiteUV, col, 1.0);
+      // 四条工业地坪边框线
+      const bw = z.selected ? 0.14 : 0.09;
+      zbb.quad([z.x0, z.y0, zB], [z.x1, z.y0, zB], [z.x1, z.y0 + bw, zB], [z.x0, z.y0 + bw, zB], whiteUV, borderCol, 1.0);
+      zbb.quad([z.x0, z.y1 - bw, zB], [z.x1, z.y1 - bw, zB], [z.x1, z.y1, zB], [z.x0, z.y1, zB], whiteUV, borderCol, 1.0);
+      zbb.quad([z.x0, z.y0 + bw, zB], [z.x0 + bw, z.y0 + bw, zB], [z.x0 + bw, z.y1 - bw, zB], [z.x0, z.y1 - bw, zB], whiteUV, borderCol, 1.0);
+      zbb.quad([z.x1 - bw, z.y0 + bw, zB], [z.x1, z.y0 + bw, zB], [z.x1, z.y1 - bw, zB], [z.x1 - bw, z.y1 - bw, zB], whiteUV, borderCol, 1.0);
+    }
+    this.zoneFill = this.upload(this.zoneFill, zfb.data, zfb.count);
+    this.zoneBorder = this.upload(this.zoneBorder, zbb.data, zbb.count);
+    this.quadCount += (zfb.count + zbb.count) / 6;
+
+    // ── 选中态关联拓扑：支持单选、多选与整组拖拽，找出直接相连的对端机器 ──
+    const previewMap = new Map<string, { x: number; y: number }>();
+    if (this.movePreview) {
+      if (this.movePreview.nodes && this.movePreview.nodes.length > 0) {
+        for (const n of this.movePreview.nodes) previewMap.set(n.id, { x: n.x, y: n.y });
+      } else {
+        previewMap.set(this.movePreview.id, { x: this.movePreview.x, y: this.movePreview.y });
+      }
+    }
+    const focusSet = new Set<string>();
+    if (previewMap.size > 0) {
+      for (const id of previewMap.keys()) focusSet.add(id);
+    } else {
+      for (const id of this.selectedIds) focusSet.add(id);
+      if (this.selectedId) focusSet.add(this.selectedId);
+    }
     const connectedPeers = new Set<string>();
-    const hasSelection = !!focusId;
-    if (focusId) {
+    const hasSelection = focusSet.size > 0;
+    if (hasSelection) {
       for (const w of s.wires) {
-        if (w.a === focusId) connectedPeers.add(w.b);
-        else if (w.b === focusId) connectedPeers.add(w.a);
+        if (focusSet.has(w.a) && !focusSet.has(w.b)) connectedPeers.add(w.b);
+        else if (focusSet.has(w.b) && !focusSet.has(w.a)) connectedPeers.add(w.a);
       }
     }
 
@@ -591,22 +645,22 @@ export class Renderer {
         ghostB.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, [0.16, 0.2, 0.26], 0, rot);
         continue;
       }
-      // 如果当前机器正在拖拽移动，则在目标位置画 3D 半透明虚影，原位轻微压暗
-      if (this.movePreview && this.movePreview.id === m.id) {
-        const mp = this.movePreview;
-        const pTint: [number, number, number] = mp.ok ? [0.72, 1.18, 0.92] : [1.25, 0.45, 0.45];
+      // 如果当前机器正在拖拽移动（单机或整组），则在目标位置画 3D 半透明虚影，原位轻微压暗
+      const mpPos = previewMap.get(m.id);
+      if (mpPos && this.movePreview) {
+        const pTint: [number, number, number] = this.movePreview.ok ? [0.72, 1.18, 0.92] : [1.25, 0.45, 0.45];
         if (isMulti && def.coilKey && def.h >= 4 && this.atlas.has(def.coilKey)) {
-          ghostB.box(mp.x, mp.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, pTint, 0, 0);
-          ghostB.box(mp.x, mp.y, def.w, def.d, def.h - 2, def.coilKey, def.coilKey, def.coilKey, this.atlas, pTint, 1, 0);
-          ghostB.box(mp.x, mp.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, pTint, def.h - 1, 0);
+          ghostB.box(mpPos.x, mpPos.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, pTint, 0, 0);
+          ghostB.box(mpPos.x, mpPos.y, def.w, def.d, def.h - 2, def.coilKey, def.coilKey, def.coilKey, this.atlas, pTint, 1, 0);
+          ghostB.box(mpPos.x, mpPos.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, pTint, def.h - 1, 0);
         } else {
-          ghostB.box(mp.x, mp.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, pTint, 0, rot);
+          ghostB.box(mpPos.x, mpPos.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, pTint, 0, rot);
         }
       }
       let tint: [number, number, number] =
-        this.movePreview && this.movePreview.id === m.id
+        mpPos
           ? [0.48, 0.52, 0.58]
-          : m.id === this.selectedId
+          : focusSet.has(m.id)
             ? [1.26, 1.24, 1.05]
             : this.searchMatchIds
               ? (this.searchMatchIds.has(m.id) ? [1.34, 1.28, 0.88] : [0.42, 0.45, 0.52])
@@ -734,14 +788,15 @@ export class Renderer {
     const nodeById = new Map(s.nodes.map(n => [n.id, n]));
     const previewEndpoint = (m: SceneNode): { x: number; y: number; w: number; d: number; h: number } => {
       const def = resolveVisual(m) ?? { w: 1, d: 1, h: 1 };
-      if (this.movePreview && this.movePreview.id === m.id) {
-        return { x: this.movePreview.x, y: this.movePreview.y, w: def.w, d: def.d, h: def.h };
+      const mpPos = previewMap.get(m.id);
+      if (mpPos) {
+        return { x: mpPos.x, y: mpPos.y, w: def.w, d: def.d, h: def.h };
       }
       return { x: m.x, y: m.y, w: def.w, d: def.d, h: def.h };
     };
 
     for (const w of s.wires) {
-      const isPreviewWire = !!this.movePreview && (w.a === this.movePreview.id || w.b === this.movePreview.id);
+      const isPreviewWire = previewMap.size > 0 && (previewMap.has(w.a) || previewMap.has(w.b));
       let path = paths[w.id] ?? [];
       if (isPreviewWire) {
         const ma = nodeById.get(w.a), mb = nodeById.get(w.b);
@@ -760,7 +815,7 @@ export class Renderer {
 
       const isTripped = !!w.tripped;
       const isHoverWire = w.id === this.highlightedWire;
-      const isSelectedWire = hasSelection && (w.a === focusId || w.b === focusId);
+      const isSelectedWire = hasSelection && (focusSet.has(w.a) || focusSet.has(w.b));
       const isEmphasized = isHoverWire || isSelectedWire;
       const ovMatch = this.overlay === 'normal' || this.overlay === w.medium;
 
@@ -1109,6 +1164,20 @@ export class Renderer {
       gl.bindTexture(gl.TEXTURE_2D, this.chunkTex);
       if (this.ground) this.draw(this.ground);
       gl.bindTexture(gl.TEXTURE_2D, this.tex);
+      if (this.zoneFill && this.zoneFill.count > 0) {
+        gl.depthMask(false);
+        gl.uniform1f(this.uAlpha, this.theme === 'endfield' ? 0.16 : 0.14);
+        this.draw(this.zoneFill);
+        gl.uniform1f(this.uAlpha, 1);
+        gl.depthMask(true);
+      }
+      if (this.zoneBorder && this.zoneBorder.count > 0) {
+        gl.depthMask(false);
+        gl.uniform1f(this.uAlpha, 0.88);
+        this.draw(this.zoneBorder);
+        gl.uniform1f(this.uAlpha, 1);
+        gl.depthMask(true);
+      }
       if (this.shadows) this.draw(this.shadows);
       if (this.structures) this.draw(this.structures);
       if (this.decalTex && this.decals && this.decals.count > 0) {

@@ -96,6 +96,14 @@ export interface GtIdleBoardBounds {
   bottom: number;
 }
 
+export interface GtIdleBoardGroup {
+  id: string;
+  dim: string;
+  name: string;
+  color: string;
+  members: string[];
+}
+
 export interface GtIdleSave {
   version?: number;
   devices: GtIdleRawDevice[];
@@ -103,6 +111,7 @@ export interface GtIdleSave {
   edges: GtIdleRawEdge[];
   positions: Record<string, GtIdlePosition>;
   boardBounds?: Record<string, GtIdleBoardBounds>;
+  boardGroups?: GtIdleBoardGroup[];
   networks?: { id: string; name?: string; voltage?: string; devices?: string[] }[];
   [k: string]: unknown;
 }

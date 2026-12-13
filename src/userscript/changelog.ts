@@ -5,9 +5,18 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.9.6';
+export const PLUGIN_VERSION = '0.10.0';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.10.0',
+    date: '2026-12-13',
+    highlights: [
+      '完整接入 GTIdle 原生编组（boardGroups）：3D 地板绘制彩色工业分区框与实线安全标线，配可点击悬浮标牌、小地图分区色块与底栏「显示编组」开关',
+      '支持 Shift + 单击 / Shift + 拖拽矩形框选多台机器，右侧面板支持创建编组、改名换色、增减成员、解散、一键「全部启动 / 全部暂停」并高亮整组关联 3D 管线',
+      '支持整组 3D 拖拽移动预览与原子写回（复用原版 Game.createNodeMovePreview + Game.moveNodes），顶栏搜索框与空选态目录支持一键飞跃整条产线编组',
+    ],
+  },
   {
     version: '0.9.6',
     date: '2026-12-13',

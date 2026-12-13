@@ -383,6 +383,120 @@ export const USERSCRIPT_CSS = `
   font: 10px/1.2 ui-monospace, Consolas, monospace;
   color: #8cb2d8;
 }
+.gt3d-zone-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(12, 16, 23, 0.88);
+  border: 1.5px solid var(--zc, #65c7b6);
+  color: #edf3fc;
+  font: 600 11.5px/1.35 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+  transition: background 0.12s, box-shadow 0.12s;
+  will-change: transform;
+  z-index: 5;
+}
+.gt3d-zone-tag:hover {
+  background: rgba(24, 32, 44, 0.96);
+  box-shadow: 0 0 0 2px var(--zc, #65c7b6), 0 4px 12px rgba(0, 0, 0, 0.65);
+}
+.gt3d-zone-tag.selected {
+  background: var(--zc, #65c7b6);
+  color: #0b0f14;
+  text-shadow: none;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.7), 0 4px 14px rgba(0, 0, 0, 0.65);
+  z-index: 6;
+}
+.gt3d-zone-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--zc, #65c7b6);
+  flex: none;
+}
+.gt3d-zone-tag.selected .gt3d-zone-dot { background: #0b0f14; }
+.gt3d-zone-cnt { font: 600 10.5px ui-monospace, Consolas, monospace; opacity: 0.78; }
+.gt3d-marquee {
+  position: absolute;
+  display: none;
+  pointer-events: none;
+  z-index: 15;
+  border: 1.5px dashed #ffd166;
+  background: rgba(224, 161, 60, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.gt3d-marquee.open { display: block; }
+.gt3d-group-form {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 6px 0;
+  padding: 8px;
+  border-radius: 5px;
+  background: #0e131a;
+  border: 1px solid #263140;
+}
+.gt3d-group-form-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.gt3d-group-form input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  background: #0a0e13;
+  color: #eef4fc;
+  border: 1px solid #3c4d62;
+  border-radius: 4px;
+  padding: 4px 7px;
+  font: 12px/1.3 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  outline: none;
+}
+.gt3d-group-form input[type="text"]:focus { border-color: #e0a13c; }
+.gt3d-group-form input[type="color"] {
+  width: 30px;
+  height: 26px;
+  padding: 1px;
+  border: 1px solid #3c4d62;
+  border-radius: 4px;
+  background: #0a0e13;
+  cursor: pointer;
+}
+.gt3d-color-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.gt3d-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+  padding: 0;
+}
+.gt3d-swatch.active { border-color: #fff; box-shadow: 0 0 0 1.5px #e0a13c; }
+.gt3d-group-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--zc, #65c7b6);
+  background: rgba(20, 28, 38, 0.85);
+  color: #edf3fc;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.gt3d-group-chip:hover { filter: brightness(1.18); }
 .gt3d-badge {
   position: absolute;
   left: 50%;
@@ -1030,6 +1144,12 @@ html[data-ui-theme="ae"] .gt3d-recipe-pill { border-radius: 0; background: #a7ad
 html[data-ui-theme="ae"] .gt3d-recipe-arrow { color: #05677c; }
 html[data-ui-theme="ae"] .gt3d-ritem { border-radius: 0; background: #a8acbf; border-color: #dce0ee; box-shadow: inset 2px 2px #7a7e95, inset -2px -2px #e9ebf5; }
 html[data-ui-theme="ae"] .gt3d-ritem:hover { background: #c1c7da; border-color: #087f96; }
+html[data-ui-theme="ae"] .gt3d-zone-tag { border-radius: 0; background: rgba(198, 200, 211, 0.94); color: #1c2235; border-width: 2px; box-shadow: inset 1px 1px #eceef8, 0 3px 8px rgba(0,0,0,0.35); }
+html[data-ui-theme="ae"] .gt3d-zone-tag.selected { background: var(--zc, #087f96); color: #ffffff; }
+html[data-ui-theme="ae"] .gt3d-marquee { border-color: #008ca7; background: rgba(37, 163, 189, 0.22); }
+html[data-ui-theme="ae"] .gt3d-group-form { border-radius: 0; background: #b7bdce; border-color: #7d839b; }
+html[data-ui-theme="ae"] .gt3d-group-form input[type="text"] { border-radius: 0; background: #9299b0; color: #1c2235; border-color: #62697f; }
+html[data-ui-theme="ae"] .gt3d-group-chip { border-radius: 0; background: #b7bdce; color: #1c2235; }
 
 /* ═══════════════════════════════════════════════════════════
    终末地（Endfield 黑白工业 + 明黄信号色）主题适配
@@ -1219,4 +1339,10 @@ html[data-ui-theme="endfield"] .gt3d-recipe-pill { border-radius: 0; background:
 html[data-ui-theme="endfield"] .gt3d-recipe-arrow { color: #161616; }
 html[data-ui-theme="endfield"] .gt3d-ritem { border-radius: 0; background: #e6e6e0; border-color: #9e9e96; }
 html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-zone-tag { border-radius: 0; background: rgba(22, 22, 22, 0.92); color: #ffffff; border-width: 2px; box-shadow: 2px 2px 0 rgba(22,22,22,0.28); }
+html[data-ui-theme="endfield"] .gt3d-zone-tag.selected { background: #fffa00; color: #161616; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-marquee { border-color: #161616; background: rgba(255, 250, 0, 0.26); }
+html[data-ui-theme="endfield"] .gt3d-group-form { border-radius: 0; background: #f4f4f0; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-group-form input[type="text"] { border-radius: 0; background: #ffffff; color: #161616; border-color: #9e9e98; }
+html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: #161616; color: #ffffff; }
 `;

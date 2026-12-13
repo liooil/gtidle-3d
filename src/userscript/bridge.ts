@@ -1,4 +1,4 @@
-import { cellToPx, type GtIdleBoardBounds, type GtIdleSave } from '../gtidle/importer';
+import { CELL_PX_X, CELL_PX_Y, cellToPx, type GtIdleBoardBounds, type GtIdleBoardGroup, type GtIdleSave } from '../gtidle/importer';
 
 export interface StorageCell {
   item: string;
@@ -52,6 +52,11 @@ export interface GtIdleLiveBridge {
     save: () => unknown;
     setDimension?: (dim: string) => void;
     moveNode?: (id: string, x: number, y: number) => { x: number; y: number; w: number; h: number };
+    moveNodes?: (ids: string[], dx: number, dy: number, preview?: boolean) => unknown;
+    createNodeMovePreview?: (ids: string[]) => (dx: number, dy: number) => unknown;
+    createBoardGroup?: (ids: string[], name: string, color?: string) => GtIdleBoardGroup;
+    editBoardGroup?: (id: string, name: string, color: string) => void;
+    removeBoardGroup?: (id: string) => void;
     boardBounds?: (dim?: string) => GtIdleBoardBounds | null | undefined;
     dimensions?: () => { id: string; name: string }[];
     energyCapacity?: (d: unknown) => number;
@@ -485,4 +490,248 @@ export function liveTogglePause(bridge: GtIdleLiveBridge, deviceId: string): boo
   if (!dev) return false;
   bridge.attempt(() => { dev.paused = !dev.paused; });
   return !!dev.paused;
+}
+
+/** 批量设置多台设备的暂停/启动状态（走单次 attempt + Game.save） */
+export function liveSetBatchPaused(
+  bridge: GtIdleLiveBridge,
+  ids: string[],
+  paused: boolean,
+): { ok: boolean; changed: number; totalDevices: number } {
+  const idSet = new Set(ids);
+  const devs = bridge.Game.state.devices.filter(d => idSet.has(d.id));
+  if (!devs.length) return { ok: false, changed: 0, totalDevices: 0 };
+  let changed = 0;
+  bridge.attempt(() => {
+    for (const d of devs) {
+      if (!!d.paused !== paused) {
+        d.paused = paused;
+        changed++;
+      }
+    }
+  });
+  return { ok: true, changed, totalDevices: devs.length };
+}
+
+/** 读取当前维度的所有原版编组 */
+export function getLiveBoardGroups(bridge: GtIdleLiveBridge, dim: string): GtIdleBoardGroup[] {
+  return (bridge.Game.state.boardGroups ?? []).filter(g => g && g.dim === dim && Array.isArray(g.members) && g.members.length > 0);
+}
+
+/** 查找包含指定节点的编组 */
+export function findLiveBoardGroupOf(bridge: GtIdleLiveBridge, dim: string, nodeId: string): GtIdleBoardGroup | null {
+  return getLiveBoardGroups(bridge, dim).find(g => g.members.includes(nodeId)) ?? null;
+}
+
+/** 创建 GTIdle 原生编组（调用 Game.createBoardGroup 并自动保存） */
+export function liveCreateBoardGroup(
+  bridge: GtIdleLiveBridge,
+  dim: string,
+  ids: string[],
+  name: string,
+  color = '#65c7b6',
+): { ok: boolean; group?: GtIdleBoardGroup; msg?: string } {
+  if (typeof bridge.Game.createBoardGroup !== 'function') {
+    return { ok: false, msg: '当前 GTIdle 版本未暴露 Game.createBoardGroup 接口' };
+  }
+  if (bridge.ui.dim !== dim) bridge.ui.dim = dim;
+  bridge.Game.setDimension?.(dim);
+  let errMsg = '';
+  let failed = false;
+  let created: GtIdleBoardGroup | undefined;
+  try {
+    const res = bridge.attempt(() => {
+      try {
+        created = bridge.Game.createBoardGroup!(ids, name, color);
+        return created;
+      } catch (e) {
+        failed = true;
+        errMsg = e instanceof Error ? e.message : String(e);
+        throw e;
+      }
+    });
+    if (failed || res === false || !created) return { ok: false, msg: errMsg || '创建编组失败' };
+    return { ok: true, group: created };
+  } catch (e) {
+    return { ok: false, msg: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** 编辑编组名称与颜色（调用原版 Game.editBoardGroup） */
+export function liveEditBoardGroup(
+  bridge: GtIdleLiveBridge,
+  dim: string,
+  groupId: string,
+  name: string,
+  color: string,
+): { ok: boolean; msg?: string } {
+  if (typeof bridge.Game.editBoardGroup !== 'function') {
+    return { ok: false, msg: '当前 GTIdle 版本未暴露 Game.editBoardGroup 接口' };
+  }
+  if (bridge.ui.dim !== dim) bridge.ui.dim = dim;
+  bridge.Game.setDimension?.(dim);
+  let errMsg = '';
+  let failed = false;
+  try {
+    const res = bridge.attempt(() => {
+      try {
+        bridge.Game.editBoardGroup!(groupId, name, color);
+      } catch (e) {
+        failed = true;
+        errMsg = e instanceof Error ? e.message : String(e);
+        throw e;
+      }
+    });
+    if (failed || res === false) return { ok: false, msg: errMsg || '修改编组失败' };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, msg: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** 解散编组（调用原版 Game.removeBoardGroup） */
+export function liveRemoveBoardGroup(
+  bridge: GtIdleLiveBridge,
+  dim: string,
+  groupId: string,
+): { ok: boolean; msg?: string } {
+  if (typeof bridge.Game.removeBoardGroup !== 'function') {
+    return { ok: false, msg: '当前 GTIdle 版本未暴露 Game.removeBoardGroup 接口' };
+  }
+  if (bridge.ui.dim !== dim) bridge.ui.dim = dim;
+  bridge.Game.setDimension?.(dim);
+  try {
+    bridge.attempt(() => { bridge.Game.removeBoardGroup!(groupId); });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, msg: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** 原子替换编组成员列表（若成员 < 2 则解散；内部先拆后建并保留原名称与颜色，失败时原样回滚） */
+export function liveUpdateBoardGroupMembers(
+  bridge: GtIdleLiveBridge,
+  dim: string,
+  groupId: string,
+  nextMembers: string[],
+): { ok: boolean; group?: GtIdleBoardGroup; dissolved?: boolean; msg?: string } {
+  const cur = getLiveBoardGroups(bridge, dim).find(g => g.id === groupId);
+  if (!cur) return { ok: false, msg: '编组不存在' };
+  const unique = [...new Set(nextMembers)];
+  if (unique.length < 2) {
+    const r = liveRemoveBoardGroup(bridge, dim, groupId);
+    return r.ok ? { ok: true, dissolved: true } : r;
+  }
+  if (typeof bridge.Game.removeBoardGroup !== 'function' || typeof bridge.Game.createBoardGroup !== 'function') {
+    return { ok: false, msg: '当前 GTIdle 版本不支持修改编组成员' };
+  }
+  if (bridge.ui.dim !== dim) bridge.ui.dim = dim;
+  bridge.Game.setDimension?.(dim);
+  const backup = { name: cur.name, color: cur.color, members: [...cur.members] };
+  let created: GtIdleBoardGroup | undefined;
+  let errMsg = '';
+  let failed = false;
+  try {
+    const res = bridge.attempt(() => {
+      try {
+        bridge.Game.removeBoardGroup!(groupId);
+        created = bridge.Game.createBoardGroup!(unique, backup.name, backup.color);
+        return created;
+      } catch (e) {
+        // 失败时恢复原编组
+        try { bridge.Game.createBoardGroup!(backup.members, backup.name, backup.color); } catch {}
+        failed = true;
+        errMsg = e instanceof Error ? e.message : String(e);
+        throw e;
+      }
+    });
+    if (failed || res === false || !created) return { ok: false, msg: errMsg || '更新编组成员失败' };
+    return { ok: true, group: created };
+  } catch (e) {
+    return { ok: false, msg: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** 校验整组节点平移 (dgx, dgy) 格在原版 2D 中是否全部合法（不重叠、不出界） */
+export function canMoveLiveNodes(
+  bridge: GtIdleLiveBridge,
+  dim: string,
+  ids: string[],
+  dgx: number,
+  dgy: number,
+): { ok: boolean; reason?: string } {
+  if (!ids.length) return { ok: false, reason: '未选中任何节点' };
+  if (dgx === 0 && dgy === 0) return { ok: true };
+  const dx = Math.round(dgx) * CELL_PX_X;
+  const dy = Math.round(dgy) * CELL_PX_Y;
+  if (typeof bridge.Game.createNodeMovePreview === 'function') {
+    if (bridge.ui.dim !== dim) bridge.ui.dim = dim;
+    bridge.Game.setDimension?.(dim);
+    try {
+      const preview = bridge.Game.createNodeMovePreview(ids);
+      preview(dx, dy);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, reason: e instanceof Error ? e.message : String(e) };
+    }
+  }
+  // 回退手工校验（不含组内互撞）
+  const positions = bridge.Game.state.positions || {};
+  const prefix = `connection:${dim}:`;
+  const idSet = new Set(ids);
+  const bounds = bridge.Game.boardBounds?.(dim) ?? bridge.Game.state.boardBounds?.[dim];
+  for (const id of ids) {
+    const cur = positions[prefix + id];
+    if (!cur) return { ok: false, reason: '存在未挂载在 2D 连接画布的容器' };
+    const tx = cur.x + dx, ty = cur.y + dy, w = cur.w || 240, h = cur.h || 520;
+    if (bounds && (tx < bounds.left || ty < bounds.top || tx + w > bounds.right || ty + h > bounds.bottom)) {
+      return { ok: false, reason: '超出 2D 网格边界，请先在 2D 画布扩张边缘' };
+    }
+    for (const [k, p] of Object.entries(positions)) {
+      if (!k.startsWith(prefix) || !p) continue;
+      const oid = k.slice(prefix.length);
+      if (idSet.has(oid)) continue;
+      const ow = p.w || 240, oh = p.h || 520;
+      if (tx < p.x + ow && tx + w > p.x && ty < p.y + oh && ty + h > p.y) {
+        return { ok: false, reason: '在 2D 画布上会与组外卡片重叠' };
+      }
+    }
+  }
+  return { ok: true };
+}
+
+/** 原子整组平移写回 GTIdle 原生 2D 坐标（直接调用 Game.moveNodes） */
+export function liveMoveNodes(
+  bridge: GtIdleLiveBridge,
+  dim: string,
+  ids: string[],
+  dgx: number,
+  dgy: number,
+): { ok: boolean; msg?: string } {
+  if (ids.length === 0) return { ok: false, msg: '未选中任何节点' };
+  if (dgx === 0 && dgy === 0) return { ok: true };
+  if (typeof bridge.Game.moveNodes !== 'function') {
+    return { ok: false, msg: '当前 GTIdle 版本未暴露 Game.moveNodes 接口' };
+  }
+  if (bridge.ui.dim !== dim) bridge.ui.dim = dim;
+  bridge.Game.setDimension?.(dim);
+  const dx = Math.round(dgx) * CELL_PX_X;
+  const dy = Math.round(dgy) * CELL_PX_Y;
+  let errMsg = '';
+  let failed = false;
+  try {
+    const res = bridge.attempt(() => {
+      try {
+        return bridge.Game.moveNodes!(ids, dx, dy);
+      } catch (e) {
+        failed = true;
+        errMsg = e instanceof Error ? e.message : String(e);
+        throw e;
+      }
+    });
+    if (failed || res === false) return { ok: false, msg: errMsg || '整组移动失败（与组外卡片重叠或超出边界）' };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, msg: e instanceof Error ? e.message : String(e) };
+  }
 }
