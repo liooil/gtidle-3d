@@ -45,6 +45,9 @@ const WHEEL_STEP = 1.15;
 const BTN_STEP = 1.25;
 const SHOW_NAMES_KEY = 'gtidle3d.showNames.v1';
 const SHOW_IDS_KEY = 'gtidle3d.showIds.v1';
+const MINIMAP_COLLAPSED_KEY = 'gtidle3d.minimapCollapsed.v1';
+
+type DiagTab = 'issues' | 'hubs' | 'network';
 export class GtIdle3DWidget {
   private hybridAtlas: HybridAtlasManager | null = null;
   private renderer: Renderer | null = null;
@@ -61,9 +64,14 @@ export class GtIdle3DWidget {
   private canvasEl!: HTMLCanvasElement;
   private minimapEl!: HTMLCanvasElement;
   private inspectorEl!: HTMLElement;
-  private hubsEl!: HTMLElement;
+  private mapCardEl!: HTMLElement;
+  private mapToggleEl!: HTMLButtonElement;
   private statPowerEl!: HTMLElement;
-  private statMetaEl!: HTMLElement;
+  private searchDropEl!: HTMLElement;
+  private diagEl!: HTMLElement;
+  private diagBtnEl!: HTMLButtonElement;
+  private diagBadgeEl!: HTMLElement;
+  private diagBodyEl!: HTMLElement;
   private badgeEl!: HTMLElement;
   private labelsEl!: HTMLElement;
   private toastsEl!: HTMLElement;
@@ -81,8 +89,12 @@ export class GtIdle3DWidget {
 
   open = false;
   bagOpen = false;
+  diagOpen = false;
+  diagTab: DiagTab = 'issues';
+  minimapCollapsed = false;
   showNames = true;
   showIds = false;
+  private lastDiagSig = '';
   private lastBagSig = '';
   private lastItemQuery = '';
   private lastMachineQuery = '';
@@ -115,7 +127,6 @@ export class GtIdle3DWidget {
   private lastSync = 0;
   private lastTopologySig = '';
   private lastInspectorSig = '';
-  private lastHubsSig = '';
   private modalBuiltForId: string | null = null;
   private lastModalItemsSig = '';
   private raf = 0;
@@ -130,6 +141,7 @@ export class GtIdle3DWidget {
     this.boost2d = new Board2DBooster(bridge);
     this.showNames = localStorage.getItem(SHOW_NAMES_KEY) !== '0';
     this.showIds = localStorage.getItem(SHOW_IDS_KEY) === '1';
+    this.minimapCollapsed = localStorage.getItem(MINIMAP_COLLAPSED_KEY) === '1';
     this.mountStyles();
     this.mountDOM();
     this.bindEvents();
@@ -189,33 +201,47 @@ export class GtIdle3DWidget {
     shell.id = 'gt3d-shell';
     shell.innerHTML = `
       <header class="gt3d-top">
-        <div class="gt3d-brand">GT<span>IDLE</span> 3D <em>OVERLAY</em></div>
+        <div class="gt3d-brand">GT<span>IDLE</span> 3D</div>
         <div class="gt3d-stat" id="gt3d-stat-power">加载中…</div>
-        <div class="gt3d-stat" id="gt3d-stat-meta">—</div>
+        <div class="gt3d-top-search" id="gt3d-top-search">
+          <input type="search" class="gt3d-search" id="gt3d-machine-search" placeholder="搜机器 / 命名 / ID（与2D同步）" />
+          <span class="gt3d-search-badge" id="gt3d-machine-search-cnt"></span>
+          <div class="gt3d-search-drop" id="gt3d-search-drop"></div>
+        </div>
         <div class="gt3d-spacer"></div>
         <button class="gt3d-btn" id="gt3d-btn-bag" title="打开/关闭随身背包抽屉（可拖到 3D 机器/箱子投放）">背包 <kbd>B</kbd></button>
+        <button class="gt3d-btn" id="gt3d-btn-diag" title="打开工厂诊断面板（异常告警、高扇出枢纽、3D 管网状态）">诊断<span class="gt3d-diag-badge" id="gt3d-diag-badge"></span></button>
         <button class="gt3d-btn" id="gt3d-btn-boost2d" title="开关原版 2D 连接画布流畅加速">2D 加速：关</button>
         <button class="gt3d-btn" id="gt3d-btn-sync" title="强制重新同步 GTIdle 状态">同步</button>
         <button class="gt3d-btn danger" id="gt3d-btn-close">返回 2D <kbd>F9</kbd></button>
       </header>
 
-      <aside class="gt3d-left">
-        <div class="gt3d-title">区块小地图</div>
-        <canvas class="gt3d-minimap" id="gt3d-minimap" width="210" height="210"></canvas>
-        <div class="gt3d-hint">拖拽平移 · 滚轮缩放 · 双击开双栏搬运窗 · B 键背包 · U 键夹层</div>
-        <div class="gt3d-title">机器搜索（与 2D 同步）</div>
-        <div class="gt3d-search-wrap" style="margin-bottom:8px">
-          <input type="search" class="gt3d-search" id="gt3d-machine-search" placeholder="搜机器名 / 自定义名 / ID / 拼音…" />
-          <span class="gt3d-search-badge" id="gt3d-machine-search-cnt"></span>
-        </div>
-        <div class="gt3d-title" id="gt3d-hubs-title">高扇出枢纽 / 异常</div>
-        <div class="gt3d-list" id="gt3d-hubs"></div>
-      </aside>
-
       <main class="gt3d-stage">
         <canvas class="gt3d-gl" id="gt3d-gl"></canvas>
         <div class="gt3d-labels" id="gt3d-labels"></div>
+        <div class="gt3d-map-card ${this.minimapCollapsed ? 'collapsed' : ''}" id="gt3d-map-card">
+          <div class="gt3d-map-head">
+            <span>区块小地图</span>
+            <button type="button" class="gt3d-btn" id="gt3d-map-toggle" style="padding:1px 6px;font-size:11px">${this.minimapCollapsed ? '展开' : '收起'}</button>
+          </div>
+          <div class="gt3d-map-body">
+            <canvas class="gt3d-minimap" id="gt3d-minimap" width="170" height="170"></canvas>
+            <div class="gt3d-hint" style="margin:4px 0 0;font-size:10.5px">双击搬运 · B 背包 · U 夹层</div>
+          </div>
+        </div>
         <div class="gt3d-badge" id="gt3d-badge">选择模式</div>
+        <aside class="gt3d-diag" id="gt3d-diag">
+          <div class="gt3d-diag-head">
+            <strong>工厂诊断</strong>
+            <button type="button" class="gt3d-btn" id="gt3d-diag-close" style="padding:2px 7px;font-size:11px">×</button>
+          </div>
+          <div class="gt3d-diag-tabs">
+            <button type="button" class="gt3d-btn active" data-gt3d-dtab="issues">异常告警</button>
+            <button type="button" class="gt3d-btn" data-gt3d-dtab="hubs">高扇出枢纽</button>
+            <button type="button" class="gt3d-btn" data-gt3d-dtab="network">3D 管网</button>
+          </div>
+          <div class="gt3d-diag-body" id="gt3d-diag-body"></div>
+        </aside>
         <aside class="gt3d-bag" id="gt3d-bag">
           <div class="gt3d-bag-head" id="gt3d-bag-head">
             <strong>随身背包</strong>
@@ -280,9 +306,14 @@ export class GtIdle3DWidget {
     this.canvasEl = shell.querySelector('#gt3d-gl')!;
     this.minimapEl = shell.querySelector('#gt3d-minimap')!;
     this.inspectorEl = shell.querySelector('#gt3d-inspector')!;
-    this.hubsEl = shell.querySelector('#gt3d-hubs')!;
+    this.mapCardEl = shell.querySelector('#gt3d-map-card')!;
+    this.mapToggleEl = shell.querySelector('#gt3d-map-toggle')!;
     this.statPowerEl = shell.querySelector('#gt3d-stat-power')!;
-    this.statMetaEl = shell.querySelector('#gt3d-stat-meta')!;
+    this.searchDropEl = shell.querySelector('#gt3d-search-drop')!;
+    this.diagEl = shell.querySelector('#gt3d-diag')!;
+    this.diagBtnEl = shell.querySelector('#gt3d-btn-diag')!;
+    this.diagBadgeEl = shell.querySelector('#gt3d-diag-badge')!;
+    this.diagBodyEl = shell.querySelector('#gt3d-diag-body')!;
     this.badgeEl = shell.querySelector('#gt3d-badge')!;
     this.labelsEl = shell.querySelector('#gt3d-labels')!;
     this.toastsEl = shell.querySelector('#gt3d-toasts')!;
@@ -333,11 +364,36 @@ export class GtIdle3DWidget {
       this.lastItemQuery = q;
       this.applySyncedSearches(true);
     });
+    this.mapToggleEl.addEventListener('click', () => {
+      this.minimapCollapsed = !this.minimapCollapsed;
+      this.mapCardEl.classList.toggle('collapsed', this.minimapCollapsed);
+      this.mapToggleEl.textContent = this.minimapCollapsed ? '展开' : '收起';
+      try { localStorage.setItem(MINIMAP_COLLAPSED_KEY, this.minimapCollapsed ? '1' : '0'); } catch {}
+    });
+    this.diagBtnEl.addEventListener('click', () => this.toggleDiag());
+    this.rootEl.querySelector('#gt3d-diag-close')!.addEventListener('click', () => this.toggleDiag(false));
+    this.rootEl.querySelectorAll<HTMLButtonElement>('[data-gt3d-dtab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.diagTab = btn.dataset.gt3dDtab as DiagTab;
+        this.rootEl.querySelectorAll<HTMLButtonElement>('[data-gt3d-dtab]').forEach(b => b.classList.toggle('active', b === btn));
+        this.lastDiagSig = '';
+        this.refreshDiagnostics(true);
+      });
+    });
     this.machineSearchEl.addEventListener('input', () => {
       const q = this.machineSearchEl.value;
       this.bridge.ui.factoryQuery = q;
       this.lastMachineQuery = q;
       this.applySyncedSearches(true);
+      this.renderSearchDropdown(!!q.trim());
+    });
+    this.machineSearchEl.addEventListener('focus', () => {
+      if (this.machineSearchEl.value.trim()) this.renderSearchDropdown(true);
+    });
+    this.rootEl.addEventListener('pointerdown', e => {
+      if (!(e.target as HTMLElement | null)?.closest('#gt3d-top-search')) {
+        this.searchDropEl.classList.remove('open');
+      }
     });
     this.bindItemTransferEvents();
     this.showNamesBtnEl.addEventListener('click', () => {
@@ -428,6 +484,8 @@ export class GtIdle3DWidget {
       } else if (e.key === 'Escape') {
         if (this.modalNodeId) {
           this.closeNodeModal();
+        } else if (this.diagOpen) {
+          this.toggleDiag(false);
         } else if (this.movingId || this.dragMove || this.wireSourceId) {
           this.movingId = null;
           this.dragMove = null;
@@ -674,7 +732,7 @@ export class GtIdle3DWidget {
         }
         this.renderer.render();
         this.updateMapLabels();
-        this.drawMinimap();
+        if (!this.minimapCollapsed) this.drawMinimap();
       }
     };
     this.raf = requestAnimationFrame(tick);
@@ -1115,7 +1173,6 @@ export class GtIdle3DWidget {
       this.needsRebuild = true;
     }
 
-    this.lastHubsSig = '';
     this.refreshHUD();
     if (refreshGrids) {
       this.lastBagSig = '';
@@ -1783,65 +1840,192 @@ export class GtIdle3DWidget {
     });
   }
 
+  private toggleDiag(force?: boolean): void {
+    this.diagOpen = force !== undefined ? force : !this.diagOpen;
+    this.diagEl.classList.toggle('open', this.diagOpen);
+    this.diagBtnEl.classList.toggle('active', this.diagOpen);
+    if (this.diagOpen) {
+      this.lastDiagSig = '';
+      this.refreshDiagnostics(true);
+    }
+  }
+
+  private flyToNode(id: string): void {
+    if (!this.scene || !this.renderer) return;
+    const m = this.scene.state.nodes.find(x => x.id === id);
+    if (!m) return;
+    const sp = this.scene.meta.get(m.id)?.spec ?? { w: 1, d: 1 };
+    this.selectedId = m.id;
+    this.renderer.center = [m.x + sp.w / 2, m.y + sp.d / 2];
+    this.renderer.updateCamera();
+    this.refreshInspector(true);
+    this.needsRebuild = true;
+  }
+
+  private renderSearchDropdown(open: boolean): void {
+    if (!open || !this.scene) {
+      this.searchDropEl.classList.remove('open');
+      return;
+    }
+    const fq = this.lastMachineQuery.trim();
+    if (!fq) {
+      this.searchDropEl.classList.remove('open');
+      return;
+    }
+    const sc = this.scene;
+    const matches = sc.state.nodes.filter(n => {
+      const nm = sc.meta.get(n.id);
+      return nm ? matchesNodeQuery(this.bridge, nm, fq) : false;
+    }).slice(0, 24);
+
+    this.searchDropEl.innerHTML = matches.length
+      ? matches.map(m => {
+          const nm = sc.meta.get(m.id)!;
+          const base = this.itemLabel(nm.gtType) || nm.spec.name;
+          const disp = nm.customLabel ? `${nm.customLabel} (${base})` : base;
+          const warn = m.status === 'no-power' || m.status === 'output-full' || m.status === 'no-input';
+          return `<div class="gt3d-item ${warn ? 'warn' : ''}" data-sdrop="${m.id}">
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${this.esc(disp)}</span>
+            <span class="cnt">${this.esc(m.id)}</span>
+          </div>`;
+        }).join('')
+      : '<div class="gt3d-hint" style="margin:4px">当前维度无匹配机器</div>';
+
+    this.searchDropEl.querySelectorAll<HTMLElement>('[data-sdrop]').forEach(el => {
+      el.addEventListener('click', () => {
+        this.flyToNode(el.dataset.sdrop!);
+        this.searchDropEl.classList.remove('open');
+      });
+    });
+    this.searchDropEl.classList.add('open');
+  }
+
   private refreshHUD(): void {
     if (!this.scene) return;
     const sc = this.scene;
-    const rm = this.routeMetrics;
     const dimLabel = sc.dims.find(d => d.id === sc.dim)?.label ?? sc.dim;
-    this.statPowerEl.innerHTML = `维度 <b>${dimLabel}</b> · 节点 <b>${sc.stats.nodes}</b> · 管线 <b>${sc.stats.wires}</b>`;
-    this.statMetaEl.innerHTML = `立交 <b>${rm.elevatedWires}</b> · 3D碰撞 <b style="color:${rm.collisions ? '#e05a5a' : '#4fc98a'}">${rm.collisions}</b> · 路由 <b>${this.routeMs}ms</b>`;
+    this.statPowerEl.innerHTML = `<b>${dimLabel}</b> · ${sc.stats.nodes} 机 · ${sc.stats.wires} 线`;
 
-    // 左侧列表：若填了机器搜索则显示匹配结果（点击飞跃定位），否则列出高扇出枢纽
-    const deg = new Map<string, number>();
-    for (const w of sc.state.wires) {
-      deg.set(w.a, (deg.get(w.a) ?? 0) + 1);
-      deg.set(w.b, (deg.get(w.b) ?? 0) + 1);
+    // 实时统计异常机器数（缺电 / 输出满·堵液 / 缺料）并显示在顶栏「诊断」角标上
+    let issueCount = 0;
+    for (const m of sc.state.nodes) {
+      const nm = sc.meta.get(m.id);
+      if (nm?.entityKind !== 'device') continue;
+      if (m.status === 'no-power' || m.status === 'output-full' || m.status === 'no-input') issueCount++;
     }
-    const fq = this.lastMachineQuery.trim();
-    const hubsTitle = this.rootEl.querySelector('#gt3d-hubs-title');
-    let items: [string, number][];
-    if (fq) {
-      items = sc.state.nodes
-        .filter(n => {
-          const nm = sc.meta.get(n.id);
-          return nm ? matchesNodeQuery(this.bridge, nm, fq) : false;
-        })
-        .map(n => [n.id, deg.get(n.id) ?? 0] as [string, number])
-        .slice(0, 24);
-      if (hubsTitle) hubsTitle.textContent = `匹配机器（${items.length}）`;
-    } else {
-      items = [...deg.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
-      if (hubsTitle) hubsTitle.textContent = '高扇出枢纽 / 异常';
-    }
-    const hubsSig = fq + '#' + items.map(([id, cnt]) => {
-      const m = sc.state.nodes.find(x => x.id === id);
-      return `${id}:${cnt}:${m?.status ?? ''}`;
-    }).join('|');
-    if (hubsSig === this.lastHubsSig) return;
-    this.lastHubsSig = hubsSig;
-    this.hubsEl.innerHTML = items.map(([id, cnt]) => {
-      const m = sc.state.nodes.find(x => x.id === id);
-      const nm = sc.meta.get(id);
-      const warn = m && (m.status === 'no-power' || m.status === 'no-input');
-      const baseName = nm ? (this.itemLabel(nm.gtType) || nm.spec.name) : id;
-      const dispName = nm?.customLabel ? `${nm.customLabel} (${baseName})` : baseName;
-      return `<div class="gt3d-item ${warn ? 'warn' : ''}" data-mid="${id}">
-        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${this.esc(dispName)}</span>
-        <span class="cnt">${cnt} 线</span>
-      </div>`;
-    }).join('') || '<div class="gt3d-hint">当前维度暂无连线</div>';
-    this.hubsEl.querySelectorAll<HTMLElement>('[data-mid]').forEach(el => {
-      el.addEventListener('click', () => {
-        const m = sc.state.nodes.find(x => x.id === el.dataset.mid);
-        if (m && this.renderer) {
-          const sp = sc.meta.get(m.id)?.spec ?? { w: 1, d: 1 };
-          this.selectedId = m.id;
-          this.renderer.center = [m.x + sp.w / 2, m.y + sp.d / 2];
-          this.renderer.updateCamera();
-          this.refreshInspector(true);
-          this.needsRebuild = true;
-        }
+    this.diagBadgeEl.textContent = issueCount > 0 ? String(issueCount) : '';
+
+    if (this.diagOpen) this.refreshDiagnostics(false);
+  }
+
+  /** 二级诊断面板渲染（仅在用户点开「诊断」时更新）：按需展示异常告警 / 高扇出枢纽 / 3D 管网指标 */
+  private refreshDiagnostics(force: boolean): void {
+    if (!this.diagOpen || !this.scene) return;
+    const sc = this.scene;
+
+    if (this.diagTab === 'network') {
+      const rm = this.routeMetrics;
+      const sig = `net|${sc.dim}|${sc.stats.nodes}|${sc.stats.wires}|${rm.totalVoxels}|${rm.elevatedWires}|${rm.collisions}|${this.routeMs}|${this.renderer?.mezzanine}`;
+      if (!force && sig === this.lastDiagSig) return;
+      this.lastDiagSig = sig;
+      this.diagBodyEl.innerHTML = `
+        <div class="gt3d-row"><span>已部署建筑 / 容器</span><span>${sc.stats.nodes}</span></div>
+        <div class="gt3d-row"><span>多方块数量</span><span>${sc.stats.multiblocks}</span></div>
+        <div class="gt3d-row"><span>逻辑连线数</span><span>${sc.stats.wires}</span></div>
+        <div class="gt3d-row"><span>覆盖区块（16×16）</span><span>${sc.stats.chunks}</span></div>
+        <div class="gt3d-row"><span>3D 路径总体素</span><span>${rm.totalVoxels}</span></div>
+        <div class="gt3d-row"><span>跨层立交管线</span><span>${rm.elevatedWires}</span></div>
+        <div class="gt3d-row"><span>3D 碰撞体素</span><span style="color:${rm.collisions ? '#e05a5a' : '#4fc98a'}">${rm.collisions}</span></div>
+        <div class="gt3d-row"><span>回退软碰撞管线</span><span>${rm.fallbackWires}</span></div>
+        <div class="gt3d-row"><span>本次 3D 路由耗时</span><span>${this.routeMs} ms</span></div>
+        <div class="gt3d-actions" style="margin-top:6px">
+          <button type="button" class="gt3d-btn" id="gt3d-diag-mezz">${this.renderer?.mezzanine ? '关闭夹层透视 (U)' : '开启夹层透视 (U)'}</button>
+          <button type="button" class="gt3d-btn" id="gt3d-diag-reroute">重新计算 3D 路由</button>
+        </div>
+      `;
+      this.diagBodyEl.querySelector('#gt3d-diag-mezz')?.addEventListener('click', () => {
+        if (!this.renderer) return;
+        this.renderer.mezzanine = !this.renderer.mezzanine;
+        this.needsRebuild = true;
+        this.refreshDiagnostics(true);
       });
+      this.diagBodyEl.querySelector('#gt3d-diag-reroute')?.addEventListener('click', () => {
+        this.pathsDirty = true;
+        this.computeRoutes();
+        this.needsRebuild = true;
+        this.refreshDiagnostics(true);
+        this.toast(`已重新计算 3D 路由（${this.routeMs} ms）`, 'ok');
+      });
+      return;
+    }
+
+    if (this.diagTab === 'hubs') {
+      const deg = new Map<string, number>();
+      for (const w of sc.state.wires) {
+        deg.set(w.a, (deg.get(w.a) ?? 0) + 1);
+        deg.set(w.b, (deg.get(w.b) ?? 0) + 1);
+      }
+      const hubs = [...deg.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15);
+      const sig = 'hubs|' + hubs.map(([id, c]) => `${id}:${c}`).join(',');
+      if (!force && sig === this.lastDiagSig) return;
+      this.lastDiagSig = sig;
+      this.diagBodyEl.innerHTML = hubs.length
+        ? `<div class="gt3d-list">${hubs.map(([id, cnt]) => {
+            const nm = sc.meta.get(id);
+            const base = nm ? (this.itemLabel(nm.gtType) || nm.spec.name) : id;
+            const disp = nm?.customLabel ? `${nm.customLabel} (${base})` : base;
+            return `<div class="gt3d-item" data-dnode="${id}">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${this.esc(disp)}</span>
+              <span class="cnt">${cnt} 线</span>
+            </div>`;
+          }).join('')}</div>`
+        : '<div class="gt3d-hint">当前维度暂无连线</div>';
+      this.diagBodyEl.querySelectorAll<HTMLElement>('[data-dnode]').forEach(el => {
+        el.addEventListener('click', () => this.flyToNode(el.dataset.dnode!));
+      });
+      return;
+    }
+
+    // 默认 Tab：异常告警（按真实故障分组：缺电 / 输出满·堵液 / 缺料 / 已暂停）
+    const groups: { title: string; cls: string; ids: string[] }[] = [
+      { title: '缺电 / 过载跳闸', cls: 'err', ids: [] },
+      { title: '输出满 / 流体槽满', cls: 'warn', ids: [] },
+      { title: '缺料 / 等待输入', cls: 'warn', ids: [] },
+      { title: '已暂停', cls: 'paused', ids: [] },
+    ];
+    for (const m of sc.state.nodes) {
+      const nm = sc.meta.get(m.id);
+      if (nm?.entityKind !== 'device') continue;
+      if (m.status === 'no-power') groups[0].ids.push(m.id);
+      else if (m.status === 'output-full') groups[1].ids.push(m.id);
+      else if (m.status === 'no-input') groups[2].ids.push(m.id);
+      else if (m.status === 'off') groups[3].ids.push(m.id);
+    }
+    const sig = 'issues|' + groups.map(g => g.ids.map(id => `${id}:${sc.meta.get(id)?.statusText}`).join(',')).join(';');
+    if (!force && sig === this.lastDiagSig) return;
+    this.lastDiagSig = sig;
+
+    const nonEmpty = groups.filter(g => g.ids.length > 0);
+    if (!nonEmpty.length) {
+      this.diagBodyEl.innerHTML = '<div class="gt3d-hint" style="color:#7ee2a8">本维度所有设备状态正常，无异常告警。</div>';
+      return;
+    }
+    this.diagBodyEl.innerHTML = nonEmpty.map(g => `
+      <div>
+        <div class="gt3d-diag-group"><span>${g.title}</span><span>${g.ids.length} 台</span></div>
+        <div class="gt3d-list">${g.ids.slice(0, 20).map(id => {
+          const nm = sc.meta.get(id)!;
+          const base = this.itemLabel(nm.gtType) || nm.spec.name;
+          const disp = nm.customLabel ? `${nm.customLabel} (${base})` : base;
+          return `<div class="gt3d-item ${g.cls}" data-dnode="${id}" title="${this.esc(nm.statusText)}">
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${this.esc(disp)}</span>
+            <span class="cnt" style="max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${this.esc(nm.statusText)}</span>
+          </div>`;
+        }).join('')}</div>
+      </div>
+    `).join('');
+    this.diagBodyEl.querySelectorAll<HTMLElement>('[data-dnode]').forEach(el => {
+      el.addEventListener('click', () => this.flyToNode(el.dataset.dnode!));
     });
   }
 

@@ -48,12 +48,12 @@ export const USERSCRIPT_CSS = `
   inset: 0;
   z-index: 99995;
   display: none;
-  grid-template-columns: 230px 1fr 310px;
+  grid-template-columns: 1fr 310px;
   grid-template-rows: 44px 1fr 56px;
   grid-template-areas:
-    "top top top"
-    "left stage right"
-    "bottom bottom bottom";
+    "top top"
+    "stage right"
+    "bottom bottom";
   background: #0b0d10;
   color: #d6dce6;
   font: 13px/1.45 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
@@ -108,13 +108,13 @@ export const USERSCRIPT_CSS = `
   margin-left: 3px;
 }
 
-.gt3d-left, .gt3d-right {
+.gt3d-right {
+  grid-area: right;
   background: #14181e;
-  border-right: 1px solid #262d38;
+  border-left: 1px solid #262d38;
   overflow-y: auto;
   padding: 10px;
 }
-.gt3d-right { border-right: none; border-left: 1px solid #262d38; }
 .gt3d-title {
   font-size: 10.5px;
   letter-spacing: 0.16em;
@@ -122,14 +122,137 @@ export const USERSCRIPT_CSS = `
   text-transform: uppercase;
   margin: 4px 0 7px;
 }
+
+/* ── 左上角可折叠半透明悬浮小地图 ── */
+.gt3d-map-card {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  z-index: 12;
+  background: rgba(14, 19, 25, 0.88);
+  border: 1px solid #2e3b4b;
+  border-radius: 6px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  width: 184px;
+}
+.gt3d-map-card.collapsed { width: auto; }
+.gt3d-map-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  background: rgba(22, 29, 38, 0.9);
+  border-bottom: 1px solid #26313e;
+  font-size: 11px;
+  color: #9aa7b8;
+}
+.gt3d-map-card.collapsed .gt3d-map-head { border-bottom: none; }
+.gt3d-map-card.collapsed .gt3d-map-body { display: none; }
+.gt3d-map-body { padding: 6px; }
 .gt3d-minimap {
-  width: 100%;
-  height: auto;
-  border: 1px solid #262d38;
+  display: block;
+  width: 170px;
+  height: 170px;
+  border: 1px solid #242e3a;
   border-radius: 4px;
   background: #080a0d;
   cursor: pointer;
 }
+
+/* ── 顶栏紧凑机器搜索 + 按需下拉结果 ── */
+.gt3d-top-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 220px;
+}
+.gt3d-search-drop {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  width: 280px;
+  max-height: 320px;
+  overflow-y: auto;
+  z-index: 40;
+  background: rgba(17, 22, 29, 0.98);
+  border: 1px solid #354456;
+  border-radius: 6px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+  padding: 6px;
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+}
+.gt3d-search-drop.open { display: flex; }
+
+/* ── 顶栏「诊断」角标与悬浮二级诊断面板 ── */
+.gt3d-diag-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  margin-left: 5px;
+  border-radius: 999px;
+  background: #d9822b;
+  color: #111;
+  font: 700 10px/1 ui-monospace, Consolas, monospace;
+}
+.gt3d-diag-badge:empty { display: none; }
+.gt3d-diag {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  z-index: 24;
+  width: 340px;
+  max-height: calc(100% - 28px);
+  background: rgba(17, 22, 29, 0.96);
+  border: 1px solid #354558;
+  border-radius: 7px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.68);
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+}
+.gt3d-diag.open { display: flex; }
+.gt3d-diag-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: #18202a;
+  border-bottom: 1px solid #273240;
+}
+.gt3d-diag-head strong { font-size: 13px; color: #eef3fa; margin-right: auto; }
+.gt3d-diag-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 6px 8px;
+  background: #12171e;
+  border-bottom: 1px solid #242d38;
+}
+.gt3d-diag-tabs .gt3d-btn { flex: 1; padding: 3px 6px; font-size: 11.5px; text-align: center; }
+.gt3d-diag-body {
+  padding: 8px 10px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gt3d-diag-group {
+  font-size: 11px;
+  font-weight: 600;
+  color: #9aa7b8;
+  margin: 4px 0 2px;
+  display: flex;
+  justify-content: space-between;
+}
+.gt3d-item.err { border-left-color: #e05a5a; }
+.gt3d-item.paused { border-left-color: #798da6; }
 .gt3d-hint { font-size: 11px; color: #6c7686; margin: 5px 0 10px; }
 
 .gt3d-list { display: flex; flex-direction: column; gap: 5px; }
@@ -195,7 +318,8 @@ export const USERSCRIPT_CSS = `
 }
 .gt3d-badge {
   position: absolute;
-  left: 12px;
+  left: 50%;
+  transform: translateX(-50%);
   top: 10px;
   padding: 3px 9px;
   border-radius: 3px;
