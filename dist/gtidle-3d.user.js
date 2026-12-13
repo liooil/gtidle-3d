@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.9.1
+// @version      0.9.2
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -407,6 +407,8 @@
             ui: typeof ui !== 'undefined' ? ui : { dim: 'overworld' },
             ITEMS: ITEMS,
             RECIPE_BY_ID: typeof RECIPE_BY_ID !== 'undefined' ? RECIPE_BY_ID : undefined,
+            FLUID_TEXTURES: typeof FLUID_TEXTURES !== 'undefined' ? FLUID_TEXTURES : undefined,
+            BUCKET_FLUID_COLORS: typeof BUCKET_FLUID_COLORS !== 'undefined' ? BUCKET_FLUID_COLORS : undefined,
             selectCatalogItem: typeof selectCatalogItem === 'function' ? selectCatalogItem : undefined,
             render: typeof render === 'function' ? render : function(){},
             attempt: typeof attempt === 'function' ? attempt : function(fn){ var r = fn(); if (Game.save) Game.save(); if (typeof render === 'function') render(); return r; },
@@ -1475,18 +1477,38 @@ void main() {
             );
           }
         }
-        const col = STATUS_COLOR[m.status] ?? [0.6, 0.6, 0.6];
-        const z = def.h + 0.018;
-        const pad = 0.18;
-        sb.quad(
-          [m.x + pad, m.y + def.d - 0.22, z],
-          [m.x + def.w - pad, m.y + def.d - 0.22, z],
-          [m.x + def.w - pad, m.y + def.d - 0.13, z],
-          [m.x + pad, m.y + def.d - 0.13, z],
-          this.atlas.uvOf("__white"),
-          col,
-          1
-        );
+        if (def.topMeter !== null) {
+          const meter = def.topMeter ?? { ratio: 1, color: STATUS_COLOR[m.status] ?? [0.6, 0.6, 0.6] };
+          const ratio = Math.max(0, Math.min(1, meter.ratio));
+          const zBg = def.h + 0.016;
+          const zFg = def.h + 0.022;
+          const pad = def.w > 1 ? 0.22 : 0.11;
+          const barDepth = def.d >= 3 ? 0.22 : 0.17;
+          const marginFront = def.d >= 3 ? 0.14 : 0.09;
+          const x0 = m.x + pad;
+          const x1 = m.x + def.w - pad;
+          const y1 = m.y + def.d - marginFront;
+          const y0 = y1 - barDepth;
+          const trackCol = this.theme === "endfield" ? [0.18, 0.19, 0.22] : [0.09, 0.11, 0.14];
+          const whiteUV = this.atlas.uvOf("__white");
+          sb.quad([x0, y0, zBg], [x1, y0, zBg], [x1, y1, zBg], [x0, y1, zBg], whiteUV, trackCol, 1);
+          const insetX = 0.03;
+          const insetY = 0.028;
+          const innerW = Math.max(0, x1 - x0 - insetX * 2);
+          if (ratio > 5e-3 && innerW > 0) {
+            const fx0 = x0 + insetX;
+            const fx1 = fx0 + innerW * ratio;
+            sb.quad(
+              [fx0, y0 + insetY, zFg],
+              [fx1, y0 + insetY, zFg],
+              [fx1, y1 - insetY, zFg],
+              [fx0, y1 - insetY, zFg],
+              whiteUV,
+              meter.color,
+              1
+            );
+          }
+        }
       }
       this.structures = this.upload(this.structures, sb.data, sb.count);
       this.decals = this.upload(this.decals, db.data, db.count);
@@ -3161,6 +3183,241 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       return fallbackKey;
     }
   }
+  const ENERGY_BAR_COLOR = [0.85, 0.58, 0.87];
+  const ENERGY_LOW_COLOR = [0.95, 0.36, 0.36];
+  const STORAGE_OK_COLOR = [0.68, 0.87, 0.48];
+  const STORAGE_WARN_COLOR = [0.96, 0.76, 0.28];
+  const STORAGE_FULL_COLOR = [0.98, 0.45, 0.24];
+  const DEFAULT_FLUID_COLOR = [0.42, 0.78, 0.9];
+  const PROGRESS_COLOR = {
+    running: [0.35, 0.92, 0.55],
+    idle: [0.48, 0.58, 0.68],
+    stalled: [0.95, 0.75, 0.25],
+    "no-power": [0.36, 0.68, 1],
+    "no-input": [0.96, 0.76, 0.28],
+    "output-full": [1, 0.52, 0.2],
+    depleted: [0.95, 0.3, 0.3],
+    "no-vein": [0.7, 0.45, 0.9],
+    "no-recipe": [0.55, 0.6, 0.65],
+    off: [0.38, 0.4, 0.44]
+  };
+  function hexToRgb01(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+    if (!m) return null;
+    const v = parseInt(m[1], 16);
+    return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255];
+  }
+  function clamp01(v) {
+    if (!Number.isFinite(v) || v <= 0) return 0;
+    return v >= 1 ? 1 : v;
+  }
+  function readMachineProgress(rawDev, jobs) {
+    const d = rawDev;
+    const job = (Array.isArray(jobs) ? jobs.find((j) => Array.isArray(j.machines) && j.machines.includes(d.id)) : void 0) || d.active || d.mining;
+    if (job && Number.isFinite(job.total) && (job.total ?? 0) > 0 && Number.isFinite(job.remaining)) {
+      return clamp01(1 - (job.remaining ?? 0) / job.total);
+    }
+    if (d.active && typeof d.active.progress === "number" && Number.isFinite(d.active.progress)) {
+      return clamp01(d.active.progress);
+    }
+    if (typeof d.progress === "number" && Number.isFinite(d.progress)) {
+      return clamp01(d.progress);
+    }
+    return 0;
+  }
+  function computeNodeMeterData(nm, rawEntity, bridge, dim) {
+    const itemDef = bridge.ITEMS?.[nm.gtType] ?? {};
+    const gtType = nm.gtType;
+    if (gtType === "portal" || gtType === "gardenPortal" || gtType === "endPortal" || gtType === "junction" || gtType === "itemJunction" || gtType === "pipeWater" || gtType === "pipeSteam" || itemDef.manual || itemDef.manualOnly || itemDef.transformer || itemDef.fuseBox || itemDef.trashKind) {
+      return { primaryKind: "none", primaryRatio: 0, hasEnergy: false, energyRatio: 0 };
+    }
+    let hasEnergy = false;
+    let energyRatio = 0;
+    if (nm.entityKind === "device" && rawEntity && itemDef.voltage && bridge.Game.energyCapacity) {
+      const cap = Number(bridge.Game.energyCapacity(rawEntity)) || 0;
+      if (cap > 0) {
+        hasEnergy = true;
+        const cur = "energy" in rawEntity && typeof rawEntity.energy === "number" ? rawEntity.energy : nm.energy;
+        energyRatio = clamp01(cur / cap);
+      }
+    }
+    if (typeof itemDef.volume === "number" && itemDef.volume > 0) {
+      const info = rawEntity && bridge.Game.fluidStorageInfo ? bridge.Game.fluidStorageInfo(rawEntity) : null;
+      const entries = info?.entries ?? Object.entries(nm.fluids).filter(([, n]) => n > 0);
+      const cap = info?.capacity || itemDef.volume;
+      const used = entries.reduce((sum, [, n]) => sum + n, 0);
+      let mainFluid;
+      let maxAmt = -1;
+      for (const [f, n] of entries) {
+        if (n > maxAmt) {
+          maxAmt = n;
+          mainFluid = f;
+        }
+      }
+      return {
+        primaryKind: "fluid",
+        primaryRatio: cap > 0 ? clamp01(used / cap) : 0,
+        fluidId: mainFluid || info?.fixedFluid,
+        hasEnergy,
+        energyRatio
+      };
+    }
+    if (nm.entityKind === "container" || typeof itemDef.slots === "number" && itemDef.slots > 0) {
+      let ratio = 0;
+      if (itemDef.drawer) {
+        const slotsTotal = rawEntity && bridge.Game.containerSlots ? Number(bridge.Game.containerSlots(rawEntity)) || 0 : Number(itemDef.slots) || 0;
+        const totalCap = slotsTotal * 64;
+        const totalItems = Object.values(nm.items).reduce((s, n) => s + (n > 0 ? n : 0), 0);
+        ratio = totalCap > 0 ? clamp01(totalItems / totalCap) : 0;
+      } else {
+        const st = bridge.Game.storage ? bridge.Game.storage(nm.id, dim) : null;
+        const cap = (rawEntity && bridge.Game.containerSlots ? Number(bridge.Game.containerSlots(rawEntity)) : 0) || st?.capacity || (Number(itemDef.slots) || 0);
+        const used = st?.used ?? Object.keys(nm.items).length;
+        ratio = cap > 0 ? clamp01(used / cap) : 0;
+      }
+      return { primaryKind: "storage", primaryRatio: ratio, hasEnergy, energyRatio };
+    }
+    const isPurePower = Boolean(
+      itemDef.energyStorage || itemDef.charger || itemDef.generatorEut || itemDef.generatorKind || gtType === "solar"
+    );
+    if (isPurePower) {
+      if (hasEnergy) {
+        return { primaryKind: "energy", primaryRatio: energyRatio, hasEnergy, energyRatio };
+      }
+      return { primaryKind: "energy", primaryRatio: 0, hasEnergy: false, energyRatio: 0 };
+    }
+    if (itemDef.boiler || gtType === "collector") {
+      const fSlots = rawEntity && bridge.Game.machineFluidSlots ? bridge.Game.machineFluidSlots(rawEntity) : null;
+      const primary = fSlots?.slots?.find((s) => s.fluid === "steam") || fSlots?.slots?.find((s) => s.fluid === "water") || fSlots?.slots?.find((s) => s.n > 0) || fSlots?.slots?.[0];
+      if (primary && primary.capacity > 0) {
+        return {
+          primaryKind: "fluid",
+          primaryRatio: clamp01(primary.n / primary.capacity),
+          fluidId: primary.fluid || (gtType === "collector" ? "water" : "steam"),
+          hasEnergy,
+          energyRatio
+        };
+      }
+      if (gtType === "collector") {
+        const water = nm.fluids.water ?? 0;
+        return {
+          primaryKind: "fluid",
+          primaryRatio: clamp01(water / 16e3),
+          fluidId: "water",
+          hasEnergy,
+          energyRatio
+        };
+      }
+    }
+    const jobs = bridge.Game.state.jobs;
+    const prog = rawEntity && nm.entityKind === "device" ? readMachineProgress(rawEntity, jobs) : 0;
+    return { primaryKind: "progress", primaryRatio: prog, hasEnergy, energyRatio };
+  }
+  function resolveTopMeter(data, status, overlay, fluidColorOf) {
+    if (!data) return null;
+    if (overlay === "power") {
+      if (data.hasEnergy) {
+        const col = status === "no-power" || data.energyRatio < 0.12 ? ENERGY_LOW_COLOR : ENERGY_BAR_COLOR;
+        return { ratio: data.energyRatio, color: col };
+      }
+      if (data.primaryKind === "energy") {
+        return { ratio: 0, color: ENERGY_LOW_COLOR };
+      }
+      return null;
+    }
+    switch (data.primaryKind) {
+      case "none":
+        return null;
+      case "energy": {
+        const col = status === "no-power" || data.energyRatio < 0.12 ? ENERGY_LOW_COLOR : ENERGY_BAR_COLOR;
+        return { ratio: data.primaryRatio, color: col };
+      }
+      case "storage": {
+        const col = data.primaryRatio >= 0.95 ? STORAGE_FULL_COLOR : data.primaryRatio >= 0.8 ? STORAGE_WARN_COLOR : STORAGE_OK_COLOR;
+        return { ratio: data.primaryRatio, color: col };
+      }
+      case "fluid": {
+        const col = fluidColorOf(data.fluidId);
+        return { ratio: data.primaryRatio, color: col };
+      }
+      case "progress": {
+        const col = PROGRESS_COLOR[status] ?? PROGRESS_COLOR.idle;
+        const isAlert = status === "no-power" || status === "no-input" || status === "output-full" || status === "depleted";
+        if (isAlert && data.primaryRatio <= 0.02) {
+          return { ratio: 1, color: col };
+        }
+        const ratio = status === "running" ? Math.max(0.12, data.primaryRatio) : data.primaryRatio;
+        return { ratio, color: col };
+      }
+    }
+  }
+  class FluidColorCache {
+    constructor(bridge) {
+      this.bridge = bridge;
+    }
+    cache = /* @__PURE__ */ new Map();
+    loading = /* @__PURE__ */ new Set();
+    dirty = false;
+    colorOf(fluidId) {
+      if (!fluidId) return DEFAULT_FLUID_COLOR;
+      const hit = this.cache.get(fluidId);
+      if (hit) return hit;
+      const hex = this.bridge.BUCKET_FLUID_COLORS?.[fluidId];
+      if (hex) {
+        const rgb = hexToRgb01(hex);
+        if (rgb) {
+          this.cache.set(fluidId, rgb);
+          return rgb;
+        }
+      }
+      const spec = this.bridge.FLUID_TEXTURES?.[fluidId];
+      if (spec?.tint && spec.tint.length === 3) {
+        const rgb = [spec.tint[0] / 255, spec.tint[1] / 255, spec.tint[2] / 255];
+        this.cache.set(fluidId, rgb);
+        return rgb;
+      }
+      if (!this.loading.has(fluidId) && typeof Image !== "undefined" && typeof document !== "undefined") {
+        const asset = spec?.asset || this.bridge.ITEMS?.[fluidId]?.icon;
+        const url = asset && this.bridge.assetURL ? this.bridge.assetURL(asset) : "";
+        if (url) {
+          this.loading.add(fluidId);
+          const img = new Image();
+          img.crossOrigin = "anonymous";
+          img.onload = () => {
+            try {
+              const frame = spec?.frame ?? [0, 0, Math.min(32, img.naturalWidth || 16), Math.min(32, img.naturalHeight || 16)];
+              const c = document.createElement("canvas");
+              c.width = 8;
+              c.height = 8;
+              const ctx = c.getContext("2d");
+              if (ctx) {
+                ctx.drawImage(img, frame[0], frame[1], frame[2], frame[3], 0, 0, 8, 8);
+                const px = ctx.getImageData(0, 0, 8, 8).data;
+                let r = 0, g = 0, b = 0, w = 0;
+                for (let i = 0; i < px.length; i += 4) {
+                  if (px[i + 3] < 40) continue;
+                  r += px[i];
+                  g += px[i + 1];
+                  b += px[i + 2];
+                  w++;
+                }
+                if (w > 0) {
+                  const rr = r / w / 255, gg = g / w / 255, bb = b / w / 255;
+                  const lum = 0.299 * rr + 0.587 * gg + 0.114 * bb;
+                  const boost = lum < 0.28 ? 0.28 / Math.max(0.08, lum) : 1;
+                  this.cache.set(fluidId, [Math.min(1, rr * boost), Math.min(1, gg * boost), Math.min(1, bb * boost)]);
+                  this.dirty = true;
+                }
+              }
+            } catch {
+            }
+          };
+          img.src = url;
+        }
+      }
+      return DEFAULT_FLUID_COLOR;
+    }
+  }
   const USERSCRIPT_CSS = `
 .gt3d-dock {
   position: fixed;
@@ -4305,6 +4562,7 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
       this.bridge = bridge;
       this.boost2d = new Board2DBooster(bridge);
       this.drawerFaces = new DrawerFaceManager(bridge);
+      this.fluidColors = new FluidColorCache(bridge);
       this.showNames = localStorage.getItem(SHOW_NAMES_KEY) !== "0";
       this.showIds = localStorage.getItem(SHOW_IDS_KEY) === "1";
       this.minimapCollapsed = localStorage.getItem(MINIMAP_COLLAPSED_KEY) === "1";
@@ -4317,6 +4575,8 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
     }
     hybridAtlas = null;
     drawerFaces;
+    fluidColors;
+    nodeMeters = /* @__PURE__ */ new Map();
     renderer = null;
     scene = null;
     paths = {};
@@ -4902,6 +5162,7 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
       this.pathsDirty = true;
       this.lastTopologySig = this.topologySignature();
       this.computeRoutes();
+      this.refreshNodeMeters();
       this.renderDimButtons();
       if (recenter) this.centerOnChunks();
       this.applySyncedSearches(false);
@@ -4978,11 +5239,26 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
         }
       }
       this.syncUITheme();
+      this.refreshNodeMeters();
       this.pullQueriesFrom2D();
       this.refreshHUD();
       this.refreshInspector(false);
       this.refreshAllNodeWindows(false);
       if (this.bagOpen) this.refreshBagPanel(false);
+    }
+    /** 刷新当前维度全部节点的顶条数据（进度 / 电量 / 储量 / 液位） */
+    refreshNodeMeters() {
+      if (!this.scene) return;
+      const raw = this.bridge.Game.state;
+      const devMap = new Map(raw.devices.map((d) => [d.id, d]));
+      const contMap = new Map(raw.containers.map((c) => [c.id, c]));
+      this.nodeMeters.clear();
+      for (const m of this.scene.state.nodes) {
+        const nm = this.scene.meta.get(m.id);
+        if (!nm) continue;
+        const rawEntity = nm.entityKind === "device" ? devMap.get(m.id) : contMap.get(m.id);
+        this.nodeMeters.set(m.id, computeNodeMeterData(nm, rawEntity, this.bridge, this.currentDim));
+      }
     }
     resolveVisual(m) {
       if (!this.scene) return null;
@@ -4990,6 +5266,13 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
       if (!nm) return null;
       const sp = nm.spec;
       const tileKey = this.hybridAtlas ? this.hybridAtlas.tileKeyFor(nm.gtType, sp.tileKey) : sp.tileKey;
+      const overlay = this.renderer?.overlay ?? "normal";
+      const topMeter = resolveTopMeter(
+        this.nodeMeters.get(m.id),
+        m.status,
+        overlay,
+        (fid) => this.fluidColors.colorOf(fid)
+      );
       return {
         w: sp.w,
         d: sp.d,
@@ -5001,7 +5284,8 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
         isPowerNode: sp.category === "generator" || sp.tier >= 2,
         isFluidNode: /tank|boiler|turbine|pump|collector|fluid/i.test(nm.gtType),
         isChest: sp.category === "container",
-        frontDecalUV: /^oak.*Drawer/i.test(nm.gtType) ? this.drawerFaces.uvFor(m.id) : null
+        frontDecalUV: /^oak.*Drawer/i.test(nm.gtType) ? this.drawerFaces.uvFor(m.id) : null,
+        topMeter
       };
     }
     computeRoutes() {
@@ -5030,6 +5314,10 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
           this.syncLiveState();
         }
         if (this.renderer && this.scene) {
+          if (this.fluidColors.dirty) {
+            this.fluidColors.dirty = false;
+            this.needsRebuild = true;
+          }
           if (this.drawerFaces.syncScene(this.scene)) {
             this.renderer.syncDecalTexture(this.drawerFaces.canvas);
             this.drawerFaces.dirty = false;

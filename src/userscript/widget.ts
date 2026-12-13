@@ -8,6 +8,7 @@ import type { SceneNode } from '../core/types';
 import { Board2DBooster } from './boost2d';
 import { DrawerFaceManager } from './drawer-faces';
 import { HybridAtlasManager } from './hybrid-atlas';
+import { computeNodeMeterData, FluidColorCache, resolveTopMeter, type NodeMeterData } from './top-meter';
 import {
   canMoveLiveNode,
   focusBoard2D,
@@ -60,6 +61,8 @@ interface NodeWindow {
 export class GtIdle3DWidget {
   private hybridAtlas: HybridAtlasManager | null = null;
   private drawerFaces: DrawerFaceManager;
+  private fluidColors: FluidColorCache;
+  private nodeMeters = new Map<string, NodeMeterData>();
   private renderer: Renderer | null = null;
   private scene: GtIdleScene | null = null;
   private paths: Record<string, Cell[]> = {};
@@ -159,6 +162,7 @@ export class GtIdle3DWidget {
   constructor(private bridge: GtIdleLiveBridge) {
     this.boost2d = new Board2DBooster(bridge);
     this.drawerFaces = new DrawerFaceManager(bridge);
+    this.fluidColors = new FluidColorCache(bridge);
     this.showNames = localStorage.getItem(SHOW_NAMES_KEY) !== '0';
     this.showIds = localStorage.getItem(SHOW_IDS_KEY) === '1';
     this.minimapCollapsed = localStorage.getItem(MINIMAP_COLLAPSED_KEY) === '1';
@@ -702,6 +706,7 @@ export class GtIdle3DWidget {
     this.pathsDirty = true;
     this.lastTopologySig = this.topologySignature();
     this.computeRoutes();
+    this.refreshNodeMeters();
     this.renderDimButtons();
     if (recenter) this.centerOnChunks();
     this.applySyncedSearches(false);
@@ -795,11 +800,27 @@ export class GtIdle3DWidget {
       }
     }
     this.syncUITheme();
+    this.refreshNodeMeters();
     this.pullQueriesFrom2D();
     this.refreshHUD();
     this.refreshInspector(false);
     this.refreshAllNodeWindows(false);
     if (this.bagOpen) this.refreshBagPanel(false);
+  }
+
+  /** 刷新当前维度全部节点的顶条数据（进度 / 电量 / 储量 / 液位） */
+  private refreshNodeMeters(): void {
+    if (!this.scene) return;
+    const raw = this.bridge.Game.state;
+    const devMap = new Map(raw.devices.map(d => [d.id, d]));
+    const contMap = new Map(raw.containers.map(c => [c.id, c]));
+    this.nodeMeters.clear();
+    for (const m of this.scene.state.nodes) {
+      const nm = this.scene.meta.get(m.id);
+      if (!nm) continue;
+      const rawEntity = nm.entityKind === 'device' ? devMap.get(m.id) : contMap.get(m.id);
+      this.nodeMeters.set(m.id, computeNodeMeterData(nm, rawEntity, this.bridge, this.currentDim));
+    }
   }
 
   private resolveVisual(m: SceneNode): RenderVisual | null {
@@ -808,6 +829,13 @@ export class GtIdle3DWidget {
     if (!nm) return null;
     const sp = nm.spec;
     const tileKey = this.hybridAtlas ? this.hybridAtlas.tileKeyFor(nm.gtType, sp.tileKey) : sp.tileKey;
+    const overlay = this.renderer?.overlay ?? 'normal';
+    const topMeter = resolveTopMeter(
+      this.nodeMeters.get(m.id),
+      m.status,
+      overlay,
+      fid => this.fluidColors.colorOf(fid),
+    );
     return {
       w: sp.w, d: sp.d, h: sp.h, tier: sp.tier,
       tileKey,
@@ -817,6 +845,7 @@ export class GtIdle3DWidget {
       isFluidNode: /tank|boiler|turbine|pump|collector|fluid/i.test(nm.gtType),
       isChest: sp.category === 'container',
       frontDecalUV: /^oak.*Drawer/i.test(nm.gtType) ? this.drawerFaces.uvFor(m.id) : null,
+      topMeter,
     };
   }
 
@@ -845,6 +874,10 @@ export class GtIdle3DWidget {
         this.syncLiveState();
       }
       if (this.renderer && this.scene) {
+        if (this.fluidColors.dirty) {
+          this.fluidColors.dirty = false;
+          this.needsRebuild = true;
+        }
         if (this.drawerFaces.syncScene(this.scene)) {
           this.renderer.syncDecalTexture(this.drawerFaces.canvas);
           this.drawerFaces.dirty = false;

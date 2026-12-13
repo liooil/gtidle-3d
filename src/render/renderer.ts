@@ -159,6 +159,13 @@ const PIPE_COLOR: Record<string, [number, number, number]> = {
 export type OverlayMode = 'normal' | 'power' | 'fluid' | 'item';
 export type RenderTheme = 'classic' | 'ae' | 'endfield';
 
+export interface TopMeter {
+  /** 填充比例 0..1 */
+  ratio: number;
+  /** 填充 RGB 颜色 (0..1) */
+  color: [number, number, number];
+}
+
 /** 渲染器所需的最小场景描述（原生 Game 与 GTIdle 存档场景共用同一渲染管线） */
 export interface RenderVisual {
   w: number;
@@ -173,6 +180,8 @@ export interface RenderVisual {
   isChest?: boolean;
   /** 可选高清正面贴花 UV（来自独立 decalTex，用于抽屉正面绘制物品图标与数量） */
   frontDecalUV?: [number, number, number, number] | null;
+  /** 顶部迷你进度 / 电量 / 储量条：null 表示不绘制，undefined 回退旧版状态指示灯 */
+  topMeter?: TopMeter | null;
 }
 export type VisualResolver = (m: SceneNode) => RenderVisual | null;
 
@@ -637,15 +646,37 @@ export class Renderer {
           );
         }
       }
-      // 状态灯：顶面前缘一条细带，不遮住机器贴图
-      const col = STATUS_COLOR[m.status] ?? [0.6, 0.6, 0.6];
-      const z = def.h + 0.018;
-      const pad = 0.18;
-      sb.quad(
-        [m.x + pad, m.y + def.d - 0.22, z], [m.x + def.w - pad, m.y + def.d - 0.22, z],
-        [m.x + def.w - pad, m.y + def.d - 0.13, z], [m.x + pad, m.y + def.d - 0.13, z],
-        this.atlas.uvOf('__white'), col, 1.0,
-      );
+      // 顶部迷你条：深色底槽 + 按比例填充彩色条（加工进度 / 电量 / 容器储量 / 流体液位）
+      if (def.topMeter !== null) {
+        const meter: TopMeter = def.topMeter ?? { ratio: 1, color: STATUS_COLOR[m.status] ?? [0.6, 0.6, 0.6] };
+        const ratio = Math.max(0, Math.min(1, meter.ratio));
+        const zBg = def.h + 0.016;
+        const zFg = def.h + 0.022;
+        const pad = def.w > 1 ? 0.22 : 0.11;
+        const barDepth = def.d >= 3 ? 0.22 : 0.17;
+        const marginFront = def.d >= 3 ? 0.14 : 0.09;
+        const x0 = m.x + pad;
+        const x1 = m.x + def.w - pad;
+        const y1 = m.y + def.d - marginFront;
+        const y0 = y1 - barDepth;
+        const trackCol: [number, number, number] = this.theme === 'endfield' ? [0.18, 0.19, 0.22] : [0.09, 0.11, 0.14];
+        const whiteUV = this.atlas.uvOf('__white');
+        // 底槽
+        sb.quad([x0, y0, zBg], [x1, y0, zBg], [x1, y1, zBg], [x0, y1, zBg], whiteUV, trackCol, 1.0);
+        // 填充条（内缩一点留出清晰底槽边框）
+        const insetX = 0.03;
+        const insetY = 0.028;
+        const innerW = Math.max(0, (x1 - x0) - insetX * 2);
+        if (ratio > 0.005 && innerW > 0) {
+          const fx0 = x0 + insetX;
+          const fx1 = fx0 + innerW * ratio;
+          sb.quad(
+            [fx0, y0 + insetY, zFg], [fx1, y0 + insetY, zFg],
+            [fx1, y1 - insetY, zFg], [fx0, y1 - insetY, zFg],
+            whiteUV, meter.color, 1.0,
+          );
+        }
+      }
     }
     this.structures = this.upload(this.structures, sb.data, sb.count);
     this.decals = this.upload(this.decals, db.data, db.count);

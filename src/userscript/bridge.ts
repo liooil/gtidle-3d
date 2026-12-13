@@ -52,6 +52,8 @@ export interface GtIdleLiveBridge {
     setAutoRecipe?: (id: string, on: boolean) => unknown;
     autoRecipeEnabled?: (d: unknown) => boolean;
     containerNumber?: (d: unknown) => number | string;
+    containerSlots?: (c: unknown) => number;
+    drawerCapacity?: (c: unknown, item?: string) => number;
     configureContainer?: (id: string, label?: string, bookmark?: boolean) => unknown;
     storage?: (id: string, dim?: string) => { used: number; capacity?: number };
     sharedCapacity?: () => number;
@@ -87,6 +89,8 @@ export interface GtIdleLiveBridge {
   };
   ITEMS: Record<string, { name?: string; icon?: string; fluid?: boolean; container?: boolean; device?: boolean; slots?: number; drawer?: boolean; volume?: number; voltage?: number; tier?: string; [k: string]: unknown }>;
   RECIPE_BY_ID?: Record<string, GtIdleRecipe>;
+  FLUID_TEXTURES?: Record<string, { asset?: string; width?: number; height?: number; frame?: [number, number, number, number]; tint?: [number, number, number] }>;
+  BUCKET_FLUID_COLORS?: Record<string, string>;
   selectCatalogItem?: (id: string, mode?: 'makes' | 'uses' | 'runs' | 'mineral') => void;
   assetURL?: (iconId: string) => string;
   storageDisplayCells?: (storage: string, dim: string) => DisplayStorageCell[];
@@ -147,6 +151,8 @@ export function probeGtIdleBridge(): GtIdleLiveBridge | null {
             ui: typeof ui !== 'undefined' ? ui : { dim: 'overworld' },
             ITEMS: ITEMS,
             RECIPE_BY_ID: typeof RECIPE_BY_ID !== 'undefined' ? RECIPE_BY_ID : undefined,
+            FLUID_TEXTURES: typeof FLUID_TEXTURES !== 'undefined' ? FLUID_TEXTURES : undefined,
+            BUCKET_FLUID_COLORS: typeof BUCKET_FLUID_COLORS !== 'undefined' ? BUCKET_FLUID_COLORS : undefined,
             selectCatalogItem: typeof selectCatalogItem === 'function' ? selectCatalogItem : undefined,
             render: typeof render === 'function' ? render : function(){},
             attempt: typeof attempt === 'function' ? attempt : function(fn){ var r = fn(); if (Game.save) Game.save(); if (typeof render === 'function') render(); return r; },
