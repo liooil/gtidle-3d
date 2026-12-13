@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.5.1
+// @version      0.6.0
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -424,6 +424,8 @@
             storageItemName: typeof storageItemName === 'function' ? storageItemName : undefined,
             bucketImage: typeof bucketImage === 'function' ? bucketImage : undefined,
             bucketContentLabel: typeof bucketContentLabel === 'function' ? bucketContentLabel : undefined,
+            Search: typeof Search !== 'undefined' ? Search : undefined,
+            Catalog: typeof Catalog !== 'undefined' ? Catalog : undefined,
           };
         }
       } catch (e) {}
@@ -1044,6 +1046,8 @@ void main() {
     overlay = "normal";
     highlightedWire = null;
     selectedId = null;
+    /** 3D 搜索匹配高亮集合（非 null 时：命中建筑亮金高亮，未命中柔和压暗） */
+    searchMatchIds = null;
     /** 拖拽/移动机器时的实时 3D 预览状态（含机器虚影与简化连线预览） */
     movePreview = null;
     animFrame = 0;
@@ -1267,7 +1271,7 @@ void main() {
             ghostB.box(mp.x, mp.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, pTint, 0, rot);
           }
         }
-        let tint = this.movePreview && this.movePreview.id === m.id ? [0.48, 0.52, 0.58] : m.id === this.selectedId ? [1.26, 1.24, 1.05] : connectedPeers.has(m.id) ? [1.1, 1.13, 1.18] : [1, 1, 1];
+        let tint = this.movePreview && this.movePreview.id === m.id ? [0.48, 0.52, 0.58] : m.id === this.selectedId ? [1.26, 1.24, 1.05] : this.searchMatchIds ? this.searchMatchIds.has(m.id) ? [1.34, 1.28, 0.88] : [0.42, 0.45, 0.52] : connectedPeers.has(m.id) ? [1.1, 1.13, 1.18] : [1, 1, 1];
         if (this.overlay === "power") {
           tint = def.isPowerNode ? m.status === "no-power" ? [1.1, 0.55, 0.55] : [1.05, 1.12, 1.2] : [0.42, 0.45, 0.5];
         } else if (this.overlay === "fluid") {
@@ -2804,9 +2808,12 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
   display: grid;
   grid-template-columns: repeat(9, 40px);
   gap: 4px;
-  max-height: 220px;
+  max-height: 236px;
   overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
   padding: 2px;
+  width: fit-content;
 }
 .gt3d-cell-grid.compact {
   grid-template-columns: repeat(auto-fill, 38px);
@@ -2835,6 +2842,14 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
 .gt3d-cell.filled:hover {
   border-color: #e0a13c;
   background: #1d2834;
+}
+.gt3d-cell.search-hit {
+  border-color: #f3c452 !important;
+  box-shadow: inset 0 0 0 1px #f3c452, 0 0 6px rgba(243, 196, 82, 0.35);
+  background: #272214 !important;
+}
+.gt3d-cell.search-dim {
+  opacity: 0.24;
 }
 .gt3d-cell.drop-over {
   border-color: #4fc98a !important;
@@ -2887,7 +2902,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
   left: 14px;
   bottom: 14px;
   z-index: 20;
-  width: 416px;
+  width: fit-content;
   max-width: calc(100% - 28px);
   background: rgba(18, 23, 30, 0.96);
   border: 1px solid #354558;
@@ -2935,6 +2950,51 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
 }
 .gt3d-drag-ghost.target-ok { border-color: #4fc98a; }
 .gt3d-drag-ghost img { width: 24px; height: 24px; image-rendering: pixelated; }
+
+/* ── 搜索框（与原版 2D 物品搜索 / 机器搜索双向同步） ── */
+.gt3d-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.gt3d-search {
+  flex: 1;
+  min-width: 0;
+  background: #0d1218;
+  color: #e6eef8;
+  border: 1px solid #2b3746;
+  border-radius: 4px;
+  padding: 4px 8px;
+  font: 12px/1.3 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  outline: none;
+}
+.gt3d-search:focus { border-color: #e0a13c; }
+.gt3d-search::placeholder { color: #677589; }
+.gt3d-search-badge {
+  font: 10.5px ui-monospace, Consolas, monospace;
+  color: #f3c452;
+  white-space: nowrap;
+}
+
+/* ── 0 延迟增强悬浮提示（高于 3D 壳和弹窗，显示物品名、归仓主力箱与精准分堆按键） ── */
+.gt3d-tip {
+  position: fixed;
+  z-index: 100010;
+  pointer-events: none;
+  max-width: 290px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: rgba(13, 18, 25, 0.96);
+  border: 1px solid #485b70;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.68);
+  color: #edf3fc;
+  font: 12px/1.45 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  display: none;
+}
+.gt3d-tip.show { display: block; }
+.gt3d-tip-name { font-weight: 650; color: #fff; font-size: 12.5px; }
+.gt3d-tip-qstack { margin-top: 3px; font-size: 11px; color: #7ee2a8; }
+.gt3d-tip-keys { margin-top: 4px; font-size: 10.5px; color: #8c9ab0; border-top: 1px solid #222c38; padding-top: 4px; }
 `;
   function getDisplayCells(bridge, storageId, dim) {
     if (bridge.storageDisplayCells) {
@@ -3000,14 +3060,42 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
     }
     return 0;
   }
-  function transferToStorage(bridge, dim, src, targetStorageId, targetIndex) {
+  function withPartialStorageCell(bridge, dim, src, count, moveIndex) {
+    const want = count !== void 0 ? Math.max(1, Math.min(src.n, Math.floor(count))) : src.n;
+    if (want >= src.n || src.n <= 1) {
+      moveIndex(src.index);
+      return;
+    }
+    if (!bridge.Game.splitStorageCell) {
+      throw new Error("当前 GTIdle 版本不支持分堆（缺少 splitStorageCell）");
+    }
+    const splitIdx = bridge.Game.splitStorageCell(src.ownerId, src.index, want, dim);
+    try {
+      moveIndex(splitIdx);
+    } catch (err) {
+      try {
+        bridge.Game.moveStorageCell?.(src.ownerId, splitIdx, src.ownerId, src.index, dim);
+      } catch {
+      }
+      throw err;
+    }
+  }
+  function transferToStorage(bridge, dim, src, targetStorageId, targetIndex, count) {
+    const want = count !== void 0 ? Math.max(1, Math.min(src.n, Math.floor(count))) : src.n;
     if (src.kind === "storage") {
       if (src.ownerId === targetStorageId && (targetIndex === null || targetIndex === src.index)) {
+        if (want < src.n && targetIndex === null && bridge.Game.splitStorageCell) {
+          return runTx(bridge, dim, () => {
+            bridge.Game.splitStorageCell(src.ownerId, src.index, want, dim);
+          });
+        }
         return { ok: true };
       }
       if (!bridge.Game.moveStorageCell) return { ok: false, msg: "未找到 moveStorageCell 接口" };
       return runTx(bridge, dim, () => {
-        bridge.Game.moveStorageCell(src.ownerId, src.index, targetStorageId, targetIndex, dim);
+        withPartialStorageCell(bridge, dim, src, want, (idx) => {
+          bridge.Game.moveStorageCell(src.ownerId, idx, targetStorageId, targetIndex, dim);
+        });
       });
     }
     if (!bridge.Game.takeMachineItemToStorage) return { ok: false, msg: "未找到 takeMachineItemToStorage 接口" };
@@ -3016,7 +3104,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         src.ownerId,
         src.side ?? "out",
         src.item,
-        src.n,
+        want,
         targetStorageId,
         targetIndex,
         dim,
@@ -3024,14 +3112,17 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       );
     });
   }
-  function transferToMachineSlot(bridge, dim, src, targetDeviceId, targetSide, targetIndex) {
+  function transferToMachineSlot(bridge, dim, src, targetDeviceId, targetSide, targetIndex, count) {
     if (targetSide !== "in") return { ok: false, msg: "只能向机器的输入格投放物品" };
     const slot = targetIndex ?? pickMachineInputSlot(bridge, targetDeviceId, src.item);
     if (slot < 0) return { ok: false, msg: "该机器没有可用的物品输入格" };
+    const want = count !== void 0 ? Math.max(1, Math.min(src.n, Math.floor(count))) : src.n;
     if (src.kind === "storage") {
       if (!bridge.Game.putStorageCellInMachine) return { ok: false, msg: "未找到 putStorageCellInMachine 接口" };
       return runTx(bridge, dim, () => {
-        bridge.Game.putStorageCellInMachine(src.ownerId, src.index, targetDeviceId, "in", slot, dim);
+        withPartialStorageCell(bridge, dim, src, want, (idx) => {
+          bridge.Game.putStorageCellInMachine(src.ownerId, idx, targetDeviceId, "in", slot, dim);
+        });
       });
     }
     if (src.ownerId === targetDeviceId && src.side === "in" && src.index === slot) return { ok: true };
@@ -3070,7 +3161,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       else bridge.Game.useBucketOnMachine?.(bucketId, targetNodeId, fluid, dim, slotIndex, { direction });
     });
   }
-  function transferTo3DNode(bridge, dim, src, targetNodeId, forcePour = false) {
+  function transferTo3DNode(bridge, dim, src, targetNodeId, forcePour = false, count) {
     const targetNode = bridge.Game.node(targetNodeId);
     if (!targetNode) return { ok: false, msg: "目标机器不存在" };
     const def = bridge.ITEMS[targetNode.type] ?? {};
@@ -3081,14 +3172,14 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       return transferFluidCarrier(bridge, dim, src, targetNodeId, void 0, null, forcePour);
     }
     if (def.container && def.slots) {
-      return transferToStorage(bridge, dim, src, targetNodeId, null);
+      return transferToStorage(bridge, dim, src, targetNodeId, null, count);
     }
     if (def.device) {
       if (isFluidCarrier && (bridge.Game.machineFluidSlots?.(targetNode)?.slots.length || targetNode.buffer)) {
         const fRes = transferFluidCarrier(bridge, dim, src, targetNodeId, void 0, null, forcePour);
         if (fRes.ok) return fRes;
       }
-      return transferToMachineSlot(bridge, dim, src, targetNodeId, "in", null);
+      return transferToMachineSlot(bridge, dim, src, targetNodeId, "in", null, count);
     }
     return { ok: false, msg: "该建筑不支持手动投放物品" };
   }
@@ -3223,6 +3314,52 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       msg: `快速归仓完成：${movedStacks} 组（共 ${movedItems} 个）已放入 ${targetCount} 个箱子${fullNote}`
     };
   }
+  function describeQuickStackTarget(bridge, dim, item) {
+    const { Game, ITEMS } = bridge;
+    const candidates = [];
+    for (const c of Game.state.containers) {
+      if (!c.deployed || c.dim !== dim) continue;
+      const def = ITEMS[c.type];
+      if (!def?.container || !def.slots || def.global || def.trashKind) continue;
+      if ((c.inventory?.[item] ?? 0) > 0) candidates.push(c);
+    }
+    const ranked = rankQuickStackTargets(item, candidates);
+    if (!ranked.length) return null;
+    const best = candidates.find((c) => c.id === ranked[0].id);
+    const base = ITEMS[best.type]?.name || best.type;
+    const targetName = best.label?.trim() ? best.label.trim() : `${base} #${best.id.slice(1)}`;
+    return { targetName, count: ranked[0].count };
+  }
+  function matchesItemQuery(bridge, itemId, query) {
+    const q = query.trim();
+    if (!q) return true;
+    const score = bridge.Search?.score;
+    const doc = bridge.Catalog?.itemDocument?.(itemId);
+    if (score && doc) {
+      try {
+        return score(q, doc, itemId) >= 0;
+      } catch {
+      }
+    }
+    const low = q.toLowerCase();
+    const name = (bridge.ITEMS[itemId]?.name || "").toLowerCase();
+    return name.includes(low) || itemId.toLowerCase().includes(low);
+  }
+  function matchesNodeQuery(bridge, info, query) {
+    const q = query.trim();
+    if (!q) return true;
+    const score = bridge.Search?.score;
+    const doc = bridge.Catalog?.itemDocument?.(info.gtType);
+    if (score) {
+      try {
+        return score(q, doc ?? info.gtType, info.id, info.customLabel ?? "", info.statusText ?? "", info.lastRecipe ?? "") >= 0;
+      } catch {
+      }
+    }
+    const low = q.toLowerCase();
+    const base = (bridge.ITEMS[info.gtType]?.name || info.gtType).toLowerCase();
+    return base.includes(low) || info.id.toLowerCase().includes(low) || info.gtType.toLowerCase().includes(low) || (info.customLabel || "").toLowerCase().includes(low);
+  }
   const MIN_ZOOM = 0.2;
   const MAX_ZOOM = 2.5;
   const DEFAULT_ZOOM = 0.5;
@@ -3267,6 +3404,11 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
     showIdsBtnEl;
     bagEl;
     bagBtnEl;
+    bagSearchEl;
+    bagSearchBadgeEl;
+    machineSearchEl;
+    machineSearchBadgeEl;
+    tipEl;
     dimsEl;
     zoomLabelEl;
     open = false;
@@ -3274,6 +3416,8 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
     showNames = true;
     showIds = false;
     lastBagSig = "";
+    lastItemQuery = "";
+    lastMachineQuery = "";
     itemDrag = null;
     bagWinDrag = null;
     labelEls = /* @__PURE__ */ new Map();
@@ -3359,7 +3503,12 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         <div class="gt3d-title">区块小地图</div>
         <canvas class="gt3d-minimap" id="gt3d-minimap" width="210" height="210"></canvas>
         <div class="gt3d-hint">拖拽平移 · 滚轮缩放 · 双击开双栏搬运窗 · B 键背包 · U 键夹层</div>
-        <div class="gt3d-title">高扇出枢纽 / 异常</div>
+        <div class="gt3d-title">机器搜索（与 2D 同步）</div>
+        <div class="gt3d-search-wrap" style="margin-bottom:8px">
+          <input type="search" class="gt3d-search" id="gt3d-machine-search" placeholder="搜机器名 / 自定义名 / ID / 拼音…" />
+          <span class="gt3d-search-badge" id="gt3d-machine-search-cnt"></span>
+        </div>
+        <div class="gt3d-title" id="gt3d-hubs-title">高扇出枢纽 / 异常</div>
         <div class="gt3d-list" id="gt3d-hubs"></div>
       </aside>
 
@@ -3376,11 +3525,16 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
             <button class="gt3d-btn" id="gt3d-bag-close" style="padding:2px 7px;font-size:11px">×</button>
           </div>
           <div class="gt3d-bag-body">
+            <div class="gt3d-search-wrap">
+              <input type="search" class="gt3d-search" id="gt3d-bag-search" placeholder="搜物品名 / 拼音（与 2D 库存搜索同步，同时高亮 3D 箱子）" />
+              <span class="gt3d-search-badge" id="gt3d-bag-search-cnt"></span>
+            </div>
             <div class="gt3d-cell-grid" id="gt3d-bag-grid" data-gt3d-drop-storage="inventory"></div>
-            <div class="gt3d-hint" style="margin:0">拖到 3D 机器/箱子上直接投放 · Shift+点击或双击放入当前选中容器</div>
+            <div class="gt3d-hint" style="margin:0">左拖整组 · 右拖半组 · 中键/Alt+拖单个 · 悬停滚轮±1个</div>
           </div>
         </aside>
         <div class="gt3d-toasts" id="gt3d-toasts"></div>
+        <div class="gt3d-tip" id="gt3d-tip"></div>
       </main>
 
       <aside class="gt3d-right" id="gt3d-inspector">
@@ -3438,6 +3592,11 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       this.boostTopBtnEl = shell.querySelector("#gt3d-btn-boost2d");
       this.bagEl = shell.querySelector("#gt3d-bag");
       this.bagBtnEl = shell.querySelector("#gt3d-btn-bag");
+      this.bagSearchEl = shell.querySelector("#gt3d-bag-search");
+      this.bagSearchBadgeEl = shell.querySelector("#gt3d-bag-search-cnt");
+      this.machineSearchEl = shell.querySelector("#gt3d-machine-search");
+      this.machineSearchBadgeEl = shell.querySelector("#gt3d-machine-search-cnt");
+      this.tipEl = shell.querySelector("#gt3d-tip");
     }
     bindEvents() {
       this.rootEl.querySelector("#gt3d-btn-close").addEventListener("click", () => this.close());
@@ -3468,6 +3627,18 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         this.bagEl.style.left = `${this.bagWinDrag.left}px`;
         this.bagEl.style.top = `${this.bagWinDrag.top}px`;
         this.bagEl.style.bottom = "auto";
+      });
+      this.bagSearchEl.addEventListener("input", () => {
+        const q = this.bagSearchEl.value;
+        this.bridge.ui.inventoryQuery = q;
+        this.lastItemQuery = q;
+        this.applySyncedSearches(true);
+      });
+      this.machineSearchEl.addEventListener("input", () => {
+        const q = this.machineSearchEl.value;
+        this.bridge.ui.factoryQuery = q;
+        this.lastMachineQuery = q;
+        this.applySyncedSearches(true);
       });
       this.bindItemTransferEvents();
       this.showNamesBtnEl.addEventListener("click", () => {
@@ -3610,6 +3781,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         this.renderer = new Renderer(this.canvasEl, this.hybridAtlas.atlas);
       }
       this.currentDim = this.bridge.ui?.dim || this.currentDim || "overworld";
+      this.pullQueriesFrom2D();
       this.rebuildFromLive(true);
       await this.syncHostTextures();
       this.startLoop();
@@ -3625,6 +3797,11 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       }
       this.labelsEl.innerHTML = "";
       this.labelEls.clear();
+      this.hideItemTooltip();
+      try {
+        this.bridge.render();
+      } catch {
+      }
     }
     /** 直接以 GTIdle 的 Game.state.positions 为唯一数据源映射 3D 场景 */
     rebuildFromLive(recenter) {
@@ -3637,6 +3814,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       this.computeRoutes();
       this.renderDimButtons();
       if (recenter) this.centerOnChunks();
+      this.applySyncedSearches(false);
       this.refreshHUD();
       this.refreshInspector(true);
       this.needsRebuild = true;
@@ -3709,6 +3887,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
           }
         }
       }
+      this.pullQueriesFrom2D();
       this.refreshHUD();
       this.refreshInspector(false);
       if (this.modalNodeId) this.renderNodeModal();
@@ -4125,16 +4304,109 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       this.bagBtnEl.classList.toggle("active", this.bagOpen);
       if (this.bagOpen) this.refreshBagPanel(true);
     }
+    /** 从原版 2D ui.inventoryQuery / ui.factoryQuery 同步最新搜索词到 3D 输入框 */
+    pullQueriesFrom2D() {
+      const iq = typeof this.bridge.ui.inventoryQuery === "string" ? this.bridge.ui.inventoryQuery : "";
+      const fq = typeof this.bridge.ui.factoryQuery === "string" ? this.bridge.ui.factoryQuery : "";
+      let changed = false;
+      if (iq !== this.lastItemQuery) {
+        this.lastItemQuery = iq;
+        if (document.activeElement !== this.bagSearchEl) this.bagSearchEl.value = iq;
+        changed = true;
+      }
+      if (fq !== this.lastMachineQuery) {
+        this.lastMachineQuery = fq;
+        if (document.activeElement !== this.machineSearchEl) this.machineSearchEl.value = fq;
+        changed = true;
+      }
+      if (changed) this.applySyncedSearches(false);
+    }
+    /** 根据双向同步的物品搜索 & 机器搜索，刷新 3D 场景高亮、左栏匹配列表与背包/弹窗高亮格 */
+    applySyncedSearches(refreshGrids) {
+      const iq = this.lastItemQuery.trim();
+      const fq = this.lastMachineQuery.trim();
+      if (this.scene && this.renderer) {
+        if (!iq && !fq) {
+          this.renderer.searchMatchIds = null;
+          this.machineSearchBadgeEl.textContent = "";
+          this.bagSearchBadgeEl.textContent = "";
+        } else {
+          const matched = /* @__PURE__ */ new Set();
+          let machineHits = 0;
+          let containerItemHits = 0;
+          for (const m of this.scene.state.nodes) {
+            const nm = this.scene.meta.get(m.id);
+            if (!nm) continue;
+            let hit = false;
+            if (fq && matchesNodeQuery(this.bridge, nm, fq)) {
+              hit = true;
+              machineHits++;
+            }
+            if (iq) {
+              const hasItem = Object.keys(nm.items).some((k) => matchesItemQuery(this.bridge, k, iq)) || Object.keys(nm.fluids).some((k) => matchesItemQuery(this.bridge, k, iq));
+              if (hasItem) {
+                hit = true;
+                containerItemHits++;
+              }
+            }
+            if (hit) matched.add(m.id);
+          }
+          this.renderer.searchMatchIds = matched;
+          this.machineSearchBadgeEl.textContent = fq ? `${machineHits} 台` : "";
+          this.bagSearchBadgeEl.textContent = iq ? `${containerItemHits} 箱` : "";
+        }
+        this.needsRebuild = true;
+      }
+      this.lastHubsSig = "";
+      this.refreshHUD();
+      if (refreshGrids) {
+        this.lastBagSig = "";
+        this.lastModalItemsSig = "";
+        if (this.bagOpen) this.refreshBagPanel(true);
+        if (this.modalNodeId) this.renderNodeModal();
+      }
+    }
+    showItemTooltip(el, x, y) {
+      const item = el.dataset.gt3dItem;
+      const owner = el.dataset.gt3dOwner;
+      if (!item) {
+        this.hideItemTooltip();
+        return;
+      }
+      const label = el.dataset.gt3dTip || this.itemLabel(item);
+      const n = Number(el.dataset.gt3dN ?? 1);
+      const isEntity = !!el.dataset.gt3dEnt;
+      const isBag = owner === "inventory";
+      const qstack = isBag && !isEntity ? describeQuickStackTarget(this.bridge, this.currentDim, item) : null;
+      const qHtml = qstack ? `<div class="gt3d-tip-qstack">归仓去向：${this.esc(qstack.targetName)}（已有 ×${formatCount(qstack.count)}）</div>` : "";
+      const keysHtml = n > 1 && !isEntity ? '<div class="gt3d-tip-keys">左拖 整组 · 右拖 半组 · Alt/中键拖 1个<br>悬停滚轮 ±1个 · Shift+点 快捷转移</div>' : '<div class="gt3d-tip-keys">左键拖到 3D 建筑或格子 · Shift+点 快捷转移</div>';
+      this.tipEl.innerHTML = `<div class="gt3d-tip-name">${this.esc(label)}</div>${qHtml}${keysHtml}`;
+      this.tipEl.classList.add("show");
+      const pad = 12;
+      const tw = this.tipEl.offsetWidth || 220;
+      const th = this.tipEl.offsetHeight || 60;
+      let left = x + 16;
+      let top = y + 18;
+      if (left + tw > window.innerWidth - pad) left = x - tw - 14;
+      if (top + th > window.innerHeight - pad) top = y - th - 14;
+      this.tipEl.style.left = `${Math.max(pad, left)}px`;
+      this.tipEl.style.top = `${Math.max(pad, top)}px`;
+    }
+    hideItemTooltip() {
+      this.tipEl?.classList.remove("show");
+    }
     renderStorageCellsHtml(storageId) {
       const rows = getDisplayCells(this.bridge, storageId, this.currentDim);
       if (!rows.length) return '<div class="gt3d-hint" style="margin:0">暂无格子</div>';
+      const iq = this.lastItemQuery.trim();
       return rows.map(({ cell, index, total }) => {
         if (!cell) {
-          return `<button type="button" class="gt3d-cell" data-gt3d-cell-kind="storage" data-gt3d-owner="${this.esc(storageId)}" data-gt3d-idx="${index}" title="空格"></button>`;
+          return `<button type="button" class="gt3d-cell" data-gt3d-cell-kind="storage" data-gt3d-owner="${this.esc(storageId)}" data-gt3d-idx="${index}"></button>`;
         }
         const tip = cellLabel(this.bridge, cell, total);
         const entAttr = cell.entity ? ` data-gt3d-ent="${this.esc(cell.entity)}"` : "";
-        return `<button type="button" class="gt3d-cell filled" data-gt3d-cell-kind="storage" data-gt3d-owner="${this.esc(storageId)}" data-gt3d-idx="${index}" data-gt3d-item="${this.esc(cell.item)}" data-gt3d-n="${cell.n}"${entAttr} title="${this.esc(tip)}（拖拽搬运 / Shift+点击或双击快捷转移）">${cellIconHtml(this.bridge, cell)}<span class="cq">${formatCount(total)}</span></button>`;
+        const searchCls = iq ? matchesItemQuery(this.bridge, cell.item, iq) ? " search-hit" : " search-dim" : "";
+        return `<button type="button" class="gt3d-cell filled${searchCls}" data-gt3d-cell-kind="storage" data-gt3d-owner="${this.esc(storageId)}" data-gt3d-idx="${index}" data-gt3d-item="${this.esc(cell.item)}" data-gt3d-n="${cell.n}" data-gt3d-tip="${this.esc(tip)}"${entAttr}>${cellIconHtml(this.bridge, cell)}<span class="cq">${formatCount(total)}</span></button>`;
       }).join("");
     }
     renderMachineCellsHtml(deviceId, side) {
@@ -4143,14 +4415,17 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       const cap = this.bridge.Game.itemSlots(rawNode)[side] || 0;
       if (cap <= 0) return "";
       const cells = this.bridge.Game.machineItemCells(rawNode, side);
+      const iq = this.lastItemQuery.trim();
       const out = [];
       for (let i = 0; i < cap; i++) {
         const c = cells[i];
         if (!c) {
-          out.push(`<button type="button" class="gt3d-cell" data-gt3d-cell-kind="machine" data-gt3d-owner="${this.esc(deviceId)}" data-gt3d-side="${side}" data-gt3d-idx="${i}" title="${side === "in" ? "输入空格（拖入物品）" : "输出空格"}"></button>`);
+          out.push(`<button type="button" class="gt3d-cell" data-gt3d-cell-kind="machine" data-gt3d-owner="${this.esc(deviceId)}" data-gt3d-side="${side}" data-gt3d-idx="${i}"></button>`);
         } else {
           const name = this.itemLabel(c.item);
-          out.push(`<button type="button" class="gt3d-cell filled" data-gt3d-cell-kind="machine" data-gt3d-owner="${this.esc(deviceId)}" data-gt3d-side="${side}" data-gt3d-idx="${i}" data-gt3d-item="${this.esc(c.item)}" data-gt3d-n="${c.n}" title="${this.esc(name)} × ${c.n}（拖拽搬运 / Shift+点击或双击取回背包）">${this.bridge.itemImage ? this.bridge.itemImage(c.item) : ""}<span class="cq">${formatCount(c.n)}</span></button>`);
+          const tip = `${name} × ${c.n}`;
+          const searchCls = iq ? matchesItemQuery(this.bridge, c.item, iq) ? " search-hit" : " search-dim" : "";
+          out.push(`<button type="button" class="gt3d-cell filled${searchCls}" data-gt3d-cell-kind="machine" data-gt3d-owner="${this.esc(deviceId)}" data-gt3d-side="${side}" data-gt3d-idx="${i}" data-gt3d-item="${this.esc(c.item)}" data-gt3d-n="${c.n}" data-gt3d-tip="${this.esc(tip)}">${this.bridge.itemImage ? this.bridge.itemImage(c.item) : ""}<span class="cq">${formatCount(c.n)}</span></button>`);
         }
       }
       return out.join("");
@@ -4158,7 +4433,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
     refreshBagPanel(force) {
       if (!this.bagOpen) return;
       const rows = getDisplayCells(this.bridge, "inventory", this.currentDim);
-      const sig = JSON.stringify(rows.map((r) => r.cell ? [r.index, r.cell.item, r.total, r.cell.entity ?? ""] : [r.index]));
+      const sig = this.lastItemQuery + "|" + JSON.stringify(rows.map((r) => r.cell ? [r.index, r.cell.item, r.total, r.cell.entity ?? ""] : [r.index]));
       if (!force && sig === this.lastBagSig) return;
       this.lastBagSig = sig;
       const usage = this.bridge.Game.storage?.("inventory", this.currentDim);
@@ -4172,6 +4447,13 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
      * 统一物品格子交互引擎（作用于双击弹窗、悬浮背包与右侧检查器）：
      * - 按住有物格子拖拽：可拖放到弹窗内任意目标格/流体槽、悬浮背包格，或直接拖到 3D 画布上的任意机器/箱子/储罐上投放！
      * - Shift+单击 或 双击：一键快捷在「机器/容器 ↔ 随身背包」之间整格转移。
+     */
+    /**
+     * MC MouseTweaks 风格精准搬运与增强悬浮提示引擎：
+     * - 左键拖拽：搬运整组；右键拖拽：搬运半组（⌈n/2⌉）；中键拖拽 或 Alt+左键拖拽：精准搬运 1 个；
+     * - Shift+左键 / 双击：快捷整组转移；Shift+右键：快捷转移半组；Alt+左键单击：快捷转移 1 个；
+     * - 悬停格子按 Shift+滚轮（或 Alt+滚轮）：每格滚轮精准移走 1 个（不冲突普通滚轮翻页）；
+     * - 悬停任意格子 0 延迟浮层显示物品全名、数量、归仓主力箱提示与操作按键。
      */
     bindItemTransferEvents() {
       const parseSource = (el) => {
@@ -4189,39 +4471,78 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
           entity: el.dataset.gt3dEnt || void 0
         };
       };
-      const doQuickTransfer = (el) => {
+      const doQuickTransfer = (el, count) => {
         const src = parseSource(el);
         if (!src) return;
+        const want = count !== void 0 ? Math.max(1, Math.min(src.n, count)) : src.n;
         let res;
         if (src.kind === "machine") {
-          res = transferToStorage(this.bridge, this.currentDim, src, "inventory", null);
+          res = transferToStorage(this.bridge, this.currentDim, src, "inventory", null, want);
         } else if (src.ownerId !== "inventory") {
-          res = transferToStorage(this.bridge, this.currentDim, src, "inventory", null);
+          res = transferToStorage(this.bridge, this.currentDim, src, "inventory", null, want);
         } else {
           const targetId = this.modalNodeId || this.selectedId;
           if (!targetId) {
             this.toast("请先在 3D 地图选中一台机器/箱子，或直接把物品拖到 3D 建筑上", "info");
             return;
           }
-          res = transferTo3DNode(this.bridge, this.currentDim, src, targetId, false);
+          res = transferTo3DNode(this.bridge, this.currentDim, src, targetId, false, want);
         }
         if (!res.ok) this.toast(res.msg ?? "转移失败", "err");
         else {
           this.syncLiveState();
           this.refreshBagPanel(true);
           if (this.modalNodeId) this.renderNodeModal();
+          this.refreshInspector(true);
         }
       };
+      this.rootEl.addEventListener("pointermove", (e) => {
+        if (this.itemDrag?.active) {
+          this.hideItemTooltip();
+          return;
+        }
+        const cellEl = e.target?.closest(".gt3d-cell.filled");
+        if (cellEl) this.showItemTooltip(cellEl, e.clientX, e.clientY);
+        else this.hideItemTooltip();
+      });
+      this.rootEl.addEventListener("pointerleave", () => this.hideItemTooltip());
+      this.rootEl.addEventListener("contextmenu", (e) => {
+        if (e.target?.closest(".gt3d-cell")) {
+          e.preventDefault();
+        }
+      });
+      this.rootEl.addEventListener("wheel", (e) => {
+        const we = e;
+        if (!we.shiftKey && !we.altKey) return;
+        const cellEl = we.target?.closest(".gt3d-cell.filled");
+        if (!cellEl) return;
+        we.preventDefault();
+        we.stopPropagation();
+        doQuickTransfer(cellEl, 1);
+      }, { passive: false });
       this.rootEl.addEventListener("pointerdown", (e) => {
         const pe = e;
-        if (pe.button !== 0) return;
+        if (pe.button !== 0 && pe.button !== 1 && pe.button !== 2) return;
         const cellEl = pe.target?.closest(".gt3d-cell.filled");
         if (!cellEl) return;
         const src = parseSource(cellEl);
         if (!src) return;
         pe.stopPropagation();
+        if (pe.button === 1) pe.preventDefault();
+        this.hideItemTooltip();
+        let count = src.n;
+        if (!src.entity && src.n > 1) {
+          if (pe.button === 2) count = Math.ceil(src.n / 2);
+          else if (pe.button === 1 || pe.altKey) count = 1;
+        }
+        if (pe.button === 2 && pe.shiftKey) {
+          pe.preventDefault();
+          doQuickTransfer(cellEl, count);
+          return;
+        }
         this.itemDrag = {
           src,
+          count,
           startX: pe.clientX,
           startY: pe.clientY,
           active: false,
@@ -4232,12 +4553,12 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       });
       this.rootEl.addEventListener("click", (e) => {
         const me = e;
-        if (!me.shiftKey) return;
+        if (!me.shiftKey && !me.altKey) return;
         const cellEl = me.target?.closest(".gt3d-cell.filled");
         if (!cellEl) return;
         me.preventDefault();
         me.stopPropagation();
-        doQuickTransfer(cellEl);
+        doQuickTransfer(cellEl, me.altKey ? 1 : void 0);
       });
       this.rootEl.addEventListener("dblclick", (e) => {
         const cellEl = e.target?.closest(".gt3d-cell.filled");
@@ -4258,9 +4579,11 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         if (!d) return;
         if (!d.active && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > 5) {
           d.active = true;
+          this.hideItemTooltip();
           const g = document.createElement("div");
           g.className = "gt3d-drag-ghost";
-          g.innerHTML = `${this.bridge.itemImage ? this.bridge.itemImage(d.src.item) : ""}<span>${this.esc(this.itemLabel(d.src.item))} × ${d.src.n}</span><span class="gt3d-sub" id="gt3d-ghost-hint"></span>`;
+          const modeTag = d.count < d.src.n ? ` <em style="color:#7ee2a8;font-style:normal">(分出 ${d.count})</em>` : "";
+          g.innerHTML = `${this.bridge.itemImage ? this.bridge.itemImage(d.src.item) : ""}<span>${this.esc(this.itemLabel(d.src.item))} × ${d.count}${modeTag}</span><span class="gt3d-sub" id="gt3d-ghost-hint"></span>`;
           document.body.appendChild(g);
           d.ghostEl = g;
         }
@@ -4298,9 +4621,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         }
       });
       const finishDrag = (e) => {
-        if (this.bagWinDrag) {
-          this.bagWinDrag = null;
-        }
+        if (this.bagWinDrag) this.bagWinDrag = null;
         const d = this.itemDrag;
         if (!d) return;
         this.itemDrag = null;
@@ -4317,10 +4638,10 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
           const tOwner = cellTarget.dataset.gt3dOwner;
           const tIdx = Number(cellTarget.dataset.gt3dIdx ?? 0);
           if (tk === "storage") {
-            res = transferToStorage(this.bridge, this.currentDim, d.src, tOwner, tIdx);
+            res = transferToStorage(this.bridge, this.currentDim, d.src, tOwner, tIdx, d.count);
           } else if (tk === "machine") {
             const tSide = cellTarget.dataset.gt3dSide || "in";
-            res = transferToMachineSlot(this.bridge, this.currentDim, d.src, tOwner, tSide, tIdx);
+            res = transferToMachineSlot(this.bridge, this.currentDim, d.src, tOwner, tSide, tIdx, d.count);
           }
         } else if (fluidTarget) {
           const tNode = fluidTarget.dataset.gt3dDropFluid;
@@ -4328,15 +4649,15 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
           const tSlot = fluidTarget.dataset.gt3dFluidSlot !== void 0 ? Number(fluidTarget.dataset.gt3dFluidSlot) : null;
           res = transferFluidCarrier(this.bridge, this.currentDim, d.src, tNode, tFluid, tSlot, e.ctrlKey);
         } else if (storageArea) {
-          res = transferToStorage(this.bridge, this.currentDim, d.src, storageArea.dataset.gt3dDropStorage, null);
+          res = transferToStorage(this.bridge, this.currentDim, d.src, storageArea.dataset.gt3dDropStorage, null, d.count);
         } else if (under === this.canvasEl && this.renderer && this.scene) {
           const hit = this.renderer.pickMachine(this.scene.state, e.clientX, e.clientY, (m) => this.resolveVisual(m));
           if (hit) {
-            res = transferTo3DNode(this.bridge, this.currentDim, d.src, hit.id, e.ctrlKey);
+            res = transferTo3DNode(this.bridge, this.currentDim, d.src, hit.id, e.ctrlKey, d.count);
             if (res.ok) {
               const nm = this.scene.meta.get(hit.id);
               const label = nm?.customLabel || (nm ? this.itemLabel(nm.gtType) : hit.id);
-              this.toast(`已投放 ${this.itemLabel(d.src.item)} × ${d.src.n} → ${label}`, "ok");
+              this.toast(`已投放 ${this.itemLabel(d.src.item)} × ${d.count} → ${label}`, "ok");
             }
           }
         }
@@ -4592,7 +4913,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       const outCells = isDevice && rawNode && this.bridge.Game.machineItemCells ? this.bridge.Game.machineItemCells(rawNode, "out") : [];
       const fluidRows = Object.entries(nm.fluids).slice(0, 12);
       const mFluidSlots = isDevice && rawNode && this.bridge.Game.machineFluidSlots ? this.bridge.Game.machineFluidSlots(rawNode)?.slots ?? [] : [];
-      const contentSig = JSON.stringify([
+      const contentSig = this.lastItemQuery + "|" + JSON.stringify([
         bagRows.map((r) => r.cell ? [r.index, r.cell.item, r.total, r.cell.entity ?? ""] : [r.index]),
         nodeCells.map((r) => r.cell ? [r.index, r.cell.item, r.total, r.cell.entity ?? ""] : [r.index]),
         inCells.map((c) => c ? [c.item, c.n] : null),
@@ -4673,8 +4994,20 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         deg.set(w.a, (deg.get(w.a) ?? 0) + 1);
         deg.set(w.b, (deg.get(w.b) ?? 0) + 1);
       }
-      const items = [...deg.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
-      const hubsSig = items.map(([id, cnt]) => {
+      const fq = this.lastMachineQuery.trim();
+      const hubsTitle = this.rootEl.querySelector("#gt3d-hubs-title");
+      let items;
+      if (fq) {
+        items = sc.state.nodes.filter((n) => {
+          const nm = sc.meta.get(n.id);
+          return nm ? matchesNodeQuery(this.bridge, nm, fq) : false;
+        }).map((n) => [n.id, deg.get(n.id) ?? 0]).slice(0, 24);
+        if (hubsTitle) hubsTitle.textContent = `匹配机器（${items.length}）`;
+      } else {
+        items = [...deg.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+        if (hubsTitle) hubsTitle.textContent = "高扇出枢纽 / 异常";
+      }
+      const hubsSig = fq + "#" + items.map(([id, cnt]) => {
         const m = sc.state.nodes.find((x) => x.id === id);
         return `${id}:${cnt}:${m?.status ?? ""}`;
       }).join("|");
@@ -4828,7 +5161,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
           if (!filledCells.length) return "";
           return `<div class="gt3d-sec"><div class="gt3d-sec-head"><h4>物品（可拖到 3D 建筑投放）</h4></div><div class="gt3d-cell-grid compact">${filledCells.map(({ cell, index, total }) => {
             const entAttr = cell.entity ? ` data-gt3d-ent="${this.esc(cell.entity)}"` : "";
-            return `<button type="button" class="gt3d-cell filled" data-gt3d-cell-kind="storage" data-gt3d-owner="${this.esc(m.id)}" data-gt3d-idx="${index}" data-gt3d-item="${this.esc(cell.item)}" data-gt3d-n="${cell.n}"${entAttr} title="${this.esc(cellLabel(this.bridge, cell, total))}（拖到 3D 机器/箱子投放，或双击收回背包）">${cellIconHtml(this.bridge, cell)}<span class="cq">${formatCount(total)}</span></button>`;
+            return `<button type="button" class="gt3d-cell filled" data-gt3d-cell-kind="storage" data-gt3d-owner="${this.esc(m.id)}" data-gt3d-idx="${index}" data-gt3d-item="${this.esc(cell.item)}" data-gt3d-n="${cell.n}"${entAttr} data-gt3d-tip="${this.esc(cellLabel(this.bridge, cell, total))}">${cellIconHtml(this.bridge, cell)}<span class="cq">${formatCount(total)}</span></button>`;
           }).join("")}</div></div>`;
         }
         if (isDevice && rawDev && this.bridge.Game.machineItemCells) {
@@ -4954,7 +5287,8 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       }
       for (const m of this.scene.state.nodes) {
         const sp = this.scene.meta.get(m.id)?.spec ?? { w: 1, d: 1 };
-        ctx.fillStyle = m.id === this.selectedId ? "#ffffff" : m.status === "running" ? "#4fc98a" : m.status === "no-power" ? "#5aa0e0" : "#e0a13c";
+        const sMatch = this.renderer.searchMatchIds;
+        ctx.fillStyle = m.id === this.selectedId ? "#ffffff" : sMatch ? sMatch.has(m.id) ? "#ffe066" : "#2a3340" : m.status === "running" ? "#4fc98a" : m.status === "no-power" ? "#5aa0e0" : "#e0a13c";
         ctx.fillRect((m.x - x0) * s, (m.y - y0) * s, Math.max(2, sp.w * s), Math.max(2, sp.d * s));
       }
       const [cx, cy] = this.renderer.center;

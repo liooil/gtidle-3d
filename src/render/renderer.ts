@@ -199,6 +199,8 @@ export class Renderer {
   overlay: OverlayMode = 'normal';
   highlightedWire: string | null = null;
   selectedId: string | null = null;
+  /** 3D 搜索匹配高亮集合（非 null 时：命中建筑亮金高亮，未命中柔和压暗） */
+  searchMatchIds: Set<string> | null = null;
   /** 拖拽/移动机器时的实时 3D 预览状态（含机器虚影与简化连线预览） */
   movePreview: { id: string; x: number; y: number; ok: boolean } | null = null;
   animFrame = 0;
@@ -475,9 +477,11 @@ export class Renderer {
           ? [0.48, 0.52, 0.58]
           : m.id === this.selectedId
             ? [1.26, 1.24, 1.05]
-            : connectedPeers.has(m.id)
-              ? [1.1, 1.13, 1.18]
-              : [1, 1, 1];
+            : this.searchMatchIds
+              ? (this.searchMatchIds.has(m.id) ? [1.34, 1.28, 0.88] : [0.42, 0.45, 0.52])
+              : connectedPeers.has(m.id)
+                ? [1.1, 1.13, 1.18]
+                : [1, 1, 1];
       if (this.overlay === 'power') {
         tint = def.isPowerNode ? (m.status === 'no-power' ? [1.1, 0.55, 0.55] : [1.05, 1.12, 1.2]) : [0.42, 0.45, 0.5];
       } else if (this.overlay === 'fluid') {

@@ -92,21 +92,62 @@ function pickMachineInputSlot(bridge: GtIdleLiveBridge, deviceId: string, item: 
   return 0;
 }
 
-/** 格子到格子（弹窗内拖拽 / 背包 ↔ 容器 ↔ 机器） */
+/**
+ * 原子化拆分并执行动作：需要移动部分数量 (1 <= want < src.n) 时，先用原版 splitStorageCell 拆出临时格，
+ * 执行回调搬运；若目标拒绝（如已满/不接受），立即自动合回原格保证零状态残留。
+ */
+function withPartialStorageCell(
+  bridge: GtIdleLiveBridge,
+  dim: string,
+  src: TransferSource,
+  count: number | undefined,
+  moveIndex: (cellIdx: number) => void,
+): void {
+  const want = count !== undefined ? Math.max(1, Math.min(src.n, Math.floor(count))) : src.n;
+  if (want >= src.n || src.n <= 1) {
+    moveIndex(src.index);
+    return;
+  }
+  if (!bridge.Game.splitStorageCell) {
+    throw new Error('当前 GTIdle 版本不支持分堆（缺少 splitStorageCell）');
+  }
+  const splitIdx = bridge.Game.splitStorageCell(src.ownerId, src.index, want, dim);
+  try {
+    moveIndex(splitIdx);
+  } catch (err) {
+    try {
+      bridge.Game.moveStorageCell?.(src.ownerId, splitIdx, src.ownerId, src.index, dim);
+    } catch {
+      /* ignore rollback error */
+    }
+    throw err;
+  }
+}
+
+/** 格子到格子（支持精准数量 count：1 个 / 半组 / 整组） */
 export function transferToStorage(
   bridge: GtIdleLiveBridge,
   dim: string,
   src: TransferSource,
   targetStorageId: string,
   targetIndex: number | null,
+  count?: number,
 ): TransferResult {
+  const want = count !== undefined ? Math.max(1, Math.min(src.n, Math.floor(count))) : src.n;
   if (src.kind === 'storage') {
     if (src.ownerId === targetStorageId && (targetIndex === null || targetIndex === src.index)) {
+      if (want < src.n && targetIndex === null && bridge.Game.splitStorageCell) {
+        return runTx(bridge, dim, () => {
+          bridge.Game.splitStorageCell!(src.ownerId, src.index, want, dim);
+        });
+      }
       return { ok: true };
     }
     if (!bridge.Game.moveStorageCell) return { ok: false, msg: '未找到 moveStorageCell 接口' };
     return runTx(bridge, dim, () => {
-      bridge.Game.moveStorageCell!(src.ownerId, src.index, targetStorageId, targetIndex, dim);
+      withPartialStorageCell(bridge, dim, src, want, idx => {
+        bridge.Game.moveStorageCell!(src.ownerId, idx, targetStorageId, targetIndex, dim);
+      });
     });
   }
   if (!bridge.Game.takeMachineItemToStorage) return { ok: false, msg: '未找到 takeMachineItemToStorage 接口' };
@@ -115,7 +156,7 @@ export function transferToStorage(
       src.ownerId,
       src.side ?? 'out',
       src.item,
-      src.n,
+      want,
       targetStorageId,
       targetIndex,
       dim,
@@ -131,15 +172,19 @@ export function transferToMachineSlot(
   targetDeviceId: string,
   targetSide: 'in' | 'out',
   targetIndex: number | null,
+  count?: number,
 ): TransferResult {
   if (targetSide !== 'in') return { ok: false, msg: '只能向机器的输入格投放物品' };
   const slot = targetIndex ?? pickMachineInputSlot(bridge, targetDeviceId, src.item);
   if (slot < 0) return { ok: false, msg: '该机器没有可用的物品输入格' };
 
+  const want = count !== undefined ? Math.max(1, Math.min(src.n, Math.floor(count))) : src.n;
   if (src.kind === 'storage') {
     if (!bridge.Game.putStorageCellInMachine) return { ok: false, msg: '未找到 putStorageCellInMachine 接口' };
     return runTx(bridge, dim, () => {
-      bridge.Game.putStorageCellInMachine!(src.ownerId, src.index, targetDeviceId, 'in', slot, dim);
+      withPartialStorageCell(bridge, dim, src, want, idx => {
+        bridge.Game.putStorageCellInMachine!(src.ownerId, idx, targetDeviceId, 'in', slot, dim);
+      });
     });
   }
   if (src.ownerId === targetDeviceId && src.side === 'in' && src.index === slot) return { ok: true };
@@ -208,6 +253,7 @@ export function transferTo3DNode(
   src: TransferSource,
   targetNodeId: string,
   forcePour = false,
+  count?: number,
 ): TransferResult {
   const targetNode = bridge.Game.node(targetNodeId) as Record<string, any> | null;
   if (!targetNode) return { ok: false, msg: '目标机器不存在' };
@@ -227,17 +273,16 @@ export function transferTo3DNode(
 
   // 2) 物品容器（箱子 / 大箱子 / 抽屉 / 模具箱）
   if (def.container && def.slots) {
-    return transferToStorage(bridge, dim, src, targetNodeId, null);
+    return transferToStorage(bridge, dim, src, targetNodeId, null, count);
   }
 
   // 3) 机器设备
   if (def.device) {
-    // 若手持桶/流体单元且机器带流体槽，优先做流体装卸
     if (isFluidCarrier && (bridge.Game.machineFluidSlots?.(targetNode)?.slots.length || targetNode.buffer)) {
       const fRes = transferFluidCarrier(bridge, dim, src, targetNodeId, undefined, null, forcePour);
       if (fRes.ok) return fRes;
     }
-    return transferToMachineSlot(bridge, dim, src, targetNodeId, 'in', null);
+    return transferToMachineSlot(bridge, dim, src, targetNodeId, 'in', null, count);
   }
 
   return { ok: false, msg: '该建筑不支持手动投放物品' };
@@ -428,4 +473,71 @@ export function quickStackBackpackToWorld(bridge: GtIdleLiveBridge, dim: string)
     details,
     msg: `快速归仓完成：${movedStacks} 组（共 ${movedItems} 个）已放入 ${targetCount} 个箱子${fullNote}`,
   };
+}
+
+/** 查询该物品在当前维度「快速归仓」将放入的主力箱子名称与现有数量（用于增强悬浮提示） */
+export function describeQuickStackTarget(
+  bridge: GtIdleLiveBridge,
+  dim: string,
+  item: string,
+): { targetName: string; count: number } | null {
+  const { Game, ITEMS } = bridge;
+  const candidates: { id: string; type: string; label?: string; inventory?: Record<string, number> }[] = [];
+  for (const c of Game.state.containers) {
+    if (!c.deployed || c.dim !== dim) continue;
+    const def = ITEMS[c.type] as { container?: boolean; slots?: number; global?: boolean; trashKind?: string } | undefined;
+    if (!def?.container || !def.slots || def.global || def.trashKind) continue;
+    if ((c.inventory?.[item] ?? 0) > 0) candidates.push(c);
+  }
+  const ranked = rankQuickStackTargets(item, candidates);
+  if (!ranked.length) return null;
+  const best = candidates.find(c => c.id === ranked[0].id)!;
+  const base = ITEMS[best.type]?.name || best.type;
+  const targetName = best.label?.trim() ? best.label.trim() : `${base} #${best.id.slice(1)}`;
+  return { targetName, count: ranked[0].count };
+}
+
+/** 复用 GTIdle 原生 Search.score + Catalog.itemDocument 匹配物品（支持中文/英文/拼音首字母/标签） */
+export function matchesItemQuery(bridge: GtIdleLiveBridge, itemId: string, query: string): boolean {
+  const q = query.trim();
+  if (!q) return true;
+  const score = bridge.Search?.score;
+  const doc = bridge.Catalog?.itemDocument?.(itemId);
+  if (score && doc) {
+    try {
+      return score(q, doc, itemId) >= 0;
+    } catch {
+      /* fallback */
+    }
+  }
+  const low = q.toLowerCase();
+  const name = (bridge.ITEMS[itemId]?.name || '').toLowerCase();
+  return name.includes(low) || itemId.toLowerCase().includes(low);
+}
+
+/** 复用 GTIdle 原生 Search.score 匹配机器/容器（名称、自定义名、ID、状态、当前配方） */
+export function matchesNodeQuery(
+  bridge: GtIdleLiveBridge,
+  info: { id: string; gtType: string; customLabel?: string; statusText?: string; lastRecipe?: string | null },
+  query: string,
+): boolean {
+  const q = query.trim();
+  if (!q) return true;
+  const score = bridge.Search?.score;
+  const doc = bridge.Catalog?.itemDocument?.(info.gtType);
+  if (score) {
+    try {
+      return score(q, doc ?? info.gtType, info.id, info.customLabel ?? '', info.statusText ?? '', info.lastRecipe ?? '') >= 0;
+    } catch {
+      /* fallback */
+    }
+  }
+  const low = q.toLowerCase();
+  const base = (bridge.ITEMS[info.gtType]?.name || info.gtType).toLowerCase();
+  return (
+    base.includes(low) ||
+    info.id.toLowerCase().includes(low) ||
+    info.gtType.toLowerCase().includes(low) ||
+    (info.customLabel || '').toLowerCase().includes(low)
+  );
 }

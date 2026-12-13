@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GtIdleLiveBridge, StorageCell } from '../src/userscript/bridge';
-import { quickStackBackpackToWorld, rankQuickStackTargets } from '../src/userscript/transfer';
+import { quickStackBackpackToWorld, rankQuickStackTargets, transferToStorage } from '../src/userscript/transfer';
 
 describe('快速归仓（Quick-Stack）算法', () => {
   it('按目标容器现有数量降序挑选最多者（并列按 id 稳定排序）', () => {
@@ -93,5 +93,51 @@ describe('快速归仓（Quick-Stack）算法', () => {
     expect(chestState.cBigFull.inv.iron).toBe(64);
     // 工具、实体桶、无匹配钢、跨维度金全部原封不动留在背包
     expect(bag.filter(Boolean).map(c => c!.item)).toEqual(['wrench', 'bucket', 'steel', 'gold']);
+  });
+
+  it('精准分堆搬运：支持仅移 1 个或半组，且目标箱满时自动合回原格保持原子性', () => {
+    const bag: (StorageCell | null)[] = [{ item: 'iron', n: 64 }, null, null];
+    const chest: (StorageCell | null)[] = [null];
+    const fullChest: (StorageCell | null)[] = [{ item: 'copper', n: 64 }];
+
+    const bridge = {
+      ui: { dim: 'overworld' },
+      ITEMS: { iron: { name: '铁锭' }, copper: { name: '铜锭' } },
+      Game: {
+        state: { devices: [], containers: [], edges: [], positions: {} },
+        splitStorageCell: (_id: string, idx: number, n: number) => {
+          const c = bag[idx]!;
+          const empty = bag.indexOf(null);
+          c.n -= n;
+          bag[empty] = { item: c.item, n };
+          return empty;
+        },
+        moveStorageCell: (from: string, idx: number, to: string, target: number | null) => {
+          if (from === 'inventory' && to === 'inventory' && target !== null) {
+            bag[target]!.n += bag[idx]!.n;
+            bag[idx] = null;
+            return;
+          }
+          const dst = to === 'cOk' ? chest : fullChest;
+          const slot = dst.indexOf(null);
+          if (slot < 0) throw new Error('目标库存空间不足');
+          dst[slot] = { ...bag[idx]! };
+          bag[idx] = null;
+        },
+      },
+      attempt: (fn: () => unknown) => fn(),
+    } as unknown as GtIdleLiveBridge;
+
+    // 1) 精准移动 1 个铁锭到 cOk
+    const r1 = transferToStorage(bridge, 'overworld', { kind: 'storage', ownerId: 'inventory', index: 0, item: 'iron', n: 64 }, 'cOk', null, 1);
+    expect(r1.ok).toBe(true);
+    expect(bag[0]).toEqual({ item: 'iron', n: 63 });
+    expect(chest[0]).toEqual({ item: 'iron', n: 1 });
+
+    // 2) 尝试移动半组 (32) 到满箱 cFull -> 失败并自动合回 bag[0] = 63，不残留拆分碎片
+    const r2 = transferToStorage(bridge, 'overworld', { kind: 'storage', ownerId: 'inventory', index: 0, item: 'iron', n: 63 }, 'cFull', null, 32);
+    expect(r2.ok).toBe(false);
+    expect(bag[0]).toEqual({ item: 'iron', n: 63 });
+    expect(bag[1]).toBeNull();
   });
 });

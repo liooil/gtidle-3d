@@ -42,6 +42,7 @@ export interface GtIdleLiveBridge {
     storageEntity?: (id: string) => Record<string, any> | null;
     storageCells?: (id: string, dim?: string) => (StorageCell | null)[];
     organizeStorage?: (id: string, mode: string, dim?: string) => unknown;
+    splitStorageCell?: (id: string, index: number, n: number, dim?: string) => number;
     moveStorageCell?: (from: string, index: number, to: string, target: number | null, dim?: string) => unknown;
     itemSlots?: (d: unknown) => { in: number; out: number };
     machineItemCells?: (d: unknown, side: 'in' | 'out') => ({ item: string; n: number } | null)[];
@@ -63,6 +64,8 @@ export interface GtIdleLiveBridge {
     factorySub?: string;
     boardExpanded?: boolean;
     selectedPort?: unknown;
+    inventoryQuery?: string;
+    factoryQuery?: string;
     [k: string]: unknown;
   };
   ITEMS: Record<string, { name?: string; icon?: string; container?: boolean; device?: boolean; slots?: number; drawer?: boolean; volume?: number; voltage?: number; tier?: string; [k: string]: unknown }>;
@@ -71,6 +74,8 @@ export interface GtIdleLiveBridge {
   storageItemName?: (cell: StorageCell, entity?: Record<string, any> | null) => string;
   bucketImage?: (entity: Record<string, any>, cls?: string) => string;
   bucketContentLabel?: (entity: Record<string, any>) => string;
+  Search?: { score?: (query: string, ...fields: unknown[]) => number };
+  Catalog?: { itemDocument?: (id: string) => unknown };
   render: () => void;
   attempt: (fn: () => unknown) => unknown;
   notify?: (msg: string) => void;
@@ -140,6 +145,8 @@ export function probeGtIdleBridge(): GtIdleLiveBridge | null {
             storageItemName: typeof storageItemName === 'function' ? storageItemName : undefined,
             bucketImage: typeof bucketImage === 'function' ? bucketImage : undefined,
             bucketContentLabel: typeof bucketContentLabel === 'function' ? bucketContentLabel : undefined,
+            Search: typeof Search !== 'undefined' ? Search : undefined,
+            Catalog: typeof Catalog !== 'undefined' ? Catalog : undefined,
           };
         }
       } catch (e) {}

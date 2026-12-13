@@ -326,9 +326,12 @@ export const USERSCRIPT_CSS = `
   display: grid;
   grid-template-columns: repeat(9, 40px);
   gap: 4px;
-  max-height: 220px;
+  max-height: 236px;
   overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
   padding: 2px;
+  width: fit-content;
 }
 .gt3d-cell-grid.compact {
   grid-template-columns: repeat(auto-fill, 38px);
@@ -357,6 +360,14 @@ export const USERSCRIPT_CSS = `
 .gt3d-cell.filled:hover {
   border-color: #e0a13c;
   background: #1d2834;
+}
+.gt3d-cell.search-hit {
+  border-color: #f3c452 !important;
+  box-shadow: inset 0 0 0 1px #f3c452, 0 0 6px rgba(243, 196, 82, 0.35);
+  background: #272214 !important;
+}
+.gt3d-cell.search-dim {
+  opacity: 0.24;
 }
 .gt3d-cell.drop-over {
   border-color: #4fc98a !important;
@@ -409,7 +420,7 @@ export const USERSCRIPT_CSS = `
   left: 14px;
   bottom: 14px;
   z-index: 20;
-  width: 416px;
+  width: fit-content;
   max-width: calc(100% - 28px);
   background: rgba(18, 23, 30, 0.96);
   border: 1px solid #354558;
@@ -457,4 +468,49 @@ export const USERSCRIPT_CSS = `
 }
 .gt3d-drag-ghost.target-ok { border-color: #4fc98a; }
 .gt3d-drag-ghost img { width: 24px; height: 24px; image-rendering: pixelated; }
+
+/* ── 搜索框（与原版 2D 物品搜索 / 机器搜索双向同步） ── */
+.gt3d-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.gt3d-search {
+  flex: 1;
+  min-width: 0;
+  background: #0d1218;
+  color: #e6eef8;
+  border: 1px solid #2b3746;
+  border-radius: 4px;
+  padding: 4px 8px;
+  font: 12px/1.3 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  outline: none;
+}
+.gt3d-search:focus { border-color: #e0a13c; }
+.gt3d-search::placeholder { color: #677589; }
+.gt3d-search-badge {
+  font: 10.5px ui-monospace, Consolas, monospace;
+  color: #f3c452;
+  white-space: nowrap;
+}
+
+/* ── 0 延迟增强悬浮提示（高于 3D 壳和弹窗，显示物品名、归仓主力箱与精准分堆按键） ── */
+.gt3d-tip {
+  position: fixed;
+  z-index: 100010;
+  pointer-events: none;
+  max-width: 290px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: rgba(13, 18, 25, 0.96);
+  border: 1px solid #485b70;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.68);
+  color: #edf3fc;
+  font: 12px/1.45 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  display: none;
+}
+.gt3d-tip.show { display: block; }
+.gt3d-tip-name { font-weight: 650; color: #fff; font-size: 12.5px; }
+.gt3d-tip-qstack { margin-top: 3px; font-size: 11px; color: #7ee2a8; }
+.gt3d-tip-keys { margin-top: 4px; font-size: 10.5px; color: #8c9ab0; border-top: 1px solid #222c38; padding-top: 4px; }
 `;
