@@ -720,6 +720,10 @@ export class Renderer {
     const pb = new MeshBuilder();
     const hpb = new MeshBuilder(); // 关联/悬停高亮管线（额外做一层浅透视叠加，被遮挡或走地下也能一眼看清）
     const pulseTracks: FlowPulseTrack[] = [];
+    // 同介质/同态共享管段体素边去重：多条同网电缆或同源母管共走一段干线时只绘 1 次，消除 Z-fighting 并显著降顶点数
+    const drawnSegs = new Set<string>();
+    const drawnJoints = new Set<string>();
+    const drawnStubs = new Set<string>();
     const pipeHalfOf = (medium: string): number =>
       medium === 'power' ? 0.085 : medium === 'fluid' ? 0.135 : 0.12;
 
@@ -784,18 +788,58 @@ export class Renderer {
       const r = pipeHalfOf(w.medium) * (isHoverWire ? 1.22 : isSelectedWire ? 1.12 : 1.0);
       const targetBuf = isEmphasized ? hpb : pb;
       const showUnderground = this.mezzanine || isEmphasized;
+      const dedupBucket = isEmphasized ? `H:${w.medium}` : `N:${w.medium}:${isTripped ? 1 : 0}:${ovMatch ? 1 : 0}`;
 
       const drawSeg = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => {
         if (!showUnderground && z0 < 0 && z1 < 0) return;
-        const cz0 = !showUnderground && z0 < 0 ? 0.02 : z0 + 0.5;
-        const cz1 = !showUnderground && z1 < 0 ? 0.02 : z1 + 0.5;
-        const minX = Math.min(x0, x1) + 0.5 - r;
-        const maxX = Math.max(x0, x1) + 0.5 + r;
-        const minY = Math.min(y0, y1) + 0.5 - r;
-        const maxY = Math.max(y0, y1) + 0.5 + r;
-        const minZ = Math.min(cz0, cz1) - r;
-        const maxZ = Math.max(cz0, cz1) + r;
-        targetBuf.prism(minX, minY, minZ, maxX, maxY, maxZ, uv, col);
+        const steps = Math.abs(x1 - x0) + Math.abs(y1 - y0) + Math.abs(z1 - z0);
+        if (steps <= 1) {
+          const ax = Math.min(x0, x1), bx = Math.max(x0, x1);
+          const ay = Math.min(y0, y1), by = Math.max(y0, y1);
+          const az = Math.min(z0, z1), bz = Math.max(z0, z1);
+          const ek = `${dedupBucket}|${ax},${ay},${az}-${bx},${by},${bz}`;
+          if (drawnSegs.has(ek)) return;
+          drawnSegs.add(ek);
+          const cz0 = !showUnderground && z0 < 0 ? 0.02 : z0 + 0.5;
+          const cz1 = !showUnderground && z1 < 0 ? 0.02 : z1 + 0.5;
+          targetBuf.prism(
+            ax + 0.5 - r, ay + 0.5 - r, Math.min(cz0, cz1) - r,
+            bx + 0.5 + r, by + 0.5 + r, Math.max(cz0, cz1) + r,
+            uv, col,
+          );
+          return;
+        }
+        // 沿直段按体素边合并连续未绘制区间，避免重复绘制重合干线
+        const dx = Math.sign(x1 - x0), dy = Math.sign(y1 - y0), dz = Math.sign(z1 - z0);
+        let runStart = -1;
+        const flushRun = (endStep: number) => {
+          if (runStart < 0) return;
+          const sx0 = x0 + dx * runStart, sy0 = y0 + dy * runStart, sz0 = z0 + dz * runStart;
+          const sx1 = x0 + dx * endStep, sy1 = y0 + dy * endStep, sz1 = z0 + dz * endStep;
+          const cz0 = !showUnderground && sz0 < 0 ? 0.02 : sz0 + 0.5;
+          const cz1 = !showUnderground && sz1 < 0 ? 0.02 : sz1 + 0.5;
+          targetBuf.prism(
+            Math.min(sx0, sx1) + 0.5 - r, Math.min(sy0, sy1) + 0.5 - r, Math.min(cz0, cz1) - r,
+            Math.max(sx0, sx1) + 0.5 + r, Math.max(sy0, sy1) + 0.5 + r, Math.max(cz0, cz1) + r,
+            uv, col,
+          );
+          runStart = -1;
+        };
+        for (let s = 0; s < steps; s++) {
+          const cx0 = x0 + dx * s, cy0 = y0 + dy * s, cz0 = z0 + dz * s;
+          const cx1 = cx0 + dx, cy1 = cy0 + dy, cz1 = cz0 + dz;
+          const ax = Math.min(cx0, cx1), bx = Math.max(cx0, cx1);
+          const ay = Math.min(cy0, cy1), by = Math.max(cy0, cy1);
+          const az = Math.min(cz0, cz1), bz = Math.max(cz0, cz1);
+          const ek = `${dedupBucket}|${ax},${ay},${az}-${bx},${by},${bz}`;
+          if (drawnSegs.has(ek)) {
+            flushRun(s);
+          } else {
+            drawnSegs.add(ek);
+            if (runStart < 0) runStart = s;
+          }
+        }
+        flushRun(steps);
       };
 
       if (path.length === 1) {
@@ -814,6 +858,9 @@ export class Renderer {
       for (let i = 1; i < path.length - 1; i++) {
         const [jx, jy, jz] = path[i];
         if (!showUnderground && jz < 0) continue;
+        const jk = `${dedupBucket}|${jx},${jy},${jz}`;
+        if (drawnJoints.has(jk)) continue;
+        drawnJoints.add(jk);
         targetBuf.prism(
           jx + 0.5 - jr, jy + 0.5 - jr, jz + 0.5 - jr,
           jx + 0.5 + jr, jy + 0.5 + jr, jz + 0.5 + jr,
@@ -830,6 +877,9 @@ export class Renderer {
         if (!def) return;
         const [cx, cy, cz] = cell;
         if (!showUnderground && cz < 0) return;
+        const sk = `${dedupBucket}|${m.id}|${cx},${cy},${cz}`;
+        if (drawnStubs.has(sk)) return;
+        drawnStubs.add(sk);
         const px = cx + 0.5, py = cy + 0.5, pz = cz + 0.5;
         const tx = Math.max(m.x, Math.min(m.x + def.w, px));
         const ty = Math.max(m.y, Math.min(m.y + def.d, py));

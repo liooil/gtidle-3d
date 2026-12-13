@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.9.5
+// @version      0.9.6
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -359,6 +359,7 @@
         b: e.to,
         medium: mapMedium(e.kind),
         material: e.material || e.kind,
+        fluid: e.kind === "pipe" && e.fluid ? e.fluid : void 0,
         tripped: false,
         tripReason: null,
         level: 0,
@@ -1543,6 +1544,9 @@ void main() {
       const pb = new MeshBuilder();
       const hpb = new MeshBuilder();
       const pulseTracks = [];
+      const drawnSegs = /* @__PURE__ */ new Set();
+      const drawnJoints = /* @__PURE__ */ new Set();
+      const drawnStubs = /* @__PURE__ */ new Set();
       const pipeHalfOf = (medium) => medium === "power" ? 0.085 : medium === "fluid" ? 0.135 : 0.12;
       const HIGHLIGHT_COLOR = this.theme === "endfield" ? { item: [0.92, 0.62, 0.04], fluid: [0.06, 0.58, 0.88], power: [0.78, 0.16, 0.72] } : { item: [1, 0.84, 0.32], fluid: [0.42, 0.9, 1], power: [1, 0.48, 0.96] };
       const nodeById = new Map(s.nodes.map((n) => [n.id, n]));
@@ -1587,17 +1591,66 @@ void main() {
         const r = pipeHalfOf(w.medium) * (isHoverWire ? 1.22 : isSelectedWire ? 1.12 : 1);
         const targetBuf = isEmphasized ? hpb : pb;
         const showUnderground = this.mezzanine || isEmphasized;
+        const dedupBucket = isEmphasized ? `H:${w.medium}` : `N:${w.medium}:${isTripped ? 1 : 0}:${ovMatch ? 1 : 0}`;
         const drawSeg = (x0, y0, z0, x1, y1, z1) => {
           if (!showUnderground && z0 < 0 && z1 < 0) return;
-          const cz0 = !showUnderground && z0 < 0 ? 0.02 : z0 + 0.5;
-          const cz1 = !showUnderground && z1 < 0 ? 0.02 : z1 + 0.5;
-          const minX = Math.min(x0, x1) + 0.5 - r;
-          const maxX = Math.max(x0, x1) + 0.5 + r;
-          const minY = Math.min(y0, y1) + 0.5 - r;
-          const maxY = Math.max(y0, y1) + 0.5 + r;
-          const minZ = Math.min(cz0, cz1) - r;
-          const maxZ = Math.max(cz0, cz1) + r;
-          targetBuf.prism(minX, minY, minZ, maxX, maxY, maxZ, uv, col);
+          const steps = Math.abs(x1 - x0) + Math.abs(y1 - y0) + Math.abs(z1 - z0);
+          if (steps <= 1) {
+            const ax = Math.min(x0, x1), bx = Math.max(x0, x1);
+            const ay = Math.min(y0, y1), by = Math.max(y0, y1);
+            const az = Math.min(z0, z1), bz = Math.max(z0, z1);
+            const ek = `${dedupBucket}|${ax},${ay},${az}-${bx},${by},${bz}`;
+            if (drawnSegs.has(ek)) return;
+            drawnSegs.add(ek);
+            const cz0 = !showUnderground && z0 < 0 ? 0.02 : z0 + 0.5;
+            const cz1 = !showUnderground && z1 < 0 ? 0.02 : z1 + 0.5;
+            targetBuf.prism(
+              ax + 0.5 - r,
+              ay + 0.5 - r,
+              Math.min(cz0, cz1) - r,
+              bx + 0.5 + r,
+              by + 0.5 + r,
+              Math.max(cz0, cz1) + r,
+              uv,
+              col
+            );
+            return;
+          }
+          const dx = Math.sign(x1 - x0), dy = Math.sign(y1 - y0), dz = Math.sign(z1 - z0);
+          let runStart = -1;
+          const flushRun = (endStep) => {
+            if (runStart < 0) return;
+            const sx0 = x0 + dx * runStart, sy0 = y0 + dy * runStart, sz0 = z0 + dz * runStart;
+            const sx1 = x0 + dx * endStep, sy1 = y0 + dy * endStep, sz1 = z0 + dz * endStep;
+            const cz0 = !showUnderground && sz0 < 0 ? 0.02 : sz0 + 0.5;
+            const cz1 = !showUnderground && sz1 < 0 ? 0.02 : sz1 + 0.5;
+            targetBuf.prism(
+              Math.min(sx0, sx1) + 0.5 - r,
+              Math.min(sy0, sy1) + 0.5 - r,
+              Math.min(cz0, cz1) - r,
+              Math.max(sx0, sx1) + 0.5 + r,
+              Math.max(sy0, sy1) + 0.5 + r,
+              Math.max(cz0, cz1) + r,
+              uv,
+              col
+            );
+            runStart = -1;
+          };
+          for (let s2 = 0; s2 < steps; s2++) {
+            const cx0 = x0 + dx * s2, cy0 = y0 + dy * s2, cz0 = z0 + dz * s2;
+            const cx1 = cx0 + dx, cy1 = cy0 + dy, cz1 = cz0 + dz;
+            const ax = Math.min(cx0, cx1), bx = Math.max(cx0, cx1);
+            const ay = Math.min(cy0, cy1), by = Math.max(cy0, cy1);
+            const az = Math.min(cz0, cz1), bz = Math.max(cz0, cz1);
+            const ek = `${dedupBucket}|${ax},${ay},${az}-${bx},${by},${bz}`;
+            if (drawnSegs.has(ek)) {
+              flushRun(s2);
+            } else {
+              drawnSegs.add(ek);
+              if (runStart < 0) runStart = s2;
+            }
+          }
+          flushRun(steps);
         };
         if (path.length === 1) {
           const [x, y, z] = path[0];
@@ -1613,6 +1666,9 @@ void main() {
         for (let i = 1; i < path.length - 1; i++) {
           const [jx, jy, jz] = path[i];
           if (!showUnderground && jz < 0) continue;
+          const jk = `${dedupBucket}|${jx},${jy},${jz}`;
+          if (drawnJoints.has(jk)) continue;
+          drawnJoints.add(jk);
           targetBuf.prism(
             jx + 0.5 - jr,
             jy + 0.5 - jr,
@@ -1632,6 +1688,9 @@ void main() {
           if (!def) return;
           const [cx, cy, cz] = cell;
           if (!showUnderground && cz < 0) return;
+          const sk = `${dedupBucket}|${m.id}|${cx},${cy},${cz}`;
+          if (drawnStubs.has(sk)) return;
+          drawnStubs.add(sk);
           const px = cx + 0.5, py = cy + 0.5, pz = cz + 0.5;
           const tx = Math.max(m.x, Math.min(m.x + def.w, px));
           const ty = Math.max(m.y, Math.min(m.y + def.d, py));
@@ -1964,6 +2023,8 @@ void main() {
   const OPP = [2, 3, 0, 1, 5, 4];
   const MIN_Z = -3;
   const MAX_Z = 2;
+  const BASE_STEP = 1.15;
+  const SHARE_STEP = 1;
   class MinHeap {
     a = [];
     push(n) {
@@ -2002,19 +2063,45 @@ void main() {
   function defaultSize(_m) {
     return { w: 1, d: 1, h: 1 };
   }
-  function vkey(x, y, z) {
-    return `${x},${y},${z}`;
-  }
   function stateKey(x, y, z, d) {
     const xi = x + 256;
     const yi = y + 256;
     const zi = z + 4;
     return ((xi * 1024 + yi) * 16 + zi) * 6 + d;
   }
-  function canShareVoxel(occ, w, powerNet) {
-    if (occ.medium !== w.medium) return false;
-    if (w.medium === "power") return !!powerNet && occ.powerNet === powerNet;
-    return occ.endpoints.has(w.a) || occ.endpoints.has(w.b);
+  function voxelKey(x, y, z) {
+    return ((x + 256) * 1024 + (y + 256)) * 16 + (z + 4);
+  }
+  function shareGroupKey(w, powerNet) {
+    if (w.medium === "power") return `power:${powerNet ?? w.id}`;
+    if (w.medium === "fluid") return `fluid:${w.a}:${w.fluid ?? w.id}`;
+    return `item:${w.a}`;
+  }
+  function sinkPortKey(w) {
+    if (w.medium === "fluid") return `sink:fluid:${w.b}:${w.fluid ?? w.id}`;
+    if (w.medium === "item") return `sink:item:${w.b}`;
+    return "";
+  }
+  function entryCompatible(e, w, group, isGoalCell, wSinkKey) {
+    if (e.medium !== w.medium) return false;
+    if (e.group === group) return true;
+    if (w.medium === "fluid" && wSinkKey && e.sinkKey === wSinkKey) return true;
+    if (isGoalCell && w.medium === "item" && wSinkKey && e.sinkKey === wSinkKey) return true;
+    return false;
+  }
+  function canOccupyVoxel(occ, w, group, isGoalCell, wSinkKey) {
+    if (!occ || !occ.entries.length) return { compatible: true, shared: false, conflictWires: [] };
+    const conflicts = [];
+    let shared = false;
+    for (const e of occ.entries) {
+      if (e.wireId === w.id) continue;
+      if (entryCompatible(e, w, group, isGoalCell, wSinkKey)) {
+        shared = true;
+      } else {
+        conflicts.push(e.wireId);
+      }
+    }
+    return { compatible: conflicts.length === 0, shared, conflictWires: conflicts };
   }
   function buildPowerNets(wires) {
     const parent = /* @__PURE__ */ new Map();
@@ -2042,66 +2129,138 @@ void main() {
     }
     return out;
   }
-  function portCandidates(m, sizeOf, machineOcc, preferUnderground, box) {
+  function preferredZOf(w) {
+    if ((w.level ?? 0) < 0) return -1;
+    if (w.medium === "power") return -1;
+    if (w.medium === "fluid") return 1;
+    return 0;
+  }
+  function layerCost(nz, w, prefZ) {
+    if (nz === prefZ) return 0;
+    if ((w.level ?? 0) < 0) {
+      return nz === -2 ? 0.25 : nz === -3 ? 0.55 : 1.6 + Math.max(0, nz) * 0.6;
+    }
+    if (w.medium === "power") {
+      if (nz === -2) return 0.22;
+      if (nz === -3) return 0.5;
+      if (nz === 0) return 1.15;
+      return 1.8 + nz * 0.5;
+    }
+    if (w.medium === "fluid") {
+      if (nz === 2) return 0.45;
+      if (nz === 0) return 1.15;
+      if (nz === -1) return 1.1;
+      return 1.5 + Math.abs(nz - 1) * 0.3;
+    }
+    if (nz === 1) return 0.55;
+    if (nz === -1) return 0.65;
+    if (nz === -2) return 0.85;
+    if (nz === 2) return 1.15;
+    return 1.2;
+  }
+  function portCandidates(m, sizeOf, machineOcc, w, prefZ, box) {
     const s = sizeOf(m);
-    const w = s.w, d = s.d, h = s.h ?? 1;
+    const wX = s.w, dY = s.d, hZ = s.h ?? 1;
     const out = [];
     const seen = /* @__PURE__ */ new Set();
     const pushIfFree = (x, y, z, dir, bias) => {
       if (x < box.minX || x > box.maxX || y < box.minY || y > box.maxY || z < box.minZ || z > box.maxZ) return;
-      const k = vkey(x, y, z);
+      const k = voxelKey(x, y, z);
       if (machineOcc.has(k) || seen.has(k)) return;
       seen.add(k);
       out.push({ cell: [x, y, z], dir, bias });
     };
-    for (let dx = 0; dx < w; dx++) {
-      for (let dy = 0; dy < d; dy++) {
-        pushIfFree(m.x + dx, m.y + dy, -1, 5, preferUnderground ? 0 : 0.7);
+    const bottomBias = prefZ < 0 ? 0 : w.medium === "fluid" ? 1.8 : 1.35;
+    for (let dx = 0; dx < wX; dx++) {
+      for (let dy = 0; dy < dY; dy++) {
+        pushIfFree(m.x + dx, m.y + dy, -1, 5, bottomBias);
       }
     }
-    const maxSideZ = Math.min(h - 1, box.maxZ);
+    if (hZ <= box.maxZ) {
+      const topBias = prefZ === hZ ? 0 : prefZ > 0 ? 0.25 : prefZ < 0 ? 2.6 : 1.1;
+      for (let dx = 0; dx < wX; dx++) {
+        for (let dy = 0; dy < dY; dy++) {
+          pushIfFree(m.x + dx, m.y + dy, hZ, 4, topBias);
+        }
+      }
+    }
+    const maxSideZ = Math.min(hZ - 1, box.maxZ);
     for (let dz = 0; dz <= maxSideZ; dz++) {
-      const zBias = preferUnderground ? 1.4 + dz * 0.6 : dz * 0.65;
-      for (let dy = 0; dy < d; dy++) {
-        pushIfFree(m.x + w, m.y + dy, dz, 0, zBias);
+      const zBias = Math.abs(dz - prefZ) * (w.medium === "fluid" ? 0.95 : 0.45);
+      for (let dy = 0; dy < dY; dy++) {
+        pushIfFree(m.x + wX, m.y + dy, dz, 0, zBias);
         pushIfFree(m.x - 1, m.y + dy, dz, 2, zBias);
       }
-      for (let dx = 0; dx < w; dx++) {
-        pushIfFree(m.x + dx, m.y + d, dz, 1, zBias + 0.25);
+      for (let dx = 0; dx < wX; dx++) {
+        pushIfFree(m.x + dx, m.y + dY, dz, 1, zBias + 0.25);
         pushIfFree(m.x + dx, m.y - 1, dz, 3, zBias);
-      }
-    }
-    if (h <= box.maxZ) {
-      for (let dx = 0; dx < w; dx++) {
-        for (let dy = 0; dy < d; dy++) {
-          pushIfFree(m.x + dx, m.y + dy, h, 4, preferUnderground ? 2.2 : 0.9);
-        }
       }
     }
     return out;
   }
-  function routeWire3D(a, b, w, powerNet, preferUnderground, machineOcc, pipeOcc, sizeOf, box, strict) {
-    const starts = portCandidates(a, sizeOf, machineOcc, preferUnderground, box);
-    const goalList = portCandidates(b, sizeOf, machineOcc, preferUnderground, box);
+  function buildPortReservedMap(nodes, sizeOf, machineOcc) {
+    const map = /* @__PURE__ */ new Map();
+    const add = (x, y, z, nodeId) => {
+      const k = voxelKey(x, y, z);
+      if (machineOcc.has(k)) return;
+      let s = map.get(k);
+      if (!s) {
+        s = /* @__PURE__ */ new Set();
+        map.set(k, s);
+      }
+      s.add(nodeId);
+    };
+    for (const m of nodes) {
+      const s = sizeOf(m);
+      const wX = s.w, dY = s.d, hZ = s.h ?? 1;
+      for (let dx = 0; dx < wX; dx++) {
+        for (let dy = 0; dy < dY; dy++) {
+          add(m.x + dx, m.y + dy, -1, m.id);
+          if (hZ <= MAX_Z) add(m.x + dx, m.y + dy, hZ, m.id);
+        }
+      }
+      for (let dy = 0; dy < dY; dy++) {
+        add(m.x + wX, m.y + dy, 0, m.id);
+        add(m.x - 1, m.y + dy, 0, m.id);
+      }
+      for (let dx = 0; dx < wX; dx++) {
+        add(m.x + dx, m.y + dY, 0, m.id);
+        add(m.x + dx, m.y - 1, 0, m.id);
+      }
+    }
+    return map;
+  }
+  function routeWire3D(a, b, w, group, wSinkKey, machineOcc, portReserved, pipeOcc, congestion, sizeOf, box, strict) {
+    const prefZ = preferredZOf(w);
+    const starts = portCandidates(a, sizeOf, machineOcc, w, prefZ, box);
+    const goalList = portCandidates(b, sizeOf, machineOcc, w, prefZ, box);
     if (!starts.length || !goalList.length) return null;
-    const goalSet = new Set(goalList.map((g) => vkey(g.cell[0], g.cell[1], g.cell[2])));
+    const goalSet = /* @__PURE__ */ new Set();
+    const goalBiasMap = /* @__PURE__ */ new Map();
+    for (const g of goalList) {
+      const gk = voxelKey(g.cell[0], g.cell[1], g.cell[2]);
+      goalSet.add(gk);
+      goalBiasMap.set(gk, g.bias);
+    }
     const sb = sizeOf(b);
     const gcx = b.x + (sb.w - 1) / 2;
     const gcy = b.y + (sb.d - 1) / 2;
-    const gcz = preferUnderground ? -1 : 0;
-    const heur = (x, y, z) => Math.abs(x - gcx) + Math.abs(y - gcy) + Math.abs(z - gcz) * 1.1;
     const distAB = Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-    const maxCost = Math.max(2.6 * distAB + 30, 24);
+    const hWeight = distAB > 18 ? 1.25 : 1.08;
+    const heur = (x, y, z) => (Math.abs(x - gcx) + Math.abs(y - gcy)) * hWeight + Math.abs(z - prefZ) * 0.6;
+    const maxCost = strict ? Math.max(4.5 * distAB + 56, 48) : Math.max(6 * distAB + 240, 220);
     const gScore = /* @__PURE__ */ new Map();
     const came = /* @__PURE__ */ new Map();
     const nodePos = /* @__PURE__ */ new Map();
     const heap = new MinHeap();
     for (const st of starts) {
       const [sx, sy, sz] = st.cell;
-      const occ = pipeOcc.get(vkey(sx, sy, sz));
-      const blockedByPipe = occ && !canShareVoxel(occ, w, powerNet);
-      if (blockedByPipe && strict) continue;
-      const initG = st.bias + (blockedByPipe ? 14 : 0);
+      const skey = voxelKey(sx, sy, sz);
+      const isGoal = goalSet.has(skey);
+      const check = canOccupyVoxel(pipeOcc.get(skey), w, group, isGoal, wSinkKey);
+      if (!check.compatible && strict) continue;
+      const histPen = congestion.get(skey) ?? 0;
+      const initG = st.bias + histPen + (check.compatible ? 0 : 28);
       const sk = stateKey(sx, sy, sz, st.dir);
       if (initG < (gScore.get(sk) ?? Infinity)) {
         gScore.set(sk, initG);
@@ -2111,12 +2270,12 @@ void main() {
     }
     let endKey = -1;
     let expansions = 0;
-    const maxExpansions = strict ? 8e3 : 4e3;
+    const maxExpansions = strict ? Math.min(12e3, Math.max(3e3, distAB * 240)) : Math.min(4500, Math.max(1500, distAB * 100));
     while (heap.size && expansions++ < maxExpansions) {
       const cur2 = heap.pop();
       const ck = stateKey(cur2.x, cur2.y, cur2.z, cur2.d);
       if (cur2.g > (gScore.get(ck) ?? Infinity)) continue;
-      if (goalSet.has(vkey(cur2.x, cur2.y, cur2.z))) {
+      if (goalSet.has(voxelKey(cur2.x, cur2.y, cur2.z))) {
         endKey = ck;
         break;
       }
@@ -2126,31 +2285,28 @@ void main() {
         const [dx, dy, dz] = DIRS[d];
         const nx = cur2.x + dx, ny = cur2.y + dy, nz = cur2.z + dz;
         if (nx < box.minX || nx > box.maxX || ny < box.minY || ny > box.maxY || nz < box.minZ || nz > box.maxZ) continue;
-        const vk = vkey(nx, ny, nz);
+        const vk = voxelKey(nx, ny, nz);
         if (machineOcc.has(vk)) continue;
-        const occ = pipeOcc.get(vk);
-        let collisionCost = 0;
-        if (occ) {
-          if (canShareVoxel(occ, w, powerNet)) {
-            collisionCost = -0.35;
-          } else {
-            if (strict) continue;
-            collisionCost = 18;
+        const isGoal = goalSet.has(vk);
+        const check = canOccupyVoxel(pipeOcc.get(vk), w, group, isGoal, wSinkKey);
+        if (!check.compatible && strict) continue;
+        const stepCost = check.compatible ? check.shared ? SHARE_STEP : BASE_STEP : BASE_STEP + 30;
+        const turnCost = d === cur2.d ? 0 : d >= 4 || cur2.d >= 4 ? 0.9 : 0.45;
+        const zCost = isGoal ? (goalBiasMap.get(vk) ?? 0) * 0.35 : layerCost(nz, w, prefZ);
+        const histPen = check.shared ? 0 : congestion.get(vk) ?? 0;
+        let portPen = 0;
+        if (!isGoal && !check.shared) {
+          const owners = portReserved.get(vk);
+          if (owners) {
+            for (const oid of owners) {
+              if (oid !== a.id && oid !== b.id) {
+                portPen = w.medium === "power" && nz < 0 ? 0.15 : 0.85;
+                break;
+              }
+            }
           }
         }
-        const turnCost = d === cur2.d ? 0 : d >= 4 || cur2.d >= 4 ? 0.85 : 0.45;
-        let zBias = 0;
-        if (preferUnderground) {
-          zBias = nz === -1 ? 0 : nz === -2 ? 0.25 : nz === -3 ? 0.55 : 1.5 + nz * 0.6;
-        } else {
-          if (nz === 0) zBias = 0;
-          else if (nz === 1) zBias = w.medium === "power" ? 0.35 : 0.55;
-          else if (nz === -1) zBias = w.medium === "fluid" ? 0.28 : 0.4;
-          else if (nz === -2) zBias = 0.65;
-          else if (nz === 2) zBias = 1.15;
-          else zBias = 1.1;
-        }
-        const nextG = cur2.g + 1 + turnCost + zBias + collisionCost;
+        const nextG = cur2.g + stepCost + turnCost + zCost + histPen + portPen;
         const nk = stateKey(nx, ny, nz, d);
         if (nextG < (gScore.get(nk) ?? Infinity)) {
           gScore.set(nk, nextG);
@@ -2211,6 +2367,65 @@ void main() {
       }
     }
   }
+  function registerPath(w, path, group, wSinkKey, pipeOcc) {
+    if (!path.length) return;
+    const last = path[path.length - 1];
+    const lastKey = voxelKey(last[0], last[1], last[2]);
+    const visited = /* @__PURE__ */ new Set();
+    walkVoxels(path, (x, y, z) => {
+      const vk = voxelKey(x, y, z);
+      if (visited.has(vk)) return;
+      visited.add(vk);
+      let occ = pipeOcc.get(vk);
+      if (!occ) {
+        occ = { entries: [] };
+        pipeOcc.set(vk, occ);
+      }
+      occ.entries.push({
+        wireId: w.id,
+        medium: w.medium,
+        group,
+        sinkKey: (w.medium === "fluid" || vk === lastKey) && wSinkKey ? wSinkKey : void 0
+      });
+    });
+  }
+  function unregisterPath(wireId, path, pipeOcc) {
+    if (!path || !path.length) return;
+    walkVoxels(path, (x, y, z) => {
+      const vk = voxelKey(x, y, z);
+      const occ = pipeOcc.get(vk);
+      if (!occ) return;
+      const next = occ.entries.filter((e) => e.wireId !== wireId);
+      if (next.length) occ.entries = next;
+      else pipeOcc.delete(vk);
+    });
+  }
+  function evaluateCollisions(pipeOcc) {
+    let collisionVoxels = 0;
+    const conflictWireIds = /* @__PURE__ */ new Set();
+    const hotVoxels = [];
+    for (const [vk, occ] of pipeOcc.entries()) {
+      const entries = occ.entries;
+      if (entries.length < 2) continue;
+      let bad = false;
+      for (let i = 0; i < entries.length; i++) {
+        for (let j = i + 1; j < entries.length; j++) {
+          const a = entries[i], b = entries[j];
+          const ok = a.medium === b.medium && (a.group === b.group || !!a.sinkKey && a.sinkKey === b.sinkKey);
+          if (!ok) {
+            bad = true;
+            conflictWireIds.add(a.wireId);
+            conflictWireIds.add(b.wireId);
+          }
+        }
+      }
+      if (bad) {
+        collisionVoxels++;
+        hotVoxels.push(vk);
+      }
+    }
+    return { collisionVoxels, conflictWireIds, hotVoxels };
+  }
   function computePaths3D(state, sizeOf = defaultSize) {
     const byId = /* @__PURE__ */ new Map();
     const machineOcc = /* @__PURE__ */ new Set();
@@ -2222,7 +2437,7 @@ void main() {
       for (let dx = 0; dx < w; dx++) {
         for (let dy = 0; dy < d; dy++) {
           for (let dz = 0; dz < h; dz++) {
-            machineOcc.add(vkey(m.x + dx, m.y + dy, dz));
+            machineOcc.add(voxelKey(m.x + dx, m.y + dy, dz));
           }
         }
       }
@@ -2246,9 +2461,22 @@ void main() {
       maxZ: MAX_Z
     };
     const powerNets = buildPowerNets(state.wires);
-    const pipeOcc = /* @__PURE__ */ new Map();
-    const paths = {};
+    const portReserved = buildPortReservedMap(state.nodes, sizeOf, machineOcc);
+    const wireMap = /* @__PURE__ */ new Map();
+    const groupOf = /* @__PURE__ */ new Map();
+    const sinkOf = /* @__PURE__ */ new Map();
+    for (const w of state.wires) {
+      wireMap.set(w.id, w);
+      groupOf.set(w.id, shareGroupKey(w, powerNets.get(w.id)));
+      sinkOf.set(w.id, sinkPortKey(w));
+    }
+    let pipeOcc = /* @__PURE__ */ new Map();
+    const congestion = /* @__PURE__ */ new Map();
+    let paths = {};
+    const fallbackSet = /* @__PURE__ */ new Set();
+    const medOrder = { item: 0, fluid: 1, power: 2 };
     const sorted = [...state.wires].sort((p, q) => {
+      if (medOrder[p.medium] !== medOrder[q.medium]) return medOrder[p.medium] - medOrder[q.medium];
       const ap = byId.get(p.a), bp = byId.get(p.b);
       const aq = byId.get(q.a), bq = byId.get(q.b);
       const dp = ap && bp ? Math.abs(ap.x - bp.x) + Math.abs(ap.y - bp.y) : 0;
@@ -2256,22 +2484,19 @@ void main() {
       if (dp !== dq) return dp - dq;
       return p.id.localeCompare(q.id);
     });
-    let totalVoxels = 0;
-    let elevatedWires = 0;
-    let collisions = 0;
-    let fallbackWires = 0;
-    for (const w of sorted) {
+    const routeOne = (w) => {
       const a = byId.get(w.a), b = byId.get(w.b);
       if (!a || !b) {
         paths[w.id] = [];
-        continue;
+        return;
       }
-      const pNet = powerNets.get(w.id);
-      const preferUnderground = (w.level ?? 0) < 0;
-      let path = routeWire3D(a, b, w, pNet, preferUnderground, machineOcc, pipeOcc, sizeOf, box, true);
+      const grp = groupOf.get(w.id);
+      const sk = sinkOf.get(w.id);
+      fallbackSet.delete(w.id);
+      let path = routeWire3D(a, b, w, grp, sk, machineOcc, portReserved, pipeOcc, congestion, sizeOf, box, true);
       if (!path) {
-        path = routeWire3D(a, b, w, pNet, preferUnderground, machineOcc, pipeOcc, sizeOf, box, false);
-        fallbackWires++;
+        path = routeWire3D(a, b, w, grp, sk, machineOcc, portReserved, pipeOcc, congestion, sizeOf, box, false);
+        fallbackSet.add(w.id);
       }
       if (!path) {
         const sa = sizeOf(a), sb = sizeOf(b);
@@ -2280,28 +2505,81 @@ void main() {
         path = simplify3D([[ax, ay, -1], [ax, ay, MIN_Z], [bx, ay, MIN_Z], [bx, by, MIN_Z], [bx, by, -1]]);
       }
       paths[w.id] = path;
+      registerPath(w, path, grp, sk, pipeOcc);
+    };
+    for (const w of sorted) routeOne(w);
+    let bestEval = evaluateCollisions(pipeOcc);
+    let bestFallback = fallbackSet.size;
+    let bestPaths = { ...paths };
+    for (let iter = 0; iter < 5; iter++) {
+      const evalRes = iter === 0 ? bestEval : evaluateCollisions(pipeOcc);
+      if (evalRes.collisionVoxels === 0 && fallbackSet.size === 0) break;
+      const toRip = /* @__PURE__ */ new Set([...evalRes.conflictWireIds, ...fallbackSet]);
+      if (!toRip.size) break;
+      for (const vk of evalRes.hotVoxels) {
+        congestion.set(vk, (congestion.get(vk) ?? 0) + 3.2);
+      }
+      for (const wid of /* @__PURE__ */ new Set([...fallbackSet, ...evalRes.conflictWireIds])) {
+        const fw = wireMap.get(wid);
+        if (!fw) continue;
+        const na = byId.get(fw.a), nb = byId.get(fw.b);
+        for (const n of [na, nb]) {
+          if (!n) continue;
+          for (const p of portCandidates(n, sizeOf, machineOcc, fw, preferredZOf(fw), box)) {
+            const occ = pipeOcc.get(voxelKey(p.cell[0], p.cell[1], p.cell[2]));
+            if (!occ) continue;
+            for (const e of occ.entries) {
+              if (e.wireId !== wid && toRip.size < 36) {
+                toRip.add(e.wireId);
+              }
+            }
+          }
+        }
+      }
+      for (const wid of toRip) {
+        unregisterPath(wid, paths[wid], pipeOcc);
+      }
+      const ripList = [...toRip].map((id) => wireMap.get(id)).filter(Boolean).sort((p, q) => {
+        const pf = fallbackSet.has(p.id) ? 0 : evalRes.conflictWireIds.has(p.id) ? 1 : 2;
+        const qf = fallbackSet.has(q.id) ? 0 : evalRes.conflictWireIds.has(q.id) ? 1 : 2;
+        if (pf !== qf) return pf - qf;
+        const ap = byId.get(p.a), bp = byId.get(p.b);
+        const aq = byId.get(q.a), bq = byId.get(q.b);
+        const dp = ap && bp ? Math.abs(ap.x - bp.x) + Math.abs(ap.y - bp.y) : 0;
+        const dq = aq && bq ? Math.abs(aq.x - bq.x) + Math.abs(aq.y - bq.y) : 0;
+        return dq - dp || p.id.localeCompare(q.id);
+      });
+      for (const w of ripList) routeOne(w);
+      const after = evaluateCollisions(pipeOcc);
+      const better = after.collisionVoxels < bestEval.collisionVoxels || after.collisionVoxels === bestEval.collisionVoxels && fallbackSet.size < bestFallback;
+      if (better) {
+        bestEval = after;
+        bestFallback = fallbackSet.size;
+        bestPaths = { ...paths };
+      }
+      if (bestEval.collisionVoxels === 0 && bestFallback === 0) break;
+    }
+    const finalPaths = bestPaths;
+    let totalVoxels = 0;
+    let elevatedWires = 0;
+    for (const w of state.wires) {
+      const p = finalPaths[w.id];
+      if (!p || !p.length) continue;
       let isElevated = false;
-      walkVoxels(path, (x, y, z) => {
+      walkVoxels(p, (_x, _y, z) => {
         totalVoxels++;
         if (z !== 0) isElevated = true;
-        const vk = vkey(x, y, z);
-        const prev = pipeOcc.get(vk);
-        if (prev) {
-          if (canShareVoxel(prev, w, pNet)) {
-            prev.endpoints.add(w.a);
-            prev.endpoints.add(w.b);
-          } else {
-            collisions++;
-          }
-        } else {
-          pipeOcc.set(vk, { medium: w.medium, powerNet: pNet, endpoints: /* @__PURE__ */ new Set([w.a, w.b]) });
-        }
       });
       if (isElevated) elevatedWires++;
     }
     return {
-      paths,
-      metrics: { totalVoxels, elevatedWires, collisions, fallbackWires }
+      paths: finalPaths,
+      metrics: {
+        totalVoxels,
+        elevatedWires,
+        collisions: bestEval.collisionVoxels,
+        fallbackWires: bestFallback
+      }
     };
   }
   const STORAGE_KEY = "gtidle3d.boost2d.enabled";
@@ -2621,8 +2899,17 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       this.styleEl?.remove();
     }
   }
-  const PLUGIN_VERSION = "0.9.5";
+  const PLUGIN_VERSION = "0.9.6";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.9.6",
+      date: "2026-12-13",
+      highlights: [
+        "3D 布线引擎升级工业介质分层管廊：电缆默认走地下夹层 z = -1、物品管走地面 z = 0、流体管走低架桥 z = 1",
+        "修复异种流体混管与端点传递膨胀：改为严格同源分组 + 流体带具体流体 ID 区分（异种流体 0 混管），同目标同流体汇入储罐自动并干线",
+        "引入 Rip-up & Reroute（拆线重布 + 历史拥堵成本）与可采纳步长权重，并新增渲染层共享管段/法兰去重（消除 Z-fighting 并显著降顶点数）"
+      ]
+    },
     {
       version: "0.9.5",
       date: "2026-12-13",

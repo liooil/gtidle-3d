@@ -23,6 +23,8 @@ export interface SceneWire {
   b: string;
   medium: Medium;
   material: string;
+  /** 流体管道对应的具体流体 ID（如 water / steam / sulfuricAcid），用于防止异种流体混管 */
+  fluid?: string;
   tripped?: boolean;
   tripReason?: string | null;
   level?: number;

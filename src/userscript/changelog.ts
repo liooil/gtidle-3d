@@ -5,9 +5,18 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.9.5';
+export const PLUGIN_VERSION = '0.9.6';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.9.6',
+    date: '2026-12-13',
+    highlights: [
+      '3D 布线引擎升级工业介质分层管廊：电缆默认走地下夹层 z = -1、物品管走地面 z = 0、流体管走低架桥 z = 1',
+      '修复异种流体混管与端点传递膨胀：改为严格同源分组 + 流体带具体流体 ID 区分（异种流体 0 混管），同目标同流体汇入储罐自动并干线',
+      '引入 Rip-up & Reroute（拆线重布 + 历史拥堵成本）与可采纳步长权重，并新增渲染层共享管段/法兰去重（消除 Z-fighting 并显著降顶点数）',
+    ],
+  },
   {
     version: '0.9.5',
     date: '2026-12-13',

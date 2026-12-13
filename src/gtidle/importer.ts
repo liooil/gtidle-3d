@@ -404,6 +404,7 @@ export function buildGtIdleScene(raw: GtIdleSave, dimId?: string): GtIdleScene {
       b: e.to,
       medium: mapMedium(e.kind),
       material: e.material || e.kind,
+      fluid: e.kind === 'pipe' && e.fluid ? e.fluid : undefined,
       tripped: false,
       tripReason: null,
       level: 0,
