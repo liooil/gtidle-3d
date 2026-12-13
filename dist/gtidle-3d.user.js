@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.6.2
+// @version      0.7.0
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -2867,38 +2867,47 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
 .gt3d-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
 .gt3d-actions .gt3d-btn { text-align: center; white-space: nowrap; }
 
-.gt3d-modal-back {
-  position: fixed;
-  inset: 0;
-  z-index: 99998;
-  background: rgba(5, 8, 12, 0.65);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.gt3d-modal {
-  width: min(560px, 92vw);
-  max-height: 82vh;
-  background: #141920;
-  border: 1px solid #303d4d;
+/* ── 非遮罩可拖拽多实例节点窗体（支持同时打开多个机器/箱子并互相拖拽物品） ── */
+.gt3d-win {
+  position: absolute;
+  z-index: 25;
+  width: fit-content;
+  min-width: 390px;
+  max-width: min(520px, calc(100% - 24px));
+  max-height: calc(100% - 28px);
+  background: rgba(18, 23, 30, 0.96);
+  border: 1px solid #344456;
   border-radius: 8px;
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.72);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.66);
   display: flex;
   flex-direction: column;
   overflow: hidden;
   color: #dbe3ee;
 }
-.gt3d-modal-head {
+.gt3d-win.focused {
+  border-color: #6b8eb4;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(107, 142, 180, 0.25);
+}
+.gt3d-win-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 16px;
-  background: linear-gradient(180deg, #1b222c, #141920);
-  border-bottom: 1px solid #26303d;
+  gap: 9px;
+  padding: 9px 12px;
+  background: linear-gradient(180deg, #1d2530, #161d26);
+  border-bottom: 1px solid #273240;
+  cursor: move;
+  user-select: none;
 }
-.gt3d-modal-head img { width: 28px; height: 28px; image-rendering: pixelated; }
-.gt3d-modal-title { font-size: 15px; font-weight: 650; }
-.gt3d-modal-body { padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.gt3d-win-head img { width: 24px; height: 24px; image-rendering: pixelated; flex: none; pointer-events: none; }
+.gt3d-win-title { font-size: 13.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gt3d-win-body {
+  padding: 10px 12px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
 .gt3d-meter { height: 7px; background: #0c1015; border: 1px solid #232c37; border-radius: 4px; overflow: hidden; margin-top: 4px; }
 .gt3d-meter > i { display: block; height: 100%; background: linear-gradient(90deg, #4aa8d8, #7fd8ff); }
 .gt3d-meter.energy > i { background: linear-gradient(90deg, #b873d4, #e1a8f5); }
@@ -3557,6 +3566,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
     routeMs = 0;
     boost2d;
     rootEl;
+    stageEl;
     dockEl;
     boostFabEl;
     boostTopBtnEl;
@@ -3597,7 +3607,6 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
     lastItemQuery = "";
     lastMachineQuery = "";
     itemDrag = null;
-    bagWinDrag = null;
     labelEls = /* @__PURE__ */ new Map();
     mode = "select";
     wireKind = "item";
@@ -3605,8 +3614,11 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
     selectedId = null;
     movingId = null;
     wireSourceId = null;
-    modalNodeId = null;
-    modalEl = null;
+    /** 同时打开的多个非遮罩可拖拽机器/容器窗体 */
+    nodeWindows = /* @__PURE__ */ new Map();
+    focusedWinId = null;
+    winZTop = 30;
+    winDrag = null;
     hoverCell = null;
     ghost = /* @__PURE__ */ new Set();
     needsRebuild = true;
@@ -3615,8 +3627,6 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
     lastSync = 0;
     lastTopologySig = "";
     lastInspectorSig = "";
-    modalBuiltForId = null;
-    lastModalItemsSig = "";
     raf = 0;
     dragging = false;
     moved = false;
@@ -3721,7 +3731,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
               <span class="gt3d-search-badge" id="gt3d-bag-search-cnt"></span>
             </div>
             <div class="gt3d-cell-grid" id="gt3d-bag-grid" data-gt3d-drop-storage="inventory"></div>
-            <div class="gt3d-hint" style="margin:0">左拖整组 · 右拖半组 · 中键/Alt+拖单个 · 悬停滚轮±1个</div>
+            <div class="gt3d-hint" style="margin:0">左拖整组 · 右拖半组 · Alt/中键拖1个 · 可与多个机器/箱子窗体互拖</div>
           </div>
         </aside>
         <div class="gt3d-toasts" id="gt3d-toasts"></div>
@@ -3767,6 +3777,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
     `;
       document.body.appendChild(shell);
       this.rootEl = shell;
+      this.stageEl = shell.querySelector(".gt3d-stage");
       this.canvasEl = shell.querySelector("#gt3d-gl");
       this.minimapEl = shell.querySelector("#gt3d-minimap");
       this.inspectorEl = shell.querySelector("#gt3d-inspector");
@@ -3809,20 +3820,13 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
           this.toast("已整理随身背包", "ok");
         }
       });
+      this.bagEl.addEventListener("pointerdown", () => {
+        this.bagEl.style.zIndex = String(++this.winZTop);
+      });
       this.rootEl.querySelector("#gt3d-bag-head").addEventListener("pointerdown", (e) => {
         const pe = e;
         if (pe.target.tagName === "BUTTON" || pe.button !== 0) return;
-        const stageRect = this.bagEl.parentElement.getBoundingClientRect();
-        const bagRect = this.bagEl.getBoundingClientRect();
-        this.bagWinDrag = {
-          startX: pe.clientX,
-          startY: pe.clientY,
-          left: bagRect.left - stageRect.left,
-          top: bagRect.top - stageRect.top
-        };
-        this.bagEl.style.left = `${this.bagWinDrag.left}px`;
-        this.bagEl.style.top = `${this.bagWinDrag.top}px`;
-        this.bagEl.style.bottom = "auto";
+        this.startWindowDrag(this.bagEl, pe);
       });
       this.bagSearchEl.addEventListener("input", () => {
         const q = this.bagSearchEl.value;
@@ -3947,8 +3951,8 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
           this.needsRebuild = true;
           this.toast(this.renderer.mezzanine ? "夹层透视：开（查看地下 3 层管网）" : "夹层透视：关", "info");
         } else if (e.key === "Escape") {
-          if (this.modalNodeId) {
-            this.closeNodeModal();
+          if (this.nodeWindows.size > 0) {
+            this.closeTopWindow();
           } else if (this.diagOpen) {
             this.toggleDiag(false);
           } else if (this.movingId || this.dragMove || this.wireSourceId) {
@@ -4013,7 +4017,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       this.startLoop();
     }
     close() {
-      this.closeNodeModal();
+      this.closeAllNodeWindows();
       this.open = false;
       this.rootEl.classList.remove("open");
       this.dockEl.style.display = "";
@@ -4116,7 +4120,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       this.pullQueriesFrom2D();
       this.refreshHUD();
       this.refreshInspector(false);
-      if (this.modalNodeId) this.renderNodeModal();
+      this.refreshAllNodeWindows(false);
       if (this.bagOpen) this.refreshBagPanel(false);
     }
     resolveVisual(m) {
@@ -4477,44 +4481,100 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       if (dlg) {
         dlg.addEventListener("close", () => {
           this.rebuildFromLive(false);
-          if (this.modalNodeId) this.renderNodeModal();
+          this.refreshAllNodeWindows(true);
         }, { once: true });
       }
     }
-    openNodeModal(nodeId) {
-      this.modalNodeId = nodeId;
-      this.modalBuiltForId = null;
-      this.lastModalItemsSig = "";
-      if (!this.modalEl) {
-        const back = document.createElement("div");
-        back.className = "gt3d-modal-back";
-        back.id = "gt3d-node-modal";
-        back.addEventListener("click", (e) => {
-          if (e.target === back) this.closeNodeModal();
-        });
-        this.rootEl.appendChild(back);
-        this.modalEl = back;
-      }
-      this.renderNodeModal();
+    startWindowDrag(el, pe) {
+      const sr = this.stageEl.getBoundingClientRect();
+      const wr = el.getBoundingClientRect();
+      const left = wr.left - sr.left;
+      const top = wr.top - sr.top;
+      el.style.left = `${left}px`;
+      el.style.top = `${top}px`;
+      el.style.right = "auto";
+      el.style.bottom = "auto";
+      this.winDrag = { el, startX: pe.clientX, startY: pe.clientY, left, top };
     }
-    closeNodeModal() {
-      this.modalNodeId = null;
-      this.modalBuiltForId = null;
-      this.lastModalItemsSig = "";
-      if (this.modalEl) {
-        this.modalEl.remove();
-        this.modalEl = null;
+    focusNodeWindow(nodeId) {
+      const w = this.nodeWindows.get(nodeId);
+      if (!w) return;
+      w.z = ++this.winZTop;
+      w.el.style.zIndex = String(w.z);
+      this.focusedWinId = nodeId;
+      for (const [id, win] of this.nodeWindows) {
+        win.el.classList.toggle("focused", id === nodeId);
       }
     }
     /**
-     * 弹窗采用「首次构建 DOM 骨架 + 后续 250ms 仅原地更新文本/进度条/变动槽位」：
-     * 绝不重刷整个 modalEl.innerHTML，彻底消除按钮点不下去、输入框失焦和画面闪烁。
+     * 打开一个非遮罩、可拖拽的机器/容器悬浮窗体（支持同时打开多个窗体并互相拖拽物品）：
+     * - 若已打开该节点窗体则直接置顶聚焦；
+     * - 自动帮忙展开 B 键随身背包，无需在每个机器窗体下重复放一份背包！
      */
+    openNodeModal(nodeId) {
+      if (!this.bagOpen) this.toggleBag(true);
+      const existing = this.nodeWindows.get(nodeId);
+      if (existing) {
+        this.focusNodeWindow(nodeId);
+        this.updateNodeWindow(existing, true);
+        return;
+      }
+      const el = document.createElement("section");
+      el.className = "gt3d-win";
+      el.dataset.gt3dWin = nodeId;
+      const idx = this.nodeWindows.size;
+      const sr = this.stageEl.getBoundingClientRect();
+      const baseLeft = Math.min(Math.max(210, Math.round(sr.width * 0.24)), Math.max(20, sr.width - 440));
+      const left = Math.min(Math.max(16, baseLeft + idx % 5 * 44), Math.max(16, sr.width - 420));
+      const top = Math.min(Math.max(46, 48 + idx % 5 * 34), Math.max(46, sr.height - 260));
+      el.style.left = `${left}px`;
+      el.style.top = `${top}px`;
+      const win = { id: nodeId, el, lastItemsSig: "", z: ++this.winZTop };
+      el.style.zIndex = String(win.z);
+      el.addEventListener("pointerdown", () => this.focusNodeWindow(nodeId));
+      this.stageEl.appendChild(el);
+      this.nodeWindows.set(nodeId, win);
+      this.buildNodeWindowShell(win);
+      this.focusNodeWindow(nodeId);
+      this.updateNodeWindow(win, true);
+    }
+    closeNodeWindow(nodeId) {
+      const win = this.nodeWindows.get(nodeId);
+      if (!win) return;
+      win.el.remove();
+      this.nodeWindows.delete(nodeId);
+      if (this.focusedWinId === nodeId) {
+        let topWin = null;
+        for (const w of this.nodeWindows.values()) {
+          if (!topWin || w.z > topWin.z) topWin = w;
+        }
+        this.focusedWinId = topWin?.id ?? null;
+        if (topWin) topWin.el.classList.add("focused");
+      }
+    }
+    closeTopWindow() {
+      let topWin = null;
+      for (const w of this.nodeWindows.values()) {
+        if (!topWin || w.z > topWin.z) topWin = w;
+      }
+      if (topWin) this.closeNodeWindow(topWin.id);
+    }
+    closeAllNodeWindows() {
+      for (const w of this.nodeWindows.values()) w.el.remove();
+      this.nodeWindows.clear();
+      this.focusedWinId = null;
+    }
+    refreshAllNodeWindows(force) {
+      if (!this.nodeWindows.size) return;
+      for (const win of [...this.nodeWindows.values()]) {
+        this.updateNodeWindow(win, force);
+      }
+    }
     runQuickStack() {
       const res = quickStackBackpackToWorld(this.bridge, this.currentDim);
       this.syncLiveState();
       this.refreshBagPanel(true);
-      if (this.modalNodeId) this.renderNodeModal();
+      this.refreshAllNodeWindows(true);
       this.refreshInspector(true);
       if (!res.ok) {
         this.toast(res.msg, "err");
@@ -4528,7 +4588,10 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       this.bagOpen = force !== void 0 ? force : !this.bagOpen;
       this.bagEl.classList.toggle("open", this.bagOpen);
       this.bagBtnEl.classList.toggle("active", this.bagOpen);
-      if (this.bagOpen) this.refreshBagPanel(true);
+      if (this.bagOpen) {
+        this.bagEl.style.zIndex = String(++this.winZTop);
+        this.refreshBagPanel(true);
+      }
     }
     /** 从原版 2D ui.inventoryQuery / ui.factoryQuery 同步最新搜索词到 3D 输入框 */
     pullQueriesFrom2D() {
@@ -4586,9 +4649,8 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       this.refreshHUD();
       if (refreshGrids) {
         this.lastBagSig = "";
-        this.lastModalItemsSig = "";
         if (this.bagOpen) this.refreshBagPanel(true);
-        if (this.modalNodeId) this.renderNodeModal();
+        this.refreshAllNodeWindows(true);
       }
     }
     showItemTooltip(el, x, y) {
@@ -4721,7 +4783,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         } else if (src.ownerId !== "inventory") {
           res = transferToStorage(this.bridge, this.currentDim, src, "inventory", null, want);
         } else {
-          const targetId = this.modalNodeId || this.selectedId;
+          const targetId = this.focusedWinId || this.selectedId;
           if (!targetId) {
             this.toast("请先在 3D 地图选中一台机器/箱子，或直接把物品拖到 3D 建筑上", "info");
             return;
@@ -4732,7 +4794,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         else {
           this.syncLiveState();
           this.refreshBagPanel(true);
-          if (this.modalNodeId) this.renderNodeModal();
+          this.refreshAllNodeWindows(true);
           this.refreshInspector(true);
         }
       };
@@ -4808,11 +4870,15 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         doQuickTransfer(cellEl);
       });
       window.addEventListener("pointermove", (e) => {
-        if (this.bagWinDrag) {
-          const dx = e.clientX - this.bagWinDrag.startX;
-          const dy = e.clientY - this.bagWinDrag.startY;
-          this.bagEl.style.left = `${Math.max(0, this.bagWinDrag.left + dx)}px`;
-          this.bagEl.style.top = `${Math.max(0, this.bagWinDrag.top + dy)}px`;
+        if (this.winDrag) {
+          const sr = this.stageEl.getBoundingClientRect();
+          const wr = this.winDrag.el.getBoundingClientRect();
+          const dx = e.clientX - this.winDrag.startX;
+          const dy = e.clientY - this.winDrag.startY;
+          const maxL = Math.max(0, sr.width - Math.min(wr.width, 120));
+          const maxT = Math.max(0, sr.height - 44);
+          this.winDrag.el.style.left = `${Math.max(0, Math.min(maxL, this.winDrag.left + dx))}px`;
+          this.winDrag.el.style.top = `${Math.max(0, Math.min(maxT, this.winDrag.top + dy))}px`;
           return;
         }
         const d = this.itemDrag;
@@ -4861,7 +4927,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         }
       });
       const finishDrag = (e) => {
-        if (this.bagWinDrag) this.bagWinDrag = null;
+        if (this.winDrag) this.winDrag = null;
         const d = this.itemDrag;
         if (!d) return;
         this.itemDrag = null;
@@ -4905,7 +4971,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
           if (!res.ok) this.toast(res.msg ?? "搬运失败", "err");
           this.syncLiveState();
           this.refreshBagPanel(true);
-          if (this.modalNodeId) this.renderNodeModal();
+          this.refreshAllNodeWindows(true);
           this.refreshInspector(true);
         }
       };
@@ -4913,202 +4979,193 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       window.addEventListener("pointercancel", finishDrag);
     }
     /**
-     * 双击弹窗升级为 MC 风格双栏交互：
-     * 上半区为当前机器输入/输出槽、流体槽或容器真实格子；下半区为随身背包格子（支持拖拽 + Shift/双击快捷搬运）。
-     * 保持首次建骨架 + 后续 250ms 仅增量更新，绝不闪烁、不丢点击。
+     * 仅首次构建单个非遮罩可拖拽节点窗体 DOM 骨架（不再内置重复背包，直接与 B 键背包及其他节点窗体互通拖拽）。
      */
-    renderNodeModal() {
-      if (!this.modalNodeId || !this.modalEl || !this.scene) return;
-      const id = this.modalNodeId;
+    buildNodeWindowShell(win) {
+      if (!this.scene) return;
+      const id = win.id;
+      const sc = this.scene;
+      const nm = sc.meta.get(id);
+      if (!nm) return;
+      const rawNode = this.bridge.Game.node(id);
+      const isDevice = nm.entityKind === "device";
+      const itemDef = this.bridge.ITEMS[nm.gtType] ?? {};
+      const isItemContainer = !isDevice && !!itemDef.slots;
+      const baseName = itemDef.name || nm.spec.name;
+      const title = nm.customLabel ? `${nm.customLabel} · ${baseName} (${id})` : baseName + (this.bridge.Game.containerNumber && rawNode ? ` #${this.bridge.Game.containerNumber(rawNode)}` : "");
+      const iconHtml = this.bridge.itemImage ? this.bridge.itemImage(nm.gtType) : "";
+      const ports = this.bridge.Game.ports ? this.bridge.Game.ports(id) : [];
+      const filterablePorts = ports.filter((p) => p.kind === "item" || p.kind === "pipe");
+      const isDrawer = /^oakDrawer/.test(nm.gtType);
+      const hasCircuit = isDevice && rawNode?.config && typeof rawNode.config.circuit === "number";
+      const slotsCap = isDevice && rawNode && this.bridge.Game.itemSlots ? this.bridge.Game.itemSlots(rawNode) : { in: 0, out: 0 };
+      win.el.innerHTML = `
+      <div class="gt3d-win-head" data-role="head">
+        ${iconHtml}
+        <div style="flex:1;min-width:0">
+          <div class="gt3d-win-title">${this.esc(title)}</div>
+          <div class="gt3d-sub" data-role="sub"></div>
+        </div>
+        <button type="button" class="gt3d-btn" data-role="close" style="padding:2px 8px;font-size:11.5px">×</button>
+      </div>
+      <div class="gt3d-win-body">
+        ${isDevice ? `
+          <div>
+            <div class="gt3d-row"><span>当前进度</span><span data-role="pct">0%</span></div>
+            <div class="gt3d-meter"><i data-role="pct-bar" style="width:0%"></i></div>
+            <div data-role="eu-wrap" style="display:none">
+              <div class="gt3d-row" style="margin-top:5px"><span>内部电量</span><span data-role="eu"></span></div>
+              <div class="gt3d-meter energy"><i data-role="eu-bar" style="width:0%"></i></div>
+            </div>
+            <div class="gt3d-sub" data-role="recipe-txt" style="margin-top:5px;display:none"></div>
+          </div>
+        ` : ""}
+
+        <div class="gt3d-actions" style="grid-template-columns:repeat(3, 1fr);margin-top:0">
+          ${isDevice ? '<button type="button" class="gt3d-btn" data-role="pause">暂停机器</button>' : ""}
+          ${isDevice && slotsCap.out > 0 ? '<button type="button" class="gt3d-btn" data-role="takeall">全部取出</button>' : ""}
+          ${isDevice && (this.bridge.factoryRecipePicker || this.bridge.recipeDialog) ? '<button type="button" class="gt3d-btn" data-role="recipe">配方/下单</button>' : ""}
+          ${isItemContainer ? '<button type="button" class="gt3d-btn" data-role="sort">整理容器</button>' : ""}
+          ${this.bridge.configDialog ? '<button type="button" class="gt3d-btn" data-role="cfg">端口与配置</button>' : ""}
+          ${isDrawer && this.bridge.drawerUpgradeDialog ? '<button type="button" class="gt3d-btn" data-role="drawer">抽屉升级</button>' : ""}
+          <button type="button" class="gt3d-btn" data-role="board2d">2D画布</button>
+          ${this.bridge.focusEntity ? '<button type="button" class="gt3d-btn" data-role="focus2d">设备/存储</button>' : ""}
+        </div>
+
+        ${hasCircuit ? `
+          <div class="gt3d-row" style="align-items:center">
+            <span>编程电路</span>
+            <span style="display:flex;gap:6px;align-items:center">
+              <input data-role="circuit" type="number" min="0" max="24" value="${rawNode.config.circuit}" style="width:64px;background:#0c1015;color:#eef3fa;border:1px solid #2b3644;border-radius:4px;padding:2px 6px" />
+              <button type="button" class="gt3d-btn" data-role="circuit-apply" style="padding:2px 8px">应用</button>
+            </span>
+          </div>
+        ` : ""}
+
+        <div class="gt3d-sec" data-role="fluids-sec" style="margin-top:0;display:none">
+          <div class="gt3d-sec-head"><h4>流体槽（拖入桶/单元装卸）</h4></div>
+          <div data-role="fluids"></div>
+        </div>
+
+        ${isItemContainer ? `
+          <div class="gt3d-sec" style="margin-top:0">
+            <div class="gt3d-sec-head">
+              <h4 data-role="items-title">容器格子</h4>
+              <span class="gt3d-sub">可跨窗体/背包互拖</span>
+            </div>
+            <div class="gt3d-cell-grid" data-role="items" data-gt3d-drop-storage="${this.esc(id)}"></div>
+          </div>
+        ` : isDevice && (slotsCap.in > 0 || slotsCap.out > 0) ? `
+          <div class="gt3d-sec" style="margin-top:0">
+            <div class="gt3d-sec-head">
+              <h4>物品槽（可与背包或其他窗口互拖）</h4>
+            </div>
+            ${slotsCap.in > 0 ? '<div class="gt3d-sub" style="margin-bottom:3px">输入格</div><div class="gt3d-cell-grid compact" data-role="in"></div>' : ""}
+            ${slotsCap.out > 0 ? '<div class="gt3d-sub" style="margin:6px 0 3px">输出格</div><div class="gt3d-cell-grid compact" data-role="out"></div>' : ""}
+          </div>
+        ` : ""}
+
+        ${filterablePorts.length && this.bridge.filterDialog ? `
+          <div class="gt3d-sec" style="margin-top:0">
+            <h4>端口过滤</h4>
+            <div class="gt3d-port-list">${filterablePorts.slice(0, 12).map((p) => `
+              <button type="button" class="gt3d-port-chip" data-pkey="${p.key}">${p.kind === "item" ? "物品" : p.fluid ? this.itemLabel(p.fluid) : "流体"} · ${p.direction === "in" ? "入" : "出"} (${p.key})</button>
+            `).join("")}</div>
+          </div>
+        ` : ""}
+      </div>
+    `;
+      const q = (role) => win.el.querySelector(`[data-role="${role}"]`);
+      q("head")?.addEventListener("pointerdown", (e) => {
+        const pe = e;
+        if (pe.target.tagName === "BUTTON" || pe.button !== 0) return;
+        this.startWindowDrag(win.el, pe);
+      });
+      q("close")?.addEventListener("click", () => this.closeNodeWindow(id));
+      q("pause")?.addEventListener("click", () => {
+        const paused = liveTogglePause(this.bridge, id);
+        this.syncLiveState();
+        this.updateNodeWindow(win, true);
+        this.toast(paused ? "已暂停" : "已启动", "info");
+      });
+      q("takeall")?.addEventListener("click", () => {
+        const r = takeAllMachineOutputs(this.bridge, this.currentDim, id);
+        if (!r.ok) this.toast(r.msg ?? "取出失败", "err");
+        else {
+          this.syncLiveState();
+          this.refreshBagPanel(true);
+          this.updateNodeWindow(win, true);
+          this.toast(r.msg ?? "已取出产物", "ok");
+        }
+      });
+      q("sort")?.addEventListener("click", () => {
+        const r = organizeLiveStorage(this.bridge, this.currentDim, id);
+        if (!r.ok) this.toast(r.msg ?? "整理失败", "err");
+        else {
+          this.syncLiveState();
+          this.updateNodeWindow(win, true);
+          this.toast("已整理容器", "ok");
+        }
+      });
+      q("recipe")?.addEventListener("click", () => {
+        this.openNativeDialog(() => {
+          if (this.bridge.factoryRecipePicker) this.bridge.factoryRecipePicker(id, false, false);
+          else this.bridge.recipeDialog?.(id);
+        });
+      });
+      q("cfg")?.addEventListener("click", () => {
+        this.openNativeDialog(() => this.bridge.configDialog?.(id));
+      });
+      q("drawer")?.addEventListener("click", () => {
+        this.openNativeDialog(() => this.bridge.drawerUpgradeDialog?.(id));
+      });
+      q("board2d")?.addEventListener("click", () => {
+        this.close();
+        focusBoard2D(this.bridge, id);
+      });
+      q("focus2d")?.addEventListener("click", () => {
+        this.close();
+        this.bridge.focusEntity?.(id);
+      });
+      q("circuit-apply")?.addEventListener("click", () => {
+        const inp = q("circuit");
+        const val = Number(inp?.value);
+        if (!Number.isInteger(val) || val < 0 || val > 24) {
+          this.toast("电路号须在 0–24 之间", "err");
+          return;
+        }
+        this.bridge.attempt(() => {
+          const cur = this.bridge.Game.node(id);
+          if (this.bridge.Game.setCircuit) this.bridge.Game.setCircuit(id, val);
+          else if (cur?.config) cur.config.circuit = val;
+        });
+        this.toast(`已设置编程电路 #${val}`, "ok");
+        this.updateNodeWindow(win, true);
+      });
+      win.el.querySelectorAll("[data-pkey]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          this.openNativeDialog(() => this.bridge.filterDialog?.(id, btn.dataset.pkey));
+        });
+      });
+    }
+    /** 原地增量更新单个悬浮窗体的进度、电量、流体条和物品格（零闪烁、多窗口互不干扰） */
+    updateNodeWindow(win, force) {
+      if (!this.scene) return;
+      const id = win.id;
       const sc = this.scene;
       const m = sc.state.nodes.find((x) => x.id === id);
       const nm = sc.meta.get(id);
       if (!m || !nm) {
-        this.closeNodeModal();
+        this.closeNodeWindow(id);
         return;
       }
       const rawNode = this.bridge.Game.node(id);
       const isDevice = nm.entityKind === "device";
       const itemDef = this.bridge.ITEMS[nm.gtType] ?? {};
       const isItemContainer = !isDevice && !!itemDef.slots;
-      const baseModalName = itemDef.name || nm.spec.name;
-      const title = nm.customLabel ? `${nm.customLabel} · ${baseModalName} (${id})` : baseModalName + (this.bridge.Game.containerNumber && rawNode ? ` #${this.bridge.Game.containerNumber(rawNode)}` : "");
-      const iconHtml = this.bridge.itemImage ? this.bridge.itemImage(nm.gtType) : "";
-      if (this.modalBuiltForId !== id) {
-        this.modalBuiltForId = id;
-        this.lastModalItemsSig = "";
-        const ports = this.bridge.Game.ports ? this.bridge.Game.ports(id) : [];
-        const filterablePorts = ports.filter((p) => p.kind === "item" || p.kind === "pipe");
-        const isDrawer = /^oakDrawer/.test(nm.gtType);
-        const hasCircuit = isDevice && rawNode?.config && typeof rawNode.config.circuit === "number";
-        const slotsCap = isDevice && rawNode && this.bridge.Game.itemSlots ? this.bridge.Game.itemSlots(rawNode) : { in: 0, out: 0 };
-        this.modalEl.innerHTML = `
-        <div class="gt3d-modal" style="width:min(620px, 94vw)">
-          <div class="gt3d-modal-head">
-            ${iconHtml}
-            <div style="flex:1;min-width:0">
-              <div class="gt3d-modal-title">${this.esc(title)}</div>
-              <div class="gt3d-sub" id="gt3d-m-sub"></div>
-            </div>
-            <button class="gt3d-btn" id="gt3d-m-close">关闭</button>
-          </div>
-          <div class="gt3d-modal-body">
-            ${isDevice ? `
-              <div>
-                <div class="gt3d-row"><span>当前进度</span><span id="gt3d-m-pct">0%</span></div>
-                <div class="gt3d-meter"><i id="gt3d-m-pct-bar" style="width:0%"></i></div>
-                <div id="gt3d-m-eu-wrap" style="display:none">
-                  <div class="gt3d-row" style="margin-top:6px"><span>内部电量</span><span id="gt3d-m-eu"></span></div>
-                  <div class="gt3d-meter energy"><i id="gt3d-m-eu-bar" style="width:0%"></i></div>
-                </div>
-                <div class="gt3d-sub" id="gt3d-m-recipe-txt" style="margin-top:6px;display:none"></div>
-              </div>
-            ` : ""}
-
-            <div class="gt3d-actions" style="grid-template-columns:repeat(3, 1fr)">
-              ${isDevice ? '<button class="gt3d-btn" id="gt3d-m-pause">暂停机器</button>' : ""}
-              ${isDevice && slotsCap.out > 0 ? '<button class="gt3d-btn" id="gt3d-m-takeall">全部取出产物</button>' : ""}
-              ${isDevice && (this.bridge.factoryRecipePicker || this.bridge.recipeDialog) ? '<button class="gt3d-btn" id="gt3d-m-recipe">配方 / 下单</button>' : ""}
-              ${isItemContainer ? '<button class="gt3d-btn" id="gt3d-m-sort">整理容器</button>' : ""}
-              ${this.bridge.configDialog ? '<button class="gt3d-btn" id="gt3d-m-cfg">端口与配置</button>' : ""}
-              ${isDrawer && this.bridge.drawerUpgradeDialog ? '<button class="gt3d-btn" id="gt3d-m-drawer">抽屉升级</button>' : ""}
-              <button class="gt3d-btn" id="gt3d-m-board2d">2D连接画布</button>
-              ${this.bridge.focusEntity ? '<button class="gt3d-btn" id="gt3d-m-2d">设备/存储页</button>' : ""}
-            </div>
-
-            ${hasCircuit ? `
-              <div class="gt3d-row" style="align-items:center">
-                <span>编程电路编号</span>
-                <span style="display:flex;gap:6px;align-items:center">
-                  <input id="gt3d-m-circuit" type="number" min="0" max="24" value="${rawNode.config.circuit}" style="width:68px;background:#0c1015;color:#eef3fa;border:1px solid #2b3644;border-radius:4px;padding:3px 6px" />
-                  <button class="gt3d-btn" id="gt3d-m-circuit-apply">应用</button>
-                </span>
-              </div>
-            ` : ""}
-
-            <div class="gt3d-sec" id="gt3d-m-fluids-sec" style="margin-top:0;display:none">
-              <div class="gt3d-sec-head"><h4>流体槽（支持拖入桶/流体单元装卸）</h4></div>
-              <div id="gt3d-m-fluids"></div>
-            </div>
-
-            ${isItemContainer ? `
-              <div class="gt3d-sec" style="margin-top:0">
-                <div class="gt3d-sec-head">
-                  <h4 id="gt3d-m-items-title">容器格子</h4>
-                  <span class="gt3d-sub">拖拽 / Shift+单击 / 双击快速收放</span>
-                </div>
-                <div class="gt3d-cell-grid" id="gt3d-m-items" data-gt3d-drop-storage="${this.esc(id)}"></div>
-              </div>
-            ` : isDevice && (slotsCap.in > 0 || slotsCap.out > 0) ? `
-              <div class="gt3d-sec" style="margin-top:0">
-                <div class="gt3d-sec-head">
-                  <h4>机器物品槽（拖拽下方背包物品放入输入格，或双击输出格取回）</h4>
-                </div>
-                ${slotsCap.in > 0 ? '<div class="gt3d-sub" style="margin-bottom:3px">输入格</div><div class="gt3d-cell-grid compact" id="gt3d-m-in"></div>' : ""}
-                ${slotsCap.out > 0 ? '<div class="gt3d-sub" style="margin:6px 0 3px">输出格</div><div class="gt3d-cell-grid compact" id="gt3d-m-out"></div>' : ""}
-              </div>
-            ` : ""}
-
-            <div class="gt3d-sec" style="margin-top:0">
-              <div class="gt3d-sec-head">
-                <h4 id="gt3d-m-bag-title">随身背包</h4>
-                <span style="display:flex;gap:6px">
-                  <button class="gt3d-btn" id="gt3d-m-bag-qstack" title="将背包里与本维度箱子/抽屉同类的物品自动放回拥有该物品最多的箱子" style="padding:2px 8px;font-size:11px;border-color:#4b6b52;color:#b8f0c8">快速归仓</button>
-                  <button class="gt3d-btn" id="gt3d-m-bag-sort" style="padding:2px 8px;font-size:11px">整理背包</button>
-                </span>
-              </div>
-              <div class="gt3d-cell-grid" id="gt3d-m-bag" data-gt3d-drop-storage="inventory"></div>
-            </div>
-
-            ${filterablePorts.length && this.bridge.filterDialog ? `
-              <div class="gt3d-sec" style="margin-top:0">
-                <h4>端口过滤（点击打开原版过滤弹窗）</h4>
-                <div class="gt3d-port-list">${filterablePorts.slice(0, 12).map((p) => `
-                  <button class="gt3d-port-chip" data-pkey="${p.key}">${p.kind === "item" ? "物品" : p.fluid ? this.itemLabel(p.fluid) : "流体"} · ${p.direction === "in" ? "入口" : "出口"} (${p.key})</button>
-                `).join("")}</div>
-              </div>
-            ` : ""}
-          </div>
-        </div>
-      `;
-        this.modalEl.querySelector("#gt3d-m-close")?.addEventListener("click", () => this.closeNodeModal());
-        this.modalEl.querySelector("#gt3d-m-pause")?.addEventListener("click", () => {
-          const paused = liveTogglePause(this.bridge, id);
-          this.syncLiveState();
-          this.renderNodeModal();
-          this.toast(paused ? "已暂停" : "已启动", "info");
-        });
-        this.modalEl.querySelector("#gt3d-m-takeall")?.addEventListener("click", () => {
-          const r = takeAllMachineOutputs(this.bridge, this.currentDim, id);
-          if (!r.ok) this.toast(r.msg ?? "取出失败", "err");
-          else {
-            this.syncLiveState();
-            this.renderNodeModal();
-            this.toast(r.msg ?? "已取出产物", "ok");
-          }
-        });
-        this.modalEl.querySelector("#gt3d-m-sort")?.addEventListener("click", () => {
-          const r = organizeLiveStorage(this.bridge, this.currentDim, id);
-          if (!r.ok) this.toast(r.msg ?? "整理失败", "err");
-          else {
-            this.syncLiveState();
-            this.renderNodeModal();
-            this.toast("已整理容器", "ok");
-          }
-        });
-        this.modalEl.querySelector("#gt3d-m-bag-qstack")?.addEventListener("click", () => this.runQuickStack());
-        this.modalEl.querySelector("#gt3d-m-bag-sort")?.addEventListener("click", () => {
-          const r = organizeLiveStorage(this.bridge, this.currentDim, "inventory");
-          if (!r.ok) this.toast(r.msg ?? "整理失败", "err");
-          else {
-            this.syncLiveState();
-            this.renderNodeModal();
-            this.toast("已整理背包", "ok");
-          }
-        });
-        this.modalEl.querySelector("#gt3d-m-recipe")?.addEventListener("click", () => {
-          this.openNativeDialog(() => {
-            if (this.bridge.factoryRecipePicker) this.bridge.factoryRecipePicker(id, false, false);
-            else this.bridge.recipeDialog?.(id);
-          });
-        });
-        this.modalEl.querySelector("#gt3d-m-cfg")?.addEventListener("click", () => {
-          this.openNativeDialog(() => this.bridge.configDialog?.(id));
-        });
-        this.modalEl.querySelector("#gt3d-m-drawer")?.addEventListener("click", () => {
-          this.openNativeDialog(() => this.bridge.drawerUpgradeDialog?.(id));
-        });
-        this.modalEl.querySelector("#gt3d-m-board2d")?.addEventListener("click", () => {
-          this.close();
-          focusBoard2D(this.bridge, id);
-        });
-        this.modalEl.querySelector("#gt3d-m-2d")?.addEventListener("click", () => {
-          this.close();
-          this.bridge.focusEntity?.(id);
-        });
-        this.modalEl.querySelector("#gt3d-m-circuit-apply")?.addEventListener("click", () => {
-          const inp = this.modalEl?.querySelector("#gt3d-m-circuit");
-          const val = Number(inp?.value);
-          if (!Number.isInteger(val) || val < 0 || val > 24) {
-            this.toast("电路号须在 0–24 之间", "err");
-            return;
-          }
-          this.bridge.attempt(() => {
-            const cur = this.bridge.Game.node(id);
-            if (this.bridge.Game.setCircuit) this.bridge.Game.setCircuit(id, val);
-            else if (cur?.config) cur.config.circuit = val;
-          });
-          this.toast(`已设置编程电路 #${val}`, "ok");
-          this.renderNodeModal();
-        });
-        this.modalEl.querySelectorAll("[data-pkey]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            this.openNativeDialog(() => this.bridge.filterDialog?.(id, btn.dataset.pkey));
-          });
-        });
-      }
-      const subEl = this.modalEl.querySelector("#gt3d-m-sub");
-      if (subEl) subEl.textContent = `${id} · ${nm.gtType} · ${nm.spec.w}×${nm.spec.d}×${nm.spec.h} · 状态：${nm.statusText}`;
+      const q = (role) => win.el.querySelector(`[data-role="${role}"]`);
+      const subEl = q("sub");
+      if (subEl) subEl.textContent = `${id} · ${nm.gtType} · ${nm.spec.w}×${nm.spec.d}×${nm.spec.h} · ${nm.statusText}`;
       if (isDevice) {
         let progressPct = 0;
         if (rawNode?.active && rawNode.active.total > 0) {
@@ -5116,90 +5173,81 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         } else if (typeof rawNode?.progress === "number") {
           progressPct = Math.max(0, Math.min(100, rawNode.progress * 100));
         }
-        const pctEl = this.modalEl.querySelector("#gt3d-m-pct");
-        const pctBar = this.modalEl.querySelector("#gt3d-m-pct-bar");
+        const pctEl = q("pct");
+        const pctBar = q("pct-bar");
         if (pctEl) pctEl.textContent = `${progressPct.toFixed(0)}%`;
         if (pctBar) pctBar.style.width = `${progressPct}%`;
         const maxEu = this.bridge.Game.energyCapacity && rawNode && itemDef.voltage ? this.bridge.Game.energyCapacity(rawNode) : 0;
-        const euWrap = this.modalEl.querySelector("#gt3d-m-eu-wrap");
+        const euWrap = q("eu-wrap");
         if (euWrap) {
           if (maxEu > 0) {
             euWrap.style.display = "";
             const euPct = Math.max(0, Math.min(100, (nm.energy || 0) / maxEu * 100));
-            const euEl = this.modalEl.querySelector("#gt3d-m-eu");
-            const euBar = this.modalEl.querySelector("#gt3d-m-eu-bar");
+            const euEl = q("eu");
+            const euBar = q("eu-bar");
             if (euEl) euEl.textContent = `${Math.round(nm.energy)} / ${Math.round(maxEu)} EU`;
             if (euBar) euBar.style.width = `${euPct}%`;
           } else {
             euWrap.style.display = "none";
           }
         }
-        const recEl = this.modalEl.querySelector("#gt3d-m-recipe-txt");
+        const recEl = q("recipe-txt");
         if (recEl) {
           if (nm.lastRecipe) {
             recEl.style.display = "";
-            recEl.textContent = `当前/最近配方：${nm.lastRecipe}`;
+            recEl.textContent = `配方：${nm.lastRecipe}`;
           } else {
             recEl.style.display = "none";
           }
         }
-        const pauseBtn = this.modalEl.querySelector("#gt3d-m-pause");
+        const pauseBtn = q("pause");
         if (pauseBtn) pauseBtn.textContent = rawNode?.paused ? "启动机器" : "暂停机器";
       }
       if (this.itemDrag?.active) return;
-      const bagRows = getDisplayCells(this.bridge, "inventory", this.currentDim);
       const nodeCells = isItemContainer ? getDisplayCells(this.bridge, id, this.currentDim) : [];
       const inCells = isDevice && rawNode && this.bridge.Game.machineItemCells ? this.bridge.Game.machineItemCells(rawNode, "in") : [];
       const outCells = isDevice && rawNode && this.bridge.Game.machineItemCells ? this.bridge.Game.machineItemCells(rawNode, "out") : [];
       const fluidRows = Object.entries(nm.fluids).slice(0, 12);
       const mFluidSlots = isDevice && rawNode && this.bridge.Game.machineFluidSlots ? this.bridge.Game.machineFluidSlots(rawNode)?.slots ?? [] : [];
       const contentSig = this.lastItemQuery + "|" + JSON.stringify([
-        bagRows.map((r) => r.cell ? [r.index, r.cell.item, r.total, r.cell.entity ?? ""] : [r.index]),
         nodeCells.map((r) => r.cell ? [r.index, r.cell.item, r.total, r.cell.entity ?? ""] : [r.index]),
         inCells.map((c) => c ? [c.item, c.n] : null),
         outCells.map((c) => c ? [c.item, c.n] : null),
         fluidRows.map(([k, v]) => [k, Math.round(v)]),
         mFluidSlots.map((s) => [s.fluid, Math.round(s.n), s.capacity])
       ]);
-      if (contentSig !== this.lastModalItemsSig) {
-        this.lastModalItemsSig = contentSig;
-        const fSec = this.modalEl.querySelector("#gt3d-m-fluids-sec");
-        const fEl = this.modalEl.querySelector("#gt3d-m-fluids");
-        const isTank = !isDevice && !!itemDef.volume;
-        const tankCap = isTank && rawNode && this.bridge.Game.fluidStorageInfo ? this.bridge.Game.fluidStorageInfo(rawNode).capacity : itemDef.volume || 16e3;
-        if (fSec && fEl) {
-          if (mFluidSlots.length) {
-            fSec.style.display = "";
-            fEl.innerHTML = mFluidSlots.map(
-              (s, idx) => this.renderFluidBarHtml(id, s.fluid || "", s.n, s.capacity, `gt3d-m-${id}-${idx}`, { slotIndex: idx })
-            ).join("");
-          } else if (fluidRows.length || isTank) {
-            fSec.style.display = "";
-            fEl.innerHTML = fluidRows.length ? fluidRows.map(
-              ([k, v], idx) => this.renderFluidBarHtml(id, k, v, tankCap, `gt3d-m-${id}-${idx}`)
-            ).join("") : this.renderFluidBarHtml(id, "", 0, tankCap, `gt3d-m-${id}-empty`, { emptyLabel: "空储罐（拖入桶/单元倒入）" });
-          } else {
-            fSec.style.display = "none";
-          }
+      if (!force && contentSig === win.lastItemsSig) return;
+      win.lastItemsSig = contentSig;
+      const fSec = q("fluids-sec");
+      const fEl = q("fluids");
+      const isTank = !isDevice && !!itemDef.volume;
+      const tankCap = isTank && rawNode && this.bridge.Game.fluidStorageInfo ? this.bridge.Game.fluidStorageInfo(rawNode).capacity : itemDef.volume || 16e3;
+      if (fSec && fEl) {
+        if (mFluidSlots.length) {
+          fSec.style.display = "";
+          fEl.innerHTML = mFluidSlots.map(
+            (s, idx) => this.renderFluidBarHtml(id, s.fluid || "", s.n, s.capacity, `gt3d-w-${id}-${idx}`, { slotIndex: idx })
+          ).join("");
+        } else if (fluidRows.length || isTank) {
+          fSec.style.display = "";
+          fEl.innerHTML = fluidRows.length ? fluidRows.map(
+            ([k, v], idx) => this.renderFluidBarHtml(id, k, v, tankCap, `gt3d-w-${id}-${idx}`)
+          ).join("") : this.renderFluidBarHtml(id, "", 0, tankCap, `gt3d-w-${id}-empty`, { emptyLabel: "空储罐（拖入桶/单元倒入）" });
+        } else {
+          fSec.style.display = "none";
         }
-        if (isItemContainer) {
-          const iTitle = this.modalEl.querySelector("#gt3d-m-items-title");
-          const iEl = this.modalEl.querySelector("#gt3d-m-items");
-          const used = this.bridge.Game.storage?.(id, this.currentDim)?.used ?? nodeCells.filter((r) => r.cell).length;
-          if (iTitle) iTitle.textContent = `容器格子（${used} / ${itemDef.slots}）`;
-          if (iEl) iEl.innerHTML = this.renderStorageCellsHtml(id);
-        } else if (isDevice) {
-          const inEl = this.modalEl.querySelector("#gt3d-m-in");
-          const outEl = this.modalEl.querySelector("#gt3d-m-out");
-          if (inEl) inEl.innerHTML = this.renderMachineCellsHtml(id, "in");
-          if (outEl) outEl.innerHTML = this.renderMachineCellsHtml(id, "out");
-        }
-        const bagTitle = this.modalEl.querySelector("#gt3d-m-bag-title");
-        const bagEl = this.modalEl.querySelector("#gt3d-m-bag");
-        const bagUsage = this.bridge.Game.storage?.("inventory", this.currentDim);
-        const bagCap = this.bridge.Game.sharedCapacity?.() ?? bagRows.length;
-        if (bagTitle && bagUsage) bagTitle.textContent = `随身背包（${bagUsage.used} / ${bagCap}）`;
-        if (bagEl) bagEl.innerHTML = this.renderStorageCellsHtml("inventory");
+      }
+      if (isItemContainer) {
+        const iTitle = q("items-title");
+        const iEl = q("items");
+        const used = this.bridge.Game.storage?.(id, this.currentDim)?.used ?? nodeCells.filter((r) => r.cell).length;
+        if (iTitle) iTitle.textContent = `容器格子（${used} / ${itemDef.slots}）`;
+        if (iEl) iEl.innerHTML = this.renderStorageCellsHtml(id);
+      } else if (isDevice) {
+        const inEl = q("in");
+        const outEl = q("out");
+        if (inEl) inEl.innerHTML = this.renderMachineCellsHtml(id, "in");
+        if (outEl) outEl.innerHTML = this.renderMachineCellsHtml(id, "out");
       }
     }
     renderDimButtons() {
@@ -5215,6 +5263,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
           this.selectedId = null;
           this.movingId = null;
           this.wireSourceId = null;
+          this.closeAllNodeWindows();
           this.rebuildFromLive(true);
         });
       });

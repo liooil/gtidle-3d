@@ -81,14 +81,14 @@ await page.mouse.dblclick(dblTarget.sx, dblTarget.sy);
 await page.waitForTimeout(500);
 
 const modalCheck = await page.evaluate(() => {
-  const m = document.getElementById('gt3d-node-modal');
+  const m = document.querySelector('.gt3d-win');
   return {
     opened: !!m,
-    title: m?.querySelector('.gt3d-modal-title')?.textContent?.trim() ?? null,
-    hasInputBtn: !!m?.querySelector('#gt3d-m-input'),
-    hasRecipeBtn: !!m?.querySelector('#gt3d-m-recipe'),
-    hasCfgBtn: !!m?.querySelector('#gt3d-m-cfg'),
-    hasBoard2DBtn: !!m?.querySelector('#gt3d-m-board2d'),
+    title: m?.querySelector('.gt3d-win-title')?.textContent?.trim() ?? null,
+    hasInputBtn: !!m?.querySelector('[data-role="takeall"]'),
+    hasRecipeBtn: !!m?.querySelector('[data-role="recipe"]'),
+    hasCfgBtn: !!m?.querySelector('[data-role="cfg"]'),
+    hasBoard2DBtn: !!m?.querySelector('[data-role="board2d"]'),
     portChips: m?.querySelectorAll('.gt3d-port-chip').length ?? 0,
   };
 });

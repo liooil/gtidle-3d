@@ -384,38 +384,47 @@ export const USERSCRIPT_CSS = `
 .gt3d-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
 .gt3d-actions .gt3d-btn { text-align: center; white-space: nowrap; }
 
-.gt3d-modal-back {
-  position: fixed;
-  inset: 0;
-  z-index: 99998;
-  background: rgba(5, 8, 12, 0.65);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.gt3d-modal {
-  width: min(560px, 92vw);
-  max-height: 82vh;
-  background: #141920;
-  border: 1px solid #303d4d;
+/* ── 非遮罩可拖拽多实例节点窗体（支持同时打开多个机器/箱子并互相拖拽物品） ── */
+.gt3d-win {
+  position: absolute;
+  z-index: 25;
+  width: fit-content;
+  min-width: 390px;
+  max-width: min(520px, calc(100% - 24px));
+  max-height: calc(100% - 28px);
+  background: rgba(18, 23, 30, 0.96);
+  border: 1px solid #344456;
   border-radius: 8px;
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.72);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.66);
   display: flex;
   flex-direction: column;
   overflow: hidden;
   color: #dbe3ee;
 }
-.gt3d-modal-head {
+.gt3d-win.focused {
+  border-color: #6b8eb4;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(107, 142, 180, 0.25);
+}
+.gt3d-win-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 16px;
-  background: linear-gradient(180deg, #1b222c, #141920);
-  border-bottom: 1px solid #26303d;
+  gap: 9px;
+  padding: 9px 12px;
+  background: linear-gradient(180deg, #1d2530, #161d26);
+  border-bottom: 1px solid #273240;
+  cursor: move;
+  user-select: none;
 }
-.gt3d-modal-head img { width: 28px; height: 28px; image-rendering: pixelated; }
-.gt3d-modal-title { font-size: 15px; font-weight: 650; }
-.gt3d-modal-body { padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.gt3d-win-head img { width: 24px; height: 24px; image-rendering: pixelated; flex: none; pointer-events: none; }
+.gt3d-win-title { font-size: 13.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gt3d-win-body {
+  padding: 10px 12px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
 .gt3d-meter { height: 7px; background: #0c1015; border: 1px solid #232c37; border-radius: 4px; overflow: hidden; margin-top: 4px; }
 .gt3d-meter > i { display: block; height: 100%; background: linear-gradient(90deg, #4aa8d8, #7fd8ff); }
 .gt3d-meter.energy > i { background: linear-gradient(90deg, #b873d4, #e1a8f5); }
