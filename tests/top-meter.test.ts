@@ -21,7 +21,7 @@ function makeMeta(id: string, gtType: string, entityKind: 'device' | 'container'
   };
 }
 
-function makeBridge(): Pick<GtIdleLiveBridge, 'Game' | 'ITEMS'> {
+function makeBridge(): Pick<GtIdleLiveBridge, 'Game' | 'ITEMS' | 'RECIPE_BY_ID'> {
   const ITEMS: GtIdleLiveBridge['ITEMS'] = {
     assembler: { name: '基础组装机', device: true, voltage: 1, electricMachine: true, capacity: 10000 },
     batteryBuffer4by4LV: { name: 'LV 电池箱', device: true, voltage: 1, energyStorage: true },
@@ -32,9 +32,16 @@ function makeBridge(): Pick<GtIdleLiveBridge, 'Game' | 'ITEMS'> {
     oakDrawer: { name: '橡木抽屉', container: true, slots: 64, drawer: true },
     glassTank: { name: '玻璃储罐', container: true, volume: 16000 },
     boiler: { name: '小型燃煤锅炉', device: true, boiler: true },
+    lvDistillery: { name: '基础蒸馏室', device: true, voltage: 1, electricMachine: true, capacity: 10000 },
+    water: { name: '水', fluid: true },
+    ethylene: { name: '乙烯', fluid: true },
+    oil: { name: '石油', fluid: true },
   };
   return {
     ITEMS,
+    RECIPE_BY_ID: {
+      r_distill: { id: 'r_distill', out: 'ethylene', n: 250, input: { oil: 1000 } },
+    },
     Game: {
       state: {
         devices: [],
@@ -50,8 +57,21 @@ function makeBridge(): Pick<GtIdleLiveBridge, 'Game' | 'ITEMS'> {
       energyCapacity: (d: unknown) => {
         const dev = d as GtIdleRawDevice;
         if (dev.type === 'batteryBuffer4by4LV') return 400000;
-        if (dev.type === 'assembler' || dev.type === 'turbine') return 10000;
+        if (dev.type === 'assembler' || dev.type === 'turbine' || dev.type === 'lvDistillery') return 10000;
         return 0;
+      },
+      itemSlots: (d: unknown) => {
+        const dev = d as GtIdleRawDevice;
+        if (dev.type === 'assembler') return { in: 6, out: 1 };
+        if (dev.type === 'lvDistillery') return { in: 1, out: 1 };
+        if (dev.type === 'boiler') return { in: 1, out: 0 };
+        return { in: 0, out: 0 };
+      },
+      machineItemCells: (d: unknown, side: 'in' | 'out') => {
+        const dev = d as GtIdleRawDevice;
+        if (dev.type === 'assembler' && side === 'out') return [{ item: 'circuit', n: 56 }];
+        if (dev.type === 'boiler' && side === 'in') return [{ item: 'coal', n: 32 }];
+        return [];
       },
       storage: (id: string) => (id === 'c_chest' ? { used: 24, capacity: 27 } : { used: 0, capacity: 27 }),
       containerSlots: (c: unknown) => {
@@ -67,7 +87,17 @@ function makeBridge(): Pick<GtIdleLiveBridge, 'Game' | 'ITEMS'> {
       machineFluidSlots: (d: unknown) => {
         const dev = d as GtIdleRawDevice;
         if (dev.type === 'boiler') {
-          return { slots: [{ fluid: 'steam', n: 8000, capacity: 16000 }], legacy: [] };
+          return { spec: { input: new Set(['water']), output: new Set(['steam']) }, slots: [{ fluid: 'water', n: 16000, capacity: 16000 }, { fluid: 'steam', n: 8000, capacity: 16000 }], legacy: [] };
+        }
+        if (dev.type === 'lvDistillery') {
+          return {
+            spec: { input: new Set(['oil']), output: new Set(['ethylene']) },
+            slots: [
+              { fluid: 'oil', n: 12000, capacity: 16000 },
+              { fluid: 'ethylene', n: 4000, capacity: 16000 },
+            ],
+            legacy: [],
+          };
         }
         return null;
       },
@@ -148,5 +178,31 @@ describe('3D 顶部迷你进度/电量/储量/流体条', () => {
     expect(boilerData.fluidId).toBe('steam');
     expect(boilerData.primaryRatio).toBeCloseTo(0.5, 4);
     expect(hexToRgb01('#356ed1')?.[2]).toBeCloseTo(0xd1 / 255, 4);
+  });
+
+  it('流体 / 物流 Overlay：加工机优先显示流体/物品输出堆积度，无输出槽时回退输入槽', () => {
+    const distNm = makeMeta('d_dist', 'lvDistillery', 'device', { lastRecipe: 'r_distill', energy: 8000 });
+    const distRaw: GtIdleRawDevice = { id: 'd_dist', type: 'lvDistillery', dim: 'overworld', energy: 8000 };
+    const distData = computeNodeMeterData(distNm, distRaw, bridge, 'overworld');
+    expect(distData.hasFluid).toBe(true);
+    expect(distData.overlayFluidId).toBe('ethylene');
+    expect(distData.fluidRatio).toBeCloseTo(4000 / 16000, 4); // 优先取输出流体槽 ethylene，而非更满的输入 oil
+    const fluidBar = resolveTopMeter(distData, 'running', 'fluid', fluidCol);
+    expect(fluidBar!.ratio).toBeCloseTo(0.25, 4);
+
+    const asmNm = makeMeta('d_job', 'assembler', 'device', { energy: 4500 });
+    const asmRaw: GtIdleRawDevice = { id: 'd_job', type: 'assembler', dim: 'overworld', energy: 4500 };
+    const asmData = computeNodeMeterData(asmNm, asmRaw, bridge, 'overworld');
+    expect(asmData.hasItem).toBe(true);
+    expect(asmData.itemRatio).toBeCloseTo(56 / 64, 4); // 1 输出格堆了 56 个 = 87.5%
+    const itemBar = resolveTopMeter(asmData, 'running', 'item', fluidCol);
+    expect(itemBar!.ratio).toBeCloseTo(56 / 64, 4);
+    expect(itemBar!.color[0]).toBeGreaterThan(0.9); // >= 80% 预警黄橙色
+    expect(resolveTopMeter(asmData, 'running', 'fluid', fluidCol)).toBeNull(); // 无流体槽的组装机在流体视图不画顶条
+
+    // 锅炉无物品输出槽，在物流 Overlay 下回退展示燃料输入槽（32/64 = 50%）
+    const boilerData = computeNodeMeterData(makeMeta('d_b', 'boiler', 'device'), { id: 'd_b', type: 'boiler', dim: 'overworld' }, bridge, 'overworld');
+    expect(boilerData.hasItem).toBe(true);
+    expect(boilerData.itemRatio).toBeCloseTo(0.5, 4);
   });
 });

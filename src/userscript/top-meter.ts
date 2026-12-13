@@ -18,6 +18,16 @@ export interface NodeMeterData {
   hasEnergy: boolean;
   /** 内部电量比例 0..1 */
   energyRatio: number;
+  /** 是否具备流体槽（用于流体 Overlay 显示流体输出堆积/储量） */
+  hasFluid: boolean;
+  /** 流体 Overlay 填充比例 0..1（机器优先反映输出流体槽堆积度） */
+  fluidRatio: number;
+  /** 流体 Overlay 对应的主流体 ID */
+  overlayFluidId?: string;
+  /** 是否具备物品槽（用于物流 Overlay 显示物品输出堆积/容器储量） */
+  hasItem: boolean;
+  /** 物流 Overlay 填充比例 0..1（机器优先反映输出槽堆积度，无输出槽时回退输入槽） */
+  itemRatio: number;
 }
 
 const ENERGY_BAR_COLOR: Rgb01 = [0.85, 0.58, 0.87]; // #d993dd 对齐原版 2D 电量条
@@ -80,7 +90,7 @@ export function readMachineProgress(
 export function computeNodeMeterData(
   nm: GtIdleNodeMeta,
   rawEntity: GtIdleRawDevice | GtIdleRawContainer | undefined,
-  bridge: Pick<GtIdleLiveBridge, 'Game' | 'ITEMS'>,
+  bridge: Pick<GtIdleLiveBridge, 'Game' | 'ITEMS' | 'RECIPE_BY_ID'>,
   dim: string,
 ): NodeMeterData {
   const itemDef = (bridge.ITEMS?.[nm.gtType] ?? {}) as Record<string, unknown>;
@@ -92,7 +102,12 @@ export function computeNodeMeterData(
     gtType === 'junction' || gtType === 'itemJunction' || gtType === 'pipeWater' || gtType === 'pipeSteam' ||
     itemDef.manual || itemDef.manualOnly || itemDef.transformer || itemDef.fuseBox || itemDef.trashKind
   ) {
-    return { primaryKind: 'none', primaryRatio: 0, hasEnergy: false, energyRatio: 0 };
+    return {
+      primaryKind: 'none', primaryRatio: 0,
+      hasEnergy: false, energyRatio: 0,
+      hasFluid: false, fluidRatio: 0,
+      hasItem: false, itemRatio: 0,
+    };
   }
 
   // 计算内部电量（凡是有 voltage 且 energyCapacity > 0 的设备都具备内部储能，供电力 Overlay 切换查看）
@@ -107,7 +122,10 @@ export function computeNodeMeterData(
     }
   }
 
-  // 2. 流体容器（储罐 / RC 蓄水器 / 超级缸 / 炼药锅）
+  // 计算流体 Overlay 数据（储罐取容器液位；机器优先取输出流体槽最大堆积比，若无输出流体则回退任意流体槽）
+  let hasFluid = false;
+  let fluidRatio = 0;
+  let overlayFluidId: string | undefined;
   if (typeof itemDef.volume === 'number' && itemDef.volume > 0) {
     const info = rawEntity && bridge.Game.fluidStorageInfo ? bridge.Game.fluidStorageInfo(rawEntity) : null;
     const entries = info?.entries ?? Object.entries(nm.fluids).filter(([, n]) => n > 0);
@@ -118,35 +136,126 @@ export function computeNodeMeterData(
     for (const [f, n] of entries) {
       if (n > maxAmt) { maxAmt = n; mainFluid = f; }
     }
+    hasFluid = true;
+    fluidRatio = cap > 0 ? clamp01(used / cap) : 0;
+    overlayFluidId = mainFluid || info?.fixedFluid;
+  } else if (nm.entityKind === 'device' && rawEntity) {
+    const fInfo = bridge.Game.machineFluidSlots ? bridge.Game.machineFluidSlots(rawEntity) : null;
+    const slots = fInfo?.slots ?? [];
+    if (slots.length > 0) {
+      hasFluid = true;
+      const outSet = fInfo?.spec?.output;
+      // 若机器当前有运行配方，把配方产物流体也视作输出流体（更精准识别多用途化学反应器/蒸馏室）
+      const recipeOutSet = new Set<string>();
+      const recId = nm.lastRecipe;
+      const rec = recId ? bridge.RECIPE_BY_ID?.[recId] : undefined;
+      if (rec) {
+        if (rec.out && bridge.ITEMS?.[rec.out]?.fluid) recipeOutSet.add(rec.out);
+        for (const k of Object.keys(rec.outputs ?? {})) {
+          if (bridge.ITEMS?.[k]?.fluid) recipeOutSet.add(k);
+        }
+      }
+      const isOutFluid = (f: string | null): boolean => {
+        if (!f) return false;
+        if (recipeOutSet.size > 0) return recipeOutSet.has(f);
+        return Boolean(outSet && outSet.has(f));
+      };
+      // 优先从输出流体槽里挑堆积比例最高的，直观暴露哪台机器快堵液了；若输出槽全空或此机无流体输出，则回退看当前装液最多的槽
+      const outSlots = slots.filter(s => s.capacity > 0 && isOutFluid(s.fluid));
+      const pickFrom = (list: typeof slots) => {
+        let best: (typeof slots)[number] | null = null;
+        let bestR = -1;
+        for (const s of list) {
+          if (s.capacity <= 0) continue;
+          const r = clamp01(s.n / s.capacity);
+          if (r > bestR) { bestR = r; best = s; }
+        }
+        return best;
+      };
+      const chosen = pickFrom(outSlots.filter(s => s.n > 0))
+        || (outSlots.length > 0 ? pickFrom(outSlots) : null)
+        || pickFrom(slots.filter(s => s.n > 0))
+        || pickFrom(slots);
+      if (chosen && chosen.capacity > 0) {
+        fluidRatio = clamp01(chosen.n / chosen.capacity);
+        overlayFluidId = chosen.fluid || undefined;
+      }
+    } else if (gtType === 'collector') {
+      hasFluid = true;
+      fluidRatio = clamp01((nm.fluids.water ?? 0) / 16000);
+      overlayFluidId = 'water';
+    }
+  }
+
+  // 计算物流 Overlay 数据（容器取总占用率；机器优先取输出物品槽占用度，反映产物堆积程度，无输出槽时回退输入槽）
+  let hasItem = false;
+  let itemRatio = 0;
+  if (nm.entityKind === 'container' || (typeof itemDef.slots === 'number' && itemDef.slots > 0)) {
+    if (!(typeof itemDef.volume === 'number' && itemDef.volume > 0)) {
+      hasItem = true;
+      if (itemDef.drawer) {
+        const slotsTotal = rawEntity && bridge.Game.containerSlots
+          ? Number(bridge.Game.containerSlots(rawEntity)) || 0
+          : (Number(itemDef.slots) || 0);
+        const totalCap = slotsTotal * 64;
+        const totalItems = Object.values(nm.items).reduce((s, n) => s + (n > 0 ? n : 0), 0);
+        itemRatio = totalCap > 0 ? clamp01(totalItems / totalCap) : 0;
+      } else {
+        const st = bridge.Game.storage ? bridge.Game.storage(nm.id, dim) : null;
+        const cap = (rawEntity && bridge.Game.containerSlots ? Number(bridge.Game.containerSlots(rawEntity)) : 0)
+          || st?.capacity
+          || (Number(itemDef.slots) || 0);
+        const used = st?.used ?? Object.keys(nm.items).length;
+        itemRatio = cap > 0 ? clamp01(used / cap) : 0;
+      }
+    }
+  } else if (nm.entityKind === 'device' && rawEntity) {
+    const slotSpec = bridge.Game.itemSlots ? bridge.Game.itemSlots(rawEntity) : null;
+    const outCap = slotSpec?.out ?? 0;
+    const inCap = slotSpec?.in ?? 0;
+    const side: 'out' | 'in' | null = outCap > 0 ? 'out' : (inCap > 0 ? 'in' : null);
+    if (side) {
+      hasItem = true;
+      const capSlots = side === 'out' ? outCap : inCap;
+      // 按物品堆叠总件数 / (槽位数 × 64) 衡量真实堆积程度（1 个输出槽放 32 个显示 50%，放满 64 个显示 100%）
+      const dev = rawEntity as GtIdleRawDevice;
+      const cells = bridge.Game.machineItemCells ? bridge.Game.machineItemCells(rawEntity, side) : null;
+      if (cells && cells.length > 0) {
+        const totalItems = cells.reduce((s, c) => s + (c && c.n > 0 ? c.n : 0), 0);
+        const denom = Math.max(capSlots, cells.length) * 64;
+        itemRatio = denom > 0 ? clamp01(totalItems / denom) : 0;
+      } else {
+        const buf = side === 'out' ? dev.itemBuffer?.out : dev.itemBuffer?.in;
+        const totalItems = Object.values(buf ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0);
+        itemRatio = capSlots > 0 ? clamp01(totalItems / (capSlots * 64)) : 0;
+      }
+    }
+  }
+
+  // 2. 流体容器（储罐 / RC 蓄水器 / 超级缸 / 炼药锅）
+  if (typeof itemDef.volume === 'number' && itemDef.volume > 0) {
     return {
       primaryKind: 'fluid',
-      primaryRatio: cap > 0 ? clamp01(used / cap) : 0,
-      fluidId: mainFluid || info?.fixedFluid,
+      primaryRatio: fluidRatio,
+      fluidId: overlayFluidId,
       hasEnergy,
       energyRatio,
+      hasFluid,
+      fluidRatio,
+      overlayFluidId,
+      hasItem,
+      itemRatio,
     };
   }
 
   // 3. 物品容器（木箱 / 大箱子 / 抽屉 / 压缩抽屉 / 模具箱）
   if (nm.entityKind === 'container' || (typeof itemDef.slots === 'number' && itemDef.slots > 0)) {
-    let ratio = 0;
-    if (itemDef.drawer) {
-      // 抽屉按物品总储量占总格容量的比例计算，直观反映满载度
-      const slotsTotal = rawEntity && bridge.Game.containerSlots
-        ? Number(bridge.Game.containerSlots(rawEntity)) || 0
-        : (Number(itemDef.slots) || 0);
-      const totalCap = slotsTotal * 64;
-      const totalItems = Object.values(nm.items).reduce((s, n) => s + (n > 0 ? n : 0), 0);
-      ratio = totalCap > 0 ? clamp01(totalItems / totalCap) : 0;
-    } else {
-      const st = bridge.Game.storage ? bridge.Game.storage(nm.id, dim) : null;
-      const cap = (rawEntity && bridge.Game.containerSlots ? Number(bridge.Game.containerSlots(rawEntity)) : 0)
-        || st?.capacity
-        || (Number(itemDef.slots) || 0);
-      const used = st?.used ?? Object.keys(nm.items).length;
-      ratio = cap > 0 ? clamp01(used / cap) : 0;
-    }
-    return { primaryKind: 'storage', primaryRatio: ratio, hasEnergy, energyRatio };
+    return {
+      primaryKind: 'storage', primaryRatio: itemRatio,
+      hasEnergy, energyRatio,
+      hasFluid, fluidRatio, overlayFluidId,
+      hasItem, itemRatio,
+    };
   }
 
   // 4. 纯储能 / 发电设备（电池箱 / 充电机 / 涡轮 / 柴油·燃气发电机 / 太阳能）
@@ -155,33 +264,36 @@ export function computeNodeMeterData(
   );
   if (isPurePower) {
     if (hasEnergy) {
-      return { primaryKind: 'energy', primaryRatio: energyRatio, hasEnergy, energyRatio };
+      return {
+        primaryKind: 'energy', primaryRatio: energyRatio,
+        hasEnergy, energyRatio,
+        hasFluid, fluidRatio, overlayFluidId,
+        hasItem, itemRatio,
+      };
     }
     // 电池箱未装电池（容量=0）仍展示空槽
-    return { primaryKind: 'energy', primaryRatio: 0, hasEnergy: false, energyRatio: 0 };
+    return {
+      primaryKind: 'energy', primaryRatio: 0,
+      hasEnergy: false, energyRatio: 0,
+      hasFluid, fluidRatio, overlayFluidId,
+      hasItem, itemRatio,
+    };
   }
 
   // 5. 锅炉 / 集水器等纯产液设备（无配方进度条但以蒸汽/水储量为主）
   if (itemDef.boiler || gtType === 'collector') {
-    const fSlots = rawEntity && bridge.Game.machineFluidSlots ? bridge.Game.machineFluidSlots(rawEntity) : null;
-    const primary = fSlots?.slots?.find(s => s.fluid === 'steam') || fSlots?.slots?.find(s => s.fluid === 'water') || fSlots?.slots?.find(s => s.n > 0) || fSlots?.slots?.[0];
-    if (primary && primary.capacity > 0) {
+    if (hasFluid) {
       return {
         primaryKind: 'fluid',
-        primaryRatio: clamp01(primary.n / primary.capacity),
-        fluidId: primary.fluid || (gtType === 'collector' ? 'water' : 'steam'),
+        primaryRatio: fluidRatio,
+        fluidId: overlayFluidId || (gtType === 'collector' ? 'water' : 'steam'),
         hasEnergy,
         energyRatio,
-      };
-    }
-    if (gtType === 'collector') {
-      const water = nm.fluids.water ?? 0;
-      return {
-        primaryKind: 'fluid',
-        primaryRatio: clamp01(water / 16000),
-        fluidId: 'water',
-        hasEnergy,
-        energyRatio,
+        hasFluid,
+        fluidRatio,
+        overlayFluidId: overlayFluidId || (gtType === 'collector' ? 'water' : 'steam'),
+        hasItem,
+        itemRatio,
       };
     }
   }
@@ -191,7 +303,12 @@ export function computeNodeMeterData(
   const prog = rawEntity && nm.entityKind === 'device'
     ? readMachineProgress(rawEntity as GtIdleRawDevice, jobs)
     : 0;
-  return { primaryKind: 'progress', primaryRatio: prog, hasEnergy, energyRatio };
+  return {
+    primaryKind: 'progress', primaryRatio: prog,
+    hasEnergy, energyRatio,
+    hasFluid, fluidRatio, overlayFluidId,
+    hasItem, itemRatio,
+  };
 }
 
 /** 将 NodeMeterData + 运行状态 + 当前 Overlay 视图转为最终渲染给 WebGL2 的 TopMeter */
@@ -211,6 +328,27 @@ export function resolveTopMeter(
     }
     if (data.primaryKind === 'energy') {
       return { ratio: 0, color: ENERGY_LOW_COLOR };
+    }
+    return null;
+  }
+
+  // 流体 Overlay：储罐与所有带流体槽的机器统一显示流体储量/输出堆积比例（带对应流体颜色）
+  if (overlay === 'fluid') {
+    if (data.hasFluid) {
+      return { ratio: data.fluidRatio, color: fluidColorOf(data.overlayFluidId) };
+    }
+    return null;
+  }
+
+  // 物流 Overlay：箱子/抽屉与所有带物品槽的机器统一显示物品储量/输出堆积度（绿 → 黄 → 橙红预警）
+  if (overlay === 'item') {
+    if (data.hasItem) {
+      const col: Rgb01 = data.itemRatio >= 0.95
+        ? STORAGE_FULL_COLOR
+        : data.itemRatio >= 0.8
+          ? STORAGE_WARN_COLOR
+          : STORAGE_OK_COLOR;
+      return { ratio: data.itemRatio, color: col };
     }
     return null;
   }

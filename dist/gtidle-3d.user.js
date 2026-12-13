@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.9.3
+// @version      0.9.4
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -394,7 +394,7 @@
   }
   function probeGtIdleBridge() {
     const pw = getPageWindow();
-    if (pw.__GTIDLE_3D_BRIDGE__?.Game?.state) {
+    if (pw.__GTIDLE_3D_BRIDGE__?.Game?.state && pw.__GTIDLE_3D_BRIDGE__.__agentPatched) {
       return pw.__GTIDLE_3D_BRIDGE__;
     }
     try {
@@ -402,11 +402,18 @@
       s.textContent = `(function(){
       try {
         if (typeof Game !== 'undefined' && Game && Game.state && typeof ITEMS !== 'undefined') {
-          window.__GTIDLE_3D_BRIDGE__ = {
+          var prev = window.__GTIDLE_3D_BRIDGE__ || {};
+          window.__GTIDLE_3D_BRIDGE__ = Object.assign(prev, {
             Game: Game,
             ui: typeof ui !== 'undefined' ? ui : { dim: 'overworld' },
             ITEMS: ITEMS,
             RECIPE_BY_ID: typeof RECIPE_BY_ID !== 'undefined' ? RECIPE_BY_ID : undefined,
+            RECIPES: typeof RECIPES !== 'undefined' ? RECIPES : undefined,
+            STRUCTURES: typeof STRUCTURES !== 'undefined' ? STRUCTURES : undefined,
+            EDITION: typeof EDITION !== 'undefined' ? EDITION : undefined,
+            GAME_CHANGELOG: typeof GAME_CHANGELOG !== 'undefined' ? GAME_CHANGELOG : undefined,
+            runGTOS: typeof runGTOS === 'function' ? runGTOS : undefined,
+            GTOS_GUIDE: typeof GTOS_GUIDE !== 'undefined' ? GTOS_GUIDE : undefined,
             FLUID_TEXTURES: typeof FLUID_TEXTURES !== 'undefined' ? FLUID_TEXTURES : undefined,
             BUCKET_FLUID_COLORS: typeof BUCKET_FLUID_COLORS !== 'undefined' ? BUCKET_FLUID_COLORS : undefined,
             selectCatalogItem: typeof selectCatalogItem === 'function' ? selectCatalogItem : undefined,
@@ -432,7 +439,8 @@
             fluidSurfaceTexture: typeof fluidSurfaceTexture === 'function' ? fluidSurfaceTexture : undefined,
             Search: typeof Search !== 'undefined' ? Search : undefined,
             Catalog: typeof Catalog !== 'undefined' ? Catalog : undefined,
-          };
+            __agentPatched: true,
+          });
         }
       } catch (e) {}
     })();`;
@@ -2529,8 +2537,17 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       this.styleEl?.remove();
     }
   }
-  const PLUGIN_VERSION = "0.9.3";
+  const PLUGIN_VERSION = "0.9.4";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.9.4",
+      date: "2026-12-13",
+      highlights: [
+        "流体 Overlay 升级：所有带流体槽的机器（化学反应器、蒸馏室、电解机、锅炉、涡轮等）与储罐统一在顶部显示流体储量/输出堆积比例及对应流体色",
+        "物流 Overlay 升级：所有带物品槽的机器（按输出槽堆积度优先，无输出槽回退输入槽）与箱子/抽屉统一显示物品堆积进度条（≥80% 黄橙预警、≥95% 橙红满载）",
+        "同步优化电力 / 流体 / 物流 Overlay 下的机器高亮判定，改为直接使用真实储能/流体槽/物品槽能力判断"
+      ]
+    },
     {
       version: "0.9.3",
       date: "2026-12-13",
@@ -3356,7 +3373,16 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
     const itemDef = bridge.ITEMS?.[nm.gtType] ?? {};
     const gtType = nm.gtType;
     if (gtType === "portal" || gtType === "gardenPortal" || gtType === "endPortal" || gtType === "junction" || gtType === "itemJunction" || gtType === "pipeWater" || gtType === "pipeSteam" || itemDef.manual || itemDef.manualOnly || itemDef.transformer || itemDef.fuseBox || itemDef.trashKind) {
-      return { primaryKind: "none", primaryRatio: 0, hasEnergy: false, energyRatio: 0 };
+      return {
+        primaryKind: "none",
+        primaryRatio: 0,
+        hasEnergy: false,
+        energyRatio: 0,
+        hasFluid: false,
+        fluidRatio: 0,
+        hasItem: false,
+        itemRatio: 0
+      };
     }
     let hasEnergy = false;
     let energyRatio = 0;
@@ -3368,6 +3394,9 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
         energyRatio = clamp01(cur / cap);
       }
     }
+    let hasFluid = false;
+    let fluidRatio = 0;
+    let overlayFluidId;
     if (typeof itemDef.volume === "number" && itemDef.volume > 0) {
       const info = rawEntity && bridge.Game.fluidStorageInfo ? bridge.Game.fluidStorageInfo(rawEntity) : null;
       const entries = info?.entries ?? Object.entries(nm.fluids).filter(([, n]) => n > 0);
@@ -3381,64 +3410,177 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
           mainFluid = f;
         }
       }
+      hasFluid = true;
+      fluidRatio = cap > 0 ? clamp01(used / cap) : 0;
+      overlayFluidId = mainFluid || info?.fixedFluid;
+    } else if (nm.entityKind === "device" && rawEntity) {
+      const fInfo = bridge.Game.machineFluidSlots ? bridge.Game.machineFluidSlots(rawEntity) : null;
+      const slots = fInfo?.slots ?? [];
+      if (slots.length > 0) {
+        hasFluid = true;
+        const outSet = fInfo?.spec?.output;
+        const recipeOutSet = /* @__PURE__ */ new Set();
+        const recId = nm.lastRecipe;
+        const rec = recId ? bridge.RECIPE_BY_ID?.[recId] : void 0;
+        if (rec) {
+          if (rec.out && bridge.ITEMS?.[rec.out]?.fluid) recipeOutSet.add(rec.out);
+          for (const k of Object.keys(rec.outputs ?? {})) {
+            if (bridge.ITEMS?.[k]?.fluid) recipeOutSet.add(k);
+          }
+        }
+        const isOutFluid = (f) => {
+          if (!f) return false;
+          if (recipeOutSet.size > 0) return recipeOutSet.has(f);
+          return Boolean(outSet && outSet.has(f));
+        };
+        const outSlots = slots.filter((s) => s.capacity > 0 && isOutFluid(s.fluid));
+        const pickFrom = (list) => {
+          let best = null;
+          let bestR = -1;
+          for (const s of list) {
+            if (s.capacity <= 0) continue;
+            const r = clamp01(s.n / s.capacity);
+            if (r > bestR) {
+              bestR = r;
+              best = s;
+            }
+          }
+          return best;
+        };
+        const chosen = pickFrom(outSlots.filter((s) => s.n > 0)) || (outSlots.length > 0 ? pickFrom(outSlots) : null) || pickFrom(slots.filter((s) => s.n > 0)) || pickFrom(slots);
+        if (chosen && chosen.capacity > 0) {
+          fluidRatio = clamp01(chosen.n / chosen.capacity);
+          overlayFluidId = chosen.fluid || void 0;
+        }
+      } else if (gtType === "collector") {
+        hasFluid = true;
+        fluidRatio = clamp01((nm.fluids.water ?? 0) / 16e3);
+        overlayFluidId = "water";
+      }
+    }
+    let hasItem = false;
+    let itemRatio = 0;
+    if (nm.entityKind === "container" || typeof itemDef.slots === "number" && itemDef.slots > 0) {
+      if (!(typeof itemDef.volume === "number" && itemDef.volume > 0)) {
+        hasItem = true;
+        if (itemDef.drawer) {
+          const slotsTotal = rawEntity && bridge.Game.containerSlots ? Number(bridge.Game.containerSlots(rawEntity)) || 0 : Number(itemDef.slots) || 0;
+          const totalCap = slotsTotal * 64;
+          const totalItems = Object.values(nm.items).reduce((s, n) => s + (n > 0 ? n : 0), 0);
+          itemRatio = totalCap > 0 ? clamp01(totalItems / totalCap) : 0;
+        } else {
+          const st = bridge.Game.storage ? bridge.Game.storage(nm.id, dim) : null;
+          const cap = (rawEntity && bridge.Game.containerSlots ? Number(bridge.Game.containerSlots(rawEntity)) : 0) || st?.capacity || (Number(itemDef.slots) || 0);
+          const used = st?.used ?? Object.keys(nm.items).length;
+          itemRatio = cap > 0 ? clamp01(used / cap) : 0;
+        }
+      }
+    } else if (nm.entityKind === "device" && rawEntity) {
+      const slotSpec = bridge.Game.itemSlots ? bridge.Game.itemSlots(rawEntity) : null;
+      const outCap = slotSpec?.out ?? 0;
+      const inCap = slotSpec?.in ?? 0;
+      const side = outCap > 0 ? "out" : inCap > 0 ? "in" : null;
+      if (side) {
+        hasItem = true;
+        const capSlots = side === "out" ? outCap : inCap;
+        const dev = rawEntity;
+        const cells = bridge.Game.machineItemCells ? bridge.Game.machineItemCells(rawEntity, side) : null;
+        if (cells && cells.length > 0) {
+          const totalItems = cells.reduce((s, c) => s + (c && c.n > 0 ? c.n : 0), 0);
+          const denom = Math.max(capSlots, cells.length) * 64;
+          itemRatio = denom > 0 ? clamp01(totalItems / denom) : 0;
+        } else {
+          const buf = side === "out" ? dev.itemBuffer?.out : dev.itemBuffer?.in;
+          const totalItems = Object.values(buf ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0);
+          itemRatio = capSlots > 0 ? clamp01(totalItems / (capSlots * 64)) : 0;
+        }
+      }
+    }
+    if (typeof itemDef.volume === "number" && itemDef.volume > 0) {
       return {
         primaryKind: "fluid",
-        primaryRatio: cap > 0 ? clamp01(used / cap) : 0,
-        fluidId: mainFluid || info?.fixedFluid,
+        primaryRatio: fluidRatio,
+        fluidId: overlayFluidId,
         hasEnergy,
-        energyRatio
+        energyRatio,
+        hasFluid,
+        fluidRatio,
+        overlayFluidId,
+        hasItem,
+        itemRatio
       };
     }
     if (nm.entityKind === "container" || typeof itemDef.slots === "number" && itemDef.slots > 0) {
-      let ratio = 0;
-      if (itemDef.drawer) {
-        const slotsTotal = rawEntity && bridge.Game.containerSlots ? Number(bridge.Game.containerSlots(rawEntity)) || 0 : Number(itemDef.slots) || 0;
-        const totalCap = slotsTotal * 64;
-        const totalItems = Object.values(nm.items).reduce((s, n) => s + (n > 0 ? n : 0), 0);
-        ratio = totalCap > 0 ? clamp01(totalItems / totalCap) : 0;
-      } else {
-        const st = bridge.Game.storage ? bridge.Game.storage(nm.id, dim) : null;
-        const cap = (rawEntity && bridge.Game.containerSlots ? Number(bridge.Game.containerSlots(rawEntity)) : 0) || st?.capacity || (Number(itemDef.slots) || 0);
-        const used = st?.used ?? Object.keys(nm.items).length;
-        ratio = cap > 0 ? clamp01(used / cap) : 0;
-      }
-      return { primaryKind: "storage", primaryRatio: ratio, hasEnergy, energyRatio };
+      return {
+        primaryKind: "storage",
+        primaryRatio: itemRatio,
+        hasEnergy,
+        energyRatio,
+        hasFluid,
+        fluidRatio,
+        overlayFluidId,
+        hasItem,
+        itemRatio
+      };
     }
     const isPurePower = Boolean(
       itemDef.energyStorage || itemDef.charger || itemDef.generatorEut || itemDef.generatorKind || gtType === "solar"
     );
     if (isPurePower) {
       if (hasEnergy) {
-        return { primaryKind: "energy", primaryRatio: energyRatio, hasEnergy, energyRatio };
-      }
-      return { primaryKind: "energy", primaryRatio: 0, hasEnergy: false, energyRatio: 0 };
-    }
-    if (itemDef.boiler || gtType === "collector") {
-      const fSlots = rawEntity && bridge.Game.machineFluidSlots ? bridge.Game.machineFluidSlots(rawEntity) : null;
-      const primary = fSlots?.slots?.find((s) => s.fluid === "steam") || fSlots?.slots?.find((s) => s.fluid === "water") || fSlots?.slots?.find((s) => s.n > 0) || fSlots?.slots?.[0];
-      if (primary && primary.capacity > 0) {
         return {
-          primaryKind: "fluid",
-          primaryRatio: clamp01(primary.n / primary.capacity),
-          fluidId: primary.fluid || (gtType === "collector" ? "water" : "steam"),
+          primaryKind: "energy",
+          primaryRatio: energyRatio,
           hasEnergy,
-          energyRatio
+          energyRatio,
+          hasFluid,
+          fluidRatio,
+          overlayFluidId,
+          hasItem,
+          itemRatio
         };
       }
-      if (gtType === "collector") {
-        const water = nm.fluids.water ?? 0;
+      return {
+        primaryKind: "energy",
+        primaryRatio: 0,
+        hasEnergy: false,
+        energyRatio: 0,
+        hasFluid,
+        fluidRatio,
+        overlayFluidId,
+        hasItem,
+        itemRatio
+      };
+    }
+    if (itemDef.boiler || gtType === "collector") {
+      if (hasFluid) {
         return {
           primaryKind: "fluid",
-          primaryRatio: clamp01(water / 16e3),
-          fluidId: "water",
+          primaryRatio: fluidRatio,
+          fluidId: overlayFluidId || (gtType === "collector" ? "water" : "steam"),
           hasEnergy,
-          energyRatio
+          energyRatio,
+          hasFluid,
+          fluidRatio,
+          overlayFluidId: overlayFluidId || (gtType === "collector" ? "water" : "steam"),
+          hasItem,
+          itemRatio
         };
       }
     }
     const jobs = bridge.Game.state.jobs;
     const prog = rawEntity && nm.entityKind === "device" ? readMachineProgress(rawEntity, jobs) : 0;
-    return { primaryKind: "progress", primaryRatio: prog, hasEnergy, energyRatio };
+    return {
+      primaryKind: "progress",
+      primaryRatio: prog,
+      hasEnergy,
+      energyRatio,
+      hasFluid,
+      fluidRatio,
+      overlayFluidId,
+      hasItem,
+      itemRatio
+    };
   }
   function resolveTopMeter(data, status, overlay, fluidColorOf) {
     if (!data) return null;
@@ -3449,6 +3591,19 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       }
       if (data.primaryKind === "energy") {
         return { ratio: 0, color: ENERGY_LOW_COLOR };
+      }
+      return null;
+    }
+    if (overlay === "fluid") {
+      if (data.hasFluid) {
+        return { ratio: data.fluidRatio, color: fluidColorOf(data.overlayFluidId) };
+      }
+      return null;
+    }
+    if (overlay === "item") {
+      if (data.hasItem) {
+        const col = data.itemRatio >= 0.95 ? STORAGE_FULL_COLOR : data.itemRatio >= 0.8 ? STORAGE_WARN_COLOR : STORAGE_OK_COLOR;
+        return { ratio: data.itemRatio, color: col };
       }
       return null;
     }
@@ -5510,8 +5665,9 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
       const sp = nm.spec;
       const tileKey = this.hybridAtlas ? this.hybridAtlas.tileKeyFor(nm.gtType, sp.tileKey) : sp.tileKey;
       const overlay = this.renderer?.overlay ?? "normal";
+      const meterData = this.nodeMeters.get(m.id);
       const topMeter = resolveTopMeter(
-        this.nodeMeters.get(m.id),
+        meterData,
         m.status,
         overlay,
         (fid) => this.fluidColors.colorOf(fid)
@@ -5524,9 +5680,9 @@ html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-c
         tileKey,
         multiblock: sp.multiblock,
         coilKey: sp.coilKey,
-        isPowerNode: sp.category === "generator" || sp.tier >= 2,
-        isFluidNode: /tank|boiler|turbine|pump|collector|fluid/i.test(nm.gtType),
-        isChest: sp.category === "container",
+        isPowerNode: Boolean(meterData?.hasEnergy || meterData?.primaryKind === "energy" || sp.category === "generator"),
+        isFluidNode: Boolean(meterData?.hasFluid || /tank|boiler|turbine|pump|collector|fluid/i.test(nm.gtType)),
+        isChest: Boolean(meterData?.hasItem || sp.category === "container"),
         frontDecalUV: /^oak.*Drawer/i.test(nm.gtType) ? this.drawerFaces.uvFor(m.id) : null,
         topMeter
       };

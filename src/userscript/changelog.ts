@@ -5,9 +5,18 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.9.3';
+export const PLUGIN_VERSION = '0.9.4';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.9.4',
+    date: '2026-12-13',
+    highlights: [
+      '流体 Overlay 升级：所有带流体槽的机器（化学反应器、蒸馏室、电解机、锅炉、涡轮等）与储罐统一在顶部显示流体储量/输出堆积比例及对应流体色',
+      '物流 Overlay 升级：所有带物品槽的机器（按输出槽堆积度优先，无输出槽回退输入槽）与箱子/抽屉统一显示物品堆积进度条（≥80% 黄橙预警、≥95% 橙红满载）',
+      '同步优化电力 / 流体 / 物流 Overlay 下的机器高亮判定，改为直接使用真实储能/流体槽/物品槽能力判断',
+    ],
+  },
   {
     version: '0.9.3',
     date: '2026-12-13',

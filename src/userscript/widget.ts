@@ -857,8 +857,9 @@ export class GtIdle3DWidget {
     const sp = nm.spec;
     const tileKey = this.hybridAtlas ? this.hybridAtlas.tileKeyFor(nm.gtType, sp.tileKey) : sp.tileKey;
     const overlay = this.renderer?.overlay ?? 'normal';
+    const meterData = this.nodeMeters.get(m.id);
     const topMeter = resolveTopMeter(
-      this.nodeMeters.get(m.id),
+      meterData,
       m.status,
       overlay,
       fid => this.fluidColors.colorOf(fid),
@@ -868,9 +869,9 @@ export class GtIdle3DWidget {
       tileKey,
       multiblock: sp.multiblock,
       coilKey: sp.coilKey,
-      isPowerNode: sp.category === 'generator' || sp.tier >= 2,
-      isFluidNode: /tank|boiler|turbine|pump|collector|fluid/i.test(nm.gtType),
-      isChest: sp.category === 'container',
+      isPowerNode: Boolean(meterData?.hasEnergy || meterData?.primaryKind === 'energy' || sp.category === 'generator'),
+      isFluidNode: Boolean(meterData?.hasFluid || /tank|boiler|turbine|pump|collector|fluid/i.test(nm.gtType)),
+      isChest: Boolean(meterData?.hasItem || sp.category === 'container'),
       frontDecalUV: /^oak.*Drawer/i.test(nm.gtType) ? this.drawerFaces.uvFor(m.id) : null,
       topMeter,
     };

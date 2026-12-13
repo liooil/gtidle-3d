@@ -25,6 +25,13 @@ export interface GtIdleRecipe {
   circuit?: number;
   heat?: number;
   machine?: string;
+  cat?: string;
+  chanceOutputs?: Record<string, number> | Array<Record<string, unknown>>;
+  tools?: Record<string, number>;
+  hvContent?: boolean;
+  cleanroom?: boolean;
+  minMachineTier?: string | number;
+  [k: string]: unknown;
 }
 
 export interface GtIdleLiveBridge {
@@ -64,7 +71,11 @@ export interface GtIdleLiveBridge {
     moveStorageCell?: (from: string, index: number, to: string, target: number | null, dim?: string) => unknown;
     itemSlots?: (d: unknown) => { in: number; out: number };
     machineItemCells?: (d: unknown, side: 'in' | 'out') => ({ item: string; n: number } | null)[];
-    machineFluidSlots?: (d: unknown) => { slots: { fluid: string; n: number; capacity: number }[]; legacy: unknown[] } | null;
+    machineFluidSlots?: (d: unknown) => {
+      spec?: { input?: Set<string>; output?: Set<string> };
+      slots: { fluid: string | null; n: number; capacity: number }[];
+      legacy: unknown[];
+    } | null;
     fluidStorageInfo?: (d: unknown) => { capacity: number; entries: [string, number][]; fixedFluid?: string };
     putStorageCellInMachine?: (storageId: string, index: number, deviceId: string, side: 'in', targetIndex: number, dim?: string) => unknown;
     takeMachineItemToStorage?: (deviceId: string, side: 'in' | 'out', item: string, n: number, storageId: string, targetIndex: number | null, dim?: string, sourceIndex?: number | null) => unknown;
@@ -76,6 +87,16 @@ export interface GtIdleLiveBridge {
     useBucketOnContainer?: (bucketId: string, containerId: string, dim?: string, options?: { direction?: 'take' | 'pour' }) => unknown;
     useFluidCellOnMachine?: (storage: string, index: number, deviceId: string, fluid: string, dim?: string, slotIndex?: number | null, options?: { direction?: 'take' | 'pour' }) => unknown;
     useFluidCellOnContainer?: (storage: string, index: number, containerId: string, dim?: string, options?: { direction?: 'take' | 'pour' }) => unknown;
+    count?: (itemId: string) => number;
+    machineRecipes?: (type: string) => GtIdleRecipe[];
+    recipeForMachine?: (r: GtIdleRecipe, type: string) => GtIdleRecipe;
+    automaticMachine?: (type: string) => boolean;
+    importSave?: (raw: string) => unknown;
+    exportSave?: () => string;
+    environment?: (dim: string) => Record<string, unknown>;
+    buildMax?: (structureId: string, opts?: Record<string, unknown>) => number;
+    structureInputs?: (structureId: string, opts?: Record<string, unknown>) => Record<string, number>;
+    canAdjustOverclock?: (type: string) => boolean;
   };
   ui: {
     dim: string;
@@ -89,6 +110,12 @@ export interface GtIdleLiveBridge {
   };
   ITEMS: Record<string, { name?: string; icon?: string; fluid?: boolean; container?: boolean; device?: boolean; slots?: number; drawer?: boolean; volume?: number; voltage?: number; tier?: string; [k: string]: unknown }>;
   RECIPE_BY_ID?: Record<string, GtIdleRecipe>;
+  RECIPES?: GtIdleRecipe[];
+  STRUCTURES?: Array<{ id: string; name?: string; out?: string; retiredStructure?: boolean; blocked?: boolean; [k: string]: unknown }>;
+  EDITION?: { version?: string; [k: string]: unknown };
+  GAME_CHANGELOG?: unknown[];
+  runGTOS?: (cmd: string) => { text: string; changed?: boolean; open?: () => void };
+  GTOS_GUIDE?: Array<[string, Array<[string, string, string]>]>;
   FLUID_TEXTURES?: Record<string, { asset?: string; width?: number; height?: number; frame?: [number, number, number, number]; tint?: [number, number, number] }>;
   BUCKET_FLUID_COLORS?: Record<string, string>;
   selectCatalogItem?: (id: string, mode?: 'makes' | 'uses' | 'runs' | 'mineral') => void;
@@ -114,6 +141,7 @@ export interface GtIdleLiveBridge {
   filterDialog?: (id: string, key: string) => void;
   drawerUpgradeDialog?: (id: string) => void;
   itemImage?: (id: string) => string;
+  __agentPatched?: boolean;
 }
 
 declare const unsafeWindow: (Window & typeof globalThis) | undefined;
@@ -137,7 +165,7 @@ export function getPageWindow(): Window & typeof globalThis {
  */
 export function probeGtIdleBridge(): GtIdleLiveBridge | null {
   const pw = getPageWindow();
-  if (pw.__GTIDLE_3D_BRIDGE__?.Game?.state) {
+  if (pw.__GTIDLE_3D_BRIDGE__?.Game?.state && pw.__GTIDLE_3D_BRIDGE__.__agentPatched) {
     return pw.__GTIDLE_3D_BRIDGE__;
   }
 
@@ -146,11 +174,18 @@ export function probeGtIdleBridge(): GtIdleLiveBridge | null {
     s.textContent = `(function(){
       try {
         if (typeof Game !== 'undefined' && Game && Game.state && typeof ITEMS !== 'undefined') {
-          window.__GTIDLE_3D_BRIDGE__ = {
+          var prev = window.__GTIDLE_3D_BRIDGE__ || {};
+          window.__GTIDLE_3D_BRIDGE__ = Object.assign(prev, {
             Game: Game,
             ui: typeof ui !== 'undefined' ? ui : { dim: 'overworld' },
             ITEMS: ITEMS,
             RECIPE_BY_ID: typeof RECIPE_BY_ID !== 'undefined' ? RECIPE_BY_ID : undefined,
+            RECIPES: typeof RECIPES !== 'undefined' ? RECIPES : undefined,
+            STRUCTURES: typeof STRUCTURES !== 'undefined' ? STRUCTURES : undefined,
+            EDITION: typeof EDITION !== 'undefined' ? EDITION : undefined,
+            GAME_CHANGELOG: typeof GAME_CHANGELOG !== 'undefined' ? GAME_CHANGELOG : undefined,
+            runGTOS: typeof runGTOS === 'function' ? runGTOS : undefined,
+            GTOS_GUIDE: typeof GTOS_GUIDE !== 'undefined' ? GTOS_GUIDE : undefined,
             FLUID_TEXTURES: typeof FLUID_TEXTURES !== 'undefined' ? FLUID_TEXTURES : undefined,
             BUCKET_FLUID_COLORS: typeof BUCKET_FLUID_COLORS !== 'undefined' ? BUCKET_FLUID_COLORS : undefined,
             selectCatalogItem: typeof selectCatalogItem === 'function' ? selectCatalogItem : undefined,
@@ -176,7 +211,8 @@ export function probeGtIdleBridge(): GtIdleLiveBridge | null {
             fluidSurfaceTexture: typeof fluidSurfaceTexture === 'function' ? fluidSurfaceTexture : undefined,
             Search: typeof Search !== 'undefined' ? Search : undefined,
             Catalog: typeof Catalog !== 'undefined' ? Catalog : undefined,
-          };
+            __agentPatched: true,
+          });
         }
       } catch (e) {}
     })();`;
