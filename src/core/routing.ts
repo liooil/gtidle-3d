@@ -217,7 +217,7 @@ function layerCost(nz: number, w: SceneWire, prefZ: number): number {
   if (w.medium === 'fluid') {
     // 流体：首选 z=1 空中低架管廊，备选 z=2 高架或 z=0 贴地（尽量不和电缆抢地下夹层）
     if (nz === 2) return 0.45;
-    if (nz === 0) return 1.15;
+    if (nz === 0) return 1.85;
     if (nz === -1) return 1.1;
     return 1.5 + Math.abs(nz - 1) * 0.3;
   }
@@ -261,7 +261,8 @@ function portCandidates(
 
   // 2) 顶面接口（h <= maxZ，1×1×1 单方块机器顶面在 z = 1，流体首选直出低架管廊）
   if (hZ <= box.maxZ) {
-    const topBias = prefZ === hZ ? 0 : (prefZ > 0 ? 0.25 : (prefZ < 0 ? 2.6 : 1.1));
+    // 顶面出管容易遮挡机器顶条：柔和推后，优先从侧面出管走走廊再抬升至 z=1
+    const topBias = prefZ < 0 ? 2.6 : (w.medium === 'fluid' ? 0.55 : 1.25);
     for (let dx = 0; dx < wX; dx++) {
       for (let dy = 0; dy < dY; dy++) {
         pushIfFree(m.x + dx, m.y + dy, hZ, 4, topBias);
@@ -272,7 +273,10 @@ function portCandidates(
   // 3) 四个侧面（z = 0..min(h-1, maxZ)）
   const maxSideZ = Math.min(hZ - 1, box.maxZ);
   for (let dz = 0; dz <= maxSideZ; dz++) {
-    const zBias = Math.abs(dz - prefZ) * (w.medium === 'fluid' ? 0.95 : 0.45);
+    // 流体从 1×1 机器侧面 (z=0) 出管到旁边走廊再抬升至 z=1 管廊，因此侧面偏置更低
+    const zBias = w.medium === 'fluid'
+      ? (dz === 1 ? 0 : dz === 0 ? 0.5 : 0.75)
+      : Math.abs(dz - prefZ) * 0.45;
     for (let dy = 0; dy < dY; dy++) {
       pushIfFree(m.x + wX, m.y + dy, dz, 0, zBias);
       pushIfFree(m.x - 1, m.y + dy, dz, 2, zBias);
@@ -423,7 +427,12 @@ function routeWire3D(
           }
         }
       }
-      const nextG = cur.g + stepCost + turnCost + zCost + histPen + portPen;
+      // 走廊软偏好：架空管 (z >= 1) 优先走机器间的空地过道，减少横穿机器头顶（保持温和惩罚不增加拥堵）
+      let canopyPen = 0;
+      if (nz >= 1 && !isGoal && !check.shared && machineOcc.has(voxelKey(nx, ny, 0))) {
+        canopyPen = 1.15;
+      }
+      const nextG = cur.g + stepCost + turnCost + zCost + histPen + portPen + canopyPen;
       const nk = stateKey(nx, ny, nz, d);
       if (nextG < (gScore.get(nk) ?? Infinity)) {
         gScore.set(nk, nextG);

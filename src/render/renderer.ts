@@ -245,8 +245,11 @@ export class Renderer {
   private zoneBorder: GLBuf | null = null;
   private structures: GLBuf | null = null;
   private pipes: GLBuf | null = null;
+  /** 架空管段（z >= 1）：常规视图下走 Depth Prepass 干净半透明，流体 Overlay 或选中高亮时实心呈现 */
+  private overheadPipes: GLBuf | null = null;
   private highlightPipes: GLBuf | null = null;
   private pulses: GLBuf | null = null;
+  private overheadPulses: GLBuf | null = null;
   private highlightPulses: GLBuf | null = null;
   private pulseTracks: FlowPulseTrack[] = [];
   private lastPulseTime = -1;
@@ -772,6 +775,7 @@ export class Renderer {
 
     // ── 管线（真实 3D 体积方管 + 弯头接头 + 选中机器关联连线高亮 + 透视穿透层）──
     const pb = new MeshBuilder();
+    const opb = new MeshBuilder(); // 架空层（z >= 1）独立 VBO，供常规视图做无自重叠干净半透明
     const hpb = new MeshBuilder(); // 关联/悬停高亮管线（额外做一层浅透视叠加，被遮挡或走地下也能一眼看清）
     const pulseTracks: FlowPulseTrack[] = [];
     // 同介质/同态共享管段体素边去重：多条同网电缆或同源母管共走一段干线时只绘 1 次，消除 Z-fighting 并显著降顶点数
@@ -841,7 +845,8 @@ export class Renderer {
       const pipeTex = (isTripped || isHoverWire) ? '__white' : `pipe:${w.medium}`;
       const uv = this.atlas.uvOf(pipeTex);
       const r = pipeHalfOf(w.medium) * (isHoverWire ? 1.22 : isSelectedWire ? 1.12 : 1.0);
-      const targetBuf = isEmphasized ? hpb : pb;
+      const bufForZ = (z0: number, z1: number): MeshBuilder =>
+        isEmphasized ? hpb : (z0 >= 1 && z1 >= 1 ? opb : pb);
       const showUnderground = this.mezzanine || isEmphasized;
       const dedupBucket = isEmphasized ? `H:${w.medium}` : `N:${w.medium}:${isTripped ? 1 : 0}:${ovMatch ? 1 : 0}`;
 
@@ -857,7 +862,7 @@ export class Renderer {
           drawnSegs.add(ek);
           const cz0 = !showUnderground && z0 < 0 ? 0.02 : z0 + 0.5;
           const cz1 = !showUnderground && z1 < 0 ? 0.02 : z1 + 0.5;
-          targetBuf.prism(
+          bufForZ(z0, z1).prism(
             ax + 0.5 - r, ay + 0.5 - r, Math.min(cz0, cz1) - r,
             bx + 0.5 + r, by + 0.5 + r, Math.max(cz0, cz1) + r,
             uv, col,
@@ -867,13 +872,14 @@ export class Renderer {
         // 沿直段按体素边合并连续未绘制区间，避免重复绘制重合干线
         const dx = Math.sign(x1 - x0), dy = Math.sign(y1 - y0), dz = Math.sign(z1 - z0);
         let runStart = -1;
+        let runOverhead = false;
         const flushRun = (endStep: number) => {
           if (runStart < 0) return;
           const sx0 = x0 + dx * runStart, sy0 = y0 + dy * runStart, sz0 = z0 + dz * runStart;
           const sx1 = x0 + dx * endStep, sy1 = y0 + dy * endStep, sz1 = z0 + dz * endStep;
           const cz0 = !showUnderground && sz0 < 0 ? 0.02 : sz0 + 0.5;
           const cz1 = !showUnderground && sz1 < 0 ? 0.02 : sz1 + 0.5;
-          targetBuf.prism(
+          (isEmphasized ? hpb : runOverhead ? opb : pb).prism(
             Math.min(sx0, sx1) + 0.5 - r, Math.min(sy0, sy1) + 0.5 - r, Math.min(cz0, cz1) - r,
             Math.max(sx0, sx1) + 0.5 + r, Math.max(sy0, sy1) + 0.5 + r, Math.max(cz0, cz1) + r,
             uv, col,
@@ -887,11 +893,13 @@ export class Renderer {
           const ay = Math.min(cy0, cy1), by = Math.max(cy0, cy1);
           const az = Math.min(cz0, cz1), bz = Math.max(cz0, cz1);
           const ek = `${dedupBucket}|${ax},${ay},${az}-${bx},${by},${bz}`;
+          const segOverhead = cz0 >= 1 && cz1 >= 1;
           if (drawnSegs.has(ek)) {
             flushRun(s);
           } else {
+            if (runStart >= 0 && segOverhead !== runOverhead) flushRun(s);
             drawnSegs.add(ek);
-            if (runStart < 0) runStart = s;
+            if (runStart < 0) { runStart = s; runOverhead = segOverhead; }
           }
         }
         flushRun(steps);
@@ -916,7 +924,7 @@ export class Renderer {
         const jk = `${dedupBucket}|${jx},${jy},${jz}`;
         if (drawnJoints.has(jk)) continue;
         drawnJoints.add(jk);
-        targetBuf.prism(
+        bufForZ(jz, jz).prism(
           jx + 0.5 - jr, jy + 0.5 - jr, jz + 0.5 - jr,
           jx + 0.5 + jr, jy + 0.5 + jr, jz + 0.5 + jr,
           uv, [Math.min(1.25, col[0] * 1.12), Math.min(1.25, col[1] * 1.12), Math.min(1.25, col[2] * 1.12)],
@@ -942,7 +950,7 @@ export class Renderer {
         const minX = Math.min(px, tx) - r, maxX = Math.max(px, tx) + r;
         const minY = Math.min(py, ty) - r, maxY = Math.max(py, ty) + r;
         const minZ = Math.min(pz, tz) - r, maxZ = Math.max(pz, tz) + r;
-        targetBuf.prism(minX, minY, minZ, maxX, maxY, maxZ, uv, col);
+        bufForZ(cz, cz).prism(minX, minY, minZ, maxX, maxY, maxZ, uv, col);
       };
       drawPortStub(aM, path[0]);
       drawPortStub(bM, path[path.length - 1]);
@@ -990,10 +998,11 @@ export class Renderer {
       }
     }
     this.pipes = this.upload(this.pipes, pb.data, pb.count);
+    this.overheadPipes = this.upload(this.overheadPipes, opb.data, opb.count);
     this.highlightPipes = this.upload(this.highlightPipes, hpb.data, hpb.count);
     this.pulseTracks = pulseTracks;
     this.updateFlowPulses(this.lastPulseTime >= 0 ? this.lastPulseTime : 0);
-    this.quadCount += (pb.count + hpb.count) / 6;
+    this.quadCount += (pb.count + opb.count + hpb.count) / 6;
 
     // ── 报警标记 ──
     const mb = new MeshBuilder();
@@ -1021,11 +1030,11 @@ export class Renderer {
   updateFlowPulses(nowSec: number): void {
     this.lastPulseTime = nowSec;
     const nb = new MeshBuilder();
+    const ob = new MeshBuilder();
     const hb = new MeshBuilder();
     const whiteUV = this.atlas.uvOf('__white');
 
     for (const tr of this.pulseTracks) {
-      const buf = tr.emphasized ? hb : nb;
       const offset = ((nowSec * tr.speed) % tr.step + tr.step) % tr.step;
       const halfW = tr.r * (tr.emphasized ? 0.95 : 0.82);
       const headLen = tr.r * (tr.emphasized ? 1.55 : 1.35);
@@ -1049,6 +1058,7 @@ export class Renderer {
         const dx = (b[0] - a[0]) / segLen;
         const dy = (b[1] - a[1]) / segLen;
         const dz = (b[2] - a[2]) / segLen;
+        const buf = tr.emphasized ? hb : (pz >= 1.0 ? ob : nb);
 
         if (Math.abs(dz) > 0.7) {
           // 垂直立管段：画在 +Y / +X 两个可见侧面上，尖端指向上/下实际流动方向
@@ -1072,6 +1082,7 @@ export class Renderer {
     }
 
     this.pulses = this.upload(this.pulses, nb.data, nb.count);
+    this.overheadPulses = this.upload(this.overheadPulses, ob.data, ob.count);
     this.highlightPulses = this.upload(this.highlightPulses, hb.data, hb.count);
   }
 
@@ -1155,7 +1166,9 @@ export class Renderer {
       gl.depthMask(true);
       gl.uniform1f(this.uAlpha, 1);
       if (this.pipes) this.draw(this.pipes);
+      if (this.overheadPipes && this.overheadPipes.count > 0) this.draw(this.overheadPipes);
       if (this.pulses && this.pulses.count > 0) this.draw(this.pulses);
+      if (this.overheadPulses && this.overheadPulses.count > 0) this.draw(this.overheadPulses);
       if (this.highlightPipes && this.highlightPipes.count > 0) this.draw(this.highlightPipes);
       if (this.highlightPulses && this.highlightPulses.count > 0) this.draw(this.highlightPulses);
       if (this.markers) this.draw(this.markers);
@@ -1187,6 +1200,30 @@ export class Renderer {
       }
       if (this.pipes) this.draw(this.pipes);
       if (this.pulses && this.pulses.count > 0) this.draw(this.pulses);
+      // 架空管段（z >= 1）：流体 Overlay 实心显示；常规/电力/物流视图用 Depth Prepass 做干净半透明（防自重叠且不遮挡下方机器）
+      if (this.overheadPipes && this.overheadPipes.count > 0) {
+        if (this.overlay === 'fluid') {
+          this.draw(this.overheadPipes);
+          if (this.overheadPulses && this.overheadPulses.count > 0) this.draw(this.overheadPulses);
+        } else {
+          // Pass 1: 仅写最近表面深度（不改颜色），彻底消除管壁与法兰自重叠发脏
+          gl.colorMask(false, false, false, false);
+          this.draw(this.overheadPipes);
+          gl.colorMask(true, true, true, true);
+          // Pass 2: 仅对最近表面以均匀半透明着色
+          gl.depthFunc(gl.LEQUAL);
+          gl.depthMask(false);
+          gl.uniform1f(this.uAlpha, this.theme === 'endfield' ? 0.44 : 0.48);
+          this.draw(this.overheadPipes);
+          if (this.overheadPulses && this.overheadPulses.count > 0) {
+            gl.uniform1f(this.uAlpha, 0.85);
+            this.draw(this.overheadPulses);
+          }
+          gl.depthFunc(gl.LESS);
+          gl.depthMask(true);
+          gl.uniform1f(this.uAlpha, 1);
+        }
+      }
       if (this.highlightPipes && this.highlightPipes.count > 0) {
         this.draw(this.highlightPipes);
         if (this.highlightPulses && this.highlightPulses.count > 0) this.draw(this.highlightPulses);

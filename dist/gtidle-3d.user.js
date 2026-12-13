@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.10.0
+// @version      0.10.1
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -1297,8 +1297,11 @@ void main() {
     zoneBorder = null;
     structures = null;
     pipes = null;
+    /** 架空管段（z >= 1）：常规视图下走 Depth Prepass 干净半透明，流体 Overlay 或选中高亮时实心呈现 */
+    overheadPipes = null;
     highlightPipes = null;
     pulses = null;
+    overheadPulses = null;
     highlightPulses = null;
     pulseTracks = [];
     lastPulseTime = -1;
@@ -1772,6 +1775,7 @@ void main() {
       this.ghostBuf = this.upload(this.ghostBuf, ghostB.data, ghostB.count);
       this.quadCount += (sb.count + db.count + ghostB.count) / 6;
       const pb = new MeshBuilder();
+      const opb = new MeshBuilder();
       const hpb = new MeshBuilder();
       const pulseTracks = [];
       const drawnSegs = /* @__PURE__ */ new Set();
@@ -1820,7 +1824,7 @@ void main() {
         const pipeTex = isTripped || isHoverWire ? "__white" : `pipe:${w.medium}`;
         const uv = this.atlas.uvOf(pipeTex);
         const r = pipeHalfOf(w.medium) * (isHoverWire ? 1.22 : isSelectedWire ? 1.12 : 1);
-        const targetBuf = isEmphasized ? hpb : pb;
+        const bufForZ = (z0, z1) => isEmphasized ? hpb : z0 >= 1 && z1 >= 1 ? opb : pb;
         const showUnderground = this.mezzanine || isEmphasized;
         const dedupBucket = isEmphasized ? `H:${w.medium}` : `N:${w.medium}:${isTripped ? 1 : 0}:${ovMatch ? 1 : 0}`;
         const drawSeg = (x0, y0, z0, x1, y1, z1) => {
@@ -1835,7 +1839,7 @@ void main() {
             drawnSegs.add(ek);
             const cz0 = !showUnderground && z0 < 0 ? 0.02 : z0 + 0.5;
             const cz1 = !showUnderground && z1 < 0 ? 0.02 : z1 + 0.5;
-            targetBuf.prism(
+            bufForZ(z0, z1).prism(
               ax + 0.5 - r,
               ay + 0.5 - r,
               Math.min(cz0, cz1) - r,
@@ -1849,13 +1853,14 @@ void main() {
           }
           const dx = Math.sign(x1 - x0), dy = Math.sign(y1 - y0), dz = Math.sign(z1 - z0);
           let runStart = -1;
+          let runOverhead = false;
           const flushRun = (endStep) => {
             if (runStart < 0) return;
             const sx0 = x0 + dx * runStart, sy0 = y0 + dy * runStart, sz0 = z0 + dz * runStart;
             const sx1 = x0 + dx * endStep, sy1 = y0 + dy * endStep, sz1 = z0 + dz * endStep;
             const cz0 = !showUnderground && sz0 < 0 ? 0.02 : sz0 + 0.5;
             const cz1 = !showUnderground && sz1 < 0 ? 0.02 : sz1 + 0.5;
-            targetBuf.prism(
+            (isEmphasized ? hpb : runOverhead ? opb : pb).prism(
               Math.min(sx0, sx1) + 0.5 - r,
               Math.min(sy0, sy1) + 0.5 - r,
               Math.min(cz0, cz1) - r,
@@ -1874,11 +1879,16 @@ void main() {
             const ay = Math.min(cy0, cy1), by = Math.max(cy0, cy1);
             const az = Math.min(cz0, cz1), bz = Math.max(cz0, cz1);
             const ek = `${dedupBucket}|${ax},${ay},${az}-${bx},${by},${bz}`;
+            const segOverhead = cz0 >= 1 && cz1 >= 1;
             if (drawnSegs.has(ek)) {
               flushRun(s2);
             } else {
+              if (runStart >= 0 && segOverhead !== runOverhead) flushRun(s2);
               drawnSegs.add(ek);
-              if (runStart < 0) runStart = s2;
+              if (runStart < 0) {
+                runStart = s2;
+                runOverhead = segOverhead;
+              }
             }
           }
           flushRun(steps);
@@ -1900,7 +1910,7 @@ void main() {
           const jk = `${dedupBucket}|${jx},${jy},${jz}`;
           if (drawnJoints.has(jk)) continue;
           drawnJoints.add(jk);
-          targetBuf.prism(
+          bufForZ(jz, jz).prism(
             jx + 0.5 - jr,
             jy + 0.5 - jr,
             jz + 0.5 - jr,
@@ -1929,7 +1939,7 @@ void main() {
           const minX = Math.min(px, tx) - r, maxX = Math.max(px, tx) + r;
           const minY = Math.min(py, ty) - r, maxY = Math.max(py, ty) + r;
           const minZ = Math.min(pz, tz) - r, maxZ = Math.max(pz, tz) + r;
-          targetBuf.prism(minX, minY, minZ, maxX, maxY, maxZ, uv, col);
+          bufForZ(cz, cz).prism(minX, minY, minZ, maxX, maxY, maxZ, uv, col);
         };
         drawPortStub(aM, path[0]);
         drawPortStub(bM, path[path.length - 1]);
@@ -1964,10 +1974,11 @@ void main() {
         }
       }
       this.pipes = this.upload(this.pipes, pb.data, pb.count);
+      this.overheadPipes = this.upload(this.overheadPipes, opb.data, opb.count);
       this.highlightPipes = this.upload(this.highlightPipes, hpb.data, hpb.count);
       this.pulseTracks = pulseTracks;
       this.updateFlowPulses(this.lastPulseTime >= 0 ? this.lastPulseTime : 0);
-      this.quadCount += (pb.count + hpb.count) / 6;
+      this.quadCount += (pb.count + opb.count + hpb.count) / 6;
       const mb = new MeshBuilder();
       for (const m of s.nodes) {
         if (m.status === "running" || m.status === "idle") continue;
@@ -1995,10 +2006,10 @@ void main() {
     updateFlowPulses(nowSec) {
       this.lastPulseTime = nowSec;
       const nb = new MeshBuilder();
+      const ob = new MeshBuilder();
       const hb = new MeshBuilder();
       const whiteUV = this.atlas.uvOf("__white");
       for (const tr of this.pulseTracks) {
-        const buf = tr.emphasized ? hb : nb;
         const offset = (nowSec * tr.speed % tr.step + tr.step) % tr.step;
         const halfW = tr.r * (tr.emphasized ? 0.95 : 0.82);
         const headLen = tr.r * (tr.emphasized ? 1.55 : 1.35);
@@ -2020,6 +2031,7 @@ void main() {
           const dx = (b[0] - a[0]) / segLen;
           const dy = (b[1] - a[1]) / segLen;
           const dz = (b[2] - a[2]) / segLen;
+          const buf = tr.emphasized ? hb : pz >= 1 ? ob : nb;
           if (Math.abs(dz) > 0.7) {
             const zTip = pz + dz * headLen;
             const zBase = pz - dz * tailLen;
@@ -2039,6 +2051,7 @@ void main() {
         }
       }
       this.pulses = this.upload(this.pulses, nb.data, nb.count);
+      this.overheadPulses = this.upload(this.overheadPulses, ob.data, ob.count);
       this.highlightPulses = this.upload(this.highlightPulses, hb.data, hb.count);
     }
     get activePulseTrackCount() {
@@ -2107,7 +2120,9 @@ void main() {
         gl.depthMask(true);
         gl.uniform1f(this.uAlpha, 1);
         if (this.pipes) this.draw(this.pipes);
+        if (this.overheadPipes && this.overheadPipes.count > 0) this.draw(this.overheadPipes);
         if (this.pulses && this.pulses.count > 0) this.draw(this.pulses);
+        if (this.overheadPulses && this.overheadPulses.count > 0) this.draw(this.overheadPulses);
         if (this.highlightPipes && this.highlightPipes.count > 0) this.draw(this.highlightPipes);
         if (this.highlightPulses && this.highlightPulses.count > 0) this.draw(this.highlightPulses);
         if (this.markers) this.draw(this.markers);
@@ -2139,6 +2154,27 @@ void main() {
         }
         if (this.pipes) this.draw(this.pipes);
         if (this.pulses && this.pulses.count > 0) this.draw(this.pulses);
+        if (this.overheadPipes && this.overheadPipes.count > 0) {
+          if (this.overlay === "fluid") {
+            this.draw(this.overheadPipes);
+            if (this.overheadPulses && this.overheadPulses.count > 0) this.draw(this.overheadPulses);
+          } else {
+            gl.colorMask(false, false, false, false);
+            this.draw(this.overheadPipes);
+            gl.colorMask(true, true, true, true);
+            gl.depthFunc(gl.LEQUAL);
+            gl.depthMask(false);
+            gl.uniform1f(this.uAlpha, this.theme === "endfield" ? 0.44 : 0.48);
+            this.draw(this.overheadPipes);
+            if (this.overheadPulses && this.overheadPulses.count > 0) {
+              gl.uniform1f(this.uAlpha, 0.85);
+              this.draw(this.overheadPulses);
+            }
+            gl.depthFunc(gl.LESS);
+            gl.depthMask(true);
+            gl.uniform1f(this.uAlpha, 1);
+          }
+        }
         if (this.highlightPipes && this.highlightPipes.count > 0) {
           this.draw(this.highlightPipes);
           if (this.highlightPulses && this.highlightPulses.count > 0) this.draw(this.highlightPulses);
@@ -2393,7 +2429,7 @@ void main() {
     }
     if (w.medium === "fluid") {
       if (nz === 2) return 0.45;
-      if (nz === 0) return 1.15;
+      if (nz === 0) return 1.85;
       if (nz === -1) return 1.1;
       return 1.5 + Math.abs(nz - 1) * 0.3;
     }
@@ -2422,7 +2458,7 @@ void main() {
       }
     }
     if (hZ <= box.maxZ) {
-      const topBias = prefZ === hZ ? 0 : prefZ > 0 ? 0.25 : prefZ < 0 ? 2.6 : 1.1;
+      const topBias = prefZ < 0 ? 2.6 : w.medium === "fluid" ? 0.55 : 1.25;
       for (let dx = 0; dx < wX; dx++) {
         for (let dy = 0; dy < dY; dy++) {
           pushIfFree(m.x + dx, m.y + dy, hZ, 4, topBias);
@@ -2431,7 +2467,7 @@ void main() {
     }
     const maxSideZ = Math.min(hZ - 1, box.maxZ);
     for (let dz = 0; dz <= maxSideZ; dz++) {
-      const zBias = Math.abs(dz - prefZ) * (w.medium === "fluid" ? 0.95 : 0.45);
+      const zBias = w.medium === "fluid" ? dz === 1 ? 0 : dz === 0 ? 0.5 : 0.75 : Math.abs(dz - prefZ) * 0.45;
       for (let dy = 0; dy < dY; dy++) {
         pushIfFree(m.x + wX, m.y + dy, dz, 0, zBias);
         pushIfFree(m.x - 1, m.y + dy, dz, 2, zBias);
@@ -2551,7 +2587,11 @@ void main() {
             }
           }
         }
-        const nextG = cur2.g + stepCost + turnCost + zCost + histPen + portPen;
+        let canopyPen = 0;
+        if (nz >= 1 && !isGoal && !check.shared && machineOcc.has(voxelKey(nx, ny, 0))) {
+          canopyPen = 1.15;
+        }
+        const nextG = cur2.g + stepCost + turnCost + zCost + histPen + portPen + canopyPen;
         const nk = stateKey(nx, ny, nz, d);
         if (nextG < (gScore.get(nk) ?? Infinity)) {
           gScore.set(nk, nextG);
@@ -3144,8 +3184,17 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       this.styleEl?.remove();
     }
   }
-  const PLUGIN_VERSION = "0.10.0";
+  const PLUGIN_VERSION = "0.10.1";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.10.1",
+      date: "2026-12-13",
+      highlights: [
+        "架空管廊（z >= 1）常规视图升级为 Depth Prepass 干净半透明透视（无管壁自重叠发脏），清晰看穿下方机器正脸、抽屉图标与顶部进度条",
+        "选中机器关联连线或切到「流体」Overlay 时架空管自动恢复 100% 实心显示，不牺牲流体排查体验",
+        "布线新增走廊软偏好：流体管优先从机器侧面出管并沿机器间过道架空走线，大幅减少直接横穿机器头顶的情况"
+      ]
+    },
     {
       version: "0.10.0",
       date: "2026-12-13",

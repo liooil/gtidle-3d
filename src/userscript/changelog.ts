@@ -5,9 +5,18 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.10.0';
+export const PLUGIN_VERSION = '0.10.1';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.10.1',
+    date: '2026-12-13',
+    highlights: [
+      '架空管廊（z >= 1）常规视图升级为 Depth Prepass 干净半透明透视（无管壁自重叠发脏），清晰看穿下方机器正脸、抽屉图标与顶部进度条',
+      '选中机器关联连线或切到「流体」Overlay 时架空管自动恢复 100% 实心显示，不牺牲流体排查体验',
+      '布线新增走廊软偏好：流体管优先从机器侧面出管并沿机器间过道架空走线，大幅减少直接横穿机器头顶的情况',
+    ],
+  },
   {
     version: '0.10.0',
     date: '2026-12-13',
