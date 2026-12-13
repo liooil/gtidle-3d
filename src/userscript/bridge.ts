@@ -47,6 +47,7 @@ export interface GtIdleLiveBridge {
     itemSlots?: (d: unknown) => { in: number; out: number };
     machineItemCells?: (d: unknown, side: 'in' | 'out') => ({ item: string; n: number } | null)[];
     machineFluidSlots?: (d: unknown) => { slots: { fluid: string; n: number; capacity: number }[]; legacy: unknown[] } | null;
+    fluidStorageInfo?: (d: unknown) => { capacity: number; entries: [string, number][]; fixedFluid?: string };
     putStorageCellInMachine?: (storageId: string, index: number, deviceId: string, side: 'in', targetIndex: number, dim?: string) => unknown;
     takeMachineItemToStorage?: (deviceId: string, side: 'in' | 'out', item: string, n: number, storageId: string, targetIndex: number | null, dim?: string, sourceIndex?: number | null) => unknown;
     moveMachineCell?: (from: string, side: 'in' | 'out', index: number, to: string, targetSide: 'in' | 'out', targetIndex: number, dim?: string) => unknown;
@@ -74,6 +75,7 @@ export interface GtIdleLiveBridge {
   storageItemName?: (cell: StorageCell, entity?: Record<string, any> | null) => string;
   bucketImage?: (entity: Record<string, any>, cls?: string) => string;
   bucketContentLabel?: (entity: Record<string, any>) => string;
+  fluidSurfaceTexture?: (fluidId: string, scope: string) => string;
   Search?: { score?: (query: string, ...fields: unknown[]) => number };
   Catalog?: { itemDocument?: (id: string) => unknown };
   render: () => void;
@@ -145,6 +147,7 @@ export function probeGtIdleBridge(): GtIdleLiveBridge | null {
             storageItemName: typeof storageItemName === 'function' ? storageItemName : undefined,
             bucketImage: typeof bucketImage === 'function' ? bucketImage : undefined,
             bucketContentLabel: typeof bucketContentLabel === 'function' ? bucketContentLabel : undefined,
+            fluidSurfaceTexture: typeof fluidSurfaceTexture === 'function' ? fluidSurfaceTexture : undefined,
             Search: typeof Search !== 'undefined' ? Search : undefined,
             Catalog: typeof Catalog !== 'undefined' ? Catalog : undefined,
           };

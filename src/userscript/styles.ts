@@ -514,20 +514,62 @@ export const USERSCRIPT_CSS = `
   pointer-events: none;
 }
 .gt3d-fluid-row {
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 5px 8px;
+  padding: 5px 9px;
+  min-height: 28px;
   border-radius: 4px;
-  background: #0f161e;
-  border: 1px solid #253342;
+  background: #0d141c;
+  border: 1px solid #2d3d4f;
   font-size: 12px;
+  margin-bottom: 5px;
+}
+.gt3d-fluid-row.compact {
+  padding: 3px 7px;
+  min-height: 24px;
+  font-size: 11.5px;
   margin-bottom: 4px;
+}
+.gt3d-fluid-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 0;
+  opacity: 0.78;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(90deg, #3576a8, #4ba3d8);
+}
+.gt3d-fluid-fill .fluid-surface-texture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+.gt3d-fluid-row > span {
+  position: relative;
+  z-index: 1;
+  color: #f4f8ff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92), 0 0 4px rgba(0, 0, 0, 0.75);
+}
+.gt3d-fluid-row > span:first-child {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gt3d-fluid-row > span:last-child {
+  flex: none;
+  font-family: ui-monospace, Consolas, monospace;
 }
 .gt3d-fluid-row.drop-over {
   border-color: #4fc98a;
-  background: #173026;
+  box-shadow: inset 0 0 0 1px #4fc98a;
 }
 .gt3d-sec-head {
   display: flex;

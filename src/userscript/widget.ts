@@ -1217,6 +1217,35 @@ export class GtIdle3DWidget {
     this.tipEl?.classList.remove('show');
   }
 
+  /** 渲染与 GTIdle 原版一致的带流体贴图/颜色填充条 */
+  private renderFluidBarHtml(
+    nodeId: string,
+    fluidId: string,
+    amount: number,
+    capacity: number,
+    scope: string,
+    opts?: { slotIndex?: number; compact?: boolean; emptyLabel?: string },
+  ): string {
+    const pct = capacity > 0 ? Math.max(0, Math.min(100, (amount / capacity) * 100)) : (amount > 0 ? 100 : 0);
+    const tex = fluidId && this.bridge.fluidSurfaceTexture
+      ? this.bridge.fluidSurfaceTexture(fluidId, scope)
+      : '';
+    const fillStyle = tex
+      ? `width:${pct.toFixed(1)}%;background:transparent`
+      : `width:${pct.toFixed(1)}%`;
+    const slotAttr = opts?.slotIndex !== undefined ? ` data-gt3d-fluid-slot="${opts.slotIndex}"` : '';
+    const cls = opts?.compact ? 'gt3d-fluid-row compact' : 'gt3d-fluid-row';
+    const nameText = fluidId ? this.itemLabel(fluidId) : (opts?.emptyLabel ?? '空流体槽');
+    const qtyText = capacity > 0
+      ? `${Math.round(amount)} / ${Math.round(capacity)} mB`
+      : `${Math.round(amount)} mB`;
+    return `<div class="${cls}" data-gt3d-drop-fluid="${this.esc(nodeId)}" data-gt3d-fluid-id="${this.esc(fluidId)}"${slotAttr}>
+      ${fluidId && pct > 0 ? `<i class="gt3d-fluid-fill" style="${fillStyle}">${tex}</i>` : ''}
+      <span>${this.esc(nameText)}</span>
+      <span>${qtyText}</span>
+    </div>`;
+  }
+
   private renderStorageCellsHtml(storageId: string): string {
     const rows = getDisplayCells(this.bridge, storageId, this.currentDim);
     if (!rows.length) return '<div class="gt3d-hint" style="margin:0">暂无格子</div>';
@@ -1774,27 +1803,26 @@ export class GtIdle3DWidget {
     if (contentSig !== this.lastModalItemsSig) {
       this.lastModalItemsSig = contentSig;
 
-      // 流体槽（支持拖入桶/流体单元！）
+      // 流体槽（原版流体纹理填充条，支持拖入桶/流体单元！）
       const fSec = this.modalEl.querySelector('#gt3d-m-fluids-sec') as HTMLElement | null;
       const fEl = this.modalEl.querySelector('#gt3d-m-fluids');
       const isTank = !isDevice && !!itemDef.volume;
+      const tankCap = (isTank && rawNode && this.bridge.Game.fluidStorageInfo)
+        ? this.bridge.Game.fluidStorageInfo(rawNode).capacity
+        : (itemDef.volume || 16000);
       if (fSec && fEl) {
         if (mFluidSlots.length) {
           fSec.style.display = '';
-          fEl.innerHTML = mFluidSlots.map((s, idx) => `
-            <div class="gt3d-fluid-row" data-gt3d-drop-fluid="${this.esc(id)}" data-gt3d-fluid-id="${this.esc(s.fluid || '')}" data-gt3d-fluid-slot="${idx}">
-              <span>${s.fluid ? this.esc(this.itemLabel(s.fluid)) : '空流体槽'}</span>
-              <span>${Math.round(s.n)} / ${Math.round(s.capacity)} mB</span>
-            </div>`).join('');
+          fEl.innerHTML = mFluidSlots.map((s, idx) =>
+            this.renderFluidBarHtml(id, s.fluid || '', s.n, s.capacity, `gt3d-m-${id}-${idx}`, { slotIndex: idx }),
+          ).join('');
         } else if (fluidRows.length || isTank) {
           fSec.style.display = '';
           fEl.innerHTML = fluidRows.length
-            ? fluidRows.map(([k, v]) => `
-                <div class="gt3d-fluid-row" data-gt3d-drop-fluid="${this.esc(id)}" data-gt3d-fluid-id="${this.esc(k)}">
-                  <span>${this.esc(this.itemLabel(k))}</span>
-                  <span>${Math.round(v)} mB</span>
-                </div>`).join('')
-            : `<div class="gt3d-fluid-row" data-gt3d-drop-fluid="${this.esc(id)}"><span>空储罐（拖入桶/单元倒入）</span><span>0 / ${itemDef.volume} mB</span></div>`;
+            ? fluidRows.map(([k, v], idx) =>
+                this.renderFluidBarHtml(id, k, v, tankCap, `gt3d-m-${id}-${idx}`),
+              ).join('')
+            : this.renderFluidBarHtml(id, '', 0, tankCap, `gt3d-m-${id}-empty`, { emptyLabel: '空储罐（拖入桶/单元倒入）' });
         } else {
           fSec.style.display = 'none';
         }
@@ -2169,7 +2197,26 @@ export class GtIdle3DWidget {
         }
         return itemRows.length ? `<div class="gt3d-sec"><h4>物品</h4>${itemRows.map(([k, v]) => `<div class="gt3d-row"><span>${this.esc(this.itemLabel(k))}</span><span>${Math.round(v)}</span></div>`).join('')}</div>` : '';
       })()}
-      ${fluidRows.length ? `<div class="gt3d-sec"><h4>流体</h4>${fluidRows.map(([k, v]) => `<div class="gt3d-row"><span>${this.itemLabel(k)}</span><span>${Math.round(v)} mB</span></div>`).join('')}</div>` : ''}
+      ${(() => {
+        const rawN = this.bridge.Game.node(m.id);
+        const defN = this.bridge.ITEMS[nm.gtType] ?? {};
+        const fSlots = isDevice && rawN && this.bridge.Game.machineFluidSlots ? this.bridge.Game.machineFluidSlots(rawN)?.slots ?? [] : [];
+        if (fSlots.length) {
+          const nonEmpty = fSlots.map((s, idx) => ({ s, idx })).filter(x => x.s.fluid || x.s.n > 0);
+          if (!nonEmpty.length && !fluidRows.length) return '';
+          const rowsToShow = nonEmpty.length ? nonEmpty : fSlots.map((s, idx) => ({ s, idx }));
+          return `<div class="gt3d-sec"><h4>流体</h4>${rowsToShow.map(({ s, idx }) =>
+            this.renderFluidBarHtml(m.id, s.fluid || '', s.n, s.capacity, `gt3d-i-${m.id}-${idx}`, { slotIndex: idx, compact: true }),
+          ).join('')}</div>`;
+        }
+        if (!fluidRows.length) return '';
+        const cap = (!isDevice && rawN && this.bridge.Game.fluidStorageInfo)
+          ? this.bridge.Game.fluidStorageInfo(rawN).capacity
+          : (defN.volume || 16000);
+        return `<div class="gt3d-sec"><h4>流体</h4>${fluidRows.map(([k, v], idx) =>
+          this.renderFluidBarHtml(m.id, k, v, cap, `gt3d-i-${m.id}-${idx}`, { compact: true }),
+        ).join('')}</div>`;
+      })()}
       <div class="gt3d-sec"><h4>连线（${wires.length}）</h4>
         <div class="gt3d-list">${wires.slice(0, 18).map(w => {
           const isOut = w.a === m.id;
