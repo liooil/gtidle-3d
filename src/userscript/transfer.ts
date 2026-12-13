@@ -274,3 +274,158 @@ export function organizeLiveStorage(bridge: GtIdleLiveBridge, dim: string, stora
     bridge.Game.organizeStorage!(storageId, 'name', dim);
   });
 }
+
+export interface QuickStackCandidate {
+  id: string;
+  count: number;
+}
+
+/**
+ * 纯函数：为某个物品挑选当前维度中已拥有该物品的候选容器列表，按现有数量严格降序（数量相同时按 id 确定性排序）。
+ */
+export function rankQuickStackTargets(
+  item: string,
+  containers: { id: string; inventory?: Record<string, number> }[],
+): QuickStackCandidate[] {
+  const list: QuickStackCandidate[] = [];
+  for (const c of containers) {
+    const cnt = c.inventory?.[item] ?? 0;
+    if (cnt > 0) list.push({ id: c.id, count: cnt });
+  }
+  list.sort((a, b) => (b.count - a.count) || a.id.localeCompare(b.id));
+  return list;
+}
+
+export interface QuickStackSummary {
+  ok: boolean;
+  movedStacks: number;
+  movedItems: number;
+  skippedFull: number;
+  details: { item: string; itemName: string; count: number; targetId: string; targetName: string }[];
+  msg: string;
+}
+
+/**
+ * 快速整理（Quick-Stack to World Containers）：
+ * 遍历随身背包中的每一格普通物品，若当前维度已部署的箱子/抽屉里已有该物品，
+ * 则按现有库存从多到少依次尝试投入（最多的箱子满了自动顺延到次多箱子），
+ * 始终通过原版 Game.moveStorageCell 走完整容量/抽屉/模具箱规则校验并仅在全部完成后存一次档。
+ * 安全保护：自动跳过工具、带实体 ID 的设备/桶/种袋/背包装备，绝不误塞垃圾桶或跨维度容器。
+ */
+export function quickStackBackpackToWorld(bridge: GtIdleLiveBridge, dim: string): QuickStackSummary {
+  const { Game, ITEMS } = bridge;
+  if (!Game.storageCells || !Game.moveStorageCell) {
+    return { ok: false, movedStacks: 0, movedItems: 0, skippedFull: 0, details: [], msg: '当前 GTIdle 版本未暴露存储格子搬运接口' };
+  }
+
+  // 1. 收集当前维度所有可接收物品的已部署实体容器（排除全局背包、流体储罐与垃圾桶）
+  const validContainers = Game.state.containers.filter(c => {
+    if (!c.deployed || c.dim !== dim) return false;
+    const def = ITEMS[c.type];
+    if (!def || !def.container || !def.slots || def.global) return false;
+    if ((def as { trashKind?: string }).trashKind) return false;
+    return true;
+  });
+
+  if (!validContainers.length) {
+    return { ok: true, movedStacks: 0, movedItems: 0, skippedFull: 0, details: [], msg: '当前维度暂无已部署的储物容器' };
+  }
+
+  // 读取各容器实时库存数量表（兼容普通箱子与抽屉：优先 inventory，空则从 storageCells 汇总）
+  const containerStocks = validContainers.map(c => {
+    const inv: Record<string, number> = {};
+    if (c.inventory) {
+      for (const [k, v] of Object.entries(c.inventory)) {
+        if (typeof v === 'number' && v > 0) inv[k] = v;
+      }
+    }
+    if (!Object.keys(inv).length) {
+      for (const cell of Game.storageCells!(c.id, dim)) {
+        if (cell && !cell.entity && cell.n > 0) {
+          inv[cell.item] = (inv[cell.item] ?? 0) + cell.n;
+        }
+      }
+    }
+    return { id: c.id, type: c.type, label: c.label, inventory: inv };
+  });
+
+  const labelOf = (c: { id: string; type: string; label?: string }): string => {
+    const base = ITEMS[c.type]?.name || c.type;
+    return c.label?.trim() ? `${c.label.trim()} (${base})` : `${base} #${c.id.slice(1)}`;
+  };
+  const metaById = new Map(containerStocks.map(c => [c.id, c]));
+
+  // 2. 切到目标维度，倒序扫描背包格子，把符合条件的格归入拥有该物品最多的箱子
+  if (bridge.ui.dim !== dim) bridge.ui.dim = dim;
+  Game.setDimension?.(dim);
+
+  const bagCells = Game.storageCells('inventory', dim);
+  const details: QuickStackSummary['details'] = [];
+  let movedStacks = 0;
+  let movedItems = 0;
+  let skippedFull = 0;
+
+  for (let i = bagCells.length - 1; i >= 0; i--) {
+    const cell = Game.storageCells('inventory', dim)[i];
+    if (!cell || cell.n <= 0) continue;
+    // 安全过滤：跳过实体物品（未部署机器、带液桶、种袋、装备背包）及工具
+    if (cell.entity) continue;
+    const itemDef = ITEMS[cell.item] as { tool?: boolean; equipBackpack?: boolean } | undefined;
+    if (itemDef?.tool || itemDef?.equipBackpack) continue;
+
+    const candidates = rankQuickStackTargets(cell.item, containerStocks);
+    if (!candidates.length) continue;
+
+    let placed = false;
+    for (const cand of candidates) {
+      try {
+        Game.moveStorageCell('inventory', i, cand.id, null, dim);
+        const targetMeta = metaById.get(cand.id)!;
+        // 同步递增缓存计数，确保同种物品多组格子继续归入同一主力箱子
+        targetMeta.inventory[cell.item] = (targetMeta.inventory[cell.item] ?? 0) + cell.n;
+        movedStacks++;
+        movedItems += cell.n;
+        details.push({
+          item: cell.item,
+          itemName: ITEMS[cell.item]?.name || cell.item,
+          count: cell.n,
+          targetId: cand.id,
+          targetName: labelOf(targetMeta),
+        });
+        placed = true;
+        break;
+      } catch {
+        // 当前最多箱子已满或规则不接收（如模具箱），自动顺延尝试下一个有该物品的箱子
+      }
+    }
+    if (!placed) skippedFull++;
+  }
+
+  if (movedStacks > 0) {
+    try {
+      Game.save();
+      bridge.render();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  // 聚合提示文案
+  if (movedStacks === 0) {
+    const msg = skippedFull > 0
+      ? `未归仓：${skippedFull} 组匹配物品对应的目标箱子已满`
+      : '背包中没有与当前维度箱子匹配的物品';
+    return { ok: true, movedStacks: 0, movedItems: 0, skippedFull, details, msg };
+  }
+
+  const targetCount = new Set(details.map(d => d.targetId)).size;
+  const fullNote = skippedFull > 0 ? `（另有 ${skippedFull} 组因箱满跳过）` : '';
+  return {
+    ok: true,
+    movedStacks,
+    movedItems,
+    skippedFull,
+    details,
+    msg: `快速归仓完成：${movedStacks} 组（共 ${movedItems} 个）已放入 ${targetCount} 个箱子${fullNote}`,
+  };
+}

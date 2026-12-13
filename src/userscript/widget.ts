@@ -23,6 +23,7 @@ import {
   formatCount,
   getDisplayCells,
   organizeLiveStorage,
+  quickStackBackpackToWorld,
   takeAllMachineOutputs,
   transferFluidCarrier,
   transferTo3DNode,
@@ -203,6 +204,7 @@ export class GtIdle3DWidget {
           <div class="gt3d-bag-head" id="gt3d-bag-head">
             <strong>随身背包</strong>
             <span class="gt3d-sub" id="gt3d-bag-usage" style="margin-right:auto">0 / 0</span>
+            <button class="gt3d-btn" id="gt3d-bag-qstack" title="将背包里与本维度箱子/抽屉同类的物品自动放回拥有该物品最多的箱子" style="padding:2px 7px;font-size:11px;border-color:#4b6b52;color:#b8f0c8">快速归仓</button>
             <button class="gt3d-btn" id="gt3d-bag-sort" style="padding:2px 7px;font-size:11px">整理</button>
             <button class="gt3d-btn" id="gt3d-bag-close" style="padding:2px 7px;font-size:11px">×</button>
           </div>
@@ -277,10 +279,11 @@ export class GtIdle3DWidget {
     this.boostTopBtnEl.addEventListener('click', () => this.toggleBoost2D());
     this.bagBtnEl.addEventListener('click', () => this.toggleBag());
     this.rootEl.querySelector('#gt3d-bag-close')!.addEventListener('click', () => this.toggleBag(false));
+    this.rootEl.querySelector('#gt3d-bag-qstack')!.addEventListener('click', () => this.runQuickStack());
     this.rootEl.querySelector('#gt3d-bag-sort')!.addEventListener('click', () => {
       const r = organizeLiveStorage(this.bridge, this.currentDim, 'inventory');
       if (!r.ok) this.toast(r.msg ?? '整理失败', 'err');
-      else { this.syncLiveState(); this.toast('已整理随身背包', 'ok'); }
+      else { this.syncLiveState(); this.refreshBagPanel(true); this.toast('已整理随身背包', 'ok'); }
     });
     // 允许拖动悬浮背包标题栏调整位置
     this.rootEl.querySelector('#gt3d-bag-head')!.addEventListener('pointerdown', e => {
@@ -989,6 +992,21 @@ export class GtIdle3DWidget {
    * 弹窗采用「首次构建 DOM 骨架 + 后续 250ms 仅原地更新文本/进度条/变动槽位」：
    * 绝不重刷整个 modalEl.innerHTML，彻底消除按钮点不下去、输入框失焦和画面闪烁。
    */
+  runQuickStack(): void {
+    const res = quickStackBackpackToWorld(this.bridge, this.currentDim);
+    this.syncLiveState();
+    this.refreshBagPanel(true);
+    if (this.modalNodeId) this.renderNodeModal();
+    this.refreshInspector(true);
+    if (!res.ok) {
+      this.toast(res.msg, 'err');
+    } else if (res.movedStacks === 0) {
+      this.toast(res.msg, 'info');
+    } else {
+      this.toast(res.msg, 'ok');
+    }
+  }
+
   private toggleBag(force?: boolean): void {
     this.bagOpen = force !== undefined ? force : !this.bagOpen;
     this.bagEl.classList.toggle('open', this.bagOpen);
@@ -1342,7 +1360,10 @@ export class GtIdle3DWidget {
             <div class="gt3d-sec" style="margin-top:0">
               <div class="gt3d-sec-head">
                 <h4 id="gt3d-m-bag-title">随身背包</h4>
-                <button class="gt3d-btn" id="gt3d-m-bag-sort" style="padding:2px 8px;font-size:11px">整理背包</button>
+                <span style="display:flex;gap:6px">
+                  <button class="gt3d-btn" id="gt3d-m-bag-qstack" title="将背包里与本维度箱子/抽屉同类的物品自动放回拥有该物品最多的箱子" style="padding:2px 8px;font-size:11px;border-color:#4b6b52;color:#b8f0c8">快速归仓</button>
+                  <button class="gt3d-btn" id="gt3d-m-bag-sort" style="padding:2px 8px;font-size:11px">整理背包</button>
+                </span>
               </div>
               <div class="gt3d-cell-grid" id="gt3d-m-bag" data-gt3d-drop-storage="inventory"></div>
             </div>
@@ -1376,6 +1397,7 @@ export class GtIdle3DWidget {
         if (!r.ok) this.toast(r.msg ?? '整理失败', 'err');
         else { this.syncLiveState(); this.renderNodeModal(); this.toast('已整理容器', 'ok'); }
       });
+      this.modalEl.querySelector('#gt3d-m-bag-qstack')?.addEventListener('click', () => this.runQuickStack());
       this.modalEl.querySelector('#gt3d-m-bag-sort')?.addEventListener('click', () => {
         const r = organizeLiveStorage(this.bridge, this.currentDim, 'inventory');
         if (!r.ok) this.toast(r.msg ?? '整理失败', 'err');

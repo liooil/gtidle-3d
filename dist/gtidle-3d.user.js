@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.5.0
+// @version      0.5.1
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -3119,6 +3119,110 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       bridge.Game.organizeStorage(storageId, "name", dim);
     });
   }
+  function rankQuickStackTargets(item, containers) {
+    const list = [];
+    for (const c of containers) {
+      const cnt = c.inventory?.[item] ?? 0;
+      if (cnt > 0) list.push({ id: c.id, count: cnt });
+    }
+    list.sort((a, b) => b.count - a.count || a.id.localeCompare(b.id));
+    return list;
+  }
+  function quickStackBackpackToWorld(bridge, dim) {
+    const { Game, ITEMS } = bridge;
+    if (!Game.storageCells || !Game.moveStorageCell) {
+      return { ok: false, movedStacks: 0, movedItems: 0, skippedFull: 0, details: [], msg: "当前 GTIdle 版本未暴露存储格子搬运接口" };
+    }
+    const validContainers = Game.state.containers.filter((c) => {
+      if (!c.deployed || c.dim !== dim) return false;
+      const def = ITEMS[c.type];
+      if (!def || !def.container || !def.slots || def.global) return false;
+      if (def.trashKind) return false;
+      return true;
+    });
+    if (!validContainers.length) {
+      return { ok: true, movedStacks: 0, movedItems: 0, skippedFull: 0, details: [], msg: "当前维度暂无已部署的储物容器" };
+    }
+    const containerStocks = validContainers.map((c) => {
+      const inv = {};
+      if (c.inventory) {
+        for (const [k, v] of Object.entries(c.inventory)) {
+          if (typeof v === "number" && v > 0) inv[k] = v;
+        }
+      }
+      if (!Object.keys(inv).length) {
+        for (const cell of Game.storageCells(c.id, dim)) {
+          if (cell && !cell.entity && cell.n > 0) {
+            inv[cell.item] = (inv[cell.item] ?? 0) + cell.n;
+          }
+        }
+      }
+      return { id: c.id, type: c.type, label: c.label, inventory: inv };
+    });
+    const labelOf = (c) => {
+      const base = ITEMS[c.type]?.name || c.type;
+      return c.label?.trim() ? `${c.label.trim()} (${base})` : `${base} #${c.id.slice(1)}`;
+    };
+    const metaById = new Map(containerStocks.map((c) => [c.id, c]));
+    if (bridge.ui.dim !== dim) bridge.ui.dim = dim;
+    Game.setDimension?.(dim);
+    const bagCells = Game.storageCells("inventory", dim);
+    const details = [];
+    let movedStacks = 0;
+    let movedItems = 0;
+    let skippedFull = 0;
+    for (let i = bagCells.length - 1; i >= 0; i--) {
+      const cell = Game.storageCells("inventory", dim)[i];
+      if (!cell || cell.n <= 0) continue;
+      if (cell.entity) continue;
+      const itemDef = ITEMS[cell.item];
+      if (itemDef?.tool || itemDef?.equipBackpack) continue;
+      const candidates = rankQuickStackTargets(cell.item, containerStocks);
+      if (!candidates.length) continue;
+      let placed = false;
+      for (const cand of candidates) {
+        try {
+          Game.moveStorageCell("inventory", i, cand.id, null, dim);
+          const targetMeta = metaById.get(cand.id);
+          targetMeta.inventory[cell.item] = (targetMeta.inventory[cell.item] ?? 0) + cell.n;
+          movedStacks++;
+          movedItems += cell.n;
+          details.push({
+            item: cell.item,
+            itemName: ITEMS[cell.item]?.name || cell.item,
+            count: cell.n,
+            targetId: cand.id,
+            targetName: labelOf(targetMeta)
+          });
+          placed = true;
+          break;
+        } catch {
+        }
+      }
+      if (!placed) skippedFull++;
+    }
+    if (movedStacks > 0) {
+      try {
+        Game.save();
+        bridge.render();
+      } catch {
+      }
+    }
+    if (movedStacks === 0) {
+      const msg = skippedFull > 0 ? `未归仓：${skippedFull} 组匹配物品对应的目标箱子已满` : "背包中没有与当前维度箱子匹配的物品";
+      return { ok: true, movedStacks: 0, movedItems: 0, skippedFull, details, msg };
+    }
+    const targetCount = new Set(details.map((d) => d.targetId)).size;
+    const fullNote = skippedFull > 0 ? `（另有 ${skippedFull} 组因箱满跳过）` : "";
+    return {
+      ok: true,
+      movedStacks,
+      movedItems,
+      skippedFull,
+      details,
+      msg: `快速归仓完成：${movedStacks} 组（共 ${movedItems} 个）已放入 ${targetCount} 个箱子${fullNote}`
+    };
+  }
   const MIN_ZOOM = 0.2;
   const MAX_ZOOM = 2.5;
   const DEFAULT_ZOOM = 0.5;
@@ -3267,6 +3371,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
           <div class="gt3d-bag-head" id="gt3d-bag-head">
             <strong>随身背包</strong>
             <span class="gt3d-sub" id="gt3d-bag-usage" style="margin-right:auto">0 / 0</span>
+            <button class="gt3d-btn" id="gt3d-bag-qstack" title="将背包里与本维度箱子/抽屉同类的物品自动放回拥有该物品最多的箱子" style="padding:2px 7px;font-size:11px;border-color:#4b6b52;color:#b8f0c8">快速归仓</button>
             <button class="gt3d-btn" id="gt3d-bag-sort" style="padding:2px 7px;font-size:11px">整理</button>
             <button class="gt3d-btn" id="gt3d-bag-close" style="padding:2px 7px;font-size:11px">×</button>
           </div>
@@ -3339,11 +3444,13 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
       this.boostTopBtnEl.addEventListener("click", () => this.toggleBoost2D());
       this.bagBtnEl.addEventListener("click", () => this.toggleBag());
       this.rootEl.querySelector("#gt3d-bag-close").addEventListener("click", () => this.toggleBag(false));
+      this.rootEl.querySelector("#gt3d-bag-qstack").addEventListener("click", () => this.runQuickStack());
       this.rootEl.querySelector("#gt3d-bag-sort").addEventListener("click", () => {
         const r = organizeLiveStorage(this.bridge, this.currentDim, "inventory");
         if (!r.ok) this.toast(r.msg ?? "整理失败", "err");
         else {
           this.syncLiveState();
+          this.refreshBagPanel(true);
           this.toast("已整理随身背包", "ok");
         }
       });
@@ -3998,6 +4105,20 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
      * 弹窗采用「首次构建 DOM 骨架 + 后续 250ms 仅原地更新文本/进度条/变动槽位」：
      * 绝不重刷整个 modalEl.innerHTML，彻底消除按钮点不下去、输入框失焦和画面闪烁。
      */
+    runQuickStack() {
+      const res = quickStackBackpackToWorld(this.bridge, this.currentDim);
+      this.syncLiveState();
+      this.refreshBagPanel(true);
+      if (this.modalNodeId) this.renderNodeModal();
+      this.refreshInspector(true);
+      if (!res.ok) {
+        this.toast(res.msg, "err");
+      } else if (res.movedStacks === 0) {
+        this.toast(res.msg, "info");
+      } else {
+        this.toast(res.msg, "ok");
+      }
+    }
     toggleBag(force) {
       this.bagOpen = force !== void 0 ? force : !this.bagOpen;
       this.bagEl.classList.toggle("open", this.bagOpen);
@@ -4330,7 +4451,10 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
             <div class="gt3d-sec" style="margin-top:0">
               <div class="gt3d-sec-head">
                 <h4 id="gt3d-m-bag-title">随身背包</h4>
-                <button class="gt3d-btn" id="gt3d-m-bag-sort" style="padding:2px 8px;font-size:11px">整理背包</button>
+                <span style="display:flex;gap:6px">
+                  <button class="gt3d-btn" id="gt3d-m-bag-qstack" title="将背包里与本维度箱子/抽屉同类的物品自动放回拥有该物品最多的箱子" style="padding:2px 8px;font-size:11px;border-color:#4b6b52;color:#b8f0c8">快速归仓</button>
+                  <button class="gt3d-btn" id="gt3d-m-bag-sort" style="padding:2px 8px;font-size:11px">整理背包</button>
+                </span>
               </div>
               <div class="gt3d-cell-grid" id="gt3d-m-bag" data-gt3d-drop-storage="inventory"></div>
             </div>
@@ -4371,6 +4495,7 @@ html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide 
             this.toast("已整理容器", "ok");
           }
         });
+        this.modalEl.querySelector("#gt3d-m-bag-qstack")?.addEventListener("click", () => this.runQuickStack());
         this.modalEl.querySelector("#gt3d-m-bag-sort")?.addEventListener("click", () => {
           const r = organizeLiveStorage(this.bridge, this.currentDim, "inventory");
           if (!r.ok) this.toast(r.msg ?? "整理失败", "err");

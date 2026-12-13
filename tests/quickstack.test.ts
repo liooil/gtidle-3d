@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import type { GtIdleLiveBridge, StorageCell } from '../src/userscript/bridge';
+import { quickStackBackpackToWorld, rankQuickStackTargets } from '../src/userscript/transfer';
+
+describe('快速归仓（Quick-Stack）算法', () => {
+  it('按目标容器现有数量降序挑选最多者（并列按 id 稳定排序）', () => {
+    const ranked = rankQuickStackTargets('iron', [
+      { id: 'c1', inventory: { iron: 12, copper: 50 } },
+      { id: 'c2', inventory: { iron: 128 } },
+      { id: 'c3', inventory: { copper: 20 } },
+      { id: 'c4', inventory: { iron: 128 } },
+    ]);
+    expect(ranked).toEqual([
+      { id: 'c2', count: 128 },
+      { id: 'c4', count: 128 },
+      { id: 'c1', count: 12 },
+    ]);
+  });
+
+  it('优先投入最多箱子；最多箱子满时自动顺延次多箱；跳过工具与实体格；忽略其他维度和垃圾桶', () => {
+    const bag: (StorageCell | null)[] = [
+      { item: 'iron', n: 32 },
+      { item: 'copper', n: 64 },
+      { item: 'wrench', n: 1 },                  // 工具：必须跳过
+      { item: 'bucket', n: 1, entity: 'b1' },    // 实体桶：必须跳过
+      { item: 'steel', n: 10 },                  // 本维度无箱子有钢：不移动
+      { item: 'gold', n: 16 },                   // 仅下界箱子有金：跨维度不移动
+    ];
+    const chestState: Record<string, { slots: number; cells: StorageCell[]; inv: Record<string, number> }> = {
+      cSmall: { slots: 10, cells: [{ item: 'iron', n: 10 }], inv: { iron: 10 } },
+      cBigFull: { slots: 1, cells: [{ item: 'iron', n: 64 }], inv: { iron: 64 } }, // 最多但已满
+      cCopperBig: { slots: 10, cells: [{ item: 'copper', n: 200 }], inv: { copper: 200 } },
+      cCopperSmall: { slots: 10, cells: [{ item: 'copper', n: 50 }], inv: { copper: 50 } },
+      cNether: { slots: 10, cells: [{ item: 'gold', n: 100 }], inv: { gold: 100 } },
+    };
+
+    let saved = 0;
+    const bridge = {
+      ui: { dim: 'overworld' },
+      ITEMS: {
+        chest: { name: '木箱', container: true, slots: 27 },
+        trashItem: { name: '物品垃圾桶', container: false, slots: 0, trashKind: 'item' },
+        iron: { name: '铁锭' },
+        copper: { name: '铜锭' },
+        steel: { name: '钢锭' },
+        gold: { name: '金锭' },
+        wrench: { name: '扳手', tool: true },
+        bucket: { name: '铁桶' },
+      },
+      Game: {
+        state: {
+          devices: [],
+          edges: [],
+          positions: {},
+          containers: [
+            { id: 'cSmall', type: 'chest', dim: 'overworld', deployed: true, label: '次铁箱', inventory: chestState.cSmall.inv },
+            { id: 'cBigFull', type: 'chest', dim: 'overworld', deployed: true, label: '满铁箱', inventory: chestState.cBigFull.inv },
+            { id: 'cCopperBig', type: 'chest', dim: 'overworld', deployed: true, label: '主铜箱', inventory: chestState.cCopperBig.inv },
+            { id: 'cCopperSmall', type: 'chest', dim: 'overworld', deployed: true, label: '副铜箱', inventory: chestState.cCopperSmall.inv },
+            { id: 'cNether', type: 'chest', dim: 'nether', deployed: true, inventory: chestState.cNether.inv },
+            { id: 'cTrash', type: 'trashItem', dim: 'overworld', deployed: true, inventory: { steel: 999 } },
+          ],
+        },
+        storageCells: (id: string) => (id === 'inventory' ? bag : chestState[id]?.cells ?? []),
+        moveStorageCell: (from: string, index: number, to: string) => {
+          if (from !== 'inventory') throw new Error('unexpected from');
+          const c = bag[index];
+          if (!c) throw new Error('empty');
+          const dst = chestState[to];
+          if (!dst || dst.cells.length >= dst.slots) throw new Error('目标库存空间不足');
+          dst.cells.push({ ...c });
+          dst.inv[c.item] = (dst.inv[c.item] ?? 0) + c.n;
+          bag[index] = null;
+        },
+        save: () => { saved++; },
+      },
+      render: () => {},
+      attempt: (fn: () => unknown) => fn(),
+    } as unknown as GtIdleLiveBridge;
+
+    const summary = quickStackBackpackToWorld(bridge, 'overworld');
+    expect(summary.ok).toBe(true);
+    expect(summary.movedStacks).toBe(2);
+    expect(summary.movedItems).toBe(96);
+    expect(summary.skippedFull).toBe(0);
+    expect(saved).toBe(1);
+
+    // 铜进入数量最多的 cCopperBig（200 > 50）
+    expect(chestState.cCopperBig.inv.copper).toBe(264);
+    expect(chestState.cCopperSmall.inv.copper).toBe(50);
+    // 铁尝试 cBigFull 满后自动顺延进入 cSmall
+    expect(chestState.cSmall.inv.iron).toBe(42);
+    expect(chestState.cBigFull.inv.iron).toBe(64);
+    // 工具、实体桶、无匹配钢、跨维度金全部原封不动留在背包
+    expect(bag.filter(Boolean).map(c => c!.item)).toEqual(['wrench', 'bucket', 'steel', 'gold']);
+  });
+});
