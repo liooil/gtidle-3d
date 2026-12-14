@@ -1426,34 +1426,46 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
   overflow: hidden;
 }
 .gt3d-chk.open { display: flex; }
-.gt3d-chk.mini { width: 350px; max-height: 460px; }
+.gt3d-chk.mini { width: 340px; max-height: 480px; }
 .gt3d-chk.mini .gt3d-chk-add { display: none; }
+.gt3d-chk.mini .gt3d-chk-hide-mini { display: none !important; }
 .gt3d-chk * { box-sizing: border-box; }
+/* 屏蔽 GTIdle 全局 button/input/select { min-height: 43px; padding: 8px 13px } 对紧凑悬浮窗的撑高污染 */
+.gt3d-chk button, .gt3d-chk input, .gt3d-chk select {
+  min-height: 0 !important;
+  line-height: 1.2;
+  margin: 0;
+}
+.gt3d-chk .gt3d-btn { padding: 3px 7px; font-size: 11px; white-space: nowrap; flex: none; }
+.gt3d-chk .gt3d-search, .gt3d-chk .gt3d-num-input { padding: 4px 7px; font-size: 12px; height: 26px; }
+.gt3d-chk input[type="checkbox"] { width: 14px; height: 14px; padding: 0; flex: none; cursor: pointer; }
 .gt3d-chk-head {
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 7px 10px;
+  gap: 4px;
+  padding: 5px 8px;
   background: linear-gradient(180deg, #1b232e, #131922);
   border-bottom: 1px solid #2a3545;
   cursor: move;
   user-select: none;
 }
-.gt3d-chk-head strong { font-size: 13px; color: #f2f6fc; white-space: nowrap; }
+.gt3d-chk-head strong { font-size: 12.5px; color: #f2f6fc; white-space: nowrap; flex: none; }
 .gt3d-chk-sel {
-  max-width: 145px;
+  min-width: 0;
+  max-width: 130px;
+  height: 24px;
   background: #0d1218;
   color: #e6eef8;
   border: 1px solid #354457;
   border-radius: 4px;
-  padding: 2px 5px;
+  padding: 1px 4px;
   font: 11.5px system-ui, "Microsoft YaHei", sans-serif;
 }
 .gt3d-chk-add {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 10px;
+  padding: 5px 8px;
   background: #10151d;
   border-bottom: 1px solid #222c38;
 }
@@ -1494,14 +1506,14 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
 .gt3d-chk-drop-row .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gt3d-chk-drop-row .sub { font: 11px ui-monospace, Consolas, monospace; color: #8c9bb0; }
 .gt3d-chk-body {
-  padding: 9px 10px 12px;
+  padding: 7px 8px 9px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 .gt3d-chk-empty { padding: 18px 10px; text-align: center; color: #9eb0c6; }
-.gt3d-chk-sec { display: flex; flex-direction: column; gap: 6px; }
+.gt3d-chk-sec { display: flex; flex-direction: column; gap: 4px; }
 .gt3d-chk-sec-h {
   display: flex;
   align-items: center;
@@ -1510,7 +1522,7 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
   font-size: 11.5px;
   font-weight: 650;
   color: #9bb0c9;
-  padding-bottom: 3px;
+  padding-bottom: 2px;
   border-bottom: 1px solid #222c39;
 }
 .gt3d-chk-stat b { color: #f5b951; }
@@ -1518,59 +1530,61 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
 .gt3d-chk-target {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 7px;
+  gap: 5px;
+  padding: 3px 6px;
   border-radius: 5px;
   background: #141b25;
   border: 1px solid #283444;
 }
 .gt3d-chk-target.done { border-color: #2f7d57; background: rgba(47, 125, 87, 0.16); }
-.gt3d-chk-target img { width: 22px; height: 22px; image-rendering: pixelated; flex: none; }
+.gt3d-chk-target img { width: 20px; height: 20px; image-rendering: pixelated; flex: none; }
 .gt3d-chk-target .nm { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gt3d-chk-target .own { font: 11px ui-monospace, Consolas, monospace; color: #8ea1b8; white-space: nowrap; }
 .gt3d-chk-mat-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
+  gap: 4px;
 }
 .gt3d-chk-mat-grid.compact { grid-template-columns: 1fr; }
 .gt3d-chk-mat {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: center;
   gap: 4px;
-  padding: 5px 7px;
+  padding: 3px 6px;
   border-radius: 5px;
   background: #121821;
   border: 1px solid #263140;
 }
 .gt3d-chk-mat.miss { border-color: rgba(235, 96, 86, 0.72); background: rgba(235, 96, 86, 0.1); }
 .gt3d-chk-mat.ok { border-color: rgba(79, 201, 138, 0.48); background: rgba(79, 201, 138, 0.08); }
-.gt3d-chk-mat-top { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-.gt3d-chk-mat-top img { width: 22px; height: 22px; image-rendering: pixelated; flex: none; }
+.gt3d-chk-mat-top { display: flex; align-items: center; gap: 5px; cursor: pointer; flex: 1; min-width: 0; }
+.gt3d-chk-mat-top img { width: 18px; height: 18px; image-rendering: pixelated; flex: none; }
 .gt3d-chk-mat-info { flex: 1; min-width: 0; }
-.gt3d-chk-mat-info .nm { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gt3d-chk-mat-info .qty { font: 11px ui-monospace, Consolas, monospace; color: #95a7be; }
+.gt3d-chk-mat-info .nm { font-size: 11.5px; line-height: 1.2; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gt3d-chk-mat-info .qty { font: 10.5px/1.2 ui-monospace, Consolas, monospace; color: #95a7be; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gt3d-chk-mat-info .miss-txt { color: #ff8078; }
 .gt3d-chk-mat-info .ok-txt { color: #67e09c; }
-.gt3d-chk-mat-acts { display: flex; flex-wrap: wrap; gap: 4px; }
+.gt3d-chk-mat-acts { display: flex; align-items: center; gap: 3px; flex: none; }
 .gt3d-mini-btn {
-  font: 10.5px/1.2 system-ui, "Microsoft YaHei", sans-serif;
-  padding: 2px 6px;
-  border-radius: 4px;
+  font: 10.5px/1.15 system-ui, "Microsoft YaHei", sans-serif;
+  padding: 2px 5px;
+  border-radius: 3px;
   border: 1px solid #354558;
   background: #18212d;
   color: #cfe0f2;
   cursor: pointer;
+  white-space: nowrap;
 }
 .gt3d-mini-btn:hover { border-color: #e0a13c; color: #fff; }
 .gt3d-mini-btn.primary { border-color: #4fc98a; background: #163327; color: #b7f7d4; font-weight: 600; }
 .gt3d-mini-btn.primary:hover { background: #1f4837; }
-.gt3d-chk-steps { display: flex; flex-direction: column; gap: 6px; }
+.gt3d-chk-steps { display: flex; flex-direction: column; gap: 4px; }
 .gt3d-chk-step {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 6px 8px;
+  gap: 4px;
+  padding: 5px 7px;
   border-radius: 5px;
   background: #121821;
   border: 1px solid #263140;
@@ -1581,19 +1595,19 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
 .gt3d-chk-step.st-blocked { border-left-color: #e0a13c; }
 .gt3d-chk-step.st-done { border-left-color: #3d6b52; opacity: 0.62; }
 .gt3d-chk-step.st-done .nm { text-decoration: line-through; }
-.gt3d-chk-step-main { display: flex; align-items: center; gap: 7px; }
-.gt3d-chk-step-main img { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
+.gt3d-chk-step-main { display: flex; align-items: center; gap: 6px; }
+.gt3d-chk-step-main img { width: 20px; height: 20px; image-rendering: pixelated; flex: none; }
 .gt3d-chk-step-info { flex: 1; min-width: 0; }
 .gt3d-chk-step-info .top { display: flex; align-items: center; gap: 6px; }
-.gt3d-chk-step-info .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: #eef4fc; }
-.gt3d-chk-step-info .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 11px; color: #8c9eb4; margin-top: 2px; }
-.gt3d-step-st { font: 600 10.5px/1.1 system-ui, sans-serif; padding: 2px 6px; border-radius: 999px; white-space: nowrap; }
+.gt3d-chk-step-info .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #eef4fc; }
+.gt3d-chk-step-info .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 10.5px; color: #8c9eb4; margin-top: 1px; }
+.gt3d-step-st { font: 600 10px/1.1 system-ui, sans-serif; padding: 1.5px 5px; border-radius: 999px; white-space: nowrap; }
 .gt3d-step-st.ready { background: rgba(79,201,138,0.2); color: #7ef0b1; border: 1px solid #4fc98a; }
 .gt3d-step-st.mach { background: rgba(94,168,240,0.18); color: #90c9ff; border: 1px solid #5ea8f0; }
 .gt3d-step-st.wait { background: rgba(224,161,60,0.16); color: #f6c970; border: 1px solid #e0a13c; }
 .gt3d-step-st.done { background: rgba(79,201,138,0.14); color: #7ee2a8; }
-.gt3d-chk-step-acts { display: flex; flex-wrap: wrap; gap: 4px; padding-left: 22px; }
-.gt3d-chk-feed { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px 6px 2px 22px; border-top: 1px dashed #243040; }
+.gt3d-chk-step-acts { display: flex; flex-wrap: wrap; gap: 3px; padding-left: 20px; }
+.gt3d-chk-feed { display: flex; flex-wrap: wrap; gap: 3px; padding: 4px 5px 1px 20px; border-top: 1px dashed #243040; }
 .gt3d-chk-feed-pill {
   display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px;
   border: 1px solid #303f52; background: #0e141c; color: #d6e2f0; font-size: 11px; cursor: pointer;

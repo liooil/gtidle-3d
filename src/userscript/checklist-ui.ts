@@ -62,6 +62,7 @@ export class CraftingChecklistUI {
   private lastRenderSig = '';
   private lastSolved: SolvedChecklist | null = null;
   private expandedStepFeeds = new Set<string>();
+  private showOkMats = false;
 
   open = false;
   mini = false;
@@ -96,13 +97,13 @@ export class CraftingChecklistUI {
       <div class="gt3d-chk-head" id="gt3d-chk-head">
         <strong>合成清单</strong>
         <select class="gt3d-chk-sel" id="gt3d-chk-plan-sel" title="切换合成计划"></select>
-        <button type="button" class="gt3d-btn" id="gt3d-chk-new" title="新建一份合成计划" style="padding:2px 6px;font-size:11px">+</button>
-        <button type="button" class="gt3d-btn" id="gt3d-chk-ren" title="重命名当前计划" style="padding:2px 6px;font-size:11px">改名</button>
-        <button type="button" class="gt3d-btn danger" id="gt3d-chk-del" title="删除当前计划" style="padding:2px 6px;font-size:11px">删</button>
+        <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-new" title="新建一份合成计划">+</button>
+        <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-ren" title="重命名当前计划">改名</button>
+        <button type="button" class="gt3d-btn danger gt3d-chk-hide-mini" id="gt3d-chk-del" title="删除当前计划">删</button>
         <span style="flex:1"></span>
-        <button type="button" class="gt3d-btn" id="gt3d-chk-deduct" title="开关是否扣除当前维度已有库存（关闭可查看完整总原料表）" style="padding:2px 7px;font-size:11px">扣库存</button>
-        <button type="button" class="gt3d-btn" id="gt3d-chk-mini" title="切换迷你悬浮清单模式" style="padding:2px 7px;font-size:11px">迷你</button>
-        <button type="button" class="gt3d-btn" id="gt3d-chk-close" style="padding:2px 7px;font-size:11px">×</button>
+        <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-deduct" title="开关是否扣除当前维度已有库存（关闭可查看完整总原料表）">扣库存</button>
+        <button type="button" class="gt3d-btn" id="gt3d-chk-mini" title="切换迷你悬浮清单模式">迷你</button>
+        <button type="button" class="gt3d-btn" id="gt3d-chk-close">×</button>
       </div>
       <div class="gt3d-chk-add" id="gt3d-chk-add">
         <div class="gt3d-chk-search-box">
@@ -390,7 +391,7 @@ export class CraftingChecklistUI {
     this.lastSolved = solved;
 
     const sig = JSON.stringify([
-      this.mini, dim, plan.id, plan.deductStock, [...this.expandedStepFeeds],
+      this.mini, this.showOkMats, dim, plan.id, plan.deductStock, [...this.expandedStepFeeds],
       solved.targets.map(t => [t.itemId, t.targetQty, t.owned]),
       solved.materials.map(m => [m.itemId, m.needed, m.owned, m.missing, m.stopped]),
       solved.steps.map(s => [s.recipeId, s.batches, s.status, s.craftableBatches, s.ownedOutput, s.deployedMachineIds.length]),
@@ -424,8 +425,11 @@ export class CraftingChecklistUI {
       </div>`;
     }).join('');
 
-    const matsHtml = solved.materials.length
-      ? `<div class="gt3d-chk-mat-grid">${solved.materials.map(m => this.renderMaterialChip(m)).join('')}</div>`
+    const missMats = solved.materials.filter(m => m.missing > 0);
+    const okMats = solved.materials.filter(m => m.missing <= 0);
+    const visibleMats = (this.showOkMats || missMats.length === 0) ? solved.materials : missMats;
+    const matsHtml = visibleMats.length
+      ? `<div class="gt3d-chk-mat-grid">${visibleMats.map(m => this.renderMaterialChip(m)).join('')}</div>`
       : '<div class="gt3d-hint">目标已全部拥有，无需额外原料！</div>';
 
     const stepsHtml = solved.steps.length
@@ -449,8 +453,10 @@ export class CraftingChecklistUI {
       </div>
       <div class="gt3d-chk-sec">
         <div class="gt3d-chk-sec-h">
-          <span>AE2 原料总览（${solved.materials.length}）</span>
-          <span class="gt3d-hint" style="margin:0;font-size:10.5px">点击原料高亮箱子 · 点「展开」继续拆解</span>
+          <span>原料总览（缺 ${missMats.length} · 已齐 ${okMats.length}）</span>
+          ${missMats.length > 0 && okMats.length > 0
+            ? `<button type="button" class="gt3d-mini-btn" data-toggle-ok-mats="1">${this.showOkMats ? '收起已备齐' : `展开已备齐 (${okMats.length})`}</button>`
+            : '<span class="gt3d-hint" style="margin:0;font-size:10.5px">点原料找箱子 · 点展开拆解</span>'}
         </div>
         ${matsHtml}
       </div>
@@ -502,8 +508,8 @@ export class CraftingChecklistUI {
         </div>
       </div>
       <div class="gt3d-chk-mat-acts">
-        ${hasBox ? `<button type="button" class="gt3d-mini-btn" data-find-item="${esc(m.itemId)}" title="在地图中定位/高亮含该原料的箱子">找料(${m.stockNodeIds.length})</button>` : ''}
-        ${!m.isTool && m.expandable ? `<button type="button" class="gt3d-mini-btn" data-pick-rec="${esc(m.itemId)}" title="${m.stopped ? '取消停展并选择配方继续拆解' : '选择配方展开该原料的下游工序'}">${m.stopped ? '重展' : `展开(${m.recipeCount})`}</button>` : ''}
+        ${hasBox ? `<button type="button" class="gt3d-mini-btn" data-find-item="${esc(m.itemId)}" title="在地图中高亮本维度 ${m.stockNodeIds.length} 处含该原料的箱子">找(${m.stockNodeIds.length})</button>` : ''}
+        ${!m.isTool && m.expandable ? `<button type="button" class="gt3d-mini-btn" data-pick-rec="${esc(m.itemId)}" title="${m.stopped ? '取消停展并选择配方继续拆解' : '选择配方展开该原料的下游工序'}">${m.stopped ? '重展' : `展(${m.recipeCount})`}</button>` : ''}
       </div>
     </div>`;
   }
@@ -585,9 +591,14 @@ export class CraftingChecklistUI {
   }
 
   private handleBodyClick(e: Event): void {
-    const el = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-trem],[data-pick-rec],[data-stop-item],[data-find-item],[data-craft-step],[data-craft-all-ready],[data-loc-mach],[data-order-rec],[data-toggle-feed]');
+    const el = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-trem],[data-pick-rec],[data-stop-item],[data-find-item],[data-craft-step],[data-craft-all-ready],[data-loc-mach],[data-order-rec],[data-toggle-feed],[data-toggle-ok-mats]');
     if (!el) return;
 
+    if (el.dataset.toggleOkMats) {
+      this.showOkMats = !this.showOkMats;
+      this.refresh(true);
+      return;
+    }
     if (el.dataset.trem) {
       const id = el.dataset.trem;
       this.activePlan.targets = this.activePlan.targets.filter(t => t.itemId !== id);

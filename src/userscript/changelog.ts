@@ -5,9 +5,17 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.11.1';
+export const PLUGIN_VERSION = '0.11.2';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.11.2',
+    date: '2026-12-14',
+    highlights: [
+      '大幅优化「合成清单」空间利用率：修复被宿主全局 button/input min-height:43px 撑高导致的巨大按钮和迷你模式顶栏挤压溢出问题',
+      '原料卡片改为单行紧凑布局（高密度一屏直览），默认优先聚焦显示缺料项并一键折叠/展开「已备齐」原料，打开清单无需滚屏就能同时看到目标、缺料与自底向上工序表',
+    ],
+  },
   {
     version: '0.11.1',
     date: '2026-12-14',
