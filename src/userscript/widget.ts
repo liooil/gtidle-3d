@@ -35,6 +35,8 @@ import {
   cellIconHtml,
   cellLabel,
   describeQuickStackTarget,
+  discardContainerFluid,
+  discardTransferSource,
   formatCount,
   getDisplayCells,
   matchesItemQuery,
@@ -102,6 +104,7 @@ export class GtIdle3DWidget {
   private diagBadgeEl!: HTMLElement;
   private diagBodyEl!: HTMLElement;
   private changelogMaskEl!: HTMLElement;
+  private confirmMaskEl!: HTMLElement;
   private verBtnEl!: HTMLButtonElement;
   private badgeEl!: HTMLElement;
   private labelsEl!: HTMLElement;
@@ -128,6 +131,7 @@ export class GtIdle3DWidget {
   bagOpen = false;
   diagOpen = false;
   changelogOpen = false;
+  confirmOpen = false;
   diagTab: DiagTab = 'issues';
   minimapCollapsed = false;
   showNames = true;
@@ -350,6 +354,7 @@ export class GtIdle3DWidget {
               <span class="gt3d-search-badge" id="gt3d-bag-search-cnt"></span>
             </div>
             <div class="gt3d-cell-grid" id="gt3d-bag-grid" data-gt3d-drop-storage="inventory"></div>
+            <div class="gt3d-bag-trash" id="gt3d-bag-trash" data-gt3d-drop-trash="1" title="将背包、箱子或机器中的物品拖到此处丢弃（需二次确认）">🗑 拖到此处丢弃（二次确认）</div>
             <div class="gt3d-hint" style="margin:0">左拖整组 · 右拖半组 · Alt/中键拖1个 · 可与多个机器/箱子窗体互拖</div>
           </div>
         </aside>
@@ -366,6 +371,7 @@ export class GtIdle3DWidget {
             <div class="gt3d-cl-body" id="gt3d-cl-body"></div>
           </div>
         </div>
+        <div class="gt3d-confirm-mask" id="gt3d-confirm-mask" role="dialog" aria-modal="true" aria-label="二次确认"></div>
       </main>
 
       <aside class="gt3d-right" id="gt3d-inspector">
@@ -424,6 +430,7 @@ export class GtIdle3DWidget {
     this.diagBodyEl = shell.querySelector('#gt3d-diag-body')!;
     this.verBtnEl = shell.querySelector('#gt3d-btn-ver')!;
     this.changelogMaskEl = shell.querySelector('#gt3d-cl-mask')!;
+    this.confirmMaskEl = shell.querySelector('#gt3d-confirm-mask')!;
     this.renderChangelogBody(shell.querySelector('#gt3d-cl-body')!);
     this.badgeEl = shell.querySelector('#gt3d-badge')!;
     this.labelsEl = shell.querySelector('#gt3d-labels')!;
@@ -452,6 +459,9 @@ export class GtIdle3DWidget {
     this.rootEl.querySelector('#gt3d-cl-close')!.addEventListener('click', () => this.toggleChangelog(false));
     this.changelogMaskEl.addEventListener('pointerdown', e => {
       if (e.target === this.changelogMaskEl) this.toggleChangelog(false);
+    });
+    this.confirmMaskEl.addEventListener('pointerdown', e => {
+      if (e.target === this.confirmMaskEl) this.closeConfirmDialog();
     });
     this.bagBtnEl.addEventListener('click', () => this.toggleBag());
     this.chkTopBtnEl.addEventListener('click', () => this.checklist.toggle());
@@ -635,7 +645,9 @@ export class GtIdle3DWidget {
         this.needsRebuild = true;
         this.toast(this.renderer.mezzanine ? '夹层透视：开（查看地下 3 层管网）' : '夹层透视：关', 'info');
       } else if (e.key === 'Escape') {
-        if (this.checklist.open) {
+        if (this.confirmOpen) {
+          this.closeConfirmDialog();
+        } else if (this.checklist.open) {
           this.checklist.toggle(false);
         } else if (this.changelogOpen) {
           this.toggleChangelog(false);
@@ -746,6 +758,7 @@ export class GtIdle3DWidget {
 
   close(preserveWindows = false): void {
     if (this.changelogOpen) this.toggleChangelog(false);
+    if (this.confirmOpen) this.closeConfirmDialog();
     if (!preserveWindows) this.closeAllNodeWindows();
     this.open = false;
     this.rootEl.classList.remove('open');
@@ -1919,7 +1932,7 @@ export class GtIdle3DWidget {
     amount: number,
     capacity: number,
     scope: string,
-    opts?: { slotIndex?: number; compact?: boolean; emptyLabel?: string },
+    opts?: { slotIndex?: number; compact?: boolean; emptyLabel?: string; allowDiscard?: boolean },
   ): string {
     const pct = capacity > 0 ? Math.max(0, Math.min(100, (amount / capacity) * 100)) : (amount > 0 ? 100 : 0);
     const tex = fluidId && this.bridge.fluidSurfaceTexture
@@ -1934,11 +1947,15 @@ export class GtIdle3DWidget {
     const qtyText = capacity > 0
       ? `${Math.round(amount)} / ${Math.round(capacity)} mB`
       : `${Math.round(amount)} mB`;
-    return `<div class="${cls}" data-gt3d-drop-fluid="${this.esc(nodeId)}" data-gt3d-fluid-id="${this.esc(fluidId)}"${slotAttr}>
+    const row = `<div class="${cls}" data-gt3d-drop-fluid="${this.esc(nodeId)}" data-gt3d-fluid-id="${this.esc(fluidId)}"${slotAttr}>
       ${fluidId && pct > 0 ? `<i class="gt3d-fluid-fill" style="${fillStyle}">${tex}</i>` : ''}
       <span>${this.esc(nameText)}</span>
       <span>${qtyText}</span>
     </div>`;
+    if (opts?.allowDiscard && fluidId && amount > 0) {
+      return `<div class="gt3d-fluid-wrap">${row}<button type="button" class="gt3d-btn danger gt3d-fluid-discard-btn" data-gt3d-discard-fluid="${this.esc(fluidId)}" data-gt3d-discard-cid="${this.esc(nodeId)}">丢弃${this.esc(nameText)}</button></div>`;
+    }
+    return row;
   }
 
   private renderStorageCellsHtml(storageId: string): string {
@@ -2064,6 +2081,14 @@ export class GtIdle3DWidget {
 
     // 点击图文配方条中的任意原料/产物图标 → 自动填入物品搜索框，高亮 3D 地图中所有存有该物品的箱子/机器！
     this.rootEl.addEventListener('click', e => {
+      const fDiscBtn = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-gt3d-discard-fluid]');
+      if (fDiscBtn) {
+        e.stopPropagation();
+        const fid = fDiscBtn.dataset.gt3dDiscardFluid!;
+        const cid = fDiscBtn.dataset.gt3dDiscardCid!;
+        this.openFluidDiscard(fid, cid);
+        return;
+      }
       const rEl = (e.target as HTMLElement | null)?.closest('.gt3d-ritem') as HTMLElement | null;
       if (!rEl) return;
       const itemId = rEl.dataset.gt3dRitem;
@@ -2191,14 +2216,14 @@ export class GtIdle3DWidget {
       d.hoverNodeId = null;
 
       const under = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
-      const dropTarget = under?.closest('.gt3d-cell,[data-gt3d-drop-fluid],[data-gt3d-drop-storage]') as HTMLElement | null;
+      const dropTarget = under?.closest('[data-gt3d-drop-trash],.gt3d-cell,[data-gt3d-drop-fluid],[data-gt3d-drop-storage]') as HTMLElement | null;
       const hintEl = d.ghostEl.querySelector('#gt3d-ghost-hint') as HTMLElement | null;
 
       if (dropTarget) {
         dropTarget.classList.add('drop-over');
         d.hoverDropEl = dropTarget;
         d.ghostEl.classList.add('target-ok');
-        if (hintEl) hintEl.textContent = '→ 放入此格';
+        if (hintEl) hintEl.textContent = dropTarget.hasAttribute('data-gt3d-drop-trash') ? '→ 松手确认丢弃' : '→ 放入此格';
       } else if (under === this.canvasEl && this.renderer && this.scene) {
         const hit = this.renderer.pickMachine(this.scene.state, e.clientX, e.clientY, m => this.resolveVisual(m));
         if (hit) {
@@ -2229,9 +2254,15 @@ export class GtIdle3DWidget {
       if (!d.active || !this.open) return;
 
       const under = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+      const trashTarget = under?.closest('[data-gt3d-drop-trash]') as HTMLElement | null;
       const cellTarget = under?.closest('.gt3d-cell') as HTMLElement | null;
       const fluidTarget = under?.closest('[data-gt3d-drop-fluid]') as HTMLElement | null;
       const storageArea = under?.closest('[data-gt3d-drop-storage]') as HTMLElement | null;
+
+      if (trashTarget) {
+        this.openItemDiscardConfirm(d.src, d.count);
+        return;
+      }
 
       let res: { ok: boolean; msg?: string } | null = null;
       if (cellTarget) {
@@ -2585,7 +2616,7 @@ export class GtIdle3DWidget {
         fSec.style.display = '';
         fEl.innerHTML = fluidRows.length
           ? fluidRows.map(([k, v], idx) =>
-              this.renderFluidBarHtml(id, k, v, tankCap, `gt3d-w-${id}-${idx}`),
+              this.renderFluidBarHtml(id, k, v, tankCap, `gt3d-w-${id}-${idx}`, { allowDiscard: isTank }),
             ).join('')
           : this.renderFluidBarHtml(id, '', 0, tankCap, `gt3d-w-${id}-empty`, { emptyLabel: '空储罐（拖入桶/单元倒入）' });
       } else {
@@ -2644,6 +2675,117 @@ export class GtIdle3DWidget {
     this.changelogOpen = force !== undefined ? force : !this.changelogOpen;
     this.changelogMaskEl.classList.toggle('open', this.changelogOpen);
     this.verBtnEl.classList.toggle('active', this.changelogOpen);
+  }
+
+  private closeConfirmDialog(): void {
+    this.confirmOpen = false;
+    this.confirmMaskEl.classList.remove('open');
+    this.confirmMaskEl.innerHTML = '';
+  }
+
+  /** 液体容器丢弃入口：优先调用 GTIdle 原生 fluidDiscardDialog（浮在 3D 上方），不可用时退回内置二次确认弹窗 */
+  private openFluidDiscard(fluidId: string, containerId: string): void {
+    if (this.bridge.fluidDiscardDialog) {
+      // 原版 fluidDiscardDialog 内部读取 ui.invDim，先同步为当前 3D 维度防止跨维丢错
+      this.bridge.ui.invDim = this.currentDim;
+      this.bridge.ui.dim = this.currentDim;
+      this.bridge.Game.setDimension?.(this.currentDim);
+      this.openNativeDialog(() => this.bridge.fluidDiscardDialog!(fluidId, containerId));
+      return;
+    }
+    const c = this.bridge.Game.storageEntity?.(containerId) as { fluids?: Record<string, number> } | null;
+    const avail = c?.fluids?.[fluidId] ?? 0;
+    if (!(avail > 0)) { this.toast('该储罐中没有该流体', 'info'); return; }
+    const name = this.itemLabel(fluidId);
+    this.confirmOpen = true;
+    this.confirmMaskEl.innerHTML = `
+      <div class="gt3d-confirm-box">
+        <h3>确认丢弃 ${this.esc(name)}</h3>
+        <p>仅丢弃储罐 <b>#${this.esc(containerId.slice(1))}</b> 内的流体（当前 <b>${Math.floor(avail)} mB</b>）。此操作不可撤销。</p>
+        <div class="gt3d-confirm-qty">
+          <input type="number" class="gt3d-num-input" id="gt3d-cf-qty" min="1" max="${Math.floor(avail)}" step="1" value="${Math.floor(avail)}" />
+          <button type="button" class="gt3d-btn" id="gt3d-cf-all">全部</button>
+        </div>
+        <div class="gt3d-confirm-acts">
+          <button type="button" class="gt3d-btn" id="gt3d-cf-cancel">取消</button>
+          <button type="button" class="gt3d-btn danger" id="gt3d-cf-ok">确认丢弃</button>
+        </div>
+      </div>
+    `;
+    this.confirmMaskEl.classList.add('open');
+    let useAll = true;
+    const qtyInp = this.confirmMaskEl.querySelector('#gt3d-cf-qty') as HTMLInputElement;
+    qtyInp.addEventListener('input', () => { useAll = false; });
+    qtyInp.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Escape') this.closeConfirmDialog(); });
+    this.confirmMaskEl.querySelector('#gt3d-cf-all')!.addEventListener('click', () => { useAll = true; qtyInp.value = String(Math.floor(avail)); });
+    this.confirmMaskEl.querySelector('#gt3d-cf-cancel')!.addEventListener('click', () => this.closeConfirmDialog());
+    this.confirmMaskEl.querySelector('#gt3d-cf-ok')!.addEventListener('click', () => {
+      const amt: number | 'all' = useAll ? 'all' : Number(qtyInp.value);
+      const res = discardContainerFluid(this.bridge, this.currentDim, containerId, fluidId, amt);
+      this.closeConfirmDialog();
+      if (!res.ok) { this.toast(res.msg ?? '丢弃流体失败', 'err'); return; }
+      this.syncLiveState();
+      this.refreshAllNodeWindows(true);
+      this.refreshInspector(true);
+      this.toast(`已丢弃 ${name}`, 'ok');
+    });
+  }
+
+  /** 物品拖入垃圾桶后的二次确认弹窗（支持确认/调整丢弃数量，防止误丢贵重物品或带液桶） */
+  private openItemDiscardConfirm(src: TransferSource, defaultCount: number): void {
+    const name = this.itemLabel(src.item);
+    const ent = src.entity ? this.bridge.Game.storageEntity?.(src.entity) : null;
+    const bucketContent = ent?.content as { id: string; n: number } | undefined;
+    const bucketNote = bucketContent && bucketContent.n > 0
+      ? `（桶内 <b>${Math.floor(bucketContent.n)} mB ${this.esc(this.itemLabel(bucketContent.id))}</b> 也会一并永久销毁）`
+      : '';
+    const maxN = Math.max(1, src.n);
+    const initN = Math.max(1, Math.min(maxN, defaultCount));
+    const canPickQty = !src.entity && maxN > 1;
+    this.confirmOpen = true;
+    this.confirmMaskEl.innerHTML = `
+      <div class="gt3d-confirm-box">
+        <h3>确认丢弃物品？</h3>
+        <p>即将永久丢弃 <b>${this.esc(name)}</b> × <b id="gt3d-cf-preview-n">${initN}</b>${bucketNote}。丢弃后无法找回。</p>
+        ${canPickQty ? `
+          <div class="gt3d-confirm-qty">
+            <input type="number" class="gt3d-num-input" id="gt3d-cf-qty" min="1" max="${maxN}" step="1" value="${initN}" />
+            <button type="button" class="gt3d-btn" id="gt3d-cf-half">半组</button>
+            <button type="button" class="gt3d-btn" id="gt3d-cf-all">整格(${maxN})</button>
+          </div>
+        ` : ''}
+        <div class="gt3d-confirm-acts">
+          <button type="button" class="gt3d-btn" id="gt3d-cf-cancel">取消</button>
+          <button type="button" class="gt3d-btn danger" id="gt3d-cf-ok">确认永久丢弃</button>
+        </div>
+      </div>
+    `;
+    this.confirmMaskEl.classList.add('open');
+    const qtyInp = this.confirmMaskEl.querySelector('#gt3d-cf-qty') as HTMLInputElement | null;
+    const previewN = this.confirmMaskEl.querySelector('#gt3d-cf-preview-n');
+    const syncPreview = () => {
+      if (qtyInp && previewN) {
+        const v = Math.max(1, Math.min(maxN, Math.floor(Number(qtyInp.value) || 1)));
+        previewN.textContent = String(v);
+      }
+    };
+    qtyInp?.addEventListener('input', syncPreview);
+    qtyInp?.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Escape') this.closeConfirmDialog(); });
+    this.confirmMaskEl.querySelector('#gt3d-cf-half')?.addEventListener('click', () => { if (qtyInp) { qtyInp.value = String(Math.ceil(maxN / 2)); syncPreview(); } });
+    this.confirmMaskEl.querySelector('#gt3d-cf-all')?.addEventListener('click', () => { if (qtyInp) { qtyInp.value = String(maxN); syncPreview(); } });
+    this.confirmMaskEl.querySelector('#gt3d-cf-cancel')!.addEventListener('click', () => this.closeConfirmDialog());
+    const okBtn = this.confirmMaskEl.querySelector('#gt3d-cf-ok') as HTMLButtonElement;
+    okBtn.addEventListener('click', () => {
+      const want = qtyInp ? Math.max(1, Math.min(maxN, Math.floor(Number(qtyInp.value) || 1))) : initN;
+      const res = discardTransferSource(this.bridge, this.currentDim, src, want);
+      this.closeConfirmDialog();
+      if (!res.ok) { this.toast(res.msg ?? '丢弃失败', 'err'); return; }
+      this.syncLiveState();
+      this.refreshBagPanel(true);
+      this.refreshAllNodeWindows(true);
+      this.refreshInspector(true);
+      this.toast(`已丢弃 ${name} × ${want}`, 'ok');
+    });
   }
 
   private renderChangelogBody(container: HTMLElement): void {
@@ -3100,8 +3242,9 @@ export class GtIdle3DWidget {
         const cap = (!isDevice && rawN && this.bridge.Game.fluidStorageInfo)
           ? this.bridge.Game.fluidStorageInfo(rawN).capacity
           : (defN.volume || 16000);
+        const isTankContainer = !isDevice && !!defN.volume;
         return `<div class="gt3d-sec"><h4>流体</h4>${fluidRows.map(([k, v], idx) =>
-          this.renderFluidBarHtml(m.id, k, v, cap, `gt3d-i-${m.id}-${idx}`, { compact: true }),
+          this.renderFluidBarHtml(m.id, k, v, cap, `gt3d-i-${m.id}-${idx}`, { compact: true, allowDiscard: isTankContainer }),
         ).join('')}</div>`;
       })()}
       <div class="gt3d-sec"><h4>连线（${wires.length}）</h4>

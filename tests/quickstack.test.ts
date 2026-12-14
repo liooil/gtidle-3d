@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { liveRenameNode, type GtIdleLiveBridge, type StorageCell } from '../src/userscript/bridge';
-import { quickStackBackpackToWorld, rankQuickStackTargets, transferToStorage } from '../src/userscript/transfer';
+import { discardContainerFluid, discardTransferSource, quickStackBackpackToWorld, rankQuickStackTargets, transferToStorage } from '../src/userscript/transfer';
 
 describe('快速归仓（Quick-Stack）算法', () => {
   it('按目标容器现有数量降序挑选最多者（并列按 id 稳定排序）', () => {
@@ -174,5 +174,43 @@ describe('快速归仓（Quick-Stack）算法', () => {
 
     // 超过 24 字符拒绝
     expect(liveRenameNode(bridge, 'd20', 'a'.repeat(25)).ok).toBe(false);
+  });
+
+  it('物品垃圾桶丢弃（整格与分堆）及液体容器丢弃（指定量与全部余液）', () => {
+    const bag: ({ item: string; n: number } | null)[] = [{ item: 'stone', n: 64 }, null];
+    const tank = { id: 'c2102', type: 'mod_IronTanks_goldTank_0', fluids: { sulfuricAcid: 48000 } };
+    const bridge = {
+      ui: { dim: 'garden1' },
+      ITEMS: { stone: { name: '圆石' }, sulfuricAcid: { name: '硫酸', fluid: true } },
+      Game: {
+        storageEntity: (id: string) => (id === 'c2102' ? tank : null),
+        splitStorageCell: (_owner: string, idx: number, n: number) => {
+          const c = bag[idx]!;
+          c.n -= n;
+          bag[1] = { item: c.item, n };
+          return 1;
+        },
+        discardStorageCell: (_owner: string, idx: number) => { bag[idx] = null; },
+        discard: (fid: string, n: number, _dim?: string, cid?: string | null) => {
+          if (cid === 'c2102') tank.fluids[fid as 'sulfuricAcid'] -= n;
+        },
+      },
+      attempt: (fn: () => unknown) => fn(),
+    } as unknown as GtIdleLiveBridge;
+
+    // 1) 丢弃半组 (32)
+    expect(discardTransferSource(bridge, 'garden1', { kind: 'storage', ownerId: 'inventory', index: 0, item: 'stone', n: 64 }, 32).ok).toBe(true);
+    expect(bag[0]).toEqual({ item: 'stone', n: 32 });
+    expect(bag[1]).toBeNull();
+
+    // 2) 丢弃剩余整格 (32)
+    expect(discardTransferSource(bridge, 'garden1', { kind: 'storage', ownerId: 'inventory', index: 0, item: 'stone', n: 32 }, 32).ok).toBe(true);
+    expect(bag[0]).toBeNull();
+
+    // 3) 储罐丢弃部分液体 (8000 mB) 再全部清空
+    expect(discardContainerFluid(bridge, 'garden1', 'c2102', 'sulfuricAcid', 8000).ok).toBe(true);
+    expect(tank.fluids.sulfuricAcid).toBe(40000);
+    expect(discardContainerFluid(bridge, 'garden1', 'c2102', 'sulfuricAcid', 'all').ok).toBe(true);
+    expect(tank.fluids.sulfuricAcid).toBe(0);
   });
 });

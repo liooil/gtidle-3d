@@ -85,6 +85,8 @@ export interface GtIdleLiveBridge {
     organizeStorage?: (id: string, mode: string, dim?: string) => unknown;
     splitStorageCell?: (id: string, index: number, n: number, dim?: string) => number;
     moveStorageCell?: (from: string, index: number, to: string, target: number | null, dim?: string) => unknown;
+    discardStorageCell?: (id: string, index: number, dim?: string) => unknown;
+    discard?: (id: string, n: number, dim?: string, containerId?: string | null, storageId?: string | null) => unknown;
     itemSlots?: (d: unknown) => { in: number; out: number };
     machineItemCells?: (d: unknown, side: 'in' | 'out') => ({ item: string; n: number } | null)[];
     machineFluidSlots?: (d: unknown) => {
@@ -174,6 +176,8 @@ export interface GtIdleLiveBridge {
   machineInputDialog?: (id: string) => void;
   filterDialog?: (id: string, key: string) => void;
   drawerUpgradeDialog?: (id: string) => void;
+  fluidDiscardDialog?: (fluidId: string, containerId: string) => void;
+  discardDialog?: (id: string, containerId?: string | null, storageId?: string | null) => void;
   itemImage?: (id: string) => string;
   __agentPatched?: boolean;
 }
@@ -236,6 +240,8 @@ export function probeGtIdleBridge(): GtIdleLiveBridge | null {
             machineInputDialog: typeof machineInputDialog === 'function' ? machineInputDialog : undefined,
             filterDialog: typeof filterDialog === 'function' ? filterDialog : undefined,
             drawerUpgradeDialog: typeof drawerUpgradeDialog === 'function' ? drawerUpgradeDialog : undefined,
+            fluidDiscardDialog: typeof fluidDiscardDialog === 'function' ? fluidDiscardDialog : undefined,
+            discardDialog: typeof discardDialog === 'function' ? discardDialog : undefined,
             itemImage: typeof itemImage === 'function' ? itemImage : undefined,
             assetURL: typeof assetURL === 'function' ? assetURL : (typeof nativeAssetURL === 'function' ? nativeAssetURL : undefined),
             storageDisplayCells: typeof storageDisplayCells === 'function' ? storageDisplayCells : undefined,

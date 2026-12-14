@@ -5,9 +5,17 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.11.0';
+export const PLUGIN_VERSION = '0.11.1';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.11.1',
+    date: '2026-12-14',
+    highlights: [
+      '液体容器（金储罐 / 玻璃储罐 / RC 蓄水器等）的双击悬浮窗体与右侧属性栏新增「丢弃<流体名>」按钮，直接复用原版流体丢弃二次确认弹窗（支持输入 mB 数量与「全部（含余液）」）',
+      '随身背包底部新增「🗑 拖到此处丢弃（二次确认）」垃圾桶区域，支持从背包/箱子/机器拖入整组、半组或单件物品，弹出可调整数量的二次确认框后再永久销毁',
+    ],
+  },
   {
     version: '0.11.0',
     date: '2026-12-14',

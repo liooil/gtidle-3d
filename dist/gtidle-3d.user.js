@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.11.0
+// @version      0.11.1
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -433,6 +433,8 @@
             machineInputDialog: typeof machineInputDialog === 'function' ? machineInputDialog : undefined,
             filterDialog: typeof filterDialog === 'function' ? filterDialog : undefined,
             drawerUpgradeDialog: typeof drawerUpgradeDialog === 'function' ? drawerUpgradeDialog : undefined,
+            fluidDiscardDialog: typeof fluidDiscardDialog === 'function' ? fluidDiscardDialog : undefined,
+            discardDialog: typeof discardDialog === 'function' ? discardDialog : undefined,
             itemImage: typeof itemImage === 'function' ? itemImage : undefined,
             assetURL: typeof assetURL === 'function' ? assetURL : (typeof nativeAssetURL === 'function' ? nativeAssetURL : undefined),
             storageDisplayCells: typeof storageDisplayCells === 'function' ? storageDisplayCells : undefined,
@@ -2988,8 +2990,16 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.11.0";
+  const PLUGIN_VERSION = "0.11.1";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.11.1",
+      date: "2026-12-14",
+      highlights: [
+        "液体容器（金储罐 / 玻璃储罐 / RC 蓄水器等）的双击悬浮窗体与右侧属性栏新增「丢弃<流体名>」按钮，直接复用原版流体丢弃二次确认弹窗（支持输入 mB 数量与「全部（含余液）」）",
+        "随身背包底部新增「🗑 拖到此处丢弃（二次确认）」垃圾桶区域，支持从背包/箱子/机器拖入整组、半组或单件物品，弹出可调整数量的二次确认框后再永久销毁"
+      ]
+    },
     {
       version: "0.11.0",
       date: "2026-12-14",
@@ -3974,6 +3984,75 @@ void main() {
     const low = q.toLowerCase();
     const base = (bridge.ITEMS[info.gtType]?.name || info.gtType).toLowerCase();
     return base.includes(low) || info.id.toLowerCase().includes(low) || info.gtType.toLowerCase().includes(low) || (info.customLabel || "").toLowerCase().includes(low);
+  }
+  function discardTransferSource(bridge, dim, src, count) {
+    const { Game } = bridge;
+    if (bridge.ui.dim !== dim) bridge.ui.dim = dim;
+    Game.setDimension?.(dim);
+    if (src.kind === "storage") {
+      const req = count !== void 0 ? Math.max(1, Math.min(src.n, Math.floor(count))) : src.n;
+      if (typeof Game.discardStorageCell !== "function") {
+        return { ok: false, msg: "当前 GTIdle 版本未暴露 discardStorageCell 接口" };
+      }
+      if (req >= src.n || src.entity) {
+        return runTx(bridge, dim, () => {
+          Game.discardStorageCell(src.ownerId, src.index, dim);
+        });
+      }
+      if (typeof Game.splitStorageCell === "function") {
+        return runTx(bridge, dim, () => {
+          let splitIdx = -1;
+          try {
+            splitIdx = Game.splitStorageCell(src.ownerId, src.index, req, dim);
+          } catch {
+            splitIdx = -1;
+          }
+          if (splitIdx >= 0) {
+            Game.discardStorageCell(src.ownerId, splitIdx, dim);
+          } else if (typeof Game.discard === "function") {
+            Game.discard(src.item, req, dim, null, src.ownerId);
+          } else {
+            throw new Error("容器暂无空格用于分堆丢弃，请直接丢弃整格");
+          }
+        });
+      }
+      if (typeof Game.discard === "function") {
+        return runTx(bridge, dim, () => {
+          Game.discard(src.item, req, dim, null, src.ownerId);
+        });
+      }
+      return { ok: false, msg: "当前 GTIdle 版本不支持部分丢弃" };
+    }
+    if (src.kind === "machine") {
+      const req = count !== void 0 ? Math.max(1, Math.min(src.n, Math.floor(count))) : src.n;
+      const node = Game.node(src.ownerId);
+      const side = src.side ?? "out";
+      const buf = node?.itemBuffer?.[side];
+      if (!buf || (buf[src.item] ?? 0) < req) {
+        return { ok: false, msg: "机器槽位中该物品数量不足" };
+      }
+      return runTx(bridge, dim, () => {
+        buf[src.item] = Math.max(0, (buf[src.item] ?? 0) - req);
+        if (buf[src.item] === 0) delete buf[src.item];
+      });
+    }
+    return { ok: false, msg: "无法丢弃该来源物品" };
+  }
+  function discardContainerFluid(bridge, dim, containerId, fluidId, amount) {
+    const { Game } = bridge;
+    if (typeof Game.discard !== "function") {
+      return { ok: false, msg: "当前 GTIdle 版本未暴露 Game.discard 接口" };
+    }
+    if (bridge.ui.dim !== dim) bridge.ui.dim = dim;
+    Game.setDimension?.(dim);
+    const c = Game.storageEntity?.(containerId);
+    const avail = c?.fluids?.[fluidId] ?? (c?.content?.id === fluidId ? c.content.n : 0);
+    if (!(avail > 0)) return { ok: false, msg: "该储罐中没有对应流体" };
+    const n = amount === "all" ? avail : Math.min(avail, Math.floor(amount));
+    if (!(n > 0)) return { ok: false, msg: "请输入大于 0 的丢弃数量" };
+    return runTx(bridge, dim, () => {
+      Game.discard(fluidId, n, dim, containerId);
+    });
   }
   const STORAGE_KEY = "gtidle3d.checklists.v1";
   function makeDefaultPlan(name = "默认清单") {
@@ -6207,6 +6286,64 @@ void main() {
   flex-direction: column;
   gap: 6px;
 }
+.gt3d-bag-trash {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 5px;
+  border: 1.5px dashed #7a3e42;
+  background: rgba(120, 34, 40, 0.14);
+  color: #e4a3a7;
+  font: 600 11.5px/1.2 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  transition: border-color 0.12s, background 0.12s, color 0.12s, transform 0.1s;
+}
+.gt3d-bag-trash.drop-over {
+  border-style: solid;
+  border-color: #ff6b6b;
+  background: rgba(210, 48, 56, 0.34);
+  color: #fff;
+  box-shadow: 0 0 0 2px rgba(255, 107, 107, 0.35);
+}
+.gt3d-fluid-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gt3d-fluid-discard-btn {
+  align-self: flex-start;
+  padding: 2px 8px;
+  font-size: 11px;
+}
+.gt3d-confirm-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 100025;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6, 9, 14, 0.65);
+  backdrop-filter: blur(2px);
+}
+.gt3d-confirm-mask.open { display: flex; }
+.gt3d-confirm-box {
+  width: min(380px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: #141a23;
+  color: #e2eaf6;
+  border: 1px solid #4a5a70;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.72);
+}
+.gt3d-confirm-box h3 { margin: 0; font-size: 14.5px; color: #fff; }
+.gt3d-confirm-box p { margin: 0; font-size: 12.5px; color: #b7c3d4; line-height: 1.5; }
+.gt3d-confirm-qty { display: flex; align-items: center; gap: 6px; }
+.gt3d-confirm-qty input { flex: 1; }
+.gt3d-confirm-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px; }
 
 /* ── 拖拽物品跟随浮标 ── */
 .gt3d-drag-ghost {
@@ -7003,6 +7140,11 @@ html[data-ui-theme="ae"] .gt3d-chk-drop, html[data-ui-theme="ae"] .gt3d-chk-pick
 html[data-ui-theme="ae"] .gt3d-chk-drop-row { color: #1c2235; }
 html[data-ui-theme="ae"] .gt3d-chk-drop-row:hover { background: #aeb6cc; }
 html[data-ui-theme="ae"] .gt3d-add-chk-btn { border-radius: 0; background: #bbcbd6; border-color: #007d97; color: #054d5f; }
+html[data-ui-theme="ae"] .gt3d-bag-trash { border-radius: 0; border-color: #9e4b56; background: #ccb3b8; color: #611520; }
+html[data-ui-theme="ae"] .gt3d-bag-trash.drop-over { border-color: #b3261e; background: #d98d96; color: #36070d; }
+html[data-ui-theme="ae"] .gt3d-confirm-box { border-radius: 0; background: #c6c8d3; color: #1f263a; border: 2px solid #63677c; box-shadow: inset 2px 2px #eceef8, inset -2px -2px #7a7e95, 0 16px 36px rgba(0,0,0,0.48); }
+html[data-ui-theme="ae"] .gt3d-confirm-box h3 { color: #161d30; }
+html[data-ui-theme="ae"] .gt3d-confirm-box p { color: #3a4259; }
 html[data-ui-theme="endfield"] .gt3d-chk { border-radius: 0; background: #ffffff; color: #161616; border: 2px solid #161616; box-shadow: 6px 6px 0 rgba(22,22,22,0.24); }
 html[data-ui-theme="endfield"] .gt3d-chk-head { background: #161616; color: #ededed; border-bottom: 2px solid #fffa00; }
 html[data-ui-theme="endfield"] .gt3d-chk-head strong { color: #ffffff; }
@@ -7024,6 +7166,11 @@ html[data-ui-theme="endfield"] .gt3d-chk-pick-head { background: #161616; color:
 html[data-ui-theme="endfield"] .gt3d-chk-drop-row { color: #161616; }
 html[data-ui-theme="endfield"] .gt3d-chk-drop-row:hover { background: #fffa00; }
 html[data-ui-theme="endfield"] .gt3d-add-chk-btn { border-radius: 0; background: #161616; border-color: #161616; color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-bag-trash { border-radius: 0; border-color: #b3261e; background: #fff0ef; color: #b3261e; }
+html[data-ui-theme="endfield"] .gt3d-bag-trash.drop-over { background: #b3261e; color: #ffffff; }
+html[data-ui-theme="endfield"] .gt3d-confirm-box { border-radius: 0; background: #ffffff; color: #161616; border: 2px solid #161616; box-shadow: 6px 6px 0 rgba(22,22,22,0.28); }
+html[data-ui-theme="endfield"] .gt3d-confirm-box h3 { color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
 `;
   const MIN_ZOOM = 0.2;
   const MAX_ZOOM = 2.5;
@@ -7109,6 +7256,7 @@ html[data-ui-theme="endfield"] .gt3d-add-chk-btn { border-radius: 0; background:
     diagBadgeEl;
     diagBodyEl;
     changelogMaskEl;
+    confirmMaskEl;
     verBtnEl;
     badgeEl;
     labelsEl;
@@ -7134,6 +7282,7 @@ html[data-ui-theme="endfield"] .gt3d-add-chk-btn { border-radius: 0; background:
     bagOpen = false;
     diagOpen = false;
     changelogOpen = false;
+    confirmOpen = false;
     diagTab = "issues";
     minimapCollapsed = false;
     showNames = true;
@@ -7291,6 +7440,7 @@ html[data-ui-theme="endfield"] .gt3d-add-chk-btn { border-radius: 0; background:
               <span class="gt3d-search-badge" id="gt3d-bag-search-cnt"></span>
             </div>
             <div class="gt3d-cell-grid" id="gt3d-bag-grid" data-gt3d-drop-storage="inventory"></div>
+            <div class="gt3d-bag-trash" id="gt3d-bag-trash" data-gt3d-drop-trash="1" title="将背包、箱子或机器中的物品拖到此处丢弃（需二次确认）">🗑 拖到此处丢弃（二次确认）</div>
             <div class="gt3d-hint" style="margin:0">左拖整组 · 右拖半组 · Alt/中键拖1个 · 可与多个机器/箱子窗体互拖</div>
           </div>
         </aside>
@@ -7307,6 +7457,7 @@ html[data-ui-theme="endfield"] .gt3d-add-chk-btn { border-radius: 0; background:
             <div class="gt3d-cl-body" id="gt3d-cl-body"></div>
           </div>
         </div>
+        <div class="gt3d-confirm-mask" id="gt3d-confirm-mask" role="dialog" aria-modal="true" aria-label="二次确认"></div>
       </main>
 
       <aside class="gt3d-right" id="gt3d-inspector">
@@ -7364,6 +7515,7 @@ html[data-ui-theme="endfield"] .gt3d-add-chk-btn { border-radius: 0; background:
       this.diagBodyEl = shell.querySelector("#gt3d-diag-body");
       this.verBtnEl = shell.querySelector("#gt3d-btn-ver");
       this.changelogMaskEl = shell.querySelector("#gt3d-cl-mask");
+      this.confirmMaskEl = shell.querySelector("#gt3d-confirm-mask");
       this.renderChangelogBody(shell.querySelector("#gt3d-cl-body"));
       this.badgeEl = shell.querySelector("#gt3d-badge");
       this.labelsEl = shell.querySelector("#gt3d-labels");
@@ -7391,6 +7543,9 @@ html[data-ui-theme="endfield"] .gt3d-add-chk-btn { border-radius: 0; background:
       this.rootEl.querySelector("#gt3d-cl-close").addEventListener("click", () => this.toggleChangelog(false));
       this.changelogMaskEl.addEventListener("pointerdown", (e) => {
         if (e.target === this.changelogMaskEl) this.toggleChangelog(false);
+      });
+      this.confirmMaskEl.addEventListener("pointerdown", (e) => {
+        if (e.target === this.confirmMaskEl) this.closeConfirmDialog();
       });
       this.bagBtnEl.addEventListener("click", () => this.toggleBag());
       this.chkTopBtnEl.addEventListener("click", () => this.checklist.toggle());
@@ -7581,7 +7736,9 @@ html[data-ui-theme="endfield"] .gt3d-add-chk-btn { border-radius: 0; background:
           this.needsRebuild = true;
           this.toast(this.renderer.mezzanine ? "夹层透视：开（查看地下 3 层管网）" : "夹层透视：关", "info");
         } else if (e.key === "Escape") {
-          if (this.checklist.open) {
+          if (this.confirmOpen) {
+            this.closeConfirmDialog();
+          } else if (this.checklist.open) {
             this.checklist.toggle(false);
           } else if (this.changelogOpen) {
             this.toggleChangelog(false);
@@ -7683,6 +7840,7 @@ html[data-ui-theme="endfield"] .gt3d-add-chk-btn { border-radius: 0; background:
     }
     close(preserveWindows = false) {
       if (this.changelogOpen) this.toggleChangelog(false);
+      if (this.confirmOpen) this.closeConfirmDialog();
       if (!preserveWindows) this.closeAllNodeWindows();
       this.open = false;
       this.rootEl.classList.remove("open");
@@ -8752,11 +8910,15 @@ html[data-ui-theme="endfield"] .gt3d-add-chk-btn { border-radius: 0; background:
       const cls = opts?.compact ? "gt3d-fluid-row compact" : "gt3d-fluid-row";
       const nameText = fluidId ? this.itemLabel(fluidId) : opts?.emptyLabel ?? "空流体槽";
       const qtyText = capacity > 0 ? `${Math.round(amount)} / ${Math.round(capacity)} mB` : `${Math.round(amount)} mB`;
-      return `<div class="${cls}" data-gt3d-drop-fluid="${this.esc(nodeId)}" data-gt3d-fluid-id="${this.esc(fluidId)}"${slotAttr}>
+      const row = `<div class="${cls}" data-gt3d-drop-fluid="${this.esc(nodeId)}" data-gt3d-fluid-id="${this.esc(fluidId)}"${slotAttr}>
       ${fluidId && pct > 0 ? `<i class="gt3d-fluid-fill" style="${fillStyle}">${tex}</i>` : ""}
       <span>${this.esc(nameText)}</span>
       <span>${qtyText}</span>
     </div>`;
+      if (opts?.allowDiscard && fluidId && amount > 0) {
+        return `<div class="gt3d-fluid-wrap">${row}<button type="button" class="gt3d-btn danger gt3d-fluid-discard-btn" data-gt3d-discard-fluid="${this.esc(fluidId)}" data-gt3d-discard-cid="${this.esc(nodeId)}">丢弃${this.esc(nameText)}</button></div>`;
+      }
+      return row;
     }
     renderStorageCellsHtml(storageId) {
       const rows = getDisplayCells(this.bridge, storageId, this.currentDim);
@@ -8878,6 +9040,14 @@ html[data-ui-theme="endfield"] .gt3d-add-chk-btn { border-radius: 0; background:
         this.hideItemTooltip();
       });
       this.rootEl.addEventListener("click", (e) => {
+        const fDiscBtn = e.target?.closest("[data-gt3d-discard-fluid]");
+        if (fDiscBtn) {
+          e.stopPropagation();
+          const fid = fDiscBtn.dataset.gt3dDiscardFluid;
+          const cid = fDiscBtn.dataset.gt3dDiscardCid;
+          this.openFluidDiscard(fid, cid);
+          return;
+        }
         const rEl = e.target?.closest(".gt3d-ritem");
         if (!rEl) return;
         const itemId = rEl.dataset.gt3dRitem;
@@ -8989,13 +9159,13 @@ html[data-ui-theme="endfield"] .gt3d-add-chk-btn { border-radius: 0; background:
         d.hoverDropEl = null;
         d.hoverNodeId = null;
         const under = document.elementFromPoint(e.clientX, e.clientY);
-        const dropTarget = under?.closest(".gt3d-cell,[data-gt3d-drop-fluid],[data-gt3d-drop-storage]");
+        const dropTarget = under?.closest("[data-gt3d-drop-trash],.gt3d-cell,[data-gt3d-drop-fluid],[data-gt3d-drop-storage]");
         const hintEl = d.ghostEl.querySelector("#gt3d-ghost-hint");
         if (dropTarget) {
           dropTarget.classList.add("drop-over");
           d.hoverDropEl = dropTarget;
           d.ghostEl.classList.add("target-ok");
-          if (hintEl) hintEl.textContent = "→ 放入此格";
+          if (hintEl) hintEl.textContent = dropTarget.hasAttribute("data-gt3d-drop-trash") ? "→ 松手确认丢弃" : "→ 放入此格";
         } else if (under === this.canvasEl && this.renderer && this.scene) {
           const hit = this.renderer.pickMachine(this.scene.state, e.clientX, e.clientY, (m) => this.resolveVisual(m));
           if (hit) {
@@ -9024,9 +9194,14 @@ html[data-ui-theme="endfield"] .gt3d-add-chk-btn { border-radius: 0; background:
         d.ghostEl?.remove();
         if (!d.active || !this.open) return;
         const under = document.elementFromPoint(e.clientX, e.clientY);
+        const trashTarget = under?.closest("[data-gt3d-drop-trash]");
         const cellTarget = under?.closest(".gt3d-cell");
         const fluidTarget = under?.closest("[data-gt3d-drop-fluid]");
         const storageArea = under?.closest("[data-gt3d-drop-storage]");
+        if (trashTarget) {
+          this.openItemDiscardConfirm(d.src, d.count);
+          return;
+        }
         let res = null;
         if (cellTarget) {
           const tk = cellTarget.dataset.gt3dCellKind;
@@ -9367,7 +9542,7 @@ html[data-ui-theme="endfield"] .gt3d-add-chk-btn { border-radius: 0; background:
         } else if (fluidRows.length || isTank) {
           fSec.style.display = "";
           fEl.innerHTML = fluidRows.length ? fluidRows.map(
-            ([k, v], idx) => this.renderFluidBarHtml(id, k, v, tankCap, `gt3d-w-${id}-${idx}`)
+            ([k, v], idx) => this.renderFluidBarHtml(id, k, v, tankCap, `gt3d-w-${id}-${idx}`, { allowDiscard: isTank })
           ).join("") : this.renderFluidBarHtml(id, "", 0, tankCap, `gt3d-w-${id}-empty`, { emptyLabel: "空储罐（拖入桶/单元倒入）" });
         } else {
           fSec.style.display = "none";
@@ -9421,6 +9596,141 @@ html[data-ui-theme="endfield"] .gt3d-add-chk-btn { border-radius: 0; background:
       this.changelogOpen = force !== void 0 ? force : !this.changelogOpen;
       this.changelogMaskEl.classList.toggle("open", this.changelogOpen);
       this.verBtnEl.classList.toggle("active", this.changelogOpen);
+    }
+    closeConfirmDialog() {
+      this.confirmOpen = false;
+      this.confirmMaskEl.classList.remove("open");
+      this.confirmMaskEl.innerHTML = "";
+    }
+    /** 液体容器丢弃入口：优先调用 GTIdle 原生 fluidDiscardDialog（浮在 3D 上方），不可用时退回内置二次确认弹窗 */
+    openFluidDiscard(fluidId, containerId) {
+      if (this.bridge.fluidDiscardDialog) {
+        this.bridge.ui.invDim = this.currentDim;
+        this.bridge.ui.dim = this.currentDim;
+        this.bridge.Game.setDimension?.(this.currentDim);
+        this.openNativeDialog(() => this.bridge.fluidDiscardDialog(fluidId, containerId));
+        return;
+      }
+      const c = this.bridge.Game.storageEntity?.(containerId);
+      const avail = c?.fluids?.[fluidId] ?? 0;
+      if (!(avail > 0)) {
+        this.toast("该储罐中没有该流体", "info");
+        return;
+      }
+      const name = this.itemLabel(fluidId);
+      this.confirmOpen = true;
+      this.confirmMaskEl.innerHTML = `
+      <div class="gt3d-confirm-box">
+        <h3>确认丢弃 ${this.esc(name)}</h3>
+        <p>仅丢弃储罐 <b>#${this.esc(containerId.slice(1))}</b> 内的流体（当前 <b>${Math.floor(avail)} mB</b>）。此操作不可撤销。</p>
+        <div class="gt3d-confirm-qty">
+          <input type="number" class="gt3d-num-input" id="gt3d-cf-qty" min="1" max="${Math.floor(avail)}" step="1" value="${Math.floor(avail)}" />
+          <button type="button" class="gt3d-btn" id="gt3d-cf-all">全部</button>
+        </div>
+        <div class="gt3d-confirm-acts">
+          <button type="button" class="gt3d-btn" id="gt3d-cf-cancel">取消</button>
+          <button type="button" class="gt3d-btn danger" id="gt3d-cf-ok">确认丢弃</button>
+        </div>
+      </div>
+    `;
+      this.confirmMaskEl.classList.add("open");
+      let useAll = true;
+      const qtyInp = this.confirmMaskEl.querySelector("#gt3d-cf-qty");
+      qtyInp.addEventListener("input", () => {
+        useAll = false;
+      });
+      qtyInp.addEventListener("keydown", (ev) => {
+        ev.stopPropagation();
+        if (ev.key === "Escape") this.closeConfirmDialog();
+      });
+      this.confirmMaskEl.querySelector("#gt3d-cf-all").addEventListener("click", () => {
+        useAll = true;
+        qtyInp.value = String(Math.floor(avail));
+      });
+      this.confirmMaskEl.querySelector("#gt3d-cf-cancel").addEventListener("click", () => this.closeConfirmDialog());
+      this.confirmMaskEl.querySelector("#gt3d-cf-ok").addEventListener("click", () => {
+        const amt = useAll ? "all" : Number(qtyInp.value);
+        const res = discardContainerFluid(this.bridge, this.currentDim, containerId, fluidId, amt);
+        this.closeConfirmDialog();
+        if (!res.ok) {
+          this.toast(res.msg ?? "丢弃流体失败", "err");
+          return;
+        }
+        this.syncLiveState();
+        this.refreshAllNodeWindows(true);
+        this.refreshInspector(true);
+        this.toast(`已丢弃 ${name}`, "ok");
+      });
+    }
+    /** 物品拖入垃圾桶后的二次确认弹窗（支持确认/调整丢弃数量，防止误丢贵重物品或带液桶） */
+    openItemDiscardConfirm(src, defaultCount) {
+      const name = this.itemLabel(src.item);
+      const ent = src.entity ? this.bridge.Game.storageEntity?.(src.entity) : null;
+      const bucketContent = ent?.content;
+      const bucketNote = bucketContent && bucketContent.n > 0 ? `（桶内 <b>${Math.floor(bucketContent.n)} mB ${this.esc(this.itemLabel(bucketContent.id))}</b> 也会一并永久销毁）` : "";
+      const maxN = Math.max(1, src.n);
+      const initN = Math.max(1, Math.min(maxN, defaultCount));
+      const canPickQty = !src.entity && maxN > 1;
+      this.confirmOpen = true;
+      this.confirmMaskEl.innerHTML = `
+      <div class="gt3d-confirm-box">
+        <h3>确认丢弃物品？</h3>
+        <p>即将永久丢弃 <b>${this.esc(name)}</b> × <b id="gt3d-cf-preview-n">${initN}</b>${bucketNote}。丢弃后无法找回。</p>
+        ${canPickQty ? `
+          <div class="gt3d-confirm-qty">
+            <input type="number" class="gt3d-num-input" id="gt3d-cf-qty" min="1" max="${maxN}" step="1" value="${initN}" />
+            <button type="button" class="gt3d-btn" id="gt3d-cf-half">半组</button>
+            <button type="button" class="gt3d-btn" id="gt3d-cf-all">整格(${maxN})</button>
+          </div>
+        ` : ""}
+        <div class="gt3d-confirm-acts">
+          <button type="button" class="gt3d-btn" id="gt3d-cf-cancel">取消</button>
+          <button type="button" class="gt3d-btn danger" id="gt3d-cf-ok">确认永久丢弃</button>
+        </div>
+      </div>
+    `;
+      this.confirmMaskEl.classList.add("open");
+      const qtyInp = this.confirmMaskEl.querySelector("#gt3d-cf-qty");
+      const previewN = this.confirmMaskEl.querySelector("#gt3d-cf-preview-n");
+      const syncPreview = () => {
+        if (qtyInp && previewN) {
+          const v = Math.max(1, Math.min(maxN, Math.floor(Number(qtyInp.value) || 1)));
+          previewN.textContent = String(v);
+        }
+      };
+      qtyInp?.addEventListener("input", syncPreview);
+      qtyInp?.addEventListener("keydown", (ev) => {
+        ev.stopPropagation();
+        if (ev.key === "Escape") this.closeConfirmDialog();
+      });
+      this.confirmMaskEl.querySelector("#gt3d-cf-half")?.addEventListener("click", () => {
+        if (qtyInp) {
+          qtyInp.value = String(Math.ceil(maxN / 2));
+          syncPreview();
+        }
+      });
+      this.confirmMaskEl.querySelector("#gt3d-cf-all")?.addEventListener("click", () => {
+        if (qtyInp) {
+          qtyInp.value = String(maxN);
+          syncPreview();
+        }
+      });
+      this.confirmMaskEl.querySelector("#gt3d-cf-cancel").addEventListener("click", () => this.closeConfirmDialog());
+      const okBtn = this.confirmMaskEl.querySelector("#gt3d-cf-ok");
+      okBtn.addEventListener("click", () => {
+        const want = qtyInp ? Math.max(1, Math.min(maxN, Math.floor(Number(qtyInp.value) || 1))) : initN;
+        const res = discardTransferSource(this.bridge, this.currentDim, src, want);
+        this.closeConfirmDialog();
+        if (!res.ok) {
+          this.toast(res.msg ?? "丢弃失败", "err");
+          return;
+        }
+        this.syncLiveState();
+        this.refreshBagPanel(true);
+        this.refreshAllNodeWindows(true);
+        this.refreshInspector(true);
+        this.toast(`已丢弃 ${name} × ${want}`, "ok");
+      });
     }
     renderChangelogBody(container) {
       container.innerHTML = PLUGIN_CHANGELOG.map((entry, idx) => `
@@ -9847,8 +10157,9 @@ html[data-ui-theme="endfield"] .gt3d-add-chk-btn { border-radius: 0; background:
         }
         if (!fluidRows.length) return "";
         const cap = !isDevice && rawN && this.bridge.Game.fluidStorageInfo ? this.bridge.Game.fluidStorageInfo(rawN).capacity : defN.volume || 16e3;
+        const isTankContainer = !isDevice && !!defN.volume;
         return `<div class="gt3d-sec"><h4>流体</h4>${fluidRows.map(
-          ([k, v], idx) => this.renderFluidBarHtml(m.id, k, v, cap, `gt3d-i-${m.id}-${idx}`, { compact: true })
+          ([k, v], idx) => this.renderFluidBarHtml(m.id, k, v, cap, `gt3d-i-${m.id}-${idx}`, { compact: true, allowDiscard: isTankContainer })
         ).join("")}</div>`;
       })()}
       <div class="gt3d-sec"><h4>连线（${wires.length}）</h4>

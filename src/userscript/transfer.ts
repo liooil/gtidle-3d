@@ -541,3 +541,89 @@ export function matchesNodeQuery(
     (info.customLabel || '').toLowerCase().includes(low)
   );
 }
+
+/** 丢弃背包或容器中的整格或部分数量物品（严格走 GTIdle 原生 discardStorageCell / splitStorageCell / discard，自动存档） */
+export function discardTransferSource(
+  bridge: GtIdleLiveBridge,
+  dim: string,
+  src: TransferSource,
+  count?: number,
+): TransferResult {
+  const { Game } = bridge;
+  if (bridge.ui.dim !== dim) bridge.ui.dim = dim;
+  Game.setDimension?.(dim);
+  if (src.kind === 'storage') {
+    const req = count !== undefined ? Math.max(1, Math.min(src.n, Math.floor(count))) : src.n;
+    if (typeof Game.discardStorageCell !== 'function') {
+      return { ok: false, msg: '当前 GTIdle 版本未暴露 discardStorageCell 接口' };
+    }
+    if (req >= src.n || src.entity) {
+      return runTx(bridge, dim, () => {
+        Game.discardStorageCell!(src.ownerId, src.index, dim);
+      });
+    }
+    // 部分数量丢弃：优先通过 splitStorageCell 原子分出新格再丢弃，若空间不足无法拆分则回退 Game.discard
+    if (typeof Game.splitStorageCell === 'function') {
+      return runTx(bridge, dim, () => {
+        let splitIdx = -1;
+        try {
+          splitIdx = Game.splitStorageCell!(src.ownerId, src.index, req, dim);
+        } catch {
+          splitIdx = -1;
+        }
+        if (splitIdx >= 0) {
+          Game.discardStorageCell!(src.ownerId, splitIdx, dim);
+        } else if (typeof Game.discard === 'function') {
+          Game.discard(src.item, req, dim, null, src.ownerId);
+        } else {
+          throw new Error('容器暂无空格用于分堆丢弃，请直接丢弃整格');
+        }
+      });
+    }
+    if (typeof Game.discard === 'function') {
+      return runTx(bridge, dim, () => {
+        Game.discard!(src.item, req, dim, null, src.ownerId);
+      });
+    }
+    return { ok: false, msg: '当前 GTIdle 版本不支持部分丢弃' };
+  }
+  // 来自机器输入/输出格的拖拽丢弃：直接扣减对应机器缓冲并保存（与原版校验兼容）
+  if (src.kind === 'machine') {
+    const req = count !== undefined ? Math.max(1, Math.min(src.n, Math.floor(count))) : src.n;
+    const node = Game.node(src.ownerId) as { itemBuffer?: { in?: Record<string, number>; out?: Record<string, number> } } | null;
+    const side = src.side ?? 'out';
+    const buf = node?.itemBuffer?.[side];
+    if (!buf || (buf[src.item] ?? 0) < req) {
+      return { ok: false, msg: '机器槽位中该物品数量不足' };
+    }
+    return runTx(bridge, dim, () => {
+      buf[src.item] = Math.max(0, (buf[src.item] ?? 0) - req);
+      if (buf[src.item] === 0) delete buf[src.item];
+    });
+  }
+  return { ok: false, msg: '无法丢弃该来源物品' };
+}
+
+/** 丢弃流体容器中的指定流体（走原版 Game.discard，all=true 时连同不足 1 mB 的余液一并清空） */
+export function discardContainerFluid(
+  bridge: GtIdleLiveBridge,
+  dim: string,
+  containerId: string,
+  fluidId: string,
+  amount: number | 'all',
+): TransferResult {
+  const { Game } = bridge;
+  if (typeof Game.discard !== 'function') {
+    return { ok: false, msg: '当前 GTIdle 版本未暴露 Game.discard 接口' };
+  }
+  if (bridge.ui.dim !== dim) bridge.ui.dim = dim;
+  Game.setDimension?.(dim);
+  const c = Game.storageEntity?.(containerId) as { fluids?: Record<string, number>; content?: { id: string; n: number } } | null;
+  const avail = c?.fluids?.[fluidId] ?? (c?.content?.id === fluidId ? c.content.n : 0);
+  if (!(avail > 0)) return { ok: false, msg: '该储罐中没有对应流体' };
+  const n = amount === 'all' ? avail : Math.min(avail, Math.floor(amount));
+  if (!(n > 0)) return { ok: false, msg: '请输入大于 0 的丢弃数量' };
+  return runTx(bridge, dim, () => {
+    Game.discard!(fluidId, n, dim, containerId);
+  });
+}
