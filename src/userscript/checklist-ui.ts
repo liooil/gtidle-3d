@@ -330,7 +330,7 @@ export class CraftingChecklistUI {
     this.addDropEl.innerHTML = ids.length
       ? ids.map(id => {
           const cands = getCandidateRecipes(this.bridge, id).length;
-          return `<button type="button" class="gt3d-chk-drop-row" data-add-item="${esc(id)}">
+          return `<button type="button" class="gt3d-chk-drop-row" data-add-item="${esc(id)}" data-gt3d-item="${esc(id)}" data-recipe-item="${esc(id)}">
             ${this.itemIcon(id)}
             <span class="nm">${esc(this.itemLabel(id))}</span>
             <span class="sub">${cands ? `${cands} 配方` : '原料'}</span>
@@ -450,7 +450,7 @@ export class CraftingChecklistUI {
 
     const targetsHtml = solved.targets.map(t => {
       const unit = this.bridge.ITEMS[t.itemId]?.fluid ? ' mB' : '';
-      return `<div class="gt3d-chk-target ${t.done ? 'done' : ''}">
+      return `<div class="gt3d-chk-target ${t.done ? 'done' : ''}" data-gt3d-item="${esc(t.itemId)}" data-recipe-item="${esc(t.itemId)}">
         ${this.itemIcon(t.itemId)}
         <span class="nm" title="${esc(this.itemLabel(t.itemId))}">${esc(this.itemLabel(t.itemId))}</span>
         <span class="own">已有 ${formatCount(t.owned)}${unit}</span>
@@ -473,7 +473,7 @@ export class CraftingChecklistUI {
 
     const bypHtml = solved.byproducts.length
       ? `<div class="gt3d-chk-sec"><div class="gt3d-chk-sec-h"><span>副产物（${solved.byproducts.length}）</span></div>
-          <div class="gt3d-chk-byp">${solved.byproducts.map(b => `<span class="gt3d-chk-byp-pill">${this.itemIcon(b.itemId)}${esc(this.itemLabel(b.itemId))} × ${formatCount(b.qty)}${b.isFluid ? ' mB' : ''}</span>`).join('')}</div>
+          <div class="gt3d-chk-byp">${solved.byproducts.map(b => `<span class="gt3d-chk-byp-pill" data-gt3d-item="${esc(b.itemId)}" data-recipe-item="${esc(b.itemId)}">${this.itemIcon(b.itemId)}${esc(this.itemLabel(b.itemId))} × ${formatCount(b.qty)}${b.isFluid ? ' mB' : ''}</span>`).join('')}</div>
         </div>`
       : '';
 
@@ -531,7 +531,7 @@ export class CraftingChecklistUI {
     const stateCls = m.missing > 0 ? 'miss' : 'ok';
     const hasBox = m.stockNodeIds.length > 0;
     const machTag = m.machineOwned > 0 ? ` <span class="gt3d-mach-tag" title="其中 ${formatCount(m.machineOwned)}${unit} 位于本维度机器内部缓存">含机缓</span>` : '';
-    return `<div class="gt3d-chk-mat ${stateCls}" data-gt3d-item="${esc(m.itemId)}">
+    return `<div class="gt3d-chk-mat ${stateCls}" data-gt3d-item="${esc(m.itemId)}" data-recipe-item="${esc(m.itemId)}">
       <div class="gt3d-chk-mat-top" data-find-item="${esc(m.itemId)}" title="${esc(label)}${m.machineOwned > 0 ? `（含机器缓存 ${formatCount(m.machineOwned)}${unit}）` : ''}${hasBox ? ` · 点击高亮本维度 ${m.stockNodeIds.length} 处库存位置` : ''}">
         ${this.itemIcon(m.itemId)}
         <div class="gt3d-chk-mat-info">
@@ -562,7 +562,7 @@ export class CraftingChecklistUI {
     const feedOpen = this.expandedStepFeeds.has(s.recipeId);
     const circuitPill = s.recipe.circuit !== undefined ? `<span class="gt3d-recipe-pill">电路 ${s.recipe.circuit}</span>` : '';
     const heatPill = s.recipe.heat ? `<span class="gt3d-recipe-pill">${s.recipe.heat}K</span>` : '';
-    return `<div class="gt3d-chk-step st-${s.status}" data-step-rid="${esc(s.recipeId)}" data-gt3d-item="${esc(s.itemId)}">
+    return `<div class="gt3d-chk-step st-${s.status}" data-step-rid="${esc(s.recipeId)}" data-gt3d-item="${esc(s.itemId)}" data-recipe-item="${esc(s.itemId)}">
       <div class="gt3d-chk-step-main">
         <input type="checkbox" data-step-check="${esc(s.recipeId)}" ${s.manualChecked ? 'checked' : ''} title="手动标记此步完成" />
         ${this.itemIcon(s.itemId)}
@@ -595,7 +595,7 @@ export class CraftingChecklistUI {
       ${feedOpen ? `<div class="gt3d-chk-feed">${s.inputs.map(inp => {
         const ok = inp.owned >= inp.needed;
         const u = inp.isFluid ? ' mB' : '';
-        return `<button type="button" class="gt3d-chk-feed-pill ${ok ? 'ok' : 'miss'}" data-find-item="${esc(inp.itemId)}" title="点击高亮含该原料的箱子/机器">
+        return `<button type="button" class="gt3d-chk-feed-pill ${ok ? 'ok' : 'miss'}" data-find-item="${esc(inp.itemId)}" data-gt3d-item="${esc(inp.itemId)}" data-recipe-item="${esc(inp.itemId)}" title="点击高亮含该原料的箱子/机器 · R/U 查配方">
           ${this.itemIcon(inp.itemId)}
           <span>${esc(this.itemLabel(inp.itemId))}</span>
           <b>${formatCount(inp.owned)}/${formatCount(inp.needed)}${u}</b>
@@ -756,9 +756,9 @@ export class CraftingChecklistUI {
           ${r.seconds ? `<span class="gt3d-recipe-pill">${r.seconds}s</span>` : ''}
         </div>
         <div class="flow">
-          ${ins.slice(0, 6).map(([k, v]) => `<span class="p-chip">${this.itemIcon(k)}<span>${formatCount(v)}</span></span>`).join('')}
+          ${ins.slice(0, 6).map(([k, v]) => `<span class="p-chip" data-gt3d-item="${esc(k)}" data-recipe-item="${esc(k)}" title="${esc(this.itemLabel(k))} · R/U 查配方">${this.itemIcon(k)}<span>${formatCount(v)}</span></span>`).join('')}
           <span class="gt3d-recipe-arrow">→</span>
-          ${outs.slice(0, 3).map(([k, v]) => `<span class="p-chip">${this.itemIcon(k)}<span>${formatCount(v)}</span></span>`).join('')}
+          ${outs.slice(0, 3).map(([k, v]) => `<span class="p-chip" data-gt3d-item="${esc(k)}" data-recipe-item="${esc(k)}" title="${esc(this.itemLabel(k))} · R/U 查配方">${this.itemIcon(k)}<span>${formatCount(v)}</span></span>`).join('')}
         </div>
       </button>`;
     };
@@ -818,10 +818,10 @@ export class CraftingChecklistUI {
       const fluidChips = fluids.length
         ? fluids.slice(0, 4).map(f => {
             const hit = reqFluids.has(f.fluidId);
-            return `<span class="gt3d-mfluid-pill ${hit ? 'hit' : ''}">${this.itemIcon(f.fluidId)}<span>${esc(this.itemLabel(f.fluidId))}</span><b>${formatCount(Math.round(f.n))} mB</b></span>`;
+            return `<span class="gt3d-mfluid-pill ${hit ? 'hit' : ''}" data-gt3d-item="${esc(f.fluidId)}" data-recipe-item="${esc(f.fluidId)}" title="${esc(this.itemLabel(f.fluidId))} · R/U 查配方">${this.itemIcon(f.fluidId)}<span>${esc(this.itemLabel(f.fluidId))}</span><b>${formatCount(Math.round(f.n))} mB</b></span>`;
           }).join('')
         : '<span class="sub">内部无流体</span>';
-      return `<div class="gt3d-chk-pick-row ${matchedFluid ? 'active' : ''}" data-mchoose-id="${esc(id)}" data-mchoose-rid="${esc(recipeId)}" data-mchoose-act="${action}" data-mchoose-n="${batches}">
+      return `<div class="gt3d-chk-pick-row ${matchedFluid ? 'active' : ''}" data-gt3d-item="${esc(dev.type)}" data-recipe-item="${esc(dev.type)}" data-mchoose-id="${esc(id)}" data-mchoose-rid="${esc(recipeId)}" data-mchoose-act="${action}" data-mchoose-n="${batches}">
         <div class="meta">
           ${this.itemIcon(dev.type)}
           <b>${esc(title)}</b>

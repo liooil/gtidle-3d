@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.11.4
+// @version      0.11.5
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -2990,8 +2990,15 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.11.4";
+  const PLUGIN_VERSION = "0.11.5";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.11.5",
+      date: "2026-12-14",
+      highlights: [
+        "合成清单全区域接入 NEI 快捷键（R 查合成配方 / U 查材料用途）：覆盖目标行、原料总览、工序项、喂料清单、副产物、搜索下拉、换配方浮层与多机流体标签，在 2D 任意页面与 3D 视图下均全局生效"
+      ]
+    },
     {
       version: "0.11.4",
       date: "2026-12-14",
@@ -4402,7 +4409,7 @@ void main() {
       }
       this.addDropEl.innerHTML = ids.length ? ids.map((id) => {
         const cands = getCandidateRecipes(this.bridge, id).length;
-        return `<button type="button" class="gt3d-chk-drop-row" data-add-item="${esc(id)}">
+        return `<button type="button" class="gt3d-chk-drop-row" data-add-item="${esc(id)}" data-gt3d-item="${esc(id)}" data-recipe-item="${esc(id)}">
             ${this.itemIcon(id)}
             <span class="nm">${esc(this.itemLabel(id))}</span>
             <span class="sub">${cands ? `${cands} 配方` : "原料"}</span>
@@ -4518,7 +4525,7 @@ void main() {
       }
       const targetsHtml = solved.targets.map((t) => {
         const unit = this.bridge.ITEMS[t.itemId]?.fluid ? " mB" : "";
-        return `<div class="gt3d-chk-target ${t.done ? "done" : ""}">
+        return `<div class="gt3d-chk-target ${t.done ? "done" : ""}" data-gt3d-item="${esc(t.itemId)}" data-recipe-item="${esc(t.itemId)}">
         ${this.itemIcon(t.itemId)}
         <span class="nm" title="${esc(this.itemLabel(t.itemId))}">${esc(this.itemLabel(t.itemId))}</span>
         <span class="own">已有 ${formatCount(t.owned)}${unit}</span>
@@ -4533,7 +4540,7 @@ void main() {
       const matsHtml = visibleMats.length ? `<div class="gt3d-chk-mat-grid">${visibleMats.map((m) => this.renderMaterialChip(m)).join("")}</div>` : '<div class="gt3d-hint">目标已全部拥有，无需额外原料！</div>';
       const stepsHtml = solved.steps.length ? solved.steps.map((s) => this.renderStepRow(s)).join("") : '<div class="gt3d-hint">当前库存已满足全部目标（关闭「扣库存」可查看完整理论步骤）。</div>';
       const bypHtml = solved.byproducts.length ? `<div class="gt3d-chk-sec"><div class="gt3d-chk-sec-h"><span>副产物（${solved.byproducts.length}）</span></div>
-          <div class="gt3d-chk-byp">${solved.byproducts.map((b) => `<span class="gt3d-chk-byp-pill">${this.itemIcon(b.itemId)}${esc(this.itemLabel(b.itemId))} × ${formatCount(b.qty)}${b.isFluid ? " mB" : ""}</span>`).join("")}</div>
+          <div class="gt3d-chk-byp">${solved.byproducts.map((b) => `<span class="gt3d-chk-byp-pill" data-gt3d-item="${esc(b.itemId)}" data-recipe-item="${esc(b.itemId)}">${this.itemIcon(b.itemId)}${esc(this.itemLabel(b.itemId))} × ${formatCount(b.qty)}${b.isFluid ? " mB" : ""}</span>`).join("")}</div>
         </div>` : "";
       const readyCount = solved.counts.readyManualSteps;
       this.bodyEl.innerHTML = `
@@ -4583,7 +4590,7 @@ void main() {
       const stateCls = m.missing > 0 ? "miss" : "ok";
       const hasBox = m.stockNodeIds.length > 0;
       const machTag = m.machineOwned > 0 ? ` <span class="gt3d-mach-tag" title="其中 ${formatCount(m.machineOwned)}${unit} 位于本维度机器内部缓存">含机缓</span>` : "";
-      return `<div class="gt3d-chk-mat ${stateCls}" data-gt3d-item="${esc(m.itemId)}">
+      return `<div class="gt3d-chk-mat ${stateCls}" data-gt3d-item="${esc(m.itemId)}" data-recipe-item="${esc(m.itemId)}">
       <div class="gt3d-chk-mat-top" data-find-item="${esc(m.itemId)}" title="${esc(label)}${m.machineOwned > 0 ? `（含机器缓存 ${formatCount(m.machineOwned)}${unit}）` : ""}${hasBox ? ` · 点击高亮本维度 ${m.stockNodeIds.length} 处库存位置` : ""}">
         ${this.itemIcon(m.itemId)}
         <div class="gt3d-chk-mat-info">
@@ -4605,7 +4612,7 @@ void main() {
       const feedOpen = this.expandedStepFeeds.has(s.recipeId);
       const circuitPill = s.recipe.circuit !== void 0 ? `<span class="gt3d-recipe-pill">电路 ${s.recipe.circuit}</span>` : "";
       const heatPill = s.recipe.heat ? `<span class="gt3d-recipe-pill">${s.recipe.heat}K</span>` : "";
-      return `<div class="gt3d-chk-step st-${s.status}" data-step-rid="${esc(s.recipeId)}" data-gt3d-item="${esc(s.itemId)}">
+      return `<div class="gt3d-chk-step st-${s.status}" data-step-rid="${esc(s.recipeId)}" data-gt3d-item="${esc(s.itemId)}" data-recipe-item="${esc(s.itemId)}">
       <div class="gt3d-chk-step-main">
         <input type="checkbox" data-step-check="${esc(s.recipeId)}" ${s.manualChecked ? "checked" : ""} title="手动标记此步完成" />
         ${this.itemIcon(s.itemId)}
@@ -4632,7 +4639,7 @@ void main() {
       ${feedOpen ? `<div class="gt3d-chk-feed">${s.inputs.map((inp) => {
         const ok = inp.owned >= inp.needed;
         const u = inp.isFluid ? " mB" : "";
-        return `<button type="button" class="gt3d-chk-feed-pill ${ok ? "ok" : "miss"}" data-find-item="${esc(inp.itemId)}" title="点击高亮含该原料的箱子/机器">
+        return `<button type="button" class="gt3d-chk-feed-pill ${ok ? "ok" : "miss"}" data-find-item="${esc(inp.itemId)}" data-gt3d-item="${esc(inp.itemId)}" data-recipe-item="${esc(inp.itemId)}" title="点击高亮含该原料的箱子/机器 · R/U 查配方">
           ${this.itemIcon(inp.itemId)}
           <span>${esc(this.itemLabel(inp.itemId))}</span>
           <b>${formatCount(inp.owned)}/${formatCount(inp.needed)}${u}</b>
@@ -4789,9 +4796,9 @@ void main() {
           ${r.seconds ? `<span class="gt3d-recipe-pill">${r.seconds}s</span>` : ""}
         </div>
         <div class="flow">
-          ${ins.slice(0, 6).map(([k, v]) => `<span class="p-chip">${this.itemIcon(k)}<span>${formatCount(v)}</span></span>`).join("")}
+          ${ins.slice(0, 6).map(([k, v]) => `<span class="p-chip" data-gt3d-item="${esc(k)}" data-recipe-item="${esc(k)}" title="${esc(this.itemLabel(k))} · R/U 查配方">${this.itemIcon(k)}<span>${formatCount(v)}</span></span>`).join("")}
           <span class="gt3d-recipe-arrow">→</span>
-          ${outs.slice(0, 3).map(([k, v]) => `<span class="p-chip">${this.itemIcon(k)}<span>${formatCount(v)}</span></span>`).join("")}
+          ${outs.slice(0, 3).map(([k, v]) => `<span class="p-chip" data-gt3d-item="${esc(k)}" data-recipe-item="${esc(k)}" title="${esc(this.itemLabel(k))} · R/U 查配方">${this.itemIcon(k)}<span>${formatCount(v)}</span></span>`).join("")}
         </div>
       </button>`;
       };
@@ -4843,9 +4850,9 @@ void main() {
         const orderCnt = (dev.queue?.length ?? 0) + (dev.order ? 1 : 0);
         const fluidChips = fluids.length ? fluids.slice(0, 4).map((f) => {
           const hit = reqFluids.has(f.fluidId);
-          return `<span class="gt3d-mfluid-pill ${hit ? "hit" : ""}">${this.itemIcon(f.fluidId)}<span>${esc(this.itemLabel(f.fluidId))}</span><b>${formatCount(Math.round(f.n))} mB</b></span>`;
+          return `<span class="gt3d-mfluid-pill ${hit ? "hit" : ""}" data-gt3d-item="${esc(f.fluidId)}" data-recipe-item="${esc(f.fluidId)}" title="${esc(this.itemLabel(f.fluidId))} · R/U 查配方">${this.itemIcon(f.fluidId)}<span>${esc(this.itemLabel(f.fluidId))}</span><b>${formatCount(Math.round(f.n))} mB</b></span>`;
         }).join("") : '<span class="sub">内部无流体</span>';
-        return `<div class="gt3d-chk-pick-row ${matchedFluid ? "active" : ""}" data-mchoose-id="${esc(id)}" data-mchoose-rid="${esc(recipeId)}" data-mchoose-act="${action}" data-mchoose-n="${batches}">
+        return `<div class="gt3d-chk-pick-row ${matchedFluid ? "active" : ""}" data-gt3d-item="${esc(dev.type)}" data-recipe-item="${esc(dev.type)}" data-mchoose-id="${esc(id)}" data-mchoose-rid="${esc(recipeId)}" data-mchoose-act="${action}" data-mchoose-n="${batches}">
         <div class="meta">
           ${this.itemIcon(dev.type)}
           <b>${esc(title)}</b>
@@ -7950,6 +7957,20 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
             return;
           }
         }
+        if (!this.open && this.checklist.open && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.key === "r" || e.key === "R" || e.key === "u" || e.key === "U")) {
+          if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement)) {
+            const under = this.pointerPos ? document.elementFromPoint(this.pointerPos.x, this.pointerPos.y) : null;
+            if (under?.closest("#gt3d-checklist")) {
+              const id = this.resolveItemAtPointer();
+              if (id && this.bridge.selectCatalogItem) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                this.bridge.selectCatalogItem(id, e.key === "r" || e.key === "R" ? "makes" : "uses");
+                return;
+              }
+            }
+          }
+        }
         if (!this.open && e.key === "Escape" && this.checklist.open) {
           this.checklist.toggle(false);
           return;
@@ -8116,9 +8137,9 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       const { x, y } = this.pointerPos;
       const under = document.elementFromPoint(x, y);
       if (!under) return null;
-      const itemEl = under.closest("[data-gt3d-item],[data-gt3d-ritem]");
+      const itemEl = under.closest("[data-gt3d-item],[data-gt3d-ritem],[data-recipe-item]");
       if (itemEl) {
-        const id = itemEl.dataset.gt3dItem || itemEl.dataset.gt3dRitem;
+        const id = itemEl.dataset.gt3dItem || itemEl.dataset.gt3dRitem || itemEl.dataset.recipeItem;
         if (id && this.bridge.ITEMS[id]) return id;
       }
       const fluidEl = under.closest("[data-gt3d-fluid-id]");
@@ -9263,6 +9284,9 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
           this.refreshInspector(true);
         }
       };
+      window.addEventListener("pointermove", (e) => {
+        this.pointerPos = { x: e.clientX, y: e.clientY };
+      }, { capture: true, passive: true });
       this.rootEl.addEventListener("pointermove", (e) => {
         this.pointerPos = { x: e.clientX, y: e.clientY };
         if (this.itemDrag?.active) {

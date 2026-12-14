@@ -616,6 +616,21 @@ export class GtIdle3DWidget {
           return;
         }
       }
+      // 2D 视图下悬停全局合成清单内的任意物品/流体/机器时，同样支持 NEI R/U 查配方（覆盖所有原版标签页，不仅限 craft/inventory/factory）
+      if (!this.open && this.checklist.open && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.key === 'r' || e.key === 'R' || e.key === 'u' || e.key === 'U')) {
+        if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement)) {
+          const under = this.pointerPos ? (document.elementFromPoint(this.pointerPos.x, this.pointerPos.y) as HTMLElement | null) : null;
+          if (under?.closest('#gt3d-checklist')) {
+            const id = this.resolveItemAtPointer();
+            if (id && this.bridge.selectCatalogItem) {
+              e.preventDefault();
+              e.stopImmediatePropagation();
+              this.bridge.selectCatalogItem(id, (e.key === 'r' || e.key === 'R') ? 'makes' : 'uses');
+              return;
+            }
+          }
+        }
+      }
       if (!this.open && e.key === 'Escape' && this.checklist.open) {
         this.checklist.toggle(false);
         return;
@@ -793,9 +808,9 @@ export class GtIdle3DWidget {
     if (!under) return null;
 
     // 1. DOM 物品格 / 配方图标
-    const itemEl = under.closest('[data-gt3d-item],[data-gt3d-ritem]') as HTMLElement | null;
+    const itemEl = under.closest('[data-gt3d-item],[data-gt3d-ritem],[data-recipe-item]') as HTMLElement | null;
     if (itemEl) {
-      const id = itemEl.dataset.gt3dItem || itemEl.dataset.gt3dRitem;
+      const id = itemEl.dataset.gt3dItem || itemEl.dataset.gt3dRitem || itemEl.dataset.recipeItem;
       if (id && this.bridge.ITEMS[id]) return id;
     }
     // 2. 流体槽
@@ -2069,6 +2084,9 @@ export class GtIdle3DWidget {
     };
 
     // 跟踪指针位置（供 R/U 快捷键即时解析）+ 0 延迟增强悬浮提示
+    window.addEventListener('pointermove', e => {
+      this.pointerPos = { x: e.clientX, y: e.clientY };
+    }, { capture: true, passive: true });
     this.rootEl.addEventListener('pointermove', e => {
       this.pointerPos = { x: e.clientX, y: e.clientY };
       if (this.itemDrag?.active) { this.hideItemTooltip(); return; }

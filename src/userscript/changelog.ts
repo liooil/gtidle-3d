@@ -5,9 +5,16 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.11.4';
+export const PLUGIN_VERSION = '0.11.5';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.11.5',
+    date: '2026-12-14',
+    highlights: [
+      '合成清单全区域接入 NEI 快捷键（R 查合成配方 / U 查材料用途）：覆盖目标行、原料总览、工序项、喂料清单、副产物、搜索下拉、换配方浮层与多机流体标签，在 2D 任意页面与 3D 视图下均全局生效',
+    ],
+  },
   {
     version: '0.11.4',
     date: '2026-12-14',
