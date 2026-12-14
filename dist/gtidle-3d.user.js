@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.10.4
+// @version      0.11.0
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -442,6 +442,7 @@
             fluidSurfaceTexture: typeof fluidSurfaceTexture === 'function' ? fluidSurfaceTexture : undefined,
             Search: typeof Search !== 'undefined' ? Search : undefined,
             Catalog: typeof Catalog !== 'undefined' ? Catalog : undefined,
+            openCatalogOrder: typeof openCatalogOrder === 'function' ? openCatalogOrder : undefined,
             __agentPatched: true,
           });
         }
@@ -2987,8 +2988,17 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.10.4";
+  const PLUGIN_VERSION = "0.11.0";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.11.0",
+      date: "2026-12-14",
+      highlights: [
+        "新增全局 AE2 风格「手工合成清单（Checklist）」悬浮窗（2D 原版页与 3D 视图全程可用，快捷键 Shift+C / 右下角「✓ 合成清单」/ 3D 顶栏入口）",
+        "优先沿用原版收藏配方（bookmarks.recipes）自动展开多目标合成树，支持「扣库存」开关、原地切换任意配方路线、将已自动化中间品「视为底层原料」、多份命名计划持久化与迷你悬浮模式",
+        "自底向上拓扑排序工序：手工步骤支持原地一键「手搓此步」与「一键手搓就绪步骤」；机器步骤支持一键「定位机器（3D 飞跃 / 2D 居中）」、打开原版下单窗、展开「喂料清单」并点击原料高亮含料箱子；原版 2D「制造-配方」卡片右上角自动注入「+ 清单」快捷按钮"
+      ]
+    },
     {
       version: "0.10.4",
       date: "2026-12-14",
@@ -3181,6 +3191,426 @@ void main() {
       ]
     }
   ];
+  function isManualCraftRecipe(bridge, r) {
+    if (!r) return false;
+    if (typeof bridge.Game.isAutoCraftRecipe === "function") {
+      return !!bridge.Game.isAutoCraftRecipe(r);
+    }
+    return !r.buildingOnly && !r.machine && !r.eu && !r.steam && !r.fuelTicks && !r.cauldronCraft && !r.structure && !["rocket", "launchPad"].includes(r.out);
+  }
+  function recipeOutputsMap(r) {
+    if (r.outputs && Object.keys(r.outputs).length > 0) return r.outputs;
+    return r.out ? { [r.out]: r.n || 1 } : {};
+  }
+  function recipeInputsMap(r, manual) {
+    return (manual ? r.input : r.catalogInput || r.input) ?? {};
+  }
+  function recipeToolsMap(r) {
+    const out = {};
+    if (r.tool) out[r.tool] = (out[r.tool] ?? 0) + (r.wear || 1);
+    for (const [k, v] of Object.entries(r.tools ?? {})) {
+      if (v > 0) out[k] = (out[k] ?? 0) + v;
+    }
+    return out;
+  }
+  function getCandidateRecipes(bridge, itemId) {
+    const normId = bridge.Catalog?.itemId ? bridge.Catalog.itemId(itemId) : itemId;
+    let rows = [];
+    if (bridge.Catalog?.recipes) {
+      rows = [...bridge.Catalog.recipes(normId, "makes")];
+    } else {
+      const all = bridge.RECIPES ?? Object.values(bridge.RECIPE_BY_ID ?? {});
+      rows = all.filter((r) => {
+        const outs = recipeOutputsMap(r);
+        return (outs[normId] ?? 0) > 0;
+      });
+    }
+    const strict = !!bridge.Game.state.settings?.strict;
+    return rows.filter((r) => {
+      if (!r || r.blocked || r.buildingOnly) return false;
+      if (strict && r.audited === false) return false;
+      const outs = recipeOutputsMap(r);
+      return (outs[normId] ?? 0) > 0;
+    });
+  }
+  function getBookmarkedRecipeIds(bridge) {
+    const bm = bridge.Game.state.bookmarks?.recipes ?? [];
+    return bm.map((id) => bridge.Catalog?.recipeId ? bridge.Catalog.recipeId(id) : id);
+  }
+  function readLiveStock(bridge, dim, itemId, qtyReader) {
+    const def = bridge.ITEMS[itemId];
+    if (!def) return 0;
+    if (def.tool) {
+      if (qtyReader) return Math.max(0, qtyReader.wear(itemId) || 0);
+      const tools = bridge.Game.state.tools;
+      return Math.max(0, tools?.[itemId] ?? 0);
+    }
+    if (qtyReader) return Math.max(0, qtyReader.owned(itemId) || 0);
+    if (typeof bridge.Game.count === "function") {
+      try {
+        return Math.max(0, bridge.Game.count(itemId, dim) || 0);
+      } catch {
+      }
+    }
+    const st = bridge.Game.state;
+    let total = def.fluid ? st.fluids?.[itemId] ?? 0 : st.inventory?.[itemId] ?? 0;
+    for (const c of bridge.Game.state.containers) {
+      if (!c.deployed || c.dim !== dim) continue;
+      if (def.fluid) total += c.fluids?.[itemId] ?? 0;
+      else total += c.inventory?.[itemId] ?? 0;
+    }
+    return Math.max(0, total);
+  }
+  function findStockNodeIds(bridge, dim, itemId) {
+    const isFluid = !!bridge.ITEMS[itemId]?.fluid;
+    const hits = [];
+    for (const c of bridge.Game.state.containers) {
+      if (!c.deployed || c.dim !== dim) continue;
+      const n = isFluid ? c.fluids?.[itemId] ?? 0 : c.inventory?.[itemId] ?? 0;
+      if (n > 0) hits.push({ id: c.id, n });
+    }
+    for (const d of bridge.Game.state.devices) {
+      if (!d.deployed || d.dim !== dim) continue;
+      const n = isFluid ? (d.buffer?.[itemId] ?? 0) + (d.fluids?.[itemId] ?? 0) : (d.itemBuffer?.out?.[itemId] ?? 0) + (d.itemBuffer?.in?.[itemId] ?? 0);
+      if (n > 0) hits.push({ id: d.id, n });
+    }
+    hits.sort((a, b) => b.n - a.n);
+    return hits.map((x) => x.id);
+  }
+  function findDeployedMachinesForRecipe(bridge, dim, r) {
+    if (!r.machine || r.structure) return [];
+    let types;
+    if (typeof bridge.Game.recipeMachineTypes === "function") {
+      types = new Set(bridge.Game.recipeMachineTypes(r));
+    } else {
+      types = /* @__PURE__ */ new Set([r.machine]);
+    }
+    const scored = [];
+    for (const d of bridge.Game.state.devices) {
+      if (!d.deployed || d.dim !== dim || !types.has(d.type)) continue;
+      const curRec = d.active?.recipe ?? d.lastRecipe;
+      const score = curRec === r.id ? 3 : !d.active && !d.paused ? 2 : !d.paused ? 1 : 0;
+      scored.push({ id: d.id, score });
+    }
+    scored.sort((a, b) => b.score - a.score);
+    return scored.map((x) => x.id);
+  }
+  function pickRecipeForItem(bridge, itemId, plan, bookmarkIds, explicitRecipeId) {
+    const candidates = getCandidateRecipes(bridge, itemId);
+    if (!candidates.length) return { recipe: null, candidates };
+    const byId = new Map(candidates.map((r) => [r.id, r]));
+    const normRid = (id) => id && bridge.Catalog?.recipeId ? bridge.Catalog.recipeId(id) : id;
+    const forcedId = normRid(explicitRecipeId || plan.recipeOverrides[itemId]);
+    if (forcedId && byId.has(forcedId)) {
+      return { recipe: byId.get(forcedId), candidates };
+    }
+    if (!explicitRecipeId && plan.stopItems.includes(itemId)) {
+      return { recipe: null, candidates };
+    }
+    for (const bmId of bookmarkIds) {
+      const hit = byId.get(bmId);
+      if (hit) return { recipe: hit, candidates };
+    }
+    if (explicitRecipeId === "") {
+      return { recipe: candidates[0], candidates };
+    }
+    if (candidates.length === 1 && isManualCraftRecipe(bridge, candidates[0])) {
+      return { recipe: candidates[0], candidates };
+    }
+    return { recipe: null, candidates };
+  }
+  function solveCraftingChecklist(bridge, plan, dim) {
+    const qtyReader = typeof bridge.Game.craftQuantityReader === "function" ? bridge.Game.craftQuantityReader(dim) : null;
+    const bookmarkIds = getBookmarkedRecipeIds(bridge);
+    const stopSet = new Set(plan.stopItems);
+    const checkedSet = new Set(plan.checkedSteps);
+    const realStockCache = /* @__PURE__ */ new Map();
+    const realStockOf = (id) => {
+      let v = realStockCache.get(id);
+      if (v === void 0) {
+        v = readLiveStock(bridge, dim, id, qtyReader);
+        realStockCache.set(id, v);
+      }
+      return v;
+    };
+    const virtualStock = /* @__PURE__ */ new Map();
+    const getVirtual = (id) => {
+      let v = virtualStock.get(id);
+      if (v === void 0) {
+        v = plan.deductStock ? realStockOf(id) : 0;
+        virtualStock.set(id, v);
+      }
+      return v;
+    };
+    const addVirtual = (id, delta) => {
+      virtualStock.set(id, getVirtual(id) + delta);
+    };
+    const rawNeeded = /* @__PURE__ */ new Map();
+    const stepAcc = /* @__PURE__ */ new Map();
+    const stepOrder = [];
+    const byproductsMap = /* @__PURE__ */ new Map();
+    let ops = 0;
+    const MAX_OPS = 600;
+    const recordRaw = (id, amount, opts) => {
+      const prev = rawNeeded.get(id);
+      if (prev) {
+        prev.needed += amount;
+      } else {
+        rawNeeded.set(id, {
+          needed: amount,
+          isTool: !!opts?.isTool,
+          toolKind: opts?.toolKind,
+          candidates: opts?.candidates ?? getCandidateRecipes(bridge, id).length
+        });
+      }
+    };
+    const ensureTool = (kind, wear) => {
+      const choices = bridge.Catalog?.toolChoices ? bridge.Catalog.toolChoices(kind) : [kind];
+      const avail = choices.reduce((s, id) => s + realStockOf(id), 0);
+      const repId = choices[0] || kind;
+      const prev = rawNeeded.get(`tool:${kind}`);
+      if (prev) {
+        prev.needed += wear;
+      } else {
+        rawNeeded.set(`tool:${kind}`, {
+          needed: wear,
+          isTool: true,
+          toolKind: kind,
+          candidates: getCandidateRecipes(bridge, repId).length
+        });
+        realStockCache.set(`tool:${kind}`, avail);
+      }
+    };
+    const ensureItem = (itemId, amount, stack, explicitRecipeId) => {
+      if (amount <= 0 || ++ops > MAX_OPS) return 0;
+      const avail = getVirtual(itemId);
+      const take = Math.min(avail, amount);
+      if (take > 0) addVirtual(itemId, -take);
+      const shortage = amount - take;
+      if (shortage <= 1e-9) return 0;
+      const { recipe, candidates } = pickRecipeForItem(bridge, itemId, plan, bookmarkIds, explicitRecipeId);
+      if (!recipe || stack.includes(recipe.id)) {
+        recordRaw(itemId, shortage, { candidates: candidates.length });
+        return 0;
+      }
+      const manual = isManualCraftRecipe(bridge, recipe);
+      const outs = recipeOutputsMap(recipe);
+      const perBatch = outs[itemId] || recipe.n || 1;
+      const batches = Math.ceil(shortage / perBatch);
+      const nextStack = [...stack, recipe.id];
+      let maxChildDepth = -1;
+      const inputs = recipeInputsMap(recipe, manual);
+      for (const [inId, inAmt] of Object.entries(inputs)) {
+        if (!(inAmt > 0) || bridge.ITEMS[inId]?.tool) continue;
+        const d = ensureItem(inId, inAmt * batches, nextStack);
+        if (d > maxChildDepth) maxChildDepth = d;
+      }
+      for (const [tk, wear] of Object.entries(recipeToolsMap(recipe))) {
+        if (wear > 0) ensureTool(tk, wear * batches);
+      }
+      for (const [catId, catAmt] of Object.entries(recipe.catalysts ?? {})) {
+        if (!(catAmt > 0)) continue;
+        const cDef = bridge.ITEMS[catId];
+        if (cDef?.device || cDef?.container) continue;
+        if (realStockOf(catId) < catAmt) {
+          recordRaw(catId, catAmt - realStockOf(catId));
+        }
+      }
+      const myDepth = maxChildDepth + 1;
+      const existing = stepAcc.get(recipe.id);
+      if (existing) {
+        existing.batches += batches;
+        if (myDepth > existing.depth) existing.depth = myDepth;
+      } else {
+        stepAcc.set(recipe.id, { recipe, itemId, batches, depth: myDepth, altCount: candidates.length });
+        stepOrder.push(recipe.id);
+      }
+      for (const [outId, outAmt] of Object.entries(outs)) {
+        const produced = outAmt * batches;
+        if (outId === itemId) {
+          const surplus = produced - shortage;
+          if (surplus > 1e-9) addVirtual(outId, surplus);
+        } else {
+          addVirtual(outId, produced);
+          byproductsMap.set(outId, (byproductsMap.get(outId) ?? 0) + produced);
+        }
+      }
+      return myDepth;
+    };
+    const targetRows = [];
+    for (const t of plan.targets) {
+      if (!t.itemId || !(t.qty > 0)) continue;
+      const owned = realStockOf(t.itemId);
+      const beforeVirtual = getVirtual(t.itemId);
+      const remaining = plan.deductStock ? Math.max(0, t.qty - beforeVirtual) : t.qty;
+      const chosen = pickRecipeForItem(bridge, t.itemId, plan, bookmarkIds, t.recipeId ?? "");
+      targetRows.push({
+        itemId: t.itemId,
+        targetQty: t.qty,
+        owned,
+        remaining,
+        done: owned >= t.qty,
+        recipeId: chosen.recipe?.id
+      });
+      ensureItem(t.itemId, t.qty, [], t.recipeId ?? "");
+    }
+    const materials = [];
+    for (const [key, info] of rawNeeded.entries()) {
+      if (info.isTool && info.toolKind) {
+        const choices = bridge.Catalog?.toolChoices ? bridge.Catalog.toolChoices(info.toolKind) : [info.toolKind];
+        const repId = choices[0] || info.toolKind;
+        const owned = realStockCache.get(key) ?? 0;
+        const missing = Math.max(0, info.needed - owned);
+        materials.push({
+          itemId: repId,
+          isFluid: false,
+          isTool: true,
+          toolKind: info.toolKind,
+          needed: info.needed,
+          owned,
+          missing,
+          expandable: info.candidates > 0,
+          recipeCount: info.candidates,
+          stopped: false,
+          stockNodeIds: []
+        });
+      } else {
+        const def = bridge.ITEMS[key];
+        const owned = realStockOf(key);
+        const consumedFromStock = plan.deductStock ? Math.max(0, owned - getVirtual(key)) : 0;
+        const totalNeeded = plan.deductStock ? info.needed + consumedFromStock : info.needed;
+        const missing = plan.deductStock ? info.needed : Math.max(0, info.needed - owned);
+        materials.push({
+          itemId: key,
+          isFluid: !!def?.fluid,
+          isTool: false,
+          needed: Math.ceil(totalNeeded),
+          owned: Math.floor(owned),
+          missing: Math.ceil(missing),
+          expandable: info.candidates > 0,
+          recipeCount: info.candidates,
+          stopped: stopSet.has(key),
+          stockNodeIds: findStockNodeIds(bridge, dim, key)
+        });
+      }
+    }
+    const producedOrTarget = new Set([...stepAcc.values()].map((s) => s.itemId));
+    for (const t of plan.targets) producedOrTarget.add(t.itemId);
+    if (plan.deductStock) {
+      for (const [id, vLeft] of virtualStock.entries()) {
+        if (rawNeeded.has(id) || producedOrTarget.has(id)) continue;
+        const real = realStockOf(id);
+        const used = real - vLeft;
+        if (used <= 1e-6) continue;
+        const def = bridge.ITEMS[id];
+        const cands = getCandidateRecipes(bridge, id).length;
+        materials.push({
+          itemId: id,
+          isFluid: !!def?.fluid,
+          isTool: false,
+          needed: Math.ceil(used),
+          owned: Math.floor(real),
+          missing: 0,
+          expandable: cands > 0,
+          recipeCount: cands,
+          stopped: stopSet.has(id),
+          stockNodeIds: findStockNodeIds(bridge, dim, id)
+        });
+      }
+    }
+    materials.sort((a, b) => {
+      if (a.missing > 0 !== b.missing > 0) return a.missing > 0 ? -1 : 1;
+      return b.missing - a.missing || b.needed - a.needed;
+    });
+    const producerOf = /* @__PURE__ */ new Map();
+    for (const [rid, entry] of stepAcc.entries()) {
+      for (const outId of Object.keys(recipeOutputsMap(entry.recipe))) {
+        if (!producerOf.has(outId)) producerOf.set(outId, rid);
+      }
+    }
+    const memoDepth = /* @__PURE__ */ new Map();
+    const visiting = /* @__PURE__ */ new Set();
+    const calcTopoDepth = (rid) => {
+      const cached = memoDepth.get(rid);
+      if (cached !== void 0) return cached;
+      if (visiting.has(rid)) return 0;
+      visiting.add(rid);
+      const entry = stepAcc.get(rid);
+      const manual = isManualCraftRecipe(bridge, entry.recipe);
+      let maxParent = -1;
+      for (const [inId, amt] of Object.entries(recipeInputsMap(entry.recipe, manual))) {
+        if (!(amt > 0)) continue;
+        const prod = producerOf.get(inId);
+        if (prod && prod !== rid) {
+          const d = calcTopoDepth(prod);
+          if (d > maxParent) maxParent = d;
+        }
+      }
+      visiting.delete(rid);
+      const res = maxParent + 1;
+      memoDepth.set(rid, res);
+      entry.depth = res;
+      return res;
+    };
+    for (const rid of stepOrder) calcTopoDepth(rid);
+    const orderedIds = [...stepOrder].sort((a, b) => stepAcc.get(a).depth - stepAcc.get(b).depth);
+    const steps = orderedIds.map((rid) => {
+      const entry = stepAcc.get(rid);
+      const r = entry.recipe;
+      const manual = isManualCraftRecipe(bridge, r);
+      const outs = recipeOutputsMap(r);
+      const outQty = (outs[entry.itemId] || r.n || 1) * entry.batches;
+      const ownedOut = realStockOf(entry.itemId);
+      const rawIns = recipeInputsMap(r, manual);
+      const inputs = Object.entries(rawIns).filter(([k, v]) => v > 0 && !bridge.ITEMS[k]?.tool).map(([k, v]) => ({
+        itemId: k,
+        needed: v * entry.batches,
+        owned: realStockOf(k),
+        isFluid: !!bridge.ITEMS[k]?.fluid
+      }));
+      const inputsAllMet = inputs.every((inp) => inp.owned >= inp.needed);
+      const craftMax = manual && typeof bridge.Game.craftMax === "function" ? Math.max(0, bridge.Game.craftMax(r.id, dim) || 0) : manual && inputsAllMet ? entry.batches : 0;
+      const canCraftNow = manual && craftMax >= 1;
+      const manualChecked = checkedSet.has(r.id);
+      const status = manualChecked ? "done" : canCraftNow ? "ready" : !manual ? "machine" : "blocked";
+      const machineLabel = manual ? "工作台 / 手工" : typeof bridge.Game.recipeMachineLabel === "function" ? bridge.Game.recipeMachineLabel(r) : r.machine ? bridge.ITEMS[r.machine]?.name || r.machine : "设备加工";
+      return {
+        recipeId: r.id,
+        recipe: r,
+        itemId: entry.itemId,
+        batches: entry.batches,
+        outputQty: outQty,
+        ownedOutput: ownedOut,
+        status,
+        isManual: manual,
+        canCraftNow,
+        craftableBatches: Math.min(entry.batches, craftMax),
+        inputs,
+        machineLabel,
+        deployedMachineIds: manual ? [] : findDeployedMachinesForRecipe(bridge, dim, r),
+        altRecipeCount: entry.altCount,
+        depth: entry.depth,
+        manualChecked
+      };
+    });
+    const byproducts = [...byproductsMap.entries()].filter(([, n]) => n > 0).map(([id, qty]) => ({ itemId: id, qty, isFluid: !!bridge.ITEMS[id]?.fluid }));
+    const counts = {
+      totalSteps: steps.length,
+      doneSteps: steps.filter((s) => s.status === "done").length,
+      readyManualSteps: steps.filter((s) => s.status === "ready").length,
+      machineSteps: steps.filter((s) => s.status === "machine").length,
+      missingMaterials: materials.filter((m) => m.missing > 0).length
+    };
+    return {
+      dim,
+      deductStock: plan.deductStock,
+      targets: targetRows,
+      materials,
+      steps,
+      byproducts,
+      counts
+    };
+  }
   function getDisplayCells(bridge, storageId, dim) {
     if (bridge.storageDisplayCells) {
       try {
@@ -3544,6 +3974,691 @@ void main() {
     const low = q.toLowerCase();
     const base = (bridge.ITEMS[info.gtType]?.name || info.gtType).toLowerCase();
     return base.includes(low) || info.id.toLowerCase().includes(low) || info.gtType.toLowerCase().includes(low) || (info.customLabel || "").toLowerCase().includes(low);
+  }
+  const STORAGE_KEY = "gtidle3d.checklists.v1";
+  function makeDefaultPlan(name = "默认清单") {
+    return {
+      id: "pl_" + Math.random().toString(36).slice(2, 8),
+      name,
+      targets: [],
+      recipeOverrides: {},
+      stopItems: [],
+      checkedSteps: [],
+      deductStock: true
+    };
+  }
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  class CraftingChecklistUI {
+    constructor(bridge, host) {
+      this.bridge = bridge;
+      this.host = host;
+      this.store = this.loadStore();
+      this.rootEl = document.createElement("section");
+      this.rootEl.className = "gt3d-chk";
+      this.rootEl.id = "gt3d-checklist";
+      this.rootEl.innerHTML = this.buildShellHtml();
+      document.body.appendChild(this.rootEl);
+      this.bodyEl = this.rootEl.querySelector("#gt3d-chk-body");
+      this.planSelectEl = this.rootEl.querySelector("#gt3d-chk-plan-sel");
+      this.deductBtnEl = this.rootEl.querySelector("#gt3d-chk-deduct");
+      this.miniBtnEl = this.rootEl.querySelector("#gt3d-chk-mini");
+      this.addSearchEl = this.rootEl.querySelector("#gt3d-chk-search");
+      this.addQtyEl = this.rootEl.querySelector("#gt3d-chk-qty");
+      this.addDropEl = this.rootEl.querySelector("#gt3d-chk-drop");
+      this.pickerOverlayEl = this.rootEl.querySelector("#gt3d-chk-picker");
+      this.bindEvents();
+      this.syncPlanSelector();
+      this.install2DRecipeButtons();
+    }
+    store;
+    rootEl;
+    bodyEl;
+    planSelectEl;
+    deductBtnEl;
+    miniBtnEl;
+    addSearchEl;
+    addQtyEl;
+    addDropEl;
+    pickerOverlayEl;
+    drag = null;
+    refreshTimer = 0;
+    injectObserver = null;
+    lastRenderSig = "";
+    lastSolved = null;
+    expandedStepFeeds = /* @__PURE__ */ new Set();
+    open = false;
+    mini = false;
+    buildShellHtml() {
+      return `
+      <div class="gt3d-chk-head" id="gt3d-chk-head">
+        <strong>合成清单</strong>
+        <select class="gt3d-chk-sel" id="gt3d-chk-plan-sel" title="切换合成计划"></select>
+        <button type="button" class="gt3d-btn" id="gt3d-chk-new" title="新建一份合成计划" style="padding:2px 6px;font-size:11px">+</button>
+        <button type="button" class="gt3d-btn" id="gt3d-chk-ren" title="重命名当前计划" style="padding:2px 6px;font-size:11px">改名</button>
+        <button type="button" class="gt3d-btn danger" id="gt3d-chk-del" title="删除当前计划" style="padding:2px 6px;font-size:11px">删</button>
+        <span style="flex:1"></span>
+        <button type="button" class="gt3d-btn" id="gt3d-chk-deduct" title="开关是否扣除当前维度已有库存（关闭可查看完整总原料表）" style="padding:2px 7px;font-size:11px">扣库存</button>
+        <button type="button" class="gt3d-btn" id="gt3d-chk-mini" title="切换迷你悬浮清单模式" style="padding:2px 7px;font-size:11px">迷你</button>
+        <button type="button" class="gt3d-btn" id="gt3d-chk-close" style="padding:2px 7px;font-size:11px">×</button>
+      </div>
+      <div class="gt3d-chk-add" id="gt3d-chk-add">
+        <div class="gt3d-chk-search-box">
+          <input type="search" class="gt3d-search" id="gt3d-chk-search" placeholder="添加目标：搜物品 / 机器名 / 拼音首字母…" autocomplete="off" />
+          <div class="gt3d-chk-drop" id="gt3d-chk-drop"></div>
+        </div>
+        <input type="number" class="gt3d-num-input" id="gt3d-chk-qty" min="1" max="99999" value="1" title="目标数量" style="width:58px" />
+      </div>
+      <div class="gt3d-chk-body" id="gt3d-chk-body"></div>
+      <div class="gt3d-chk-picker" id="gt3d-chk-picker"></div>
+    `;
+    }
+    loadStore() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.plans) && parsed.plans.length > 0) {
+            for (const p of parsed.plans) {
+              p.targets ??= [];
+              p.recipeOverrides ??= {};
+              p.stopItems ??= [];
+              p.checkedSteps ??= [];
+              if (typeof p.deductStock !== "boolean") p.deductStock = true;
+            }
+            const activeOk = parsed.plans.some((p) => p.id === parsed.activeId);
+            return { activeId: activeOk ? parsed.activeId : parsed.plans[0].id, plans: parsed.plans };
+          }
+        }
+      } catch {
+      }
+      const def = makeDefaultPlan("默认清单");
+      return { activeId: def.id, plans: [def] };
+    }
+    saveStore() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.store));
+      } catch {
+      }
+    }
+    get activePlan() {
+      return this.store.plans.find((p) => p.id === this.store.activeId) ?? this.store.plans[0];
+    }
+    currentDim() {
+      return this.bridge.ui?.dim || "overworld";
+    }
+    itemLabel(id) {
+      return this.bridge.ITEMS[id]?.name || id;
+    }
+    itemIcon(id) {
+      return this.bridge.itemImage ? this.bridge.itemImage(id) : "";
+    }
+    toggle(force) {
+      this.open = force !== void 0 ? force : !this.open;
+      this.rootEl.classList.toggle("open", this.open);
+      if (this.open) {
+        this.refresh(true);
+        if (!this.refreshTimer) {
+          this.refreshTimer = window.setInterval(() => {
+            if (this.open) this.refresh(false);
+          }, 500);
+        }
+      } else {
+        this.pickerOverlayEl.classList.remove("open");
+        this.addDropEl.classList.remove("open");
+        if (this.refreshTimer) {
+          clearInterval(this.refreshTimer);
+          this.refreshTimer = 0;
+        }
+      }
+    }
+    /** 添加目标到当前计划（可由搜索框、2D 配方卡「+清单」按钮或 3D 快捷键调用） */
+    addTarget(itemId, qty = 1, recipeId) {
+      const normId = this.bridge.Catalog?.itemId ? this.bridge.Catalog.itemId(itemId) : itemId;
+      if (!this.bridge.ITEMS[normId]) return;
+      const count = Math.max(1, Math.floor(qty) || 1);
+      const plan = this.activePlan;
+      const existing = plan.targets.find((t) => t.itemId === normId);
+      if (existing) {
+        existing.qty += count;
+        if (recipeId) existing.recipeId = recipeId;
+      } else {
+        plan.targets.push({ itemId: normId, qty: count, ...recipeId ? { recipeId } : {} });
+      }
+      if (recipeId) {
+        plan.recipeOverrides[normId] = recipeId;
+      }
+      plan.stopItems = plan.stopItems.filter((x) => x !== normId);
+      this.saveStore();
+      if (!this.open) this.toggle(true);
+      else this.refresh(true);
+      this.host.notify(`已加入合成清单：${this.itemLabel(normId)} × ${count}`, "ok");
+    }
+    bindEvents() {
+      const head = this.rootEl.querySelector("#gt3d-chk-head");
+      head.addEventListener("pointerdown", (e) => {
+        const pe = e;
+        if (pe.button !== 0 || pe.target.closest("button,select,input")) return;
+        const r = this.rootEl.getBoundingClientRect();
+        this.rootEl.style.left = `${r.left}px`;
+        this.rootEl.style.top = `${r.top}px`;
+        this.rootEl.style.right = "auto";
+        this.rootEl.style.bottom = "auto";
+        this.drag = { startX: pe.clientX, startY: pe.clientY, left: r.left, top: r.top };
+        pe.preventDefault();
+      });
+      window.addEventListener("pointermove", (e) => {
+        if (!this.drag) return;
+        const nx = Math.max(6, Math.min(window.innerWidth - 120, this.drag.left + e.clientX - this.drag.startX));
+        const ny = Math.max(6, Math.min(window.innerHeight - 60, this.drag.top + e.clientY - this.drag.startY));
+        this.rootEl.style.left = `${nx}px`;
+        this.rootEl.style.top = `${ny}px`;
+      });
+      window.addEventListener("pointerup", () => {
+        this.drag = null;
+      });
+      this.rootEl.querySelector("#gt3d-chk-close").addEventListener("click", () => this.toggle(false));
+      this.miniBtnEl.addEventListener("click", () => {
+        this.mini = !this.mini;
+        this.rootEl.classList.toggle("mini", this.mini);
+        this.miniBtnEl.classList.toggle("active", this.mini);
+        this.miniBtnEl.textContent = this.mini ? "展开" : "迷你";
+        this.refresh(true);
+      });
+      this.deductBtnEl.addEventListener("click", () => {
+        this.activePlan.deductStock = !this.activePlan.deductStock;
+        this.saveStore();
+        this.refresh(true);
+      });
+      this.planSelectEl.addEventListener("change", () => {
+        this.store.activeId = this.planSelectEl.value;
+        this.saveStore();
+        this.refresh(true);
+      });
+      this.rootEl.querySelector("#gt3d-chk-new").addEventListener("click", () => {
+        const name = window.prompt("新合成计划名称：", `计划 ${this.store.plans.length + 1}`);
+        if (!name || !name.trim()) return;
+        const p = makeDefaultPlan(name.trim().slice(0, 32));
+        this.store.plans.push(p);
+        this.store.activeId = p.id;
+        this.saveStore();
+        this.syncPlanSelector();
+        this.refresh(true);
+      });
+      this.rootEl.querySelector("#gt3d-chk-ren").addEventListener("click", () => {
+        const cur = this.activePlan;
+        const name = window.prompt("重命名当前合成计划：", cur.name);
+        if (!name || !name.trim()) return;
+        cur.name = name.trim().slice(0, 32);
+        this.saveStore();
+        this.syncPlanSelector();
+      });
+      this.rootEl.querySelector("#gt3d-chk-del").addEventListener("click", () => {
+        if (this.store.plans.length <= 1) {
+          this.activePlan.targets = [];
+          this.activePlan.recipeOverrides = {};
+          this.activePlan.stopItems = [];
+          this.activePlan.checkedSteps = [];
+          this.saveStore();
+          this.refresh(true);
+          this.host.notify("已清空当前合成清单", "info");
+          return;
+        }
+        const idx = this.store.plans.findIndex((p) => p.id === this.store.activeId);
+        this.store.plans.splice(idx, 1);
+        this.store.activeId = this.store.plans[Math.max(0, idx - 1)].id;
+        this.saveStore();
+        this.syncPlanSelector();
+        this.refresh(true);
+        this.host.notify("已删除该合成计划", "info");
+      });
+      this.addSearchEl.addEventListener("input", () => this.renderAddDropdown());
+      this.addSearchEl.addEventListener("focus", () => {
+        if (this.addSearchEl.value.trim()) this.renderAddDropdown();
+      });
+      this.addSearchEl.addEventListener("keydown", (e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") {
+          this.addDropEl.classList.remove("open");
+        } else if (e.key === "Enter") {
+          const first = this.addDropEl.querySelector("[data-add-item]");
+          if (first) {
+            e.preventDefault();
+            first.click();
+          }
+        }
+      });
+      this.addQtyEl.addEventListener("keydown", (e) => e.stopPropagation());
+      document.addEventListener("pointerdown", (e) => {
+        if (!e.target?.closest("#gt3d-chk-add")) {
+          this.addDropEl.classList.remove("open");
+        }
+      });
+      this.bodyEl.addEventListener("click", (e) => this.handleBodyClick(e));
+      this.bodyEl.addEventListener("change", (e) => this.handleBodyChange(e));
+      this.pickerOverlayEl.addEventListener("click", (e) => this.handlePickerClick(e));
+    }
+    syncPlanSelector() {
+      this.planSelectEl.innerHTML = this.store.plans.map((p) => `<option value="${esc(p.id)}" ${p.id === this.store.activeId ? "selected" : ""}>${esc(p.name)} (${p.targets.length})</option>`).join("");
+    }
+    renderAddDropdown() {
+      const q = this.addSearchEl.value.trim();
+      if (!q) {
+        this.addDropEl.classList.remove("open");
+        return;
+      }
+      let ids = [];
+      if (this.bridge.Catalog?.search) {
+        ids = this.bridge.Catalog.search(q).slice(0, 18);
+      } else {
+        const low = q.toLowerCase();
+        ids = Object.entries(this.bridge.ITEMS).filter(([id, def]) => id.toLowerCase().includes(low) || (def.name || "").toLowerCase().includes(low)).slice(0, 18).map(([id]) => id);
+      }
+      this.addDropEl.innerHTML = ids.length ? ids.map((id) => {
+        const cands = getCandidateRecipes(this.bridge, id).length;
+        return `<button type="button" class="gt3d-chk-drop-row" data-add-item="${esc(id)}">
+            ${this.itemIcon(id)}
+            <span class="nm">${esc(this.itemLabel(id))}</span>
+            <span class="sub">${cands ? `${cands} 配方` : "原料"}</span>
+          </button>`;
+      }).join("") : '<div class="gt3d-hint" style="margin:6px">无匹配物品</div>';
+      this.addDropEl.querySelectorAll("[data-add-item]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const qty = Math.max(1, Math.floor(Number(this.addQtyEl.value) || 1));
+          this.addTarget(btn.dataset.addItem, qty);
+          this.addSearchEl.value = "";
+          this.addDropEl.classList.remove("open");
+          this.syncPlanSelector();
+        });
+      });
+      this.addDropEl.classList.add("open");
+    }
+    /** 在原版 2D「制造-配方」页的每张配方卡片上无侵入注入「+ 清单」快捷按钮 */
+    install2DRecipeButtons() {
+      const decorate = () => {
+        const cards = document.querySelectorAll("#catalog-recipes [data-recipe]");
+        cards.forEach((card) => {
+          if (card.querySelector(".gt3d-add-chk-btn")) return;
+          const rid = card.dataset.recipe;
+          if (!rid) return;
+          const head = card.querySelector(".recipe-head");
+          if (!head) return;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "gt3d-add-chk-btn";
+          btn.textContent = "+ 清单";
+          btn.title = "将该配方产物加入全局 AE2 合成清单（使用此配方展开）";
+          btn.addEventListener("click", (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const r = this.bridge.RECIPE_BY_ID?.[rid];
+            if (!r) return;
+            const qtyInput = document.getElementById("qty-" + rid);
+            const batches = Math.max(1, Math.floor(Number(qtyInput?.value) || 1));
+            this.addTarget(r.out, batches * (r.n || 1), rid);
+            this.syncPlanSelector();
+          });
+          head.appendChild(btn);
+        });
+      };
+      decorate();
+      const app = document.getElementById("app") || document.body;
+      this.injectObserver = new MutationObserver(() => decorate());
+      this.injectObserver.observe(app, { childList: true, subtree: true });
+    }
+    refresh(force) {
+      const plan = this.activePlan;
+      const dim = this.currentDim();
+      this.deductBtnEl.classList.toggle("active", plan.deductStock);
+      this.deductBtnEl.textContent = plan.deductStock ? "扣库存：开" : "扣库存：关";
+      this.syncPlanSelector();
+      const solved = solveCraftingChecklist(this.bridge, plan, dim);
+      this.lastSolved = solved;
+      const sig = JSON.stringify([
+        this.mini,
+        dim,
+        plan.id,
+        plan.deductStock,
+        [...this.expandedStepFeeds],
+        solved.targets.map((t) => [t.itemId, t.targetQty, t.owned]),
+        solved.materials.map((m) => [m.itemId, m.needed, m.owned, m.missing, m.stopped]),
+        solved.steps.map((s) => [s.recipeId, s.batches, s.status, s.craftableBatches, s.ownedOutput, s.deployedMachineIds.length])
+      ]);
+      if (!force && (sig === this.lastRenderSig || this.bodyEl.matches(":active"))) return;
+      this.lastRenderSig = sig;
+      if (plan.targets.length === 0) {
+        this.bodyEl.innerHTML = `<div class="gt3d-chk-empty">
+        <p>清单为空。</p>
+        <p class="gt3d-hint">在上方搜物品添加目标，或直接去原版「制造-配方」页点击任意配方右上角 <b>+ 清单</b>。</p>
+        <p class="gt3d-hint">默认优先按你的 <b>原版收藏配方（${getBookmarkedRecipeIds(this.bridge).length} 条）</b> 自动展开整棵合成树。</p>
+      </div>`;
+        return;
+      }
+      if (this.mini) {
+        this.bodyEl.innerHTML = this.renderMiniHtml(solved);
+        return;
+      }
+      const targetsHtml = solved.targets.map((t) => {
+        const unit = this.bridge.ITEMS[t.itemId]?.fluid ? " mB" : "";
+        return `<div class="gt3d-chk-target ${t.done ? "done" : ""}">
+        ${this.itemIcon(t.itemId)}
+        <span class="nm" title="${esc(this.itemLabel(t.itemId))}">${esc(this.itemLabel(t.itemId))}</span>
+        <span class="own">已有 ${formatCount(t.owned)}${unit}</span>
+        <input type="number" class="gt3d-num-input" data-tqty="${esc(t.itemId)}" min="1" max="999999" value="${t.targetQty}" style="width:58px" />
+        ${t.recipeId ? `<button type="button" class="gt3d-btn" data-pick-rec="${esc(t.itemId)}" title="切换该目标所用配方" style="padding:1px 6px;font-size:10.5px">换配方</button>` : ""}
+        <button type="button" class="gt3d-btn danger" data-trem="${esc(t.itemId)}" title="移除目标" style="padding:1px 6px;font-size:10.5px">×</button>
+      </div>`;
+      }).join("");
+      const matsHtml = solved.materials.length ? `<div class="gt3d-chk-mat-grid">${solved.materials.map((m) => this.renderMaterialChip(m)).join("")}</div>` : '<div class="gt3d-hint">目标已全部拥有，无需额外原料！</div>';
+      const stepsHtml = solved.steps.length ? solved.steps.map((s) => this.renderStepRow(s)).join("") : '<div class="gt3d-hint">当前库存已满足全部目标（关闭「扣库存」可查看完整理论步骤）。</div>';
+      const bypHtml = solved.byproducts.length ? `<div class="gt3d-chk-sec"><div class="gt3d-chk-sec-h"><span>副产物（${solved.byproducts.length}）</span></div>
+          <div class="gt3d-chk-byp">${solved.byproducts.map((b) => `<span class="gt3d-chk-byp-pill">${this.itemIcon(b.itemId)}${esc(this.itemLabel(b.itemId))} × ${formatCount(b.qty)}${b.isFluid ? " mB" : ""}</span>`).join("")}</div>
+        </div>` : "";
+      const readyCount = solved.counts.readyManualSteps;
+      this.bodyEl.innerHTML = `
+      <div class="gt3d-chk-sec">
+        <div class="gt3d-chk-sec-h">
+          <span>目标（${solved.targets.length}）</span>
+          <span class="gt3d-chk-stat">缺料 <b>${solved.counts.missingMaterials}</b> · 工序 ${solved.counts.doneSteps}/${solved.counts.totalSteps}</span>
+        </div>
+        <div class="gt3d-chk-targets">${targetsHtml}</div>
+      </div>
+      <div class="gt3d-chk-sec">
+        <div class="gt3d-chk-sec-h">
+          <span>AE2 原料总览（${solved.materials.length}）</span>
+          <span class="gt3d-hint" style="margin:0;font-size:10.5px">点击原料高亮箱子 · 点「展开」继续拆解</span>
+        </div>
+        ${matsHtml}
+      </div>
+      <div class="gt3d-chk-sec">
+        <div class="gt3d-chk-sec-h">
+          <span>自底向上工序 Checklist（${solved.steps.length}）</span>
+          ${readyCount > 0 ? `<button type="button" class="gt3d-btn active" data-craft-all-ready="1" style="padding:2px 8px;font-size:11px">一键手搓就绪步骤 (${readyCount})</button>` : ""}
+        </div>
+        <div class="gt3d-chk-steps">${stepsHtml}</div>
+      </div>
+      ${bypHtml}
+    `;
+    }
+    renderMiniHtml(solved) {
+      const missing = solved.materials.filter((m) => m.missing > 0).slice(0, 6);
+      const nextSteps = solved.steps.filter((s) => s.status !== "done").slice(0, 5);
+      return `
+      <div class="gt3d-chk-mini-bar">
+        <span>缺料 <b>${solved.counts.missingMaterials}</b></span>
+        <span>工序 <b>${solved.counts.doneSteps}/${solved.counts.totalSteps}</b></span>
+        ${solved.counts.readyManualSteps > 0 ? `<button type="button" class="gt3d-btn active" data-craft-all-ready="1" style="margin-left:auto;padding:1px 7px;font-size:11px">手搓就绪 (${solved.counts.readyManualSteps})</button>` : ""}
+      </div>
+      ${missing.length ? `<div class="gt3d-chk-sec"><div class="gt3d-chk-sec-h"><span>当前缺料</span></div>
+        <div class="gt3d-chk-mat-grid compact">${missing.map((m) => this.renderMaterialChip(m)).join("")}</div></div>` : ""}
+      <div class="gt3d-chk-sec"><div class="gt3d-chk-sec-h"><span>下一步工序</span></div>
+        <div class="gt3d-chk-steps">${nextSteps.length ? nextSteps.map((s) => this.renderStepRow(s)).join("") : '<div class="gt3d-hint" style="color:#7ee2a8">全部目标已完成！</div>'}</div>
+      </div>
+    `;
+    }
+    renderMaterialChip(m) {
+      const unit = m.isTool ? "耐久" : m.isFluid ? "mB" : "";
+      const label = m.isTool && m.toolKind && this.bridge.Catalog?.toolLabel ? this.bridge.Catalog.toolLabel(m.toolKind) : this.itemLabel(m.itemId);
+      const stateCls = m.missing > 0 ? "miss" : "ok";
+      const hasBox = m.stockNodeIds.length > 0;
+      return `<div class="gt3d-chk-mat ${stateCls}" data-gt3d-item="${esc(m.itemId)}">
+      <div class="gt3d-chk-mat-top" data-find-item="${esc(m.itemId)}" title="${esc(label)}${hasBox ? `（点击高亮本维度 ${m.stockNodeIds.length} 处库存位置）` : ""}">
+        ${this.itemIcon(m.itemId)}
+        <div class="gt3d-chk-mat-info">
+          <div class="nm">${esc(label)}</div>
+          <div class="qty">
+            ${m.missing > 0 ? `<b class="miss-txt">缺 ${formatCount(m.missing)}${unit}</b> <span>(${formatCount(m.owned)}/${formatCount(m.needed)})</span>` : `<b class="ok-txt">齐</b> <span>${formatCount(m.owned)} / ${formatCount(m.needed)}${unit}</span>`}
+          </div>
+        </div>
+      </div>
+      <div class="gt3d-chk-mat-acts">
+        ${hasBox ? `<button type="button" class="gt3d-mini-btn" data-find-item="${esc(m.itemId)}" title="在地图中定位/高亮含该原料的箱子">找料(${m.stockNodeIds.length})</button>` : ""}
+        ${!m.isTool && m.expandable ? `<button type="button" class="gt3d-mini-btn" data-pick-rec="${esc(m.itemId)}" title="${m.stopped ? "取消停展并选择配方继续拆解" : "选择配方展开该原料的下游工序"}">${m.stopped ? "重展" : `展开(${m.recipeCount})`}</button>` : ""}
+      </div>
+    </div>`;
+    }
+    renderStepRow(s) {
+      const unit = this.bridge.ITEMS[s.itemId]?.fluid ? " mB" : "";
+      const statusBadge = s.status === "done" ? '<span class="gt3d-step-st done">✓ 已完成</span>' : s.status === "ready" ? `<span class="gt3d-step-st ready">可手搓 (${s.craftableBatches}/${s.batches}批)</span>` : s.status === "machine" ? '<span class="gt3d-step-st mach">机器加工</span>' : '<span class="gt3d-step-st wait">缺前置料</span>';
+      const feedOpen = this.expandedStepFeeds.has(s.recipeId);
+      const circuitPill = s.recipe.circuit !== void 0 ? `<span class="gt3d-recipe-pill">电路 ${s.recipe.circuit}</span>` : "";
+      const heatPill = s.recipe.heat ? `<span class="gt3d-recipe-pill">${s.recipe.heat}K</span>` : "";
+      return `<div class="gt3d-chk-step st-${s.status}" data-step-rid="${esc(s.recipeId)}" data-gt3d-item="${esc(s.itemId)}">
+      <div class="gt3d-chk-step-main">
+        <input type="checkbox" data-step-check="${esc(s.recipeId)}" ${s.manualChecked ? "checked" : ""} title="手动标记此步完成" />
+        ${this.itemIcon(s.itemId)}
+        <div class="gt3d-chk-step-info">
+          <div class="top">
+            <b class="nm">${esc(this.itemLabel(s.itemId))} × ${formatCount(s.outputQty)}${unit}</b>
+            ${statusBadge}
+          </div>
+          <div class="sub">
+            <span>${esc(s.machineLabel)} · ${s.batches} 批</span>
+            ${circuitPill}${heatPill}
+            <span>现有 ${formatCount(s.ownedOutput)}${unit}</span>
+          </div>
+        </div>
+      </div>
+      <div class="gt3d-chk-step-acts">
+        ${s.isManual && s.canCraftNow ? `<button type="button" class="gt3d-mini-btn primary" data-craft-step="${esc(s.recipeId)}" data-craft-n="${s.craftableBatches}">手搓 ×${s.craftableBatches}批</button>` : ""}
+        ${!s.isManual && s.deployedMachineIds.length > 0 ? `<button type="button" class="gt3d-mini-btn primary" data-loc-mach="${esc(s.deployedMachineIds[0])}" title="定位到本维度可运行此配方的机器（共 ${s.deployedMachineIds.length} 台）">定位机器(${s.deployedMachineIds.length})</button>` : ""}
+        ${!s.isManual && this.bridge.openCatalogOrder && s.deployedMachineIds.length > 0 ? `<button type="button" class="gt3d-mini-btn" data-order-rec="${esc(s.recipeId)}" title="打开原版机器下单弹窗">下单</button>` : ""}
+        <button type="button" class="gt3d-mini-btn" data-toggle-feed="${esc(s.recipeId)}" title="查看本步所需原料与库存去向">${feedOpen ? "收起料单" : "喂料清单"}</button>
+        ${s.altRecipeCount > 1 ? `<button type="button" class="gt3d-mini-btn" data-pick-rec="${esc(s.itemId)}" title="原地切换该物品的配方路线">换配方(${s.altRecipeCount})</button>` : ""}
+        <button type="button" class="gt3d-mini-btn" data-stop-item="${esc(s.itemId)}" title="将此中间品视为底层原料（不再继续展开上游）">视为原料</button>
+      </div>
+      ${feedOpen ? `<div class="gt3d-chk-feed">${s.inputs.map((inp) => {
+        const ok = inp.owned >= inp.needed;
+        const u = inp.isFluid ? " mB" : "";
+        return `<button type="button" class="gt3d-chk-feed-pill ${ok ? "ok" : "miss"}" data-find-item="${esc(inp.itemId)}" title="点击高亮含该原料的箱子/机器">
+          ${this.itemIcon(inp.itemId)}
+          <span>${esc(this.itemLabel(inp.itemId))}</span>
+          <b>${formatCount(inp.owned)}/${formatCount(inp.needed)}${u}</b>
+        </button>`;
+      }).join("")}</div>` : ""}
+    </div>`;
+    }
+    handleBodyChange(e) {
+      const t = e.target;
+      if (!t) return;
+      if (t.dataset.tqty) {
+        const itemId = t.dataset.tqty;
+        const val = Math.max(1, Math.floor(Number(t.value) || 1));
+        const target = this.activePlan.targets.find((x) => x.itemId === itemId);
+        if (target) {
+          target.qty = val;
+          this.saveStore();
+          this.refresh(true);
+        }
+      } else if (t.dataset.stepCheck) {
+        const rid = t.dataset.stepCheck;
+        const list = this.activePlan.checkedSteps;
+        if (t.checked) {
+          if (!list.includes(rid)) list.push(rid);
+        } else {
+          this.activePlan.checkedSteps = list.filter((x) => x !== rid);
+        }
+        this.saveStore();
+        this.refresh(true);
+      }
+    }
+    handleBodyClick(e) {
+      const el = e.target?.closest("[data-trem],[data-pick-rec],[data-stop-item],[data-find-item],[data-craft-step],[data-craft-all-ready],[data-loc-mach],[data-order-rec],[data-toggle-feed]");
+      if (!el) return;
+      if (el.dataset.trem) {
+        const id = el.dataset.trem;
+        this.activePlan.targets = this.activePlan.targets.filter((t) => t.itemId !== id);
+        this.saveStore();
+        this.refresh(true);
+        return;
+      }
+      if (el.dataset.pickRec) {
+        this.openRecipePicker(el.dataset.pickRec);
+        return;
+      }
+      if (el.dataset.stopItem) {
+        const id = el.dataset.stopItem;
+        if (!this.activePlan.stopItems.includes(id)) this.activePlan.stopItems.push(id);
+        delete this.activePlan.recipeOverrides[id];
+        this.saveStore();
+        this.refresh(true);
+        this.host.notify(`已将「${this.itemLabel(id)}」设为底层原料（可随时点「重展」恢复）`, "info");
+        return;
+      }
+      if (el.dataset.findItem) {
+        const id = el.dataset.findItem;
+        this.host.highlightItemIn3D(id);
+        return;
+      }
+      if (el.dataset.toggleFeed) {
+        const rid = el.dataset.toggleFeed;
+        if (this.expandedStepFeeds.has(rid)) this.expandedStepFeeds.delete(rid);
+        else this.expandedStepFeeds.add(rid);
+        this.refresh(true);
+        return;
+      }
+      if (el.dataset.craftStep) {
+        const rid = el.dataset.craftStep;
+        const n = Math.max(1, Math.floor(Number(el.dataset.craftN) || 1));
+        this.executeCraftStep(rid, n);
+        return;
+      }
+      if (el.dataset.craftAllReady) {
+        this.executeAllReadyManualSteps();
+        return;
+      }
+      if (el.dataset.locMach) {
+        const nid = el.dataset.locMach;
+        if (this.host.is3DOpen()) {
+          this.host.flyToNodeIn3D(nid);
+        } else {
+          focusBoard2D(this.bridge, nid);
+        }
+        return;
+      }
+      if (el.dataset.orderRec) {
+        const rid = el.dataset.orderRec;
+        this.bridge.openCatalogOrder?.(rid);
+        return;
+      }
+    }
+    executeCraftStep(rid, batches) {
+      const r = this.bridge.RECIPE_BY_ID?.[rid];
+      if (!r || typeof this.bridge.Game.craft !== "function") {
+        this.host.notify("当前版本未暴露 Game.craft 接口", "err");
+        return;
+      }
+      const dim = this.currentDim();
+      const max = typeof this.bridge.Game.craftMax === "function" ? Math.max(0, this.bridge.Game.craftMax(rid, dim) || 0) : batches;
+      const runN = Math.min(batches, max, 999);
+      if (runN < 1) {
+        this.host.notify("原料或空间不足，无法执行此手搓步骤", "err");
+        return;
+      }
+      try {
+        this.bridge.attempt(() => this.bridge.Game.craft(rid, runN, dim));
+        this.host.onStateMutated();
+        this.refresh(true);
+        this.host.notify(`已手搓：${this.itemLabel(r.out)} × ${runN * (r.n || 1)}（${runN} 批）`, "ok");
+      } catch (err) {
+        this.host.notify(err instanceof Error ? err.message : String(err), "err");
+      }
+    }
+    /** 按自底向上拓扑顺序循环执行所有当前原料已齐的手工步骤（最多 16 轮，防死循环） */
+    executeAllReadyManualSteps() {
+      if (typeof this.bridge.Game.craft !== "function") return;
+      const dim = this.currentDim();
+      let totalOps = 0;
+      for (let round = 0; round < 16; round++) {
+        const solved = solveCraftingChecklist(this.bridge, this.activePlan, dim);
+        const next = solved.steps.find((s) => s.isManual && s.canCraftNow && s.craftableBatches > 0 && s.status !== "done");
+        if (!next) break;
+        const runN = Math.min(next.craftableBatches, 999);
+        try {
+          this.bridge.attempt(() => this.bridge.Game.craft(next.recipeId, runN, dim));
+          totalOps++;
+        } catch {
+          break;
+        }
+      }
+      this.host.onStateMutated();
+      this.refresh(true);
+      this.host.notify(totalOps > 0 ? `已连续完成 ${totalOps} 道就绪手工工序` : "当前没有可直接手搓的就绪步骤", totalOps > 0 ? "ok" : "info");
+    }
+    openRecipePicker(itemId) {
+      const candidates = getCandidateRecipes(this.bridge, itemId);
+      const bmSet = new Set(getBookmarkedRecipeIds(this.bridge));
+      const curOverride = this.activePlan.recipeOverrides[itemId];
+      const isStopped = this.activePlan.stopItems.includes(itemId);
+      const rowHtml = (r) => {
+        const manual = isManualCraftRecipe(this.bridge, r);
+        const mach = manual ? "工作台 / 手工" : this.bridge.Game.recipeMachineLabel?.(r) || r.machine || "机器";
+        const ins = Object.entries(recipeInputsMap(r, manual)).filter(([, n]) => n > 0);
+        const outs = Object.entries(recipeOutputsMap(r)).filter(([, n]) => n > 0);
+        const isBm = bmSet.has(r.id);
+        const isCur = curOverride === r.id;
+        return `<button type="button" class="gt3d-chk-pick-row ${isCur ? "active" : ""}" data-choose-item="${esc(itemId)}" data-choose-rid="${esc(r.id)}">
+        <div class="meta">
+          <b>${esc(mach)}</b>
+          ${isBm ? '<span class="gt3d-recipe-pill">★ 已收藏</span>' : ""}
+          ${r.circuit !== void 0 ? `<span class="gt3d-recipe-pill">电路 ${r.circuit}</span>` : ""}
+          ${r.eut ? `<span class="gt3d-recipe-pill">${r.eut} EU/t</span>` : ""}
+          ${r.seconds ? `<span class="gt3d-recipe-pill">${r.seconds}s</span>` : ""}
+        </div>
+        <div class="flow">
+          ${ins.slice(0, 6).map(([k, v]) => `<span class="p-chip">${this.itemIcon(k)}<span>${formatCount(v)}</span></span>`).join("")}
+          <span class="gt3d-recipe-arrow">→</span>
+          ${outs.slice(0, 3).map(([k, v]) => `<span class="p-chip">${this.itemIcon(k)}<span>${formatCount(v)}</span></span>`).join("")}
+        </div>
+      </button>`;
+      };
+      this.pickerOverlayEl.innerHTML = `
+      <div class="gt3d-chk-pick-box">
+        <div class="gt3d-chk-pick-head">
+          ${this.itemIcon(itemId)}
+          <strong>选择「${esc(this.itemLabel(itemId))}」配方路线（${candidates.length}）</strong>
+          <button type="button" class="gt3d-btn" data-pick-close="1" style="margin-left:auto;padding:2px 7px;font-size:11px">×</button>
+        </div>
+        <div class="gt3d-chk-pick-list">
+          <button type="button" class="gt3d-chk-pick-row ${isStopped ? "active" : ""}" data-choose-item="${esc(itemId)}" data-choose-stop="1">
+            <div class="meta"><b>视为底层原料（不再继续展开）</b></div>
+            <div class="sub">适合已有自动化产线或准备直接从库存取用的中间品</div>
+          </button>
+          ${candidates.slice(0, 30).map(rowHtml).join("")}
+        </div>
+      </div>
+    `;
+      this.pickerOverlayEl.classList.add("open");
+    }
+    handlePickerClick(e) {
+      const t = e.target;
+      if (!t) return;
+      if (t === this.pickerOverlayEl || t.closest("[data-pick-close]")) {
+        this.pickerOverlayEl.classList.remove("open");
+        return;
+      }
+      const row = t.closest("[data-choose-item]");
+      if (!row) return;
+      const itemId = row.dataset.chooseItem;
+      const plan = this.activePlan;
+      if (row.dataset.chooseStop) {
+        if (!plan.stopItems.includes(itemId)) plan.stopItems.push(itemId);
+        delete plan.recipeOverrides[itemId];
+      } else if (row.dataset.chooseRid) {
+        plan.stopItems = plan.stopItems.filter((x) => x !== itemId);
+        plan.recipeOverrides[itemId] = row.dataset.chooseRid;
+        const tgt = plan.targets.find((x) => x.itemId === itemId);
+        if (tgt) tgt.recipeId = row.dataset.chooseRid;
+      }
+      this.saveStore();
+      this.pickerOverlayEl.classList.remove("open");
+      this.refresh(true);
+    }
+    /** 供外部测试或诊断读取最近一次求解结果 */
+    getSolvedSnapshot() {
+      return this.lastSolved;
+    }
   }
   const CELL_PX = 128;
   const GRID_COLS = 16;
@@ -5633,6 +6748,282 @@ html[data-ui-theme="endfield"] .gt3d-marquee { border-color: #161616; background
 html[data-ui-theme="endfield"] .gt3d-group-form { border-radius: 0; background: #f4f4f0; border-color: #161616; }
 html[data-ui-theme="endfield"] .gt3d-group-form input[type="text"] { border-radius: 0; background: #ffffff; color: #161616; border-color: #9e9e98; }
 html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: #161616; color: #ffffff; }
+
+/* ═══════════════════════════════════════════════════════════
+   全局 AE2 风格手工合成 Checklist 悬浮窗（2D / 3D 全程可用）
+   ═══════════════════════════════════════════════════════════ */
+.gt3d-chk {
+  position: fixed;
+  right: 18px;
+  top: 56px;
+  width: 520px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 90px);
+  z-index: 100005;
+  display: none;
+  flex-direction: column;
+  background: rgba(15, 20, 27, 0.97);
+  color: #dbe3ef;
+  border: 1px solid #3c4d62;
+  border-radius: 8px;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.72);
+  font: 12.5px/1.45 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  overflow: hidden;
+}
+.gt3d-chk.open { display: flex; }
+.gt3d-chk.mini { width: 350px; max-height: 460px; }
+.gt3d-chk.mini .gt3d-chk-add { display: none; }
+.gt3d-chk * { box-sizing: border-box; }
+.gt3d-chk-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 10px;
+  background: linear-gradient(180deg, #1b232e, #131922);
+  border-bottom: 1px solid #2a3545;
+  cursor: move;
+  user-select: none;
+}
+.gt3d-chk-head strong { font-size: 13px; color: #f2f6fc; white-space: nowrap; }
+.gt3d-chk-sel {
+  max-width: 145px;
+  background: #0d1218;
+  color: #e6eef8;
+  border: 1px solid #354457;
+  border-radius: 4px;
+  padding: 2px 5px;
+  font: 11.5px system-ui, "Microsoft YaHei", sans-serif;
+}
+.gt3d-chk-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  background: #10151d;
+  border-bottom: 1px solid #222c38;
+}
+.gt3d-chk-search-box { position: relative; flex: 1; min-width: 0; }
+.gt3d-chk-search-box .gt3d-search { width: 100%; }
+.gt3d-chk-drop {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  display: none;
+  flex-direction: column;
+  max-height: 250px;
+  overflow-y: auto;
+  background: #121821;
+  border: 1px solid #44576d;
+  border-radius: 6px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.72);
+  padding: 4px;
+}
+.gt3d-chk-drop.open { display: flex; }
+.gt3d-chk-drop-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 7px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #e2eaf6;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.gt3d-chk-drop-row:hover { background: #1e2a38; }
+.gt3d-chk-drop-row img { width: 20px; height: 20px; image-rendering: pixelated; flex: none; }
+.gt3d-chk-drop-row .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gt3d-chk-drop-row .sub { font: 11px ui-monospace, Consolas, monospace; color: #8c9bb0; }
+.gt3d-chk-body {
+  padding: 9px 10px 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.gt3d-chk-empty { padding: 18px 10px; text-align: center; color: #9eb0c6; }
+.gt3d-chk-sec { display: flex; flex-direction: column; gap: 6px; }
+.gt3d-chk-sec-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: #9bb0c9;
+  padding-bottom: 3px;
+  border-bottom: 1px solid #222c39;
+}
+.gt3d-chk-stat b { color: #f5b951; }
+.gt3d-chk-targets { display: flex; flex-direction: column; gap: 4px; }
+.gt3d-chk-target {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: #141b25;
+  border: 1px solid #283444;
+}
+.gt3d-chk-target.done { border-color: #2f7d57; background: rgba(47, 125, 87, 0.16); }
+.gt3d-chk-target img { width: 22px; height: 22px; image-rendering: pixelated; flex: none; }
+.gt3d-chk-target .nm { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gt3d-chk-target .own { font: 11px ui-monospace, Consolas, monospace; color: #8ea1b8; white-space: nowrap; }
+.gt3d-chk-mat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.gt3d-chk-mat-grid.compact { grid-template-columns: 1fr; }
+.gt3d-chk-mat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 7px;
+  border-radius: 5px;
+  background: #121821;
+  border: 1px solid #263140;
+}
+.gt3d-chk-mat.miss { border-color: rgba(235, 96, 86, 0.72); background: rgba(235, 96, 86, 0.1); }
+.gt3d-chk-mat.ok { border-color: rgba(79, 201, 138, 0.48); background: rgba(79, 201, 138, 0.08); }
+.gt3d-chk-mat-top { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.gt3d-chk-mat-top img { width: 22px; height: 22px; image-rendering: pixelated; flex: none; }
+.gt3d-chk-mat-info { flex: 1; min-width: 0; }
+.gt3d-chk-mat-info .nm { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gt3d-chk-mat-info .qty { font: 11px ui-monospace, Consolas, monospace; color: #95a7be; }
+.gt3d-chk-mat-info .miss-txt { color: #ff8078; }
+.gt3d-chk-mat-info .ok-txt { color: #67e09c; }
+.gt3d-chk-mat-acts { display: flex; flex-wrap: wrap; gap: 4px; }
+.gt3d-mini-btn {
+  font: 10.5px/1.2 system-ui, "Microsoft YaHei", sans-serif;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid #354558;
+  background: #18212d;
+  color: #cfe0f2;
+  cursor: pointer;
+}
+.gt3d-mini-btn:hover { border-color: #e0a13c; color: #fff; }
+.gt3d-mini-btn.primary { border-color: #4fc98a; background: #163327; color: #b7f7d4; font-weight: 600; }
+.gt3d-mini-btn.primary:hover { background: #1f4837; }
+.gt3d-chk-steps { display: flex; flex-direction: column; gap: 6px; }
+.gt3d-chk-step {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  background: #121821;
+  border: 1px solid #263140;
+  border-left: 3px solid #52647c;
+}
+.gt3d-chk-step.st-ready { border-left-color: #4fc98a; background: rgba(79, 201, 138, 0.09); }
+.gt3d-chk-step.st-machine { border-left-color: #5ea8f0; }
+.gt3d-chk-step.st-blocked { border-left-color: #e0a13c; }
+.gt3d-chk-step.st-done { border-left-color: #3d6b52; opacity: 0.62; }
+.gt3d-chk-step.st-done .nm { text-decoration: line-through; }
+.gt3d-chk-step-main { display: flex; align-items: center; gap: 7px; }
+.gt3d-chk-step-main img { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
+.gt3d-chk-step-info { flex: 1; min-width: 0; }
+.gt3d-chk-step-info .top { display: flex; align-items: center; gap: 6px; }
+.gt3d-chk-step-info .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: #eef4fc; }
+.gt3d-chk-step-info .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 11px; color: #8c9eb4; margin-top: 2px; }
+.gt3d-step-st { font: 600 10.5px/1.1 system-ui, sans-serif; padding: 2px 6px; border-radius: 999px; white-space: nowrap; }
+.gt3d-step-st.ready { background: rgba(79,201,138,0.2); color: #7ef0b1; border: 1px solid #4fc98a; }
+.gt3d-step-st.mach { background: rgba(94,168,240,0.18); color: #90c9ff; border: 1px solid #5ea8f0; }
+.gt3d-step-st.wait { background: rgba(224,161,60,0.16); color: #f6c970; border: 1px solid #e0a13c; }
+.gt3d-step-st.done { background: rgba(79,201,138,0.14); color: #7ee2a8; }
+.gt3d-chk-step-acts { display: flex; flex-wrap: wrap; gap: 4px; padding-left: 22px; }
+.gt3d-chk-feed { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px 6px 2px 22px; border-top: 1px dashed #243040; }
+.gt3d-chk-feed-pill {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px;
+  border: 1px solid #303f52; background: #0e141c; color: #d6e2f0; font-size: 11px; cursor: pointer;
+}
+.gt3d-chk-feed-pill.ok { border-color: rgba(79,201,138,0.55); }
+.gt3d-chk-feed-pill.miss { border-color: rgba(235,96,86,0.7); color: #ffb3ad; }
+.gt3d-chk-feed-pill img { width: 16px; height: 16px; image-rendering: pixelated; }
+.gt3d-chk-byp { display: flex; flex-wrap: wrap; gap: 5px; }
+.gt3d-chk-byp-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px; background: #141c26; border: 1px solid #2b3849; font-size: 11px; }
+.gt3d-chk-byp-pill img { width: 16px; height: 16px; image-rendering: pixelated; }
+.gt3d-chk-mini-bar { display: flex; align-items: center; gap: 10px; font-size: 12px; color: #a7b8ce; }
+.gt3d-chk-picker {
+  position: absolute; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center;
+  background: rgba(6, 9, 14, 0.72); padding: 14px;
+}
+.gt3d-chk-picker.open { display: flex; }
+.gt3d-chk-pick-box {
+  width: 100%; max-height: 100%; display: flex; flex-direction: column;
+  background: #141b24; border: 1px solid #44576d; border-radius: 7px; overflow: hidden;
+}
+.gt3d-chk-pick-head { display: flex; align-items: center; gap: 7px; padding: 8px 10px; background: #1a2330; border-bottom: 1px solid #2a3646; }
+.gt3d-chk-pick-head img { width: 20px; height: 20px; image-rendering: pixelated; }
+.gt3d-chk-pick-list { padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.gt3d-chk-pick-row {
+  display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; text-align: left;
+  border-radius: 5px; border: 1px solid #2c394a; background: #10161e; color: #e2eaf6; cursor: pointer;
+}
+.gt3d-chk-pick-row:hover { border-color: #e0a13c; background: #182230; }
+.gt3d-chk-pick-row.active { border-color: #4fc98a; background: rgba(79,201,138,0.14); }
+.gt3d-chk-pick-row .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 11.5px; }
+.gt3d-chk-pick-row .sub { font-size: 11px; color: #8c9eb4; }
+.gt3d-chk-pick-row .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.gt3d-chk-pick-row .p-chip { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px; border-radius: 3px; background: #18222e; font: 10.5px ui-monospace, Consolas, monospace; }
+.gt3d-chk-pick-row .p-chip img { width: 16px; height: 16px; image-rendering: pixelated; }
+.gt3d-add-chk-btn {
+  margin-left: 6px;
+  padding: 2px 7px;
+  font: 600 11px/1.3 system-ui, "Microsoft YaHei", sans-serif;
+  border-radius: 4px;
+  border: 1px solid #4fc98a;
+  background: rgba(22, 54, 40, 0.88);
+  color: #bdf7d7;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.gt3d-add-chk-btn:hover { filter: brightness(1.15); }
+html[data-ui-theme="ae"] .gt3d-chk { border-radius: 0; background: #c6c8d3; color: #252c40; border: 2px solid #63677c; box-shadow: inset 2px 2px #eceef8, inset -2px -2px #7a7e95, 0 14px 32px rgba(0,0,0,0.45); }
+html[data-ui-theme="ae"] .gt3d-chk-head { background: #aeb3c6; border-bottom-color: #777c94; }
+html[data-ui-theme="ae"] .gt3d-chk-head strong { color: #1b2236; }
+html[data-ui-theme="ae"] .gt3d-chk-add { background: #b9bece; border-bottom-color: #8489a0; }
+html[data-ui-theme="ae"] .gt3d-chk-sel { border-radius: 0; background: #9299b0; color: #1b2236; border-color: #62697f; }
+html[data-ui-theme="ae"] .gt3d-chk-target, html[data-ui-theme="ae"] .gt3d-chk-mat, html[data-ui-theme="ae"] .gt3d-chk-step, html[data-ui-theme="ae"] .gt3d-chk-pick-row { border-radius: 0; background: #b7bdce; border-color: #7d839b; color: #1e2538; }
+html[data-ui-theme="ae"] .gt3d-chk-step-info .nm { color: #171e30; }
+html[data-ui-theme="ae"] .gt3d-chk-step-info .sub, html[data-ui-theme="ae"] .gt3d-chk-mat-info .qty, html[data-ui-theme="ae"] .gt3d-chk-sec-h { color: #434b63; }
+html[data-ui-theme="ae"] .gt3d-chk-mat.miss { background: #d6b6bd; border-color: #a63d4a; }
+html[data-ui-theme="ae"] .gt3d-chk-mat-info .miss-txt { color: #8c1926; }
+html[data-ui-theme="ae"] .gt3d-chk-mat.ok { background: #b5cfc4; border-color: #217a56; }
+html[data-ui-theme="ae"] .gt3d-chk-mat-info .ok-txt { color: #0e5c3d; }
+html[data-ui-theme="ae"] .gt3d-mini-btn { border-radius: 0; background: #9fa5bc; color: #1d2438; border-color: #61677e; }
+html[data-ui-theme="ae"] .gt3d-mini-btn.primary { background: #a8c7d1; border-color: #007d97; color: #054d5f; }
+html[data-ui-theme="ae"] .gt3d-chk-drop, html[data-ui-theme="ae"] .gt3d-chk-pick-box { border-radius: 0; background: #c6c8d3; border-color: #63677c; }
+html[data-ui-theme="ae"] .gt3d-chk-drop-row { color: #1c2235; }
+html[data-ui-theme="ae"] .gt3d-chk-drop-row:hover { background: #aeb6cc; }
+html[data-ui-theme="ae"] .gt3d-add-chk-btn { border-radius: 0; background: #bbcbd6; border-color: #007d97; color: #054d5f; }
+html[data-ui-theme="endfield"] .gt3d-chk { border-radius: 0; background: #ffffff; color: #161616; border: 2px solid #161616; box-shadow: 6px 6px 0 rgba(22,22,22,0.24); }
+html[data-ui-theme="endfield"] .gt3d-chk-head { background: #161616; color: #ededed; border-bottom: 2px solid #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-chk-head strong { color: #ffffff; }
+html[data-ui-theme="endfield"] .gt3d-chk-head .gt3d-btn { background: #2b2b2b; color: #ededed; border-color: #555; }
+html[data-ui-theme="endfield"] .gt3d-chk-head .gt3d-btn.active { background: #fffa00; color: #161616; border-color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-chk-sel { border-radius: 0; background: #242424; color: #fff; border-color: #4f4f4b; }
+html[data-ui-theme="endfield"] .gt3d-chk-add { background: #f2f2ee; border-bottom-color: #d0d0ca; }
+html[data-ui-theme="endfield"] .gt3d-chk-target, html[data-ui-theme="endfield"] .gt3d-chk-mat, html[data-ui-theme="endfield"] .gt3d-chk-step, html[data-ui-theme="endfield"] .gt3d-chk-pick-row { border-radius: 0; background: #f4f4f0; border-color: #c8c8c2; color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-chk-step-info .nm { color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-chk-step-info .sub, html[data-ui-theme="endfield"] .gt3d-chk-mat-info .qty, html[data-ui-theme="endfield"] .gt3d-chk-sec-h { color: #555550; }
+html[data-ui-theme="endfield"] .gt3d-chk-mat.miss { background: #fff0ef; border-color: #b3261e; }
+html[data-ui-theme="endfield"] .gt3d-chk-mat-info .miss-txt { color: #b3261e; }
+html[data-ui-theme="endfield"] .gt3d-chk-mat.ok { background: #eef9f2; border-color: #1c7c48; }
+html[data-ui-theme="endfield"] .gt3d-chk-mat-info .ok-txt { color: #1c7c48; }
+html[data-ui-theme="endfield"] .gt3d-mini-btn { border-radius: 0; background: #ecece6; color: #161616; border-color: #9e9e96; }
+html[data-ui-theme="endfield"] .gt3d-mini-btn.primary { background: #161616; color: #fffa00; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-chk-drop, html[data-ui-theme="endfield"] .gt3d-chk-pick-box { border-radius: 0; background: #ffffff; border: 2px solid #161616; }
+html[data-ui-theme="endfield"] .gt3d-chk-pick-head { background: #161616; color: #fff; }
+html[data-ui-theme="endfield"] .gt3d-chk-drop-row { color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-chk-drop-row:hover { background: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-add-chk-btn { border-radius: 0; background: #161616; border-color: #161616; color: #fffa00; }
 `;
   const MIN_ZOOM = 0.2;
   const MAX_ZOOM = 2.5;
@@ -5656,6 +7047,35 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
       this.minimapCollapsed = localStorage.getItem(MINIMAP_COLLAPSED_KEY) === "1";
       this.mountStyles();
       this.mountDOM();
+      this.checklist = new CraftingChecklistUI(bridge, {
+        is3DOpen: () => this.open,
+        highlightItemIn3D: (itemId) => {
+          const name = this.itemLabel(itemId);
+          this.bridge.ui.inventoryQuery = name;
+          this.lastItemQuery = name;
+          this.bagSearchEl.value = name;
+          if (this.open) {
+            this.applySyncedSearches(true);
+            this.toast(`已在 3D 地图高亮含「${name}」的箱子/机器`, "ok");
+          } else {
+            this.bridge.render();
+            this.bridge.notify?.(`已将库存搜索同步为「${name}」`);
+          }
+        },
+        flyToNodeIn3D: (nodeId) => {
+          this.flyToNode(nodeId);
+        },
+        onStateMutated: () => {
+          if (this.open) {
+            this.syncLiveState();
+            this.refreshBagPanel(true);
+          }
+        },
+        notify: (msg, kind = "info") => {
+          if (this.open) this.toast(msg, kind);
+          else this.bridge.notify?.(msg);
+        }
+      });
       this.bindEvents();
       this.syncLabelButtons();
       this.currentDim = bridge.ui?.dim || "overworld";
@@ -5663,6 +7083,7 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
     hybridAtlas = null;
     drawerFaces;
     fluidColors;
+    checklist;
     nodeMeters = /* @__PURE__ */ new Map();
     /** 管线流量防闪烁保持表：物品管按周期离散脉冲发包，保持最近 ~1.4s 内的真实流量避免一闪一灭 */
     wireFlowHold = /* @__PURE__ */ new Map();
@@ -5699,6 +7120,7 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
     overheadTransBtnEl;
     bagEl;
     bagBtnEl;
+    chkTopBtnEl;
     themeBtnEl;
     currentTheme = "classic";
     bagSearchEl;
@@ -5780,6 +7202,12 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
       const dock = document.createElement("div");
       dock.className = "gt3d-dock";
       dock.id = "gt3d-dock";
+      const chkFab = document.createElement("button");
+      chkFab.className = "gt3d-fab";
+      chkFab.id = "gt3d-chk-fab";
+      chkFab.type = "button";
+      chkFab.title = "打开/关闭全局 AE2 风格手工合成清单（2D / 3D 全程可用，快捷键 Shift+C）";
+      chkFab.innerHTML = "<b>✓</b> 合成清单";
       const fab = document.createElement("button");
       fab.className = "gt3d-fab";
       fab.id = "gt3d-fab";
@@ -5787,13 +7215,17 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
       fab.innerHTML = "<b>3D</b> 工厂视图 <kbd>F9</kbd>";
       window.addEventListener("click", (e) => {
         const t = e.target;
-        if (t?.closest("#gt3d-fab")) {
+        if (t?.closest("#gt3d-chk-fab")) {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+          this.checklist.toggle();
+        } else if (t?.closest("#gt3d-fab")) {
           e.stopImmediatePropagation();
           e.preventDefault();
           void this.toggle();
         }
       }, { capture: true });
-      dock.append(fab);
+      dock.append(chkFab, fab);
       document.body.appendChild(dock);
       this.dockEl = dock;
       const shell = document.createElement("div");
@@ -5810,6 +7242,7 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
           <div class="gt3d-search-drop" id="gt3d-search-drop"></div>
         </div>
         <div class="gt3d-spacer"></div>
+        <button class="gt3d-btn" id="gt3d-btn-chk" title="打开/关闭全局 AE2 风格合成清单（快捷键 Shift+C）">合成清单</button>
         <button class="gt3d-btn" id="gt3d-btn-bag" title="打开/关闭随身背包抽屉（可拖到 3D 机器/箱子投放）">背包 <kbd>B</kbd></button>
         <button class="gt3d-btn" id="gt3d-btn-diag" title="打开工厂诊断面板（异常告警、高扇出枢纽、3D 管网状态）">诊断<span class="gt3d-diag-badge" id="gt3d-diag-badge"></span></button>
         <button class="gt3d-btn" id="gt3d-btn-theme" title="切换界面风格（经典 / AE / 终末地，实时同步原版设置与存档）">风格：经典</button>
@@ -5944,6 +7377,7 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
       this.zoomLabelEl = shell.querySelector("#gt3d-zlabel");
       this.bagEl = shell.querySelector("#gt3d-bag");
       this.bagBtnEl = shell.querySelector("#gt3d-btn-bag");
+      this.chkTopBtnEl = shell.querySelector("#gt3d-btn-chk");
       this.themeBtnEl = shell.querySelector("#gt3d-btn-theme");
       this.bagSearchEl = shell.querySelector("#gt3d-bag-search");
       this.bagSearchBadgeEl = shell.querySelector("#gt3d-bag-search-cnt");
@@ -5959,6 +7393,7 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
         if (e.target === this.changelogMaskEl) this.toggleChangelog(false);
       });
       this.bagBtnEl.addEventListener("click", () => this.toggleBag());
+      this.chkTopBtnEl.addEventListener("click", () => this.checklist.toggle());
       this.themeBtnEl.addEventListener("click", () => this.cycleUITheme());
       this.rootEl.querySelector("#gt3d-bag-close").addEventListener("click", () => this.toggleBag(false));
       this.rootEl.querySelector("#gt3d-bag-qstack").addEventListener("click", () => this.runQuickStack());
@@ -6111,6 +7546,17 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
           void this.toggle();
           return;
         }
+        if (e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && (e.key === "C" || e.key === "c")) {
+          if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement)) {
+            e.preventDefault();
+            this.checklist.toggle();
+            return;
+          }
+        }
+        if (!this.open && e.key === "Escape" && this.checklist.open) {
+          this.checklist.toggle(false);
+          return;
+        }
         if (!this.open) return;
         if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
         if (e.key === "1") this.setMode("select");
@@ -6135,7 +7581,9 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
           this.needsRebuild = true;
           this.toast(this.renderer.mezzanine ? "夹层透视：开（查看地下 3 层管网）" : "夹层透视：关", "info");
         } else if (e.key === "Escape") {
-          if (this.changelogOpen) {
+          if (this.checklist.open) {
+            this.checklist.toggle(false);
+          } else if (this.changelogOpen) {
             this.toggleChangelog(false);
           } else if (this.nodeWindows.size > 0) {
             this.closeTopWindow();

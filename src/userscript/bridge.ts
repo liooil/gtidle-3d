@@ -17,15 +17,26 @@ export interface GtIdleRecipe {
   out: string;
   n: number;
   input?: Record<string, number>;
+  catalogInput?: Record<string, number>;
   outputs?: Record<string, number>;
   catalysts?: Record<string, number>;
   seconds?: number;
   eut?: number;
   eu?: number;
+  steam?: number;
+  fuelTicks?: number;
   circuit?: number;
   heat?: number;
   machine?: string;
   cat?: string;
+  tool?: string;
+  wear?: number;
+  structure?: boolean;
+  blocked?: boolean;
+  buildingOnly?: boolean;
+  cauldronCraft?: boolean;
+  castingOnly?: boolean;
+  audited?: boolean;
   chanceOutputs?: Record<string, number> | Array<Record<string, unknown>>;
   tools?: Record<string, number>;
   hvContent?: boolean;
@@ -92,10 +103,19 @@ export interface GtIdleLiveBridge {
     useBucketOnContainer?: (bucketId: string, containerId: string, dim?: string, options?: { direction?: 'take' | 'pour' }) => unknown;
     useFluidCellOnMachine?: (storage: string, index: number, deviceId: string, fluid: string, dim?: string, slotIndex?: number | null, options?: { direction?: 'take' | 'pour' }) => unknown;
     useFluidCellOnContainer?: (storage: string, index: number, containerId: string, dim?: string, options?: { direction?: 'take' | 'pour' }) => unknown;
-    count?: (itemId: string) => number;
+    count?: (itemId: string, dim?: string) => number;
     machineRecipes?: (type: string) => GtIdleRecipe[];
     recipeForMachine?: (r: GtIdleRecipe, type: string) => GtIdleRecipe;
+    recipeMachineTypes?: (r: GtIdleRecipe) => string[];
+    recipeMachineLabel?: (r: GtIdleRecipe) => string;
     automaticMachine?: (type: string) => boolean;
+    isAutoCraftRecipe?: (r: GtIdleRecipe) => boolean;
+    craftMax?: (rid: string, dim?: string) => number;
+    craftError?: (r: GtIdleRecipe, n: number, dim?: string) => string | null;
+    craft?: (rid: string, n: number, dim?: string) => unknown;
+    autoCraft?: (rid: string, n?: number, dim?: string) => { completed?: boolean; ready?: boolean; errors?: string[]; missing?: unknown[]; pending?: unknown[]; steps?: { recipe: string; n: number }[] };
+    autoCraftPlan?: (rid: string, n?: number, dim?: string) => { ready?: boolean; errors?: string[]; missing?: unknown[]; pending?: unknown[]; steps?: { recipe: string; n: number }[] };
+    craftQuantityReader?: (dim?: string, previous?: unknown) => { owned: (id: string) => number; amount: (id: string, recipe?: string) => number; wear: (id: string) => number };
     importSave?: (raw: string) => unknown;
     exportSave?: () => string;
     environment?: (dim: string) => Record<string, unknown>;
@@ -131,7 +151,16 @@ export interface GtIdleLiveBridge {
   bucketContentLabel?: (entity: Record<string, any>) => string;
   fluidSurfaceTexture?: (fluidId: string, scope: string) => string;
   Search?: { score?: (query: string, ...fields: unknown[]) => number };
-  Catalog?: { itemDocument?: (id: string) => unknown };
+  Catalog?: {
+    itemDocument?: (id: string) => unknown;
+    recipes?: (id: string, mode?: 'makes' | 'uses') => GtIdleRecipe[];
+    search?: (query?: string, group?: string) => string[];
+    toolChoices?: (kind: string) => string[];
+    toolLabel?: (kind: string) => string;
+    itemId?: (id: string) => string;
+    recipeId?: (id: string) => string;
+  };
+  openCatalogOrder?: (rid: string) => void;
   render: () => void;
   attempt: (fn: () => unknown) => unknown;
   notify?: (msg: string) => void;
@@ -216,6 +245,7 @@ export function probeGtIdleBridge(): GtIdleLiveBridge | null {
             fluidSurfaceTexture: typeof fluidSurfaceTexture === 'function' ? fluidSurfaceTexture : undefined,
             Search: typeof Search !== 'undefined' ? Search : undefined,
             Catalog: typeof Catalog !== 'undefined' ? Catalog : undefined,
+            openCatalogOrder: typeof openCatalogOrder === 'function' ? openCatalogOrder : undefined,
             __agentPatched: true,
           });
         }

@@ -5,9 +5,18 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.10.4';
+export const PLUGIN_VERSION = '0.11.0';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.11.0',
+    date: '2026-12-14',
+    highlights: [
+      '新增全局 AE2 风格「手工合成清单（Checklist）」悬浮窗（2D 原版页与 3D 视图全程可用，快捷键 Shift+C / 右下角「✓ 合成清单」/ 3D 顶栏入口）',
+      '优先沿用原版收藏配方（bookmarks.recipes）自动展开多目标合成树，支持「扣库存」开关、原地切换任意配方路线、将已自动化中间品「视为底层原料」、多份命名计划持久化与迷你悬浮模式',
+      '自底向上拓扑排序工序：手工步骤支持原地一键「手搓此步」与「一键手搓就绪步骤」；机器步骤支持一键「定位机器（3D 飞跃 / 2D 居中）」、打开原版下单窗、展开「喂料清单」并点击原料高亮含料箱子；原版 2D「制造-配方」卡片右上角自动注入「+ 清单」快捷按钮',
+    ],
+  },
   {
     version: '0.10.4',
     date: '2026-12-14',

@@ -6,6 +6,7 @@ import { Renderer, type OverlayMode, type RenderTheme, type RenderVisual } from 
 import { computePaths3D, type Cell, type RouteMetrics } from '../core/routing';
 import type { SceneNode } from '../core/types';
 import { PLUGIN_CHANGELOG, PLUGIN_VERSION } from './changelog';
+import { CraftingChecklistUI } from './checklist-ui';
 import { DrawerFaceManager } from './drawer-faces';
 import { buildFloorZones, computeGroupBounds3D, findExactGroupForSelection, GROUP_COLOR_PRESETS, type GroupBounds3D } from './groups';
 import { HybridAtlasManager } from './hybrid-atlas';
@@ -74,6 +75,7 @@ export class GtIdle3DWidget {
   private hybridAtlas: HybridAtlasManager | null = null;
   private drawerFaces: DrawerFaceManager;
   private fluidColors: FluidColorCache;
+  readonly checklist: CraftingChecklistUI;
   private nodeMeters = new Map<string, NodeMeterData>();
   /** 管线流量防闪烁保持表：物品管按周期离散脉冲发包，保持最近 ~1.4s 内的真实流量避免一闪一灭 */
   private wireFlowHold = new Map<string, { flow: number; reverse: boolean; until: number }>();
@@ -111,6 +113,7 @@ export class GtIdle3DWidget {
   private overheadTransBtnEl!: HTMLButtonElement;
   private bagEl!: HTMLElement;
   private bagBtnEl!: HTMLButtonElement;
+  private chkTopBtnEl!: HTMLButtonElement;
   private themeBtnEl!: HTMLButtonElement;
   private currentTheme: RenderTheme = 'classic';
   private bagSearchEl!: HTMLInputElement;
@@ -200,6 +203,35 @@ export class GtIdle3DWidget {
     this.minimapCollapsed = localStorage.getItem(MINIMAP_COLLAPSED_KEY) === '1';
     this.mountStyles();
     this.mountDOM();
+    this.checklist = new CraftingChecklistUI(bridge, {
+      is3DOpen: () => this.open,
+      highlightItemIn3D: (itemId: string) => {
+        const name = this.itemLabel(itemId);
+        this.bridge.ui.inventoryQuery = name;
+        this.lastItemQuery = name;
+        this.bagSearchEl.value = name;
+        if (this.open) {
+          this.applySyncedSearches(true);
+          this.toast(`已在 3D 地图高亮含「${name}」的箱子/机器`, 'ok');
+        } else {
+          this.bridge.render();
+          this.bridge.notify?.(`已将库存搜索同步为「${name}」`);
+        }
+      },
+      flyToNodeIn3D: (nodeId: string) => {
+        this.flyToNode(nodeId);
+      },
+      onStateMutated: () => {
+        if (this.open) {
+          this.syncLiveState();
+          this.refreshBagPanel(true);
+        }
+      },
+      notify: (msg, kind = 'info') => {
+        if (this.open) this.toast(msg, kind);
+        else this.bridge.notify?.(msg);
+      },
+    });
     this.bindEvents();
     this.syncLabelButtons();
     this.currentDim = bridge.ui?.dim || 'overworld';
@@ -223,6 +255,13 @@ export class GtIdle3DWidget {
     dock.className = 'gt3d-dock';
     dock.id = 'gt3d-dock';
 
+    const chkFab = document.createElement('button');
+    chkFab.className = 'gt3d-fab';
+    chkFab.id = 'gt3d-chk-fab';
+    chkFab.type = 'button';
+    chkFab.title = '打开/关闭全局 AE2 风格手工合成清单（2D / 3D 全程可用，快捷键 Shift+C）';
+    chkFab.innerHTML = '<b>✓</b> 合成清单';
+
     const fab = document.createElement('button');
     fab.className = 'gt3d-fab';
     fab.id = 'gt3d-fab';
@@ -232,14 +271,18 @@ export class GtIdle3DWidget {
     // 阻止原版 GTIdle 在拖动后 500ms 内的全局 suppressClickUntil 吞掉右下角插件按钮点击
     window.addEventListener('click', e => {
       const t = e.target as HTMLElement | null;
-      if (t?.closest('#gt3d-fab')) {
+      if (t?.closest('#gt3d-chk-fab')) {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        this.checklist.toggle();
+      } else if (t?.closest('#gt3d-fab')) {
         e.stopImmediatePropagation();
         e.preventDefault();
         void this.toggle();
       }
     }, { capture: true });
 
-    dock.append(fab);
+    dock.append(chkFab, fab);
     document.body.appendChild(dock);
     this.dockEl = dock;
 
@@ -258,6 +301,7 @@ export class GtIdle3DWidget {
           <div class="gt3d-search-drop" id="gt3d-search-drop"></div>
         </div>
         <div class="gt3d-spacer"></div>
+        <button class="gt3d-btn" id="gt3d-btn-chk" title="打开/关闭全局 AE2 风格合成清单（快捷键 Shift+C）">合成清单</button>
         <button class="gt3d-btn" id="gt3d-btn-bag" title="打开/关闭随身背包抽屉（可拖到 3D 机器/箱子投放）">背包 <kbd>B</kbd></button>
         <button class="gt3d-btn" id="gt3d-btn-diag" title="打开工厂诊断面板（异常告警、高扇出枢纽、3D 管网状态）">诊断<span class="gt3d-diag-badge" id="gt3d-diag-badge"></span></button>
         <button class="gt3d-btn" id="gt3d-btn-theme" title="切换界面风格（经典 / AE / 终末地，实时同步原版设置与存档）">风格：经典</button>
@@ -393,6 +437,7 @@ export class GtIdle3DWidget {
     this.zoomLabelEl = shell.querySelector('#gt3d-zlabel')!;
     this.bagEl = shell.querySelector('#gt3d-bag')!;
     this.bagBtnEl = shell.querySelector('#gt3d-btn-bag')!;
+    this.chkTopBtnEl = shell.querySelector('#gt3d-btn-chk')!;
     this.themeBtnEl = shell.querySelector('#gt3d-btn-theme')!;
     this.bagSearchEl = shell.querySelector('#gt3d-bag-search')!;
     this.bagSearchBadgeEl = shell.querySelector('#gt3d-bag-search-cnt')!;
@@ -409,6 +454,7 @@ export class GtIdle3DWidget {
       if (e.target === this.changelogMaskEl) this.toggleChangelog(false);
     });
     this.bagBtnEl.addEventListener('click', () => this.toggleBag());
+    this.chkTopBtnEl.addEventListener('click', () => this.checklist.toggle());
     this.themeBtnEl.addEventListener('click', () => this.cycleUITheme());
     this.rootEl.querySelector('#gt3d-bag-close')!.addEventListener('click', () => this.toggleBag(false));
     this.rootEl.querySelector('#gt3d-bag-qstack')!.addEventListener('click', () => this.runQuickStack());
@@ -553,6 +599,17 @@ export class GtIdle3DWidget {
         void this.toggle();
         return;
       }
+      if (e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'C' || e.key === 'c')) {
+        if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement)) {
+          e.preventDefault();
+          this.checklist.toggle();
+          return;
+        }
+      }
+      if (!this.open && e.key === 'Escape' && this.checklist.open) {
+        this.checklist.toggle(false);
+        return;
+      }
       if (!this.open) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === '1') this.setMode('select');
@@ -578,7 +635,9 @@ export class GtIdle3DWidget {
         this.needsRebuild = true;
         this.toast(this.renderer.mezzanine ? '夹层透视：开（查看地下 3 层管网）' : '夹层透视：关', 'info');
       } else if (e.key === 'Escape') {
-        if (this.changelogOpen) {
+        if (this.checklist.open) {
+          this.checklist.toggle(false);
+        } else if (this.changelogOpen) {
           this.toggleChangelog(false);
         } else if (this.nodeWindows.size > 0) {
           this.closeTopWindow();
