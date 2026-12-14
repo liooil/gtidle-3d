@@ -95,6 +95,22 @@
     "mc_oak": {
       "side": "mc_planks_oak.png",
       "top": "mc_planks_oak.png"
+    },
+    "mc_stencil_table": {
+      "side": "mc_stencil_side.png",
+      "top": "mc_stencil_top.png"
+    },
+    "mc_part_builder": {
+      "side": "mc_part_builder_side.png",
+      "top": "mc_part_builder_top.png"
+    },
+    "mc_tool_station": {
+      "side": "mc_tool_station_side.png",
+      "top": "mc_tool_station_top.png"
+    },
+    "mc_carpenter": {
+      "side": "mc_carpenter_side.png",
+      "top": "mc_carpenter_top.png"
     }
   },
   "machines": {
@@ -614,6 +630,34 @@
       "front": "mc_bench_side.png",
       "frontActive": null,
       "top": "mc_bench_top.png",
+      "topActive": null
+    },
+    "mc_stencil_table": {
+      "casing": "mc_stencil_table",
+      "front": "mc_stencil_front.png",
+      "frontActive": null,
+      "top": "mc_stencil_top.png",
+      "topActive": null
+    },
+    "mc_part_builder": {
+      "casing": "mc_part_builder",
+      "front": "mc_part_builder_side.png",
+      "frontActive": null,
+      "top": "mc_part_builder_top.png",
+      "topActive": null
+    },
+    "mc_tool_station": {
+      "casing": "mc_tool_station",
+      "front": "mc_tool_station_front.png",
+      "frontActive": null,
+      "top": "mc_tool_station_top.png",
+      "topActive": null
+    },
+    "mc_carpenter": {
+      "casing": "mc_carpenter",
+      "front": "mc_carpenter_front.png",
+      "frontActive": null,
+      "top": "mc_carpenter_top.png",
       "topActive": null
     }
   },

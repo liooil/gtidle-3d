@@ -32,9 +32,9 @@ export const GTIDLE_SPECS: Record<string, GtIdleVisualSpec> = {
   // ── 石器 / 匠魂 / 基础（使用 MC 原版 & 非 GT 模组材质）──
   bench: S('工作台', 'mc_bench', 0, 'misc'),
   furnace: S('熔炉', 'stone_furnace', 0, 'machine'),
-  stencilTable: S('模具加工台', 'mc_tinker_table', 0, 'misc'),
-  partBuilder: S('部件制造台', 'mc_tinker_table', 0, 'misc'),
-  toolStation: S('工具装配台', 'mc_tinker_table', 0, 'misc'),
+  stencilTable: S('模具桌', 'mc_stencil_table', 0, 'misc'),
+  partBuilder: S('部件加工台', 'mc_part_builder', 0, 'misc'),
+  toolStation: S('工具装配台', 'mc_tool_station', 0, 'misc'),
   cauldron: S('炼药锅', 'mc_cauldron', 0, 'misc'),
   smeltery: S('匠魂冶炼炉', 'mc_smeltery', 1, 'multiblock', 3, 3, 3, { multiblock: true }),
   portal: S('下界传送门', 'mc_nether_portal', 1, 'misc', 2, 1, 3),
@@ -43,7 +43,7 @@ export const GTIDLE_SPECS: Record<string, GtIdleVisualSpec> = {
   trashFluid: S('流体垃圾桶', 'mc_trash_fluid', 1, 'container'),
   trashGas: S('气体排放口', 'mc_trash_fluid', 2, 'container'),
   forestry_beehouse: S('蜂箱', 'mc_beehouse', 1, 'misc'),
-  forestry_carpenter: S('木工机', 'mc_tinker_table', 2, 'machine'),
+  forestry_carpenter: S('木工机', 'mc_carpenter', 2, 'machine'),
 
   // ── 蒸汽时代 ──
   boiler: S('小型燃煤锅炉', 'steam_boiler', 1, 'generator'),

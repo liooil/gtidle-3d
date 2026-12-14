@@ -5,9 +5,16 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.11.5';
+export const PLUGIN_VERSION = '0.11.6';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.11.6',
+    date: '2026-12-14',
+    highlights: [
+      '为模具桌（stencilTable）、部件加工台（partBuilder）、工具装配台（toolStation）与林业木工机（forestry_carpenter）补齐独立三面贴图，彻底区分于原版工作台并更新内容哈希图集',
+    ],
+  },
   {
     version: '0.11.5',
     date: '2026-12-14',
