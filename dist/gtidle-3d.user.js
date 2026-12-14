@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.10.3
+// @version      0.10.4
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -2987,325 +2987,15 @@ void main() {
       }
     };
   }
-  const STORAGE_KEY = "gtidle3d.boost2d.enabled";
-  const BOOST_2D_CSS = `
-/* 1) 消除 258 条 SVG 连线滤镜与非缩放描边开销（悬停高亮仍正常） */
-html.gt3d-boost2d .wire-layer path,
-html.gt3d-boost2d .wire-layer .edge-visible {
-  filter: none !important;
-}
-html.gt3d-boost2d .wire-layer .edge-hit {
-  vector-effect: none !important;
-}
-
-/* 2) 消除 157 个警告图标无限闪烁导致的整画布持续重绘（保留静态警告图标） */
-html.gt3d-boost2d .connection-board .node-warning {
-  animation: none !important;
-}
-
-/* 3) 消除 450+ 个 isolation:isolate 与 504 个 port-symbol transform 引发的 308 层 Layerize 爆炸；
-      注意原版 .stock-meter i 用了 z-index:-1 依赖 isolation，去掉 isolation 后把填充条提回 z-index:0、文字层提回 z-index:1，
-      既彻底消除 300+ 合成层又完整保留流体/气体/电力进度条！ */
-html.gt3d-boost2d .connection-board .node-recipe,
-html.gt3d-boost2d .connection-board .stock-meter {
-  isolation: auto !important;
-}
-html.gt3d-boost2d .connection-board .stock-meter > i {
-  z-index: 0 !important;
-}
-html.gt3d-boost2d .connection-board .stock-meter > span {
-  position: relative !important;
-  z-index: 1 !important;
-}
-html.gt3d-boost2d .connection-board .port .port-symbol {
-  transform: none !important;
-  margin-top: -5px !important;
-}
-html.gt3d-boost2d .connection-board .port-node {
-  contain: layout style !important;
-  box-shadow: none !important;
-  transition: none !important;
-}
-
-/* 4) 在 2D 连接画布开启加速时隐藏全屏天气粒子覆盖 */
-html.gt3d-boost2d.gt3d-on-2dboard #weather-layer,
-html.gt3d-boost2d.gt3d-on-2dboard .board-dot-effects {
-  display: none !important;
-}
-
-/* 5) 远距离屏卡片裁剪（仅当父容器带 .gt3d-cull-active 时生效；drawLines 测量期间自动瞬时关闭） */
-html.gt3d-boost2d .connection-board.gt3d-cull-active > .port-node.gt3d-far-hide {
-  display: none !important;
-}
-`;
-  class Board2DBooster {
-    constructor(bridge) {
-      this.bridge = bridge;
-      this.injectStyle();
-      this.installPageHooks();
-      this.installPointerTrackers();
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved === "1") {
-        this.setEnabled(true);
-      }
-    }
-    enabled = false;
-    moving = false;
-    styleEl = null;
-    boardCheckTimer = 0;
-    cullRaf = 0;
-    lastCullKey = "";
-    observer = null;
-    injectStyle() {
-      if (document.getElementById("gt3d-boost2d-style")) return;
-      const s = document.createElement("style");
-      s.id = "gt3d-boost2d-style";
-      s.textContent = BOOST_2D_CSS;
-      document.head.appendChild(s);
-      this.styleEl = s;
-    }
-    updateBoardFlag() {
-      const on2D = this.enabled && this.bridge.ui?.tab === "factory" && this.bridge.ui?.factorySub === "连接";
-      document.documentElement.classList.toggle("gt3d-on-2dboard", on2D);
-      if (on2D) this.scheduleCull(false);
-    }
-    setEnabled(on) {
-      this.enabled = on;
-      const pw = getPageWindow();
-      pw.__GTIDLE_3D_BOOST2D__ = on;
-      document.documentElement.classList.toggle("gt3d-boost2d", on);
-      this.updateBoardFlag();
-      try {
-        localStorage.setItem(STORAGE_KEY, on ? "1" : "0");
-      } catch {
-      }
-      if (on) {
-        this.startObserver();
-        this.scheduleCull(true);
-        if (!this.boardCheckTimer) {
-          this.boardCheckTimer = window.setInterval(() => this.updateBoardFlag(), 500);
-        }
-      } else {
-        this.moving = false;
-        this.stopObserver();
-        this.clearCullFlags();
-        if (this.boardCheckTimer) {
-          clearInterval(this.boardCheckTimer);
-          this.boardCheckTimer = 0;
-        }
-        pw.__GTIDLE_3D_SYNC_CAMERA__?.();
-      }
-    }
-    toggle() {
-      this.setEnabled(!this.enabled);
-      return this.enabled;
-    }
-    startObserver() {
-      if (this.observer) return;
-      const app = document.getElementById("app") || document.body;
-      this.observer = new MutationObserver(() => {
-        if (!this.enabled) return;
-        this.updateBoardFlag();
-        if (document.querySelector(".connection-board:not(.config-measure)")) {
-          this.scheduleCull(true);
-        }
-      });
-      this.observer.observe(app, { childList: true, subtree: false });
-    }
-    stopObserver() {
-      this.observer?.disconnect();
-      this.observer = null;
-    }
-    clearCullFlags() {
-      this.lastCullKey = "";
-      document.querySelectorAll(".connection-board.gt3d-cull-active").forEach((el) => {
-        el.classList.remove("gt3d-cull-active");
-      });
-      document.querySelectorAll(".connection-board .port-node.gt3d-far-hide").forEach((el) => {
-        el.classList.remove("gt3d-far-hide");
-      });
-    }
-    scheduleCull(force) {
-      if (!this.enabled) return;
-      if (force) this.lastCullKey = "";
-      if (this.cullRaf) return;
-      this.cullRaf = requestAnimationFrame(() => {
-        this.cullRaf = 0;
-        this.cullFarCards(force);
-      });
-    }
-    /**
-     * 900px 大余量离屏裁剪（仅读内存中 Game.state.positions，零逐卡 getBoundingClientRect）：
-     * - 按 360px 量化步进，常规拖动手势中途几乎不触发任何 DOM class 切换；
-     * - 将远在视口外的卡片从 Blink Layerize/Paint/HitTest 树中彻底移出，160 节点下 Layerize 从 19ms 降至 ~2ms。
-     */
-    cullFarCards(force = false) {
-      if (!this.enabled) return;
-      if (this.bridge.ui?.tab !== "factory" || this.bridge.ui?.factorySub !== "连接") return;
-      const frame = document.querySelector(".board-scroll");
-      const board = frame?.querySelector(".connection-board:not(.config-measure)");
-      if (!frame || !board || !this.bridge.camera) return;
-      const c = this.bridge.camera();
-      const z = Math.max(0.1, c.z || 1);
-      const fw = frame.clientWidth;
-      const fh = frame.clientHeight;
-      if (fw <= 0 || fh <= 0) return;
-      const qx = Math.round(c.x / 360);
-      const qy = Math.round(c.y / 360);
-      const qz = Math.round(z * 10);
-      const dim = this.bridge.ui.dim || "overworld";
-      const key = `${dim}|${qx}|${qy}|${qz}|${fw}|${fh}`;
-      if (!force && key === this.lastCullKey && board.classList.contains("gt3d-cull-active")) return;
-      this.lastCullKey = key;
-      const pad = 900;
-      const minX = (-c.x - pad) / z;
-      const maxX = (fw - c.x + pad) / z;
-      const minY = (-c.y - pad) / z;
-      const maxY = (fh - c.y + pad) / z;
-      const positions = this.bridge.Game.state.positions || {};
-      const prefix = `connection:${dim}:`;
-      const activeEl = document.activeElement;
-      const children = board.children;
-      for (let i = 0; i < children.length; i++) {
-        const el = children[i];
-        const id = el.dataset?.node;
-        if (!id) continue;
-        const p = positions[prefix + id];
-        if (!p) {
-          if (el.classList.contains("gt3d-far-hide")) el.classList.remove("gt3d-far-hide");
-          continue;
-        }
-        const w = p.w || 300;
-        const h = p.h || 540;
-        const visible = p.x + w >= minX && p.x <= maxX && p.y + h >= minY && p.y <= maxY || activeEl != null && el.contains(activeEl);
-        const hidden = el.classList.contains("gt3d-far-hide");
-        if (visible && hidden) el.classList.remove("gt3d-far-hide");
-        else if (!visible && !hidden) el.classList.add("gt3d-far-hide");
-      }
-      if (!board.classList.contains("gt3d-cull-active")) {
-        board.classList.add("gt3d-cull-active");
-      }
-    }
-    /**
-     * 在页面经典脚本上下文安装可开关快路径与测量护盾：
-     * - drawLines / fitConnectionCards 测量前瞬时摘掉 .gt3d-cull-active，测完秒恢复，确保端口坐标与连线 100% 准确；
-     * - drag.kind === 'pan' 期间 applyCamera 走纯 translate3d 合成快路径，并延后 Game.advanceTime()。
-     */
-    installPageHooks() {
-      const pw = getPageWindow();
-      pw.__GTIDLE_3D_CULL_NOW__ = (force) => this.scheduleCull(!!force);
-      if (pw.__GTIDLE_3D_BOOST2D_INSTALLED__) return;
-      pw.__GTIDLE_3D_BOOST2D_INSTALLED__ = true;
-      try {
-        const s = document.createElement("script");
-        s.textContent = `(function(){
-        try {
-          function withUnculledBoard(fn, ctx, args) {
-            if (!window.__GTIDLE_3D_BOOST2D__) return fn.apply(ctx, args);
-            const board = document.querySelector('.connection-board.gt3d-cull-active');
-            if (!board) return fn.apply(ctx, args);
-            board.classList.remove('gt3d-cull-active');
-            try {
-              return fn.apply(ctx, args);
-            } finally {
-              if (window.__GTIDLE_3D_BOOST2D__) board.classList.add('gt3d-cull-active');
-            }
-          }
-
-          if (typeof drawLines === 'function') {
-            const origDrawLines = drawLines;
-            drawLines = function() { return withUnculledBoard(origDrawLines, this, arguments); };
-          }
-          if (typeof fitConnectionCards === 'function') {
-            const origFit = fitConnectionCards;
-            fitConnectionCards = function() { return withUnculledBoard(origFit, this, arguments); };
-          }
-          if (typeof Game !== 'undefined' && typeof Game.advanceTime === 'function') {
-            const origAdvance = Game.advanceTime;
-            Game.advanceTime = function(seconds, canContinue) {
-              if (window.__GTIDLE_3D_BOOST2D__ && typeof drag !== 'undefined' && drag && drag.kind === 'pan') {
-                return { remaining: seconds };
-              }
-              return origAdvance.call(this, seconds, canContinue);
-            };
-          }
-          if (typeof applyCamera === 'function' && typeof camera === 'function') {
-            const origApplyCamera = applyCamera;
-            window.__GTIDLE_3D_SYNC_CAMERA__ = function() {
-              try { origApplyCamera(); } catch (e) {}
-            };
-            applyCamera = function() {
-              if (window.__GTIDLE_3D_BOOST2D__ && typeof drag !== 'undefined' && drag && drag.kind === 'pan') {
-                const board = document.querySelector('.connection-board:not(.config-measure)');
-                const c = camera();
-                const ratio = window.devicePixelRatio || 1;
-                c.x = Math.round(c.x * ratio) / ratio;
-                c.y = Math.round(c.y * ratio) / ratio;
-                if (board) {
-                  const tf = 'translate3d(' + c.x + 'px,' + c.y + 'px,0) scale(' + c.z + ')';
-                  if (board.style.transform !== tf) board.style.transform = tf;
-                }
-                window.__GTIDLE_3D_CULL_NOW__ && window.__GTIDLE_3D_CULL_NOW__(false);
-                return null;
-              }
-              const res = origApplyCamera.apply(this, arguments);
-              if (window.__GTIDLE_3D_BOOST2D__) {
-                window.__GTIDLE_3D_CULL_NOW__ && window.__GTIDLE_3D_CULL_NOW__(false);
-              }
-              return res;
-            };
-          }
-        } catch (e) {}
-      })();`;
-        (document.head || document.documentElement).appendChild(s);
-        s.remove();
-      } catch {
-      }
-    }
-    installPointerTrackers() {
-      let trackingPan = false;
-      let startX = 0, startY = 0;
-      window.addEventListener("pointerdown", (e) => {
-        if (!this.enabled) return;
-        const target = e.target;
-        if (!target?.closest(".board-scroll")) return;
-        if (target.closest("[data-node],[data-port-from],[data-port-to],.board-minimap,.grid-controls,.board-hud,.board-grow")) return;
-        trackingPan = true;
-        startX = e.clientX;
-        startY = e.clientY;
-      }, { capture: true, passive: true });
-      window.addEventListener("pointermove", (e) => {
-        if (!this.enabled || !trackingPan) return;
-        if (!this.moving && (Math.abs(e.clientX - startX) > 3 || Math.abs(e.clientY - startY) > 3)) {
-          this.moving = true;
-        }
-      }, { capture: true, passive: true });
-      const endPan = () => {
-        if (!trackingPan) return;
-        trackingPan = false;
-        this.moving = false;
-        if (this.enabled) {
-          window.setTimeout(() => {
-            getPageWindow().__GTIDLE_3D_SYNC_CAMERA__?.();
-            this.scheduleCull(true);
-          }, 0);
-        }
-      };
-      window.addEventListener("pointerup", endPan, { passive: true });
-      window.addEventListener("pointercancel", endPan, { passive: true });
-    }
-    get diagnostics() {
-      const nodes = document.querySelectorAll(".connection-board:not(.config-measure) > [data-node]");
-      const culled = document.querySelectorAll(".connection-board.gt3d-cull-active > [data-node].gt3d-far-hide");
-      return { enabled: this.enabled, moving: this.moving, total: nodes.length, culled: culled.length };
-    }
-    dispose() {
-      this.setEnabled(false);
-      this.styleEl?.remove();
-    }
-  }
-  const PLUGIN_VERSION = "0.10.3";
+  const PLUGIN_VERSION = "0.10.4";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.10.4",
+      date: "2026-12-14",
+      highlights: [
+        "2D 连接画布加速优化已合入游戏本体，隐藏右下角与 3D 顶栏的「2D 加速」入口并自动停用旧版外挂钩子，避免与游戏原生实现冲突"
+      ]
+    },
     {
       version: "0.10.3",
       date: "2026-12-13",
@@ -5957,7 +5647,6 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
   class GtIdle3DWidget {
     constructor(bridge) {
       this.bridge = bridge;
-      this.boost2d = new Board2DBooster(bridge);
       this.drawerFaces = new DrawerFaceManager(bridge);
       this.fluidColors = new FluidColorCache(bridge);
       this.showNames = localStorage.getItem(SHOW_NAMES_KEY) !== "0";
@@ -5968,7 +5657,6 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
       this.mountStyles();
       this.mountDOM();
       this.bindEvents();
-      this.syncBoostButtons();
       this.syncLabelButtons();
       this.currentDim = bridge.ui?.dim || "overworld";
     }
@@ -5985,12 +5673,9 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
     routeMs = 0;
     /** 按维度缓存已求解的 3D 路由结果（key=dim, 校验 topologySig）：按 F9 或切维度秒开，仅拓扑变更时重算 */
     routeCache = /* @__PURE__ */ new Map();
-    boost2d;
     rootEl;
     stageEl;
     dockEl;
-    boostFabEl;
-    boostTopBtnEl;
     canvasEl;
     minimapEl;
     inspectorEl;
@@ -6087,14 +5772,14 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
       document.head.appendChild(style);
     }
     mountDOM() {
+      document.documentElement.classList.remove("gt3d-boost2d", "gt3d-on-2dboard");
+      try {
+        localStorage.removeItem("gtidle3d.boost2d.enabled");
+      } catch {
+      }
       const dock = document.createElement("div");
       dock.className = "gt3d-dock";
       dock.id = "gt3d-dock";
-      const boostFab = document.createElement("button");
-      boostFab.className = "gt3d-fab";
-      boostFab.id = "gt3d-boost2d-fab";
-      boostFab.type = "button";
-      boostFab.title = "加速原版 2D「工厂/连接」画布拖动：启用纯 GPU 合成平移快路径，暂停拖动期天气/小地图/模拟切片干扰";
       const fab = document.createElement("button");
       fab.className = "gt3d-fab";
       fab.id = "gt3d-fab";
@@ -6102,20 +5787,15 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
       fab.innerHTML = "<b>3D</b> 工厂视图 <kbd>F9</kbd>";
       window.addEventListener("click", (e) => {
         const t = e.target;
-        if (t?.closest("#gt3d-boost2d-fab")) {
-          e.stopImmediatePropagation();
-          e.preventDefault();
-          this.toggleBoost2D();
-        } else if (t?.closest("#gt3d-fab")) {
+        if (t?.closest("#gt3d-fab")) {
           e.stopImmediatePropagation();
           e.preventDefault();
           void this.toggle();
         }
       }, { capture: true });
-      dock.append(boostFab, fab);
+      dock.append(fab);
       document.body.appendChild(dock);
       this.dockEl = dock;
-      this.boostFabEl = boostFab;
       const shell = document.createElement("div");
       shell.className = "gt3d-shell";
       shell.id = "gt3d-shell";
@@ -6132,7 +5812,6 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
         <div class="gt3d-spacer"></div>
         <button class="gt3d-btn" id="gt3d-btn-bag" title="打开/关闭随身背包抽屉（可拖到 3D 机器/箱子投放）">背包 <kbd>B</kbd></button>
         <button class="gt3d-btn" id="gt3d-btn-diag" title="打开工厂诊断面板（异常告警、高扇出枢纽、3D 管网状态）">诊断<span class="gt3d-diag-badge" id="gt3d-diag-badge"></span></button>
-        <button class="gt3d-btn" id="gt3d-btn-boost2d" title="开关原版 2D 连接画布流畅加速">2D 加速：关</button>
         <button class="gt3d-btn" id="gt3d-btn-theme" title="切换界面风格（经典 / AE / 终末地，实时同步原版设置与存档）">风格：经典</button>
         <button class="gt3d-btn" id="gt3d-btn-sync" title="强制重新同步 GTIdle 状态">同步</button>
         <button class="gt3d-btn danger" id="gt3d-btn-close">返回 2D <kbd>F9</kbd></button>
@@ -6263,7 +5942,6 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
       this.overheadTransBtnEl = shell.querySelector("#gt3d-btn-overhead-trans");
       this.dimsEl = shell.querySelector("#gt3d-dims");
       this.zoomLabelEl = shell.querySelector("#gt3d-zlabel");
-      this.boostTopBtnEl = shell.querySelector("#gt3d-btn-boost2d");
       this.bagEl = shell.querySelector("#gt3d-bag");
       this.bagBtnEl = shell.querySelector("#gt3d-btn-bag");
       this.themeBtnEl = shell.querySelector("#gt3d-btn-theme");
@@ -6280,7 +5958,6 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
       this.changelogMaskEl.addEventListener("pointerdown", (e) => {
         if (e.target === this.changelogMaskEl) this.toggleChangelog(false);
       });
-      this.boostTopBtnEl.addEventListener("click", () => this.toggleBoost2D());
       this.bagBtnEl.addEventListener("click", () => this.toggleBag());
       this.themeBtnEl.addEventListener("click", () => this.cycleUITheme());
       this.rootEl.querySelector("#gt3d-bag-close").addEventListener("click", () => this.toggleBag(false));
@@ -6533,20 +6210,6 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
       this.showIdsBtnEl.classList.toggle("ov-active", this.showIds);
       this.showGroupsBtnEl.classList.toggle("ov-active", this.showGroups);
       this.overheadTransBtnEl.classList.toggle("ov-active", this.overheadTranslucent);
-    }
-    syncBoostButtons() {
-      const on = this.boost2d.enabled;
-      this.boostFabEl.classList.toggle("boost-on", on);
-      this.boostFabEl.innerHTML = on ? "<b>⚡</b> 2D 加速：开" : "<b>⚡</b> 2D 加速：关";
-      this.boostTopBtnEl.classList.toggle("active", on);
-      this.boostTopBtnEl.textContent = on ? "2D 加速：开" : "2D 加速：关";
-    }
-    toggleBoost2D() {
-      const on = this.boost2d.toggle();
-      this.syncBoostButtons();
-      const msg = on ? "已开启 2D 画布深度加速（消除 300+ 合成层与全画布重绘 + 离屏裁剪 + 纯 GPU 拖动）" : "已关闭 2D 画布深度加速（恢复原版行为）";
-      if (this.open) this.toast(msg, on ? "ok" : "info");
-      else this.bridge.notify?.(msg);
     }
     async show() {
       this.open = true;

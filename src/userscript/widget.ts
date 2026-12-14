@@ -5,7 +5,6 @@ import {
 import { Renderer, type OverlayMode, type RenderTheme, type RenderVisual } from '../render/renderer';
 import { computePaths3D, type Cell, type RouteMetrics } from '../core/routing';
 import type { SceneNode } from '../core/types';
-import { Board2DBooster } from './boost2d';
 import { PLUGIN_CHANGELOG, PLUGIN_VERSION } from './changelog';
 import { DrawerFaceManager } from './drawer-faces';
 import { buildFloorZones, computeGroupBounds3D, findExactGroupForSelection, GROUP_COLOR_PRESETS, type GroupBounds3D } from './groups';
@@ -86,12 +85,9 @@ export class GtIdle3DWidget {
   /** 按维度缓存已求解的 3D 路由结果（key=dim, 校验 topologySig）：按 F9 或切维度秒开，仅拓扑变更时重算 */
   private routeCache = new Map<string, { sig: string; paths: Record<string, Cell[]>; metrics: RouteMetrics; ms: number }>();
 
-  readonly boost2d: Board2DBooster;
   private rootEl!: HTMLElement;
   private stageEl!: HTMLElement;
   private dockEl!: HTMLElement;
-  private boostFabEl!: HTMLButtonElement;
-  private boostTopBtnEl!: HTMLButtonElement;
   private canvasEl!: HTMLCanvasElement;
   private minimapEl!: HTMLCanvasElement;
   private inspectorEl!: HTMLElement;
@@ -195,7 +191,6 @@ export class GtIdle3DWidget {
   private toasts: { text: string; kind: string; until: number }[] = [];
 
   constructor(private bridge: GtIdleLiveBridge) {
-    this.boost2d = new Board2DBooster(bridge);
     this.drawerFaces = new DrawerFaceManager(bridge);
     this.fluidColors = new FluidColorCache(bridge);
     this.showNames = localStorage.getItem(SHOW_NAMES_KEY) !== '0';
@@ -206,7 +201,6 @@ export class GtIdle3DWidget {
     this.mountStyles();
     this.mountDOM();
     this.bindEvents();
-    this.syncBoostButtons();
     this.syncLabelButtons();
     this.currentDim = bridge.ui?.dim || 'overworld';
   }
@@ -220,16 +214,14 @@ export class GtIdle3DWidget {
   }
 
   private mountDOM(): void {
-    // 右下角悬浮栏：2D 画布流畅加速开关 + 3D 工厂视图入口
+    // 清理旧版本插件可能残留的 2D 加速状态（现已合入游戏本体）
+    document.documentElement.classList.remove('gt3d-boost2d', 'gt3d-on-2dboard');
+    try { localStorage.removeItem('gtidle3d.boost2d.enabled'); } catch {}
+
+    // 右下角悬浮栏：3D 工厂视图入口
     const dock = document.createElement('div');
     dock.className = 'gt3d-dock';
     dock.id = 'gt3d-dock';
-
-    const boostFab = document.createElement('button');
-    boostFab.className = 'gt3d-fab';
-    boostFab.id = 'gt3d-boost2d-fab';
-    boostFab.type = 'button';
-    boostFab.title = '加速原版 2D「工厂/连接」画布拖动：启用纯 GPU 合成平移快路径，暂停拖动期天气/小地图/模拟切片干扰';
 
     const fab = document.createElement('button');
     fab.className = 'gt3d-fab';
@@ -240,21 +232,16 @@ export class GtIdle3DWidget {
     // 阻止原版 GTIdle 在拖动后 500ms 内的全局 suppressClickUntil 吞掉右下角插件按钮点击
     window.addEventListener('click', e => {
       const t = e.target as HTMLElement | null;
-      if (t?.closest('#gt3d-boost2d-fab')) {
-        e.stopImmediatePropagation();
-        e.preventDefault();
-        this.toggleBoost2D();
-      } else if (t?.closest('#gt3d-fab')) {
+      if (t?.closest('#gt3d-fab')) {
         e.stopImmediatePropagation();
         e.preventDefault();
         void this.toggle();
       }
     }, { capture: true });
 
-    dock.append(boostFab, fab);
+    dock.append(fab);
     document.body.appendChild(dock);
     this.dockEl = dock;
-    this.boostFabEl = boostFab;
 
     // 独立保活全屏壳（挂载在 body 上，完全不受 GTIdle #app 重绘影响）
     const shell = document.createElement('div');
@@ -273,7 +260,6 @@ export class GtIdle3DWidget {
         <div class="gt3d-spacer"></div>
         <button class="gt3d-btn" id="gt3d-btn-bag" title="打开/关闭随身背包抽屉（可拖到 3D 机器/箱子投放）">背包 <kbd>B</kbd></button>
         <button class="gt3d-btn" id="gt3d-btn-diag" title="打开工厂诊断面板（异常告警、高扇出枢纽、3D 管网状态）">诊断<span class="gt3d-diag-badge" id="gt3d-diag-badge"></span></button>
-        <button class="gt3d-btn" id="gt3d-btn-boost2d" title="开关原版 2D 连接画布流畅加速">2D 加速：关</button>
         <button class="gt3d-btn" id="gt3d-btn-theme" title="切换界面风格（经典 / AE / 终末地，实时同步原版设置与存档）">风格：经典</button>
         <button class="gt3d-btn" id="gt3d-btn-sync" title="强制重新同步 GTIdle 状态">同步</button>
         <button class="gt3d-btn danger" id="gt3d-btn-close">返回 2D <kbd>F9</kbd></button>
@@ -405,7 +391,6 @@ export class GtIdle3DWidget {
     this.overheadTransBtnEl = shell.querySelector('#gt3d-btn-overhead-trans')!;
     this.dimsEl = shell.querySelector('#gt3d-dims')!;
     this.zoomLabelEl = shell.querySelector('#gt3d-zlabel')!;
-    this.boostTopBtnEl = shell.querySelector('#gt3d-btn-boost2d')!;
     this.bagEl = shell.querySelector('#gt3d-bag')!;
     this.bagBtnEl = shell.querySelector('#gt3d-btn-bag')!;
     this.themeBtnEl = shell.querySelector('#gt3d-btn-theme')!;
@@ -423,7 +408,6 @@ export class GtIdle3DWidget {
     this.changelogMaskEl.addEventListener('pointerdown', e => {
       if (e.target === this.changelogMaskEl) this.toggleChangelog(false);
     });
-    this.boostTopBtnEl.addEventListener('click', () => this.toggleBoost2D());
     this.bagBtnEl.addEventListener('click', () => this.toggleBag());
     this.themeBtnEl.addEventListener('click', () => this.cycleUITheme());
     this.rootEl.querySelector('#gt3d-bag-close')!.addEventListener('click', () => this.toggleBag(false));
@@ -675,24 +659,6 @@ export class GtIdle3DWidget {
     this.showIdsBtnEl.classList.toggle('ov-active', this.showIds);
     this.showGroupsBtnEl.classList.toggle('ov-active', this.showGroups);
     this.overheadTransBtnEl.classList.toggle('ov-active', this.overheadTranslucent);
-  }
-
-  private syncBoostButtons(): void {
-    const on = this.boost2d.enabled;
-    this.boostFabEl.classList.toggle('boost-on', on);
-    this.boostFabEl.innerHTML = on ? '<b>⚡</b> 2D 加速：开' : '<b>⚡</b> 2D 加速：关';
-    this.boostTopBtnEl.classList.toggle('active', on);
-    this.boostTopBtnEl.textContent = on ? '2D 加速：开' : '2D 加速：关';
-  }
-
-  private toggleBoost2D(): void {
-    const on = this.boost2d.toggle();
-    this.syncBoostButtons();
-    const msg = on
-      ? '已开启 2D 画布深度加速（消除 300+ 合成层与全画布重绘 + 离屏裁剪 + 纯 GPU 拖动）'
-      : '已关闭 2D 画布深度加速（恢复原版行为）';
-    if (this.open) this.toast(msg, on ? 'ok' : 'info');
-    else this.bridge.notify?.(msg);
   }
 
   async show(): Promise<void> {

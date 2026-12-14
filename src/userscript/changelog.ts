@@ -5,9 +5,16 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.10.3';
+export const PLUGIN_VERSION = '0.10.4';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.10.4',
+    date: '2026-12-14',
+    highlights: [
+      '2D 连接画布加速优化已合入游戏本体，隐藏右下角与 3D 顶栏的「2D 加速」入口并自动停用旧版外挂钩子，避免与游戏原生实现冲突',
+    ],
+  },
   {
     version: '0.10.3',
     date: '2026-12-13',
