@@ -5,9 +5,17 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.11.2';
+export const PLUGIN_VERSION = '0.11.3';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.11.3',
+    date: '2026-12-14',
+    highlights: [
+      '合成清单库存统计现已计入本维度机器内部缓存（流体槽与机器输出格），直连产线里堆满的熔融 PE / 冷却液 / 焊锡等不再误报缺料（并带「含机缓」标记与找料定位）',
+      '多台同类机器选机时展示每台机器内部的流体与 mB 储量、电路号、自定义名称及订单数，含配方所需流体的机器自动置顶标绿（同步增强原版 2D「选择加工设备」弹窗）',
+    ],
+  },
   {
     version: '0.11.2',
     date: '2026-12-14',

@@ -172,7 +172,7 @@ export interface GtIdleLiveBridge {
   applyCamera?: () => unknown;
   BoardTools?: { select?: (ids: string[]) => void };
   recipeDialog?: (id: string) => void;
-  factoryRecipePicker?: (id: string, edit?: boolean, group?: boolean) => void;
+  factoryRecipePicker?: (id: string, edit?: boolean, group?: boolean, initial?: { recipe?: string; batches?: number }) => void;
   machineInputDialog?: (id: string) => void;
   filterDialog?: (id: string, key: string) => void;
   drawerUpgradeDialog?: (id: string) => void;

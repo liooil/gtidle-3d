@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.11.2
+// @version      0.11.3
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -2990,8 +2990,16 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.11.2";
+  const PLUGIN_VERSION = "0.11.3";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.11.3",
+      date: "2026-12-14",
+      highlights: [
+        "合成清单库存统计现已计入本维度机器内部缓存（流体槽与机器输出格），直连产线里堆满的熔融 PE / 冷却液 / 焊锡等不再误报缺料（并带「含机缓」标记与找料定位）",
+        "多台同类机器选机时展示每台机器内部的流体与 mB 储量、电路号、自定义名称及订单数，含配方所需流体的机器自动置顶标绿（同步增强原版 2D「选择加工设备」弹窗）"
+      ]
+    },
     {
       version: "0.11.2",
       date: "2026-12-14",
@@ -3255,6 +3263,20 @@ void main() {
     const bm = bridge.Game.state.bookmarks?.recipes ?? [];
     return bm.map((id) => bridge.Catalog?.recipeId ? bridge.Catalog.recipeId(id) : id);
   }
+  function readMachineBufferStock(bridge, dim, itemId) {
+    const def = bridge.ITEMS[itemId];
+    if (!def || def.tool) return 0;
+    let total = 0;
+    for (const d of bridge.Game.state.devices) {
+      if (!d.deployed || d.dim !== dim) continue;
+      if (def.fluid) {
+        total += (d.buffer?.[itemId] ?? 0) + (d.fluids?.[itemId] ?? 0);
+      } else {
+        total += d.itemBuffer?.out?.[itemId] ?? 0;
+      }
+    }
+    return Math.max(0, total);
+  }
   function readLiveStock(bridge, dim, itemId, qtyReader) {
     const def = bridge.ITEMS[itemId];
     if (!def) return 0;
@@ -3263,21 +3285,24 @@ void main() {
       const tools = bridge.Game.state.tools;
       return Math.max(0, tools?.[itemId] ?? 0);
     }
-    if (qtyReader) return Math.max(0, qtyReader.owned(itemId) || 0);
-    if (typeof bridge.Game.count === "function") {
+    let base = 0;
+    if (qtyReader) {
+      base = Math.max(0, qtyReader.owned(itemId) || 0);
+    } else if (typeof bridge.Game.count === "function") {
       try {
-        return Math.max(0, bridge.Game.count(itemId, dim) || 0);
+        base = Math.max(0, bridge.Game.count(itemId, dim) || 0);
       } catch {
       }
+    } else {
+      const st = bridge.Game.state;
+      base = def.fluid ? st.fluids?.[itemId] ?? 0 : st.inventory?.[itemId] ?? 0;
+      for (const c of bridge.Game.state.containers) {
+        if (!c.deployed || c.dim !== dim) continue;
+        if (def.fluid) base += c.fluids?.[itemId] ?? 0;
+        else base += c.inventory?.[itemId] ?? 0;
+      }
     }
-    const st = bridge.Game.state;
-    let total = def.fluid ? st.fluids?.[itemId] ?? 0 : st.inventory?.[itemId] ?? 0;
-    for (const c of bridge.Game.state.containers) {
-      if (!c.deployed || c.dim !== dim) continue;
-      if (def.fluid) total += c.fluids?.[itemId] ?? 0;
-      else total += c.inventory?.[itemId] ?? 0;
-    }
-    return Math.max(0, total);
+    return Math.max(0, base + readMachineBufferStock(bridge, dim, itemId));
   }
   function findStockNodeIds(bridge, dim, itemId) {
     const isFluid = !!bridge.ITEMS[itemId]?.fluid;
@@ -3295,6 +3320,16 @@ void main() {
     hits.sort((a, b) => b.n - a.n);
     return hits.map((x) => x.id);
   }
+  function readDeviceFluids(bridge, dev) {
+    const map = /* @__PURE__ */ new Map();
+    for (const [k, v] of Object.entries(dev.buffer ?? {})) {
+      if (v > 0.5 && bridge.ITEMS[k]?.fluid) map.set(k, (map.get(k) ?? 0) + v);
+    }
+    for (const [k, v] of Object.entries(dev.fluids ?? {})) {
+      if (v > 0.5 && bridge.ITEMS[k]?.fluid) map.set(k, (map.get(k) ?? 0) + v);
+    }
+    return [...map.entries()].map(([fluidId, n]) => ({ fluidId, n })).sort((a, b) => b.n - a.n);
+  }
   function findDeployedMachinesForRecipe(bridge, dim, r) {
     if (!r.machine || r.structure) return [];
     let types;
@@ -3303,11 +3338,21 @@ void main() {
     } else {
       types = /* @__PURE__ */ new Set([r.machine]);
     }
+    const reqFluids = Object.entries(recipeInputsMap(r, false)).filter(([k, v]) => v > 0 && bridge.ITEMS[k]?.fluid).map(([k]) => k);
     const scored = [];
     for (const d of bridge.Game.state.devices) {
       if (!d.deployed || d.dim !== dim || !types.has(d.type)) continue;
+      const devExt = d;
       const curRec = d.active?.recipe ?? d.lastRecipe;
-      const score = curRec === r.id ? 3 : !d.active && !d.paused ? 2 : !d.paused ? 1 : 0;
+      let score = 0;
+      if (reqFluids.length > 0) {
+        const matched = reqFluids.filter((f) => (d.buffer?.[f] ?? 0) + (d.fluids?.[f] ?? 0) > 0.5).length;
+        score += matched * 100;
+      }
+      if (r.circuit !== void 0 && devExt.config?.circuit === r.circuit) score += 20;
+      if (curRec === r.id) score += 10;
+      if (!d.active && !d.paused) score += 4;
+      else if (!d.paused) score += 2;
       scored.push({ id: d.id, score });
     }
     scored.sort((a, b) => b.score - a.score);
@@ -3486,6 +3531,7 @@ void main() {
           toolKind: info.toolKind,
           needed: info.needed,
           owned,
+          machineOwned: 0,
           missing,
           expandable: info.candidates > 0,
           recipeCount: info.candidates,
@@ -3495,6 +3541,7 @@ void main() {
       } else {
         const def = bridge.ITEMS[key];
         const owned = realStockOf(key);
+        const machineOwned = Math.floor(readMachineBufferStock(bridge, dim, key));
         const consumedFromStock = plan.deductStock ? Math.max(0, owned - getVirtual(key)) : 0;
         const totalNeeded = plan.deductStock ? info.needed + consumedFromStock : info.needed;
         const missing = plan.deductStock ? info.needed : Math.max(0, info.needed - owned);
@@ -3504,6 +3551,7 @@ void main() {
           isTool: false,
           needed: Math.ceil(totalNeeded),
           owned: Math.floor(owned),
+          machineOwned,
           missing: Math.ceil(missing),
           expandable: info.candidates > 0,
           recipeCount: info.candidates,
@@ -3528,6 +3576,7 @@ void main() {
           isTool: false,
           needed: Math.ceil(used),
           owned: Math.floor(real),
+          machineOwned: Math.floor(readMachineBufferStock(bridge, dim, id)),
           missing: 0,
           expandable: cands > 0,
           recipeCount: cands,
@@ -4098,6 +4147,7 @@ void main() {
       this.bindEvents();
       this.syncPlanSelector();
       this.install2DRecipeButtons();
+      this.install2DMachineDialogEnhancer();
     }
     store;
     rootEl;
@@ -4395,6 +4445,37 @@ void main() {
       this.injectObserver = new MutationObserver(() => decorate());
       this.injectObserver.observe(app, { childList: true, subtree: true });
     }
+    /** 增强原版 2D「选择加工设备」弹窗：在每台候选机器下方自动补齐自定义名、电路号与内部流体储量 */
+    install2DMachineDialogEnhancer() {
+      const decorateDialog = () => {
+        const box = document.getElementById("catalog-machine-targets");
+        if (!box) return;
+        box.querySelectorAll("[data-catalog-machine]").forEach((btn) => {
+          if (btn.querySelector(".gt3d-mach-fluids")) return;
+          const id = btn.dataset.catalogMachine;
+          if (!id) return;
+          const raw = this.bridge.Game.node(id);
+          if (!raw) return;
+          const fluids = readDeviceFluids(this.bridge, raw);
+          const parts = [];
+          if (raw.label?.trim()) parts.push(`名称: ${raw.label.trim()}`);
+          if (raw.config?.circuit !== void 0 && raw.config?.circuit !== null) parts.push(`电路 ${raw.config.circuit}`);
+          if (fluids.length) {
+            parts.push("流体: " + fluids.slice(0, 3).map((f) => `${this.itemLabel(f.fluidId)} ${formatCount(Math.round(f.n))} mB`).join(" · "));
+          } else {
+            parts.push("无流体");
+          }
+          const info = document.createElement("small");
+          info.className = "gt3d-mach-fluids";
+          info.textContent = parts.join(" · ");
+          const span = btn.querySelector("span");
+          (span || btn).appendChild(info);
+        });
+      };
+      const dlg = document.getElementById("dialog") || document.body;
+      const obs = new MutationObserver(() => decorateDialog());
+      obs.observe(dlg, { childList: true, subtree: true });
+    }
     refresh(force) {
       const plan = this.activePlan;
       const dim = this.currentDim();
@@ -4494,13 +4575,14 @@ void main() {
       const label = m.isTool && m.toolKind && this.bridge.Catalog?.toolLabel ? this.bridge.Catalog.toolLabel(m.toolKind) : this.itemLabel(m.itemId);
       const stateCls = m.missing > 0 ? "miss" : "ok";
       const hasBox = m.stockNodeIds.length > 0;
+      const machTag = m.machineOwned > 0 ? ` <span class="gt3d-mach-tag" title="其中 ${formatCount(m.machineOwned)}${unit} 位于本维度机器内部缓存">含机缓</span>` : "";
       return `<div class="gt3d-chk-mat ${stateCls}" data-gt3d-item="${esc(m.itemId)}">
-      <div class="gt3d-chk-mat-top" data-find-item="${esc(m.itemId)}" title="${esc(label)}${hasBox ? `（点击高亮本维度 ${m.stockNodeIds.length} 处库存位置）` : ""}">
+      <div class="gt3d-chk-mat-top" data-find-item="${esc(m.itemId)}" title="${esc(label)}${m.machineOwned > 0 ? `（含机器缓存 ${formatCount(m.machineOwned)}${unit}）` : ""}${hasBox ? ` · 点击高亮本维度 ${m.stockNodeIds.length} 处库存位置` : ""}">
         ${this.itemIcon(m.itemId)}
         <div class="gt3d-chk-mat-info">
           <div class="nm">${esc(label)}</div>
           <div class="qty">
-            ${m.missing > 0 ? `<b class="miss-txt">缺 ${formatCount(m.missing)}${unit}</b> <span>(${formatCount(m.owned)}/${formatCount(m.needed)})</span>` : `<b class="ok-txt">齐</b> <span>${formatCount(m.owned)} / ${formatCount(m.needed)}${unit}</span>`}
+            ${m.missing > 0 ? `<b class="miss-txt">缺 ${formatCount(m.missing)}${unit}</b> <span>(${formatCount(m.owned)}/${formatCount(m.needed)})</span>${machTag}` : `<b class="ok-txt">齐</b> <span>${formatCount(m.owned)} / ${formatCount(m.needed)}${unit}</span>${machTag}`}
           </div>
         </div>
       </div>
@@ -4534,8 +4616,8 @@ void main() {
       </div>
       <div class="gt3d-chk-step-acts">
         ${s.isManual && s.canCraftNow ? `<button type="button" class="gt3d-mini-btn primary" data-craft-step="${esc(s.recipeId)}" data-craft-n="${s.craftableBatches}">手搓 ×${s.craftableBatches}批</button>` : ""}
-        ${!s.isManual && s.deployedMachineIds.length > 0 ? `<button type="button" class="gt3d-mini-btn primary" data-loc-mach="${esc(s.deployedMachineIds[0])}" title="定位到本维度可运行此配方的机器（共 ${s.deployedMachineIds.length} 台）">定位机器(${s.deployedMachineIds.length})</button>` : ""}
-        ${!s.isManual && this.bridge.openCatalogOrder && s.deployedMachineIds.length > 0 ? `<button type="button" class="gt3d-mini-btn" data-order-rec="${esc(s.recipeId)}" title="打开原版机器下单弹窗">下单</button>` : ""}
+        ${!s.isManual && s.deployedMachineIds.length > 0 ? `<button type="button" class="gt3d-mini-btn primary" data-loc-step="${esc(s.recipeId)}" title="定位到本维度可运行此配方的机器（共 ${s.deployedMachineIds.length} 台；多台时展开带流体详情的选择列表）">定位机器(${s.deployedMachineIds.length})</button>` : ""}
+        ${!s.isManual && (this.bridge.factoryRecipePicker || this.bridge.openCatalogOrder) && s.deployedMachineIds.length > 0 ? `<button type="button" class="gt3d-mini-btn" data-order-rec="${esc(s.recipeId)}" data-order-batches="${s.batches}" title="选择具体机器（显示内部溶液、电路与订单）并下单">下单</button>` : ""}
         <button type="button" class="gt3d-mini-btn" data-toggle-feed="${esc(s.recipeId)}" title="查看本步所需原料与库存去向">${feedOpen ? "收起料单" : "喂料清单"}</button>
         ${s.altRecipeCount > 1 ? `<button type="button" class="gt3d-mini-btn" data-pick-rec="${esc(s.itemId)}" title="原地切换该物品的配方路线">换配方(${s.altRecipeCount})</button>` : ""}
         <button type="button" class="gt3d-mini-btn" data-stop-item="${esc(s.itemId)}" title="将此中间品视为底层原料（不再继续展开上游）">视为原料</button>
@@ -4576,7 +4658,7 @@ void main() {
       }
     }
     handleBodyClick(e) {
-      const el = e.target?.closest("[data-trem],[data-pick-rec],[data-stop-item],[data-find-item],[data-craft-step],[data-craft-all-ready],[data-loc-mach],[data-order-rec],[data-toggle-feed],[data-toggle-ok-mats]");
+      const el = e.target?.closest("[data-trem],[data-pick-rec],[data-stop-item],[data-find-item],[data-craft-step],[data-craft-all-ready],[data-loc-step],[data-order-rec],[data-toggle-feed],[data-toggle-ok-mats]");
       if (!el) return;
       if (el.dataset.toggleOkMats) {
         this.showOkMats = !this.showOkMats;
@@ -4625,18 +4707,14 @@ void main() {
         this.executeAllReadyManualSteps();
         return;
       }
-      if (el.dataset.locMach) {
-        const nid = el.dataset.locMach;
-        if (this.host.is3DOpen()) {
-          this.host.flyToNodeIn3D(nid);
-        } else {
-          focusBoard2D(this.bridge, nid);
-        }
+      if (el.dataset.locStep) {
+        this.openMachineChooser(el.dataset.locStep, "locate", 1);
         return;
       }
       if (el.dataset.orderRec) {
         const rid = el.dataset.orderRec;
-        this.bridge.openCatalogOrder?.(rid);
+        const batches = Math.max(1, Math.floor(Number(el.dataset.orderBatches) || 1));
+        this.openMachineChooser(rid, "order", batches);
         return;
       }
     }
@@ -4728,11 +4806,101 @@ void main() {
     `;
       this.pickerOverlayEl.classList.add("open");
     }
+    /** 机器选择器（多台同类机器时，直观展示每台机器内的流体溶液、电路号、命名与运行状态，匹配所需流体的自动置顶标绿） */
+    openMachineChooser(recipeId, action, batches) {
+      const r = this.bridge.RECIPE_BY_ID?.[recipeId];
+      if (!r) return;
+      const dim = this.currentDim();
+      const ids = findDeployedMachinesForRecipe(this.bridge, dim, r);
+      if (!ids.length) {
+        this.host.notify("当前维度没有已部署且可运行此配方的机器", "info");
+        return;
+      }
+      if (ids.length === 1) {
+        this.dispatchMachineAction(ids[0], recipeId, action, batches);
+        return;
+      }
+      const reqFluids = new Set(
+        Object.entries(recipeInputsMap(r, false)).filter(([k, v]) => v > 0 && this.bridge.ITEMS[k]?.fluid).map(([k]) => k)
+      );
+      const rowsHtml = ids.map((id) => {
+        const dev = this.bridge.Game.state.devices.find((d) => d.id === id);
+        if (!dev) return "";
+        const base = this.itemLabel(dev.type);
+        const num = this.bridge.Game.containerNumber ? this.bridge.Game.containerNumber(dev) : id.slice(1);
+        const title = dev.label?.trim() ? `${dev.label.trim()} (${base} #${num})` : `${base} #${num}`;
+        const fluids = readDeviceFluids(this.bridge, dev);
+        const matchedFluid = fluids.some((f) => reqFluids.has(f.fluidId));
+        const circuit = dev.config?.circuit;
+        const circuitMatch = r.circuit !== void 0 && circuit === r.circuit;
+        const orderCnt = (dev.queue?.length ?? 0) + (dev.order ? 1 : 0);
+        const fluidChips = fluids.length ? fluids.slice(0, 4).map((f) => {
+          const hit = reqFluids.has(f.fluidId);
+          return `<span class="gt3d-mfluid-pill ${hit ? "hit" : ""}">${this.itemIcon(f.fluidId)}<span>${esc(this.itemLabel(f.fluidId))}</span><b>${formatCount(Math.round(f.n))} mB</b></span>`;
+        }).join("") : '<span class="sub">内部无流体</span>';
+        return `<div class="gt3d-chk-pick-row ${matchedFluid ? "active" : ""}" data-mchoose-id="${esc(id)}" data-mchoose-rid="${esc(recipeId)}" data-mchoose-act="${action}" data-mchoose-n="${batches}">
+        <div class="meta">
+          ${this.itemIcon(dev.type)}
+          <b>${esc(title)}</b>
+          ${matchedFluid ? '<span class="gt3d-step-st ready">含所需流体</span>' : ""}
+          ${circuit !== void 0 && circuit !== null ? `<span class="gt3d-recipe-pill" style="${circuitMatch ? "border-color:#4fc98a;color:#7ef0b1" : ""}">电路 ${circuit}</span>` : ""}
+          <span class="sub" style="margin-left:auto">${dev.paused ? "已暂停" : dev.status || "待机"} · 订单 ${orderCnt}</span>
+        </div>
+        <div class="flow">${fluidChips}</div>
+        <div class="gt3d-chk-mat-acts" style="margin-top:2px">
+          <button type="button" class="gt3d-mini-btn ${action === "order" ? "primary" : ""}" data-mbtn-act="order">在此机下单</button>
+          <button type="button" class="gt3d-mini-btn ${action === "locate" ? "primary" : ""}" data-mbtn-act="locate">定位此机</button>
+        </div>
+      </div>`;
+      }).join("");
+      const reqDesc = reqFluids.size ? ` · 配方需要：${[...reqFluids].map((f) => this.itemLabel(f)).join("、")}` : "";
+      this.pickerOverlayEl.innerHTML = `
+      <div class="gt3d-chk-pick-box">
+        <div class="gt3d-chk-pick-head">
+          ${this.itemIcon(r.out)}
+          <strong>选择机器（${ids.length} 台${esc(reqDesc)}）</strong>
+          <button type="button" class="gt3d-btn" data-pick-close="1" style="margin-left:auto">×</button>
+        </div>
+        <div class="gt3d-chk-pick-list">${rowsHtml}</div>
+      </div>
+    `;
+      this.pickerOverlayEl.classList.add("open");
+    }
+    dispatchMachineAction(nodeId, recipeId, action, batches) {
+      if (action === "locate") {
+        if (this.host.is3DOpen()) this.host.flyToNodeIn3D(nodeId);
+        else focusBoard2D(this.bridge, nodeId);
+        return;
+      }
+      if (typeof this.bridge.factoryRecipePicker === "function") {
+        this.bridge.factoryRecipePicker(nodeId, false, false, { recipe: recipeId, batches: Math.min(999, Math.max(1, batches)) });
+        const dlg = document.getElementById("dialog");
+        if (dlg) {
+          dlg.addEventListener("close", () => {
+            this.host.onStateMutated();
+            this.refresh(true);
+          }, { once: true });
+        }
+      } else {
+        this.bridge.openCatalogOrder?.(recipeId);
+      }
+    }
     handlePickerClick(e) {
       const t = e.target;
       if (!t) return;
       if (t === this.pickerOverlayEl || t.closest("[data-pick-close]")) {
         this.pickerOverlayEl.classList.remove("open");
+        return;
+      }
+      const mRow = t.closest("[data-mchoose-id]");
+      if (mRow) {
+        const btnAct = t.closest("[data-mbtn-act]")?.dataset.mbtnAct;
+        const act = btnAct || mRow.dataset.mchooseAct || "order";
+        const id = mRow.dataset.mchooseId;
+        const rid = mRow.dataset.mchooseRid;
+        const n = Math.max(1, Math.floor(Number(mRow.dataset.mchooseN) || 1));
+        this.pickerOverlayEl.classList.remove("open");
+        this.dispatchMachineAction(id, rid, act, n);
         return;
       }
       const row = t.closest("[data-choose-item]");
@@ -7142,6 +7310,37 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
 .gt3d-chk-pick-row .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .gt3d-chk-pick-row .p-chip { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px; border-radius: 3px; background: #18222e; font: 10.5px ui-monospace, Consolas, monospace; }
 .gt3d-chk-pick-row .p-chip img { width: 16px; height: 16px; image-rendering: pixelated; }
+.gt3d-chk-pick-row .meta > img { width: 18px; height: 18px; image-rendering: pixelated; flex: none; }
+.gt3d-mfluid-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #172230;
+  border: 1px solid #304258;
+  font: 11px/1.25 ui-monospace, Consolas, monospace;
+  color: #cfe0f2;
+}
+.gt3d-mfluid-pill img { width: 14px; height: 14px; image-rendering: pixelated; }
+.gt3d-mfluid-pill.hit { background: rgba(79, 201, 138, 0.2); border-color: #4fc98a; color: #b8fbd4; font-weight: 600; }
+.gt3d-mach-tag {
+  display: inline-block;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(94, 168, 240, 0.18);
+  border: 1px solid rgba(94, 168, 240, 0.48);
+  color: #8cc8ff;
+  font-size: 9.5px;
+  vertical-align: middle;
+}
+.gt3d-mach-fluids {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  color: #93d6c8;
+  opacity: 0.92;
+}
 .gt3d-add-chk-btn {
   margin-left: 6px;
   padding: 2px 7px;

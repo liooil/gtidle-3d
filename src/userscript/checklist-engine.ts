@@ -30,8 +30,10 @@ export interface MaterialSummaryRow {
   toolKind?: string;
   /** 计划总共需要数量（或耐久） */
   needed: number;
-  /** 当前维度已拥有可用数量（或耐久） */
+  /** 当前维度已拥有可用数量（含背包/容器 + 机器内部缓存） */
   owned: number;
+  /** 其中存放在机器内部缓存（fluid buffer / itemBuffer.out）中的数量 */
+  machineOwned: number;
   /** 扣除库存后还缺多少（0 表示已备齐） */
   missing: number;
   /** 该物品是否有可选配方可以继续展开 */
@@ -148,7 +150,27 @@ export function getBookmarkedRecipeIds(bridge: Pick<GtIdleLiveBridge, 'Game' | '
   return bm.map(id => (bridge.Catalog?.recipeId ? bridge.Catalog.recipeId(id) : id));
 }
 
-/** 读取本维度某物品的当前可用库存（含背包 + 本维度箱子/抽屉/储罐；工具读耐久） */
+/** 统计当前维度已部署机器内部缓存里的某物品/流体总量（流体统计 buffer+fluids；物品统计输出格 itemBuffer.out） */
+export function readMachineBufferStock(
+  bridge: Pick<GtIdleLiveBridge, 'Game' | 'ITEMS'>,
+  dim: string,
+  itemId: string,
+): number {
+  const def = bridge.ITEMS[itemId];
+  if (!def || def.tool) return 0;
+  let total = 0;
+  for (const d of bridge.Game.state.devices) {
+    if (!d.deployed || d.dim !== dim) continue;
+    if (def.fluid) {
+      total += (d.buffer?.[itemId] ?? 0) + (d.fluids?.[itemId] ?? 0);
+    } else {
+      total += d.itemBuffer?.out?.[itemId] ?? 0;
+    }
+  }
+  return Math.max(0, total);
+}
+
+/** 读取本维度某物品的当前可用库存（含背包 + 本维度箱子/抽屉/储罐 + 机器内部缓存；工具读耐久） */
 export function readLiveStock(
   bridge: Pick<GtIdleLiveBridge, 'Game' | 'ITEMS' | 'Catalog'>,
   dim: string,
@@ -162,19 +184,22 @@ export function readLiveStock(
     const tools = (bridge.Game.state as { tools?: Record<string, number> }).tools;
     return Math.max(0, tools?.[itemId] ?? 0);
   }
-  if (qtyReader) return Math.max(0, qtyReader.owned(itemId) || 0);
-  if (typeof bridge.Game.count === 'function') {
-    try { return Math.max(0, bridge.Game.count(itemId, dim) || 0); } catch {}
+  let base = 0;
+  if (qtyReader) {
+    base = Math.max(0, qtyReader.owned(itemId) || 0);
+  } else if (typeof bridge.Game.count === 'function') {
+    try { base = Math.max(0, bridge.Game.count(itemId, dim) || 0); } catch {}
+  } else {
+    const st = bridge.Game.state as { inventory?: Record<string, number>; fluids?: Record<string, number> };
+    base = def.fluid ? (st.fluids?.[itemId] ?? 0) : (st.inventory?.[itemId] ?? 0);
+    for (const c of bridge.Game.state.containers) {
+      if (!c.deployed || c.dim !== dim) continue;
+      if (def.fluid) base += c.fluids?.[itemId] ?? 0;
+      else base += c.inventory?.[itemId] ?? 0;
+    }
   }
-  // 回退手工汇总背包 + 当前维度容器 + 机器输出槽
-  const st = bridge.Game.state as { inventory?: Record<string, number>; fluids?: Record<string, number> };
-  let total = def.fluid ? (st.fluids?.[itemId] ?? 0) : (st.inventory?.[itemId] ?? 0);
-  for (const c of bridge.Game.state.containers) {
-    if (!c.deployed || c.dim !== dim) continue;
-    if (def.fluid) total += c.fluids?.[itemId] ?? 0;
-    else total += c.inventory?.[itemId] ?? 0;
-  }
-  return Math.max(0, total);
+  // 原版 count / owned 只计背包与容器储罐，不计机器内直连缓存；此处把本维度机器缓存一并计入
+  return Math.max(0, base + readMachineBufferStock(bridge, dim, itemId));
 }
 
 /** 统计当前维度中存放着该物品或流体的建筑 ID（容器 + 带缓冲机器） */
@@ -201,7 +226,22 @@ export function findStockNodeIds(
   return hits.map(x => x.id);
 }
 
-/** 查找当前维度已部署且能运行配方 r 的机器 ID（优先同配方在运行，其次空闲，再次其它） */
+/** 提取设备内部当前非零流体列表（按存量从多到少排序） */
+export function readDeviceFluids(
+  bridge: Pick<GtIdleLiveBridge, 'Game' | 'ITEMS'>,
+  dev: { buffer?: Record<string, number>; fluids?: Record<string, number> },
+): { fluidId: string; n: number }[] {
+  const map = new Map<string, number>();
+  for (const [k, v] of Object.entries(dev.buffer ?? {})) {
+    if (v > 0.5 && bridge.ITEMS[k]?.fluid) map.set(k, (map.get(k) ?? 0) + v);
+  }
+  for (const [k, v] of Object.entries(dev.fluids ?? {})) {
+    if (v > 0.5 && bridge.ITEMS[k]?.fluid) map.set(k, (map.get(k) ?? 0) + v);
+  }
+  return [...map.entries()].map(([fluidId, n]) => ({ fluidId, n })).sort((a, b) => b.n - a.n);
+}
+
+/** 查找当前维度已部署且能运行配方 r 的机器 ID（优先：已装配方所需流体 > 电路一致 > 同配方运行中 > 空闲） */
 export function findDeployedMachinesForRecipe(
   bridge: Pick<GtIdleLiveBridge, 'Game' | 'ITEMS'>,
   dim: string,
@@ -214,11 +254,23 @@ export function findDeployedMachinesForRecipe(
   } else {
     types = new Set([r.machine]);
   }
+  const reqFluids = Object.entries(recipeInputsMap(r, false))
+    .filter(([k, v]) => v > 0 && bridge.ITEMS[k]?.fluid)
+    .map(([k]) => k);
   const scored: { id: string; score: number }[] = [];
   for (const d of bridge.Game.state.devices) {
     if (!d.deployed || d.dim !== dim || !types.has(d.type)) continue;
+    const devExt = d as typeof d & { config?: { circuit?: number | null } };
     const curRec = d.active?.recipe ?? d.lastRecipe;
-    const score = curRec === r.id ? 3 : (!d.active && !d.paused ? 2 : (!d.paused ? 1 : 0));
+    let score = 0;
+    if (reqFluids.length > 0) {
+      const matched = reqFluids.filter(f => ((d.buffer?.[f] ?? 0) + (d.fluids?.[f] ?? 0)) > 0.5).length;
+      score += matched * 100;
+    }
+    if (r.circuit !== undefined && devExt.config?.circuit === r.circuit) score += 20;
+    if (curRec === r.id) score += 10;
+    if (!d.active && !d.paused) score += 4;
+    else if (!d.paused) score += 2;
     scored.push({ id: d.id, score });
   }
   scored.sort((a, b) => b.score - a.score);
@@ -449,6 +501,7 @@ export function solveCraftingChecklist(
         toolKind: info.toolKind,
         needed: info.needed,
         owned,
+        machineOwned: 0,
         missing,
         expandable: info.candidates > 0,
         recipeCount: info.candidates,
@@ -458,6 +511,7 @@ export function solveCraftingChecklist(
     } else {
       const def = bridge.ITEMS[key];
       const owned = realStockOf(key);
+      const machineOwned = Math.floor(readMachineBufferStock(bridge, dim, key));
       // 在 deductStock=true 时，info.needed 已经是扣完虚拟库存后的缺口；为了给玩家同时展示“总需 / 已有 / 缺少”，反推总需
       const consumedFromStock = plan.deductStock ? Math.max(0, owned - getVirtual(key)) : 0;
       const totalNeeded = plan.deductStock ? info.needed + consumedFromStock : info.needed;
@@ -468,6 +522,7 @@ export function solveCraftingChecklist(
         isTool: false,
         needed: Math.ceil(totalNeeded),
         owned: Math.floor(owned),
+        machineOwned,
         missing: Math.ceil(missing),
         expandable: info.candidates > 0,
         recipeCount: info.candidates,
@@ -493,6 +548,7 @@ export function solveCraftingChecklist(
         isTool: false,
         needed: Math.ceil(used),
         owned: Math.floor(real),
+        machineOwned: Math.floor(readMachineBufferStock(bridge, dim, id)),
         missing: 0,
         expandable: cands > 0,
         recipeCount: cands,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GtIdleLiveBridge, GtIdleRecipe } from '../src/userscript/bridge';
-import { solveCraftingChecklist, type CraftingPlanSpec } from '../src/userscript/checklist-engine';
+import { findDeployedMachinesForRecipe, readDeviceFluids, solveCraftingChecklist, type CraftingPlanSpec } from '../src/userscript/checklist-engine';
 
 function makeTestBridge(): Pick<GtIdleLiveBridge, 'Game' | 'ITEMS' | 'RECIPE_BY_ID' | 'RECIPES' | 'Catalog'> {
   const ITEMS: GtIdleLiveBridge['ITEMS'] = {
@@ -167,5 +167,39 @@ describe('AE2 风格手工合成 Checklist 求解引擎', () => {
     );
     expect(solved.steps.length).toBeGreaterThan(0);
     expect(solved.materials.some(m => m.itemId === 'loopA')).toBe(true);
+  });
+
+  it('计入机器内部流体与输出缓存，且多台同类机器按内部流体匹配度置顶排序', () => {
+    const bridge = makeTestBridge();
+    // 额外添加一个消耗熔融乙烯（流体）的组装机配方和 3 台同类组装机（仅 d_asm_pe 装有乙烯）
+    const fluidRec: GtIdleRecipe = {
+      id: 'r_circuit_pe',
+      out: 'motor',
+      n: 1,
+      input: { iron: 1, ethylene: 576 },
+      machine: 'assembler',
+      circuit: 4,
+    };
+    bridge.RECIPES!.push(fluidRec);
+    bridge.RECIPE_BY_ID![fluidRec.id] = fluidRec;
+    bridge.Game.state.devices.push(
+      { id: 'd_asm_glue', type: 'assembler', dim: 'overworld', deployed: true, paused: false, buffer: { oil: 16000 } },
+      { id: 'd_asm_pe', type: 'assembler', dim: 'overworld', deployed: true, paused: false, buffer: { ethylene: 16000 } },
+    );
+    // 储罐里乙烯为 0，但 d_asm_pe 机器缓存里有 16000 mB 乙烯 → 不应再报缺乙烯！
+    const solved = solveCraftingChecklist(
+      bridge,
+      basePlan({ targets: [{ itemId: 'motor', qty: 2, recipeId: 'r_circuit_pe' }], deductStock: true }),
+      'overworld',
+    );
+    const ethRow = solved.materials.find(m => m.itemId === 'ethylene')!;
+    expect(ethRow).toBeDefined();
+    expect(ethRow.missing).toBe(0);
+    expect(ethRow.machineOwned).toBe(16000);
+
+    // 多台组装机排序：含所需流体 ethylene 的 d_asm_pe 必须排第一
+    const ranked = findDeployedMachinesForRecipe(bridge, 'overworld', fluidRec);
+    expect(ranked[0]).toBe('d_asm_pe');
+    expect(readDeviceFluids(bridge, bridge.Game.state.devices[bridge.Game.state.devices.length - 1])).toEqual([{ fluidId: 'ethylene', n: 16000 }]);
   });
 });

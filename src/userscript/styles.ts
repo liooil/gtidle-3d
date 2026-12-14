@@ -1642,6 +1642,37 @@ html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: 
 .gt3d-chk-pick-row .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .gt3d-chk-pick-row .p-chip { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px; border-radius: 3px; background: #18222e; font: 10.5px ui-monospace, Consolas, monospace; }
 .gt3d-chk-pick-row .p-chip img { width: 16px; height: 16px; image-rendering: pixelated; }
+.gt3d-chk-pick-row .meta > img { width: 18px; height: 18px; image-rendering: pixelated; flex: none; }
+.gt3d-mfluid-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #172230;
+  border: 1px solid #304258;
+  font: 11px/1.25 ui-monospace, Consolas, monospace;
+  color: #cfe0f2;
+}
+.gt3d-mfluid-pill img { width: 14px; height: 14px; image-rendering: pixelated; }
+.gt3d-mfluid-pill.hit { background: rgba(79, 201, 138, 0.2); border-color: #4fc98a; color: #b8fbd4; font-weight: 600; }
+.gt3d-mach-tag {
+  display: inline-block;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(94, 168, 240, 0.18);
+  border: 1px solid rgba(94, 168, 240, 0.48);
+  color: #8cc8ff;
+  font-size: 9.5px;
+  vertical-align: middle;
+}
+.gt3d-mach-fluids {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  color: #93d6c8;
+  opacity: 0.92;
+}
 .gt3d-add-chk-btn {
   margin-left: 6px;
   padding: 2px 7px;

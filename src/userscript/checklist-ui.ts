@@ -1,8 +1,10 @@
 import { focusBoard2D, type GtIdleLiveBridge, type GtIdleRecipe } from './bridge';
 import {
+  findDeployedMachinesForRecipe,
   getBookmarkedRecipeIds,
   getCandidateRecipes,
   isManualCraftRecipe,
+  readDeviceFluids,
   recipeInputsMap,
   recipeOutputsMap,
   solveCraftingChecklist,
@@ -90,6 +92,7 @@ export class CraftingChecklistUI {
     this.bindEvents();
     this.syncPlanSelector();
     this.install2DRecipeButtons();
+    this.install2DMachineDialogEnhancer();
   }
 
   private buildShellHtml(): string {
@@ -380,6 +383,38 @@ export class CraftingChecklistUI {
     this.injectObserver.observe(app, { childList: true, subtree: true });
   }
 
+  /** 增强原版 2D「选择加工设备」弹窗：在每台候选机器下方自动补齐自定义名、电路号与内部流体储量 */
+  private install2DMachineDialogEnhancer(): void {
+    const decorateDialog = () => {
+      const box = document.getElementById('catalog-machine-targets');
+      if (!box) return;
+      box.querySelectorAll<HTMLElement>('[data-catalog-machine]').forEach(btn => {
+        if (btn.querySelector('.gt3d-mach-fluids')) return;
+        const id = btn.dataset.catalogMachine;
+        if (!id) return;
+        const raw = this.bridge.Game.node(id) as { label?: string; config?: { circuit?: number | null }; buffer?: Record<string, number>; fluids?: Record<string, number> } | null;
+        if (!raw) return;
+        const fluids = readDeviceFluids(this.bridge, raw);
+        const parts: string[] = [];
+        if (raw.label?.trim()) parts.push(`名称: ${raw.label.trim()}`);
+        if (raw.config?.circuit !== undefined && raw.config?.circuit !== null) parts.push(`电路 ${raw.config.circuit}`);
+        if (fluids.length) {
+          parts.push('流体: ' + fluids.slice(0, 3).map(f => `${this.itemLabel(f.fluidId)} ${formatCount(Math.round(f.n))} mB`).join(' · '));
+        } else {
+          parts.push('无流体');
+        }
+        const info = document.createElement('small');
+        info.className = 'gt3d-mach-fluids';
+        info.textContent = parts.join(' · ');
+        const span = btn.querySelector('span');
+        (span || btn).appendChild(info);
+      });
+    };
+    const dlg = document.getElementById('dialog') || document.body;
+    const obs = new MutationObserver(() => decorateDialog());
+    obs.observe(dlg, { childList: true, subtree: true });
+  }
+
   refresh(force: boolean): void {
     const plan = this.activePlan;
     const dim = this.currentDim();
@@ -495,15 +530,16 @@ export class CraftingChecklistUI {
       : this.itemLabel(m.itemId);
     const stateCls = m.missing > 0 ? 'miss' : 'ok';
     const hasBox = m.stockNodeIds.length > 0;
+    const machTag = m.machineOwned > 0 ? ` <span class="gt3d-mach-tag" title="其中 ${formatCount(m.machineOwned)}${unit} 位于本维度机器内部缓存">含机缓</span>` : '';
     return `<div class="gt3d-chk-mat ${stateCls}" data-gt3d-item="${esc(m.itemId)}">
-      <div class="gt3d-chk-mat-top" data-find-item="${esc(m.itemId)}" title="${esc(label)}${hasBox ? `（点击高亮本维度 ${m.stockNodeIds.length} 处库存位置）` : ''}">
+      <div class="gt3d-chk-mat-top" data-find-item="${esc(m.itemId)}" title="${esc(label)}${m.machineOwned > 0 ? `（含机器缓存 ${formatCount(m.machineOwned)}${unit}）` : ''}${hasBox ? ` · 点击高亮本维度 ${m.stockNodeIds.length} 处库存位置` : ''}">
         ${this.itemIcon(m.itemId)}
         <div class="gt3d-chk-mat-info">
           <div class="nm">${esc(label)}</div>
           <div class="qty">
             ${m.missing > 0
-              ? `<b class="miss-txt">缺 ${formatCount(m.missing)}${unit}</b> <span>(${formatCount(m.owned)}/${formatCount(m.needed)})</span>`
-              : `<b class="ok-txt">齐</b> <span>${formatCount(m.owned)} / ${formatCount(m.needed)}${unit}</span>`}
+              ? `<b class="miss-txt">缺 ${formatCount(m.missing)}${unit}</b> <span>(${formatCount(m.owned)}/${formatCount(m.needed)})</span>${machTag}`
+              : `<b class="ok-txt">齐</b> <span>${formatCount(m.owned)} / ${formatCount(m.needed)}${unit}</span>${machTag}`}
           </div>
         </div>
       </div>
@@ -547,10 +583,10 @@ export class CraftingChecklistUI {
           ? `<button type="button" class="gt3d-mini-btn primary" data-craft-step="${esc(s.recipeId)}" data-craft-n="${s.craftableBatches}">手搓 ×${s.craftableBatches}批</button>`
           : ''}
         ${!s.isManual && s.deployedMachineIds.length > 0
-          ? `<button type="button" class="gt3d-mini-btn primary" data-loc-mach="${esc(s.deployedMachineIds[0])}" title="定位到本维度可运行此配方的机器（共 ${s.deployedMachineIds.length} 台）">定位机器(${s.deployedMachineIds.length})</button>`
+          ? `<button type="button" class="gt3d-mini-btn primary" data-loc-step="${esc(s.recipeId)}" title="定位到本维度可运行此配方的机器（共 ${s.deployedMachineIds.length} 台；多台时展开带流体详情的选择列表）">定位机器(${s.deployedMachineIds.length})</button>`
           : ''}
-        ${!s.isManual && this.bridge.openCatalogOrder && s.deployedMachineIds.length > 0
-          ? `<button type="button" class="gt3d-mini-btn" data-order-rec="${esc(s.recipeId)}" title="打开原版机器下单弹窗">下单</button>`
+        ${!s.isManual && (this.bridge.factoryRecipePicker || this.bridge.openCatalogOrder) && s.deployedMachineIds.length > 0
+          ? `<button type="button" class="gt3d-mini-btn" data-order-rec="${esc(s.recipeId)}" data-order-batches="${s.batches}" title="选择具体机器（显示内部溶液、电路与订单）并下单">下单</button>`
           : ''}
         <button type="button" class="gt3d-mini-btn" data-toggle-feed="${esc(s.recipeId)}" title="查看本步所需原料与库存去向">${feedOpen ? '收起料单' : '喂料清单'}</button>
         ${s.altRecipeCount > 1 ? `<button type="button" class="gt3d-mini-btn" data-pick-rec="${esc(s.itemId)}" title="原地切换该物品的配方路线">换配方(${s.altRecipeCount})</button>` : ''}
@@ -591,7 +627,7 @@ export class CraftingChecklistUI {
   }
 
   private handleBodyClick(e: Event): void {
-    const el = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-trem],[data-pick-rec],[data-stop-item],[data-find-item],[data-craft-step],[data-craft-all-ready],[data-loc-mach],[data-order-rec],[data-toggle-feed],[data-toggle-ok-mats]');
+    const el = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-trem],[data-pick-rec],[data-stop-item],[data-find-item],[data-craft-step],[data-craft-all-ready],[data-loc-step],[data-order-rec],[data-toggle-feed],[data-toggle-ok-mats]');
     if (!el) return;
 
     if (el.dataset.toggleOkMats) {
@@ -641,18 +677,14 @@ export class CraftingChecklistUI {
       this.executeAllReadyManualSteps();
       return;
     }
-    if (el.dataset.locMach) {
-      const nid = el.dataset.locMach;
-      if (this.host.is3DOpen()) {
-        this.host.flyToNodeIn3D(nid);
-      } else {
-        focusBoard2D(this.bridge, nid);
-      }
+    if (el.dataset.locStep) {
+      this.openMachineChooser(el.dataset.locStep, 'locate', 1);
       return;
     }
     if (el.dataset.orderRec) {
       const rid = el.dataset.orderRec;
-      this.bridge.openCatalogOrder?.(rid);
+      const batches = Math.max(1, Math.floor(Number(el.dataset.orderBatches) || 1));
+      this.openMachineChooser(rid, 'order', batches);
       return;
     }
   }
@@ -750,11 +782,113 @@ export class CraftingChecklistUI {
     this.pickerOverlayEl.classList.add('open');
   }
 
+  /** 机器选择器（多台同类机器时，直观展示每台机器内的流体溶液、电路号、命名与运行状态，匹配所需流体的自动置顶标绿） */
+  private openMachineChooser(recipeId: string, action: 'locate' | 'order', batches: number): void {
+    const r = this.bridge.RECIPE_BY_ID?.[recipeId];
+    if (!r) return;
+    const dim = this.currentDim();
+    const ids = findDeployedMachinesForRecipe(this.bridge, dim, r);
+    if (!ids.length) {
+      this.host.notify('当前维度没有已部署且可运行此配方的机器', 'info');
+      return;
+    }
+    // 只有 1 台时直接执行，无需多点一次
+    if (ids.length === 1) {
+      this.dispatchMachineAction(ids[0], recipeId, action, batches);
+      return;
+    }
+    const reqFluids = new Set(
+      Object.entries(recipeInputsMap(r, false))
+        .filter(([k, v]) => v > 0 && this.bridge.ITEMS[k]?.fluid)
+        .map(([k]) => k),
+    );
+    const rowsHtml = ids.map(id => {
+      const dev = this.bridge.Game.state.devices.find(d => d.id === id) as (
+        typeof this.bridge.Game.state.devices[number] & { config?: { circuit?: number | null }; queue?: unknown[]; order?: unknown }
+      ) | undefined;
+      if (!dev) return '';
+      const base = this.itemLabel(dev.type);
+      const num = this.bridge.Game.containerNumber ? this.bridge.Game.containerNumber(dev) : id.slice(1);
+      const title = dev.label?.trim() ? `${dev.label.trim()} (${base} #${num})` : `${base} #${num}`;
+      const fluids = readDeviceFluids(this.bridge, dev);
+      const matchedFluid = fluids.some(f => reqFluids.has(f.fluidId));
+      const circuit = dev.config?.circuit;
+      const circuitMatch = r.circuit !== undefined && circuit === r.circuit;
+      const orderCnt = (dev.queue?.length ?? 0) + (dev.order ? 1 : 0);
+      const fluidChips = fluids.length
+        ? fluids.slice(0, 4).map(f => {
+            const hit = reqFluids.has(f.fluidId);
+            return `<span class="gt3d-mfluid-pill ${hit ? 'hit' : ''}">${this.itemIcon(f.fluidId)}<span>${esc(this.itemLabel(f.fluidId))}</span><b>${formatCount(Math.round(f.n))} mB</b></span>`;
+          }).join('')
+        : '<span class="sub">内部无流体</span>';
+      return `<div class="gt3d-chk-pick-row ${matchedFluid ? 'active' : ''}" data-mchoose-id="${esc(id)}" data-mchoose-rid="${esc(recipeId)}" data-mchoose-act="${action}" data-mchoose-n="${batches}">
+        <div class="meta">
+          ${this.itemIcon(dev.type)}
+          <b>${esc(title)}</b>
+          ${matchedFluid ? '<span class="gt3d-step-st ready">含所需流体</span>' : ''}
+          ${circuit !== undefined && circuit !== null ? `<span class="gt3d-recipe-pill" style="${circuitMatch ? 'border-color:#4fc98a;color:#7ef0b1' : ''}">电路 ${circuit}</span>` : ''}
+          <span class="sub" style="margin-left:auto">${dev.paused ? '已暂停' : (dev.status || '待机')} · 订单 ${orderCnt}</span>
+        </div>
+        <div class="flow">${fluidChips}</div>
+        <div class="gt3d-chk-mat-acts" style="margin-top:2px">
+          <button type="button" class="gt3d-mini-btn ${action === 'order' ? 'primary' : ''}" data-mbtn-act="order">在此机下单</button>
+          <button type="button" class="gt3d-mini-btn ${action === 'locate' ? 'primary' : ''}" data-mbtn-act="locate">定位此机</button>
+        </div>
+      </div>`;
+    }).join('');
+
+    const reqDesc = reqFluids.size
+      ? ` · 配方需要：${[...reqFluids].map(f => this.itemLabel(f)).join('、')}`
+      : '';
+    this.pickerOverlayEl.innerHTML = `
+      <div class="gt3d-chk-pick-box">
+        <div class="gt3d-chk-pick-head">
+          ${this.itemIcon(r.out)}
+          <strong>选择机器（${ids.length} 台${esc(reqDesc)}）</strong>
+          <button type="button" class="gt3d-btn" data-pick-close="1" style="margin-left:auto">×</button>
+        </div>
+        <div class="gt3d-chk-pick-list">${rowsHtml}</div>
+      </div>
+    `;
+    this.pickerOverlayEl.classList.add('open');
+  }
+
+  private dispatchMachineAction(nodeId: string, recipeId: string, action: 'locate' | 'order', batches: number): void {
+    if (action === 'locate') {
+      if (this.host.is3DOpen()) this.host.flyToNodeIn3D(nodeId);
+      else focusBoard2D(this.bridge, nodeId);
+      return;
+    }
+    if (typeof this.bridge.factoryRecipePicker === 'function') {
+      this.bridge.factoryRecipePicker(nodeId, false, false, { recipe: recipeId, batches: Math.min(999, Math.max(1, batches)) });
+      const dlg = document.getElementById('dialog') as HTMLDialogElement | null;
+      if (dlg) {
+        dlg.addEventListener('close', () => {
+          this.host.onStateMutated();
+          this.refresh(true);
+        }, { once: true });
+      }
+    } else {
+      this.bridge.openCatalogOrder?.(recipeId);
+    }
+  }
+
   private handlePickerClick(e: Event): void {
     const t = e.target as HTMLElement | null;
     if (!t) return;
     if (t === this.pickerOverlayEl || t.closest('[data-pick-close]')) {
       this.pickerOverlayEl.classList.remove('open');
+      return;
+    }
+    const mRow = t.closest<HTMLElement>('[data-mchoose-id]');
+    if (mRow) {
+      const btnAct = t.closest<HTMLElement>('[data-mbtn-act]')?.dataset.mbtnAct as 'locate' | 'order' | undefined;
+      const act = btnAct || (mRow.dataset.mchooseAct as 'locate' | 'order') || 'order';
+      const id = mRow.dataset.mchooseId!;
+      const rid = mRow.dataset.mchooseRid!;
+      const n = Math.max(1, Math.floor(Number(mRow.dataset.mchooseN) || 1));
+      this.pickerOverlayEl.classList.remove('open');
+      this.dispatchMachineAction(id, rid, act, n);
       return;
     }
     const row = t.closest<HTMLElement>('[data-choose-item]');
