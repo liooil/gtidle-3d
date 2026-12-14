@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.11.3
+// @version      0.11.4
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -2990,8 +2990,15 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.11.3";
+  const PLUGIN_VERSION = "0.11.4";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.11.4",
+      date: "2026-12-14",
+      highlights: [
+        "将随身背包的拖拽垃圾桶缩小并移至右上角标题栏「快速归仓」左侧（🗑 丢弃），释放背包底部空间且拖动丢弃更顺手"
+      ]
+    },
     {
       version: "0.11.3",
       date: "2026-12-14",
@@ -6466,6 +6473,7 @@ void main() {
   cursor: move;
 }
 .gt3d-bag-head strong { font-size: 12.5px; color: #eef3fa; }
+.gt3d-bag-head .gt3d-btn { min-height: 0 !important; padding: 3px 7px !important; font-size: 11px; line-height: 1.25; }
 .gt3d-bag-body {
   padding: 8px;
   display: flex;
@@ -6473,16 +6481,19 @@ void main() {
   gap: 6px;
 }
 .gt3d-bag-trash {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 7px 10px;
-  border-radius: 5px;
-  border: 1.5px dashed #7a3e42;
-  background: rgba(120, 34, 40, 0.14);
-  color: #e4a3a7;
-  font: 600 11.5px/1.2 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  gap: 3px;
+  padding: 3px 7px;
+  min-height: 0 !important;
+  border-radius: 4px;
+  border: 1px dashed #9a4b50;
+  background: rgba(120, 34, 40, 0.18);
+  color: #e8a7ab;
+  font: 600 11px/1.25 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  white-space: nowrap;
+  cursor: default;
   transition: border-color 0.12s, background 0.12s, color 0.12s, transform 0.1s;
 }
 .gt3d-bag-trash.drop-over {
@@ -7661,6 +7672,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
           <div class="gt3d-bag-head" id="gt3d-bag-head">
             <strong>随身背包</strong>
             <span class="gt3d-sub" id="gt3d-bag-usage" style="margin-right:auto">0 / 0</span>
+            <button type="button" class="gt3d-bag-trash" id="gt3d-bag-trash" data-gt3d-drop-trash="1" title="将背包、箱子或机器中的物品拖到此处丢弃（需二次确认）">🗑 丢弃</button>
             <button class="gt3d-btn qstack" id="gt3d-bag-qstack" title="将背包里与本维度箱子/抽屉同类的物品自动放回拥有该物品最多的箱子" style="padding:2px 7px;font-size:11px">快速归仓</button>
             <button class="gt3d-btn" id="gt3d-bag-sort" style="padding:2px 7px;font-size:11px">整理</button>
             <button class="gt3d-btn" id="gt3d-bag-close" style="padding:2px 7px;font-size:11px">×</button>
@@ -7671,7 +7683,6 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
               <span class="gt3d-search-badge" id="gt3d-bag-search-cnt"></span>
             </div>
             <div class="gt3d-cell-grid" id="gt3d-bag-grid" data-gt3d-drop-storage="inventory"></div>
-            <div class="gt3d-bag-trash" id="gt3d-bag-trash" data-gt3d-drop-trash="1" title="将背包、箱子或机器中的物品拖到此处丢弃（需二次确认）">🗑 拖到此处丢弃（二次确认）</div>
             <div class="gt3d-hint" style="margin:0">左拖整组 · 右拖半组 · Alt/中键拖1个 · 可与多个机器/箱子窗体互拖</div>
           </div>
         </aside>

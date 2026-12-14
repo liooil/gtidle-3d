@@ -5,9 +5,16 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.11.3';
+export const PLUGIN_VERSION = '0.11.4';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.11.4',
+    date: '2026-12-14',
+    highlights: [
+      '将随身背包的拖拽垃圾桶缩小并移至右上角标题栏「快速归仓」左侧（🗑 丢弃），释放背包底部空间且拖动丢弃更顺手',
+    ],
+  },
   {
     version: '0.11.3',
     date: '2026-12-14',

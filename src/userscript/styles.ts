@@ -798,6 +798,7 @@ export const USERSCRIPT_CSS = `
   cursor: move;
 }
 .gt3d-bag-head strong { font-size: 12.5px; color: #eef3fa; }
+.gt3d-bag-head .gt3d-btn { min-height: 0 !important; padding: 3px 7px !important; font-size: 11px; line-height: 1.25; }
 .gt3d-bag-body {
   padding: 8px;
   display: flex;
@@ -805,16 +806,19 @@ export const USERSCRIPT_CSS = `
   gap: 6px;
 }
 .gt3d-bag-trash {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 7px 10px;
-  border-radius: 5px;
-  border: 1.5px dashed #7a3e42;
-  background: rgba(120, 34, 40, 0.14);
-  color: #e4a3a7;
-  font: 600 11.5px/1.2 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  gap: 3px;
+  padding: 3px 7px;
+  min-height: 0 !important;
+  border-radius: 4px;
+  border: 1px dashed #9a4b50;
+  background: rgba(120, 34, 40, 0.18);
+  color: #e8a7ab;
+  font: 600 11px/1.25 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  white-space: nowrap;
+  cursor: default;
   transition: border-color 0.12s, background 0.12s, color 0.12s, transform 0.1s;
 }
 .gt3d-bag-trash.drop-over {
