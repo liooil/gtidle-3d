@@ -2656,10 +2656,25 @@ export class GtIdle3DWidget {
     }
   }
 
+  /** 与 GTIdle 原版一致的维度图标（主世界草方块 / 下界地狱岩 / 花园传送门 / 末地石 / 月球火箭） */
+  private dimIconHtml(dimId: string): string {
+    if (dimId === 'overworld') {
+      if (this.bridge.tabItemIcon) return this.bridge.tabItemIcon('world');
+    } else if (dimId === 'nether' || dimId === 'end') {
+      if (this.bridge.dimensionBlockIcon) return this.bridge.dimensionBlockIcon(dimId);
+      if (this.bridge.tabItemIcon) return this.bridge.tabItemIcon(dimId);
+    } else if (dimId === 'garden' || /^garden\d+$/.test(dimId)) {
+      if (this.bridge.itemImage) return this.bridge.itemImage('gardenPortal');
+    } else if (dimId === 'moon') {
+      if (this.bridge.itemImage) return this.bridge.itemImage('rocket');
+    }
+    return '';
+  }
+
   private renderDimButtons(): void {
     if (!this.scene) return;
     this.dimsEl.innerHTML = this.scene.dims.map(d =>
-      `<button class="gt3d-btn ${d.id === this.currentDim ? 'active' : ''}" data-dim="${d.id}">${d.label} (${d.count})</button>`,
+      `<button class="gt3d-btn gt3d-dim-btn ${d.id === this.currentDim ? 'active' : ''}" data-dim="${this.esc(d.id)}">${this.dimIconHtml(d.id)}<span>${this.esc(d.label)} (${d.count})</span></button>`,
     ).join('');
     this.dimsEl.querySelectorAll<HTMLButtonElement>('[data-dim]').forEach(btn => {
       btn.addEventListener('click', () => {

@@ -5,9 +5,16 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.11.6';
+export const PLUGIN_VERSION = '0.11.7';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.11.7',
+    date: '2026-12-14',
+    highlights: [
+      '底栏维度切换按钮全面对齐 GTIdle 原版顺序（主世界 → 下界 → 花园 → 末地 → 月球）并接入对应原版方块/传送门图标，同时同步显示自定义花园名称',
+    ],
+  },
   {
     version: '0.11.6',
     date: '2026-12-14',

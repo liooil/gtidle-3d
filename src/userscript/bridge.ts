@@ -179,6 +179,8 @@ export interface GtIdleLiveBridge {
   fluidDiscardDialog?: (fluidId: string, containerId: string) => void;
   discardDialog?: (id: string, containerId?: string | null, storageId?: string | null) => void;
   itemImage?: (id: string) => string;
+  tabItemIcon?: (id: string) => string;
+  dimensionBlockIcon?: (id: string) => string;
   __agentPatched?: boolean;
 }
 
@@ -243,6 +245,8 @@ export function probeGtIdleBridge(): GtIdleLiveBridge | null {
             fluidDiscardDialog: typeof fluidDiscardDialog === 'function' ? fluidDiscardDialog : undefined,
             discardDialog: typeof discardDialog === 'function' ? discardDialog : undefined,
             itemImage: typeof itemImage === 'function' ? itemImage : undefined,
+            tabItemIcon: typeof tabItemIcon === 'function' ? tabItemIcon : undefined,
+            dimensionBlockIcon: typeof dimensionBlockIcon === 'function' ? dimensionBlockIcon : undefined,
             assetURL: typeof assetURL === 'function' ? assetURL : (typeof nativeAssetURL === 'function' ? nativeAssetURL : undefined),
             storageDisplayCells: typeof storageDisplayCells === 'function' ? storageDisplayCells : undefined,
             storageItemName: typeof storageItemName === 'function' ? storageItemName : undefined,

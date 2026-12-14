@@ -189,6 +189,18 @@ function nonZero(rec?: Record<string, number>): Record<string, number> {
   return out;
 }
 
+/** 对齐 GTIdle 原版维度展示顺序：主世界 → 下界 → 花园（按编号） → 末地 → 月球 → 其它 */
+export function gtIdleDimRank(id: string): number {
+  if (id === 'overworld') return 0;
+  if (id === 'nether') return 1;
+  if (id === 'garden') return 100;
+  const gm = /^garden(\d+)$/.exec(id);
+  if (gm) return 100 + Number(gm[1]);
+  if (id === 'end') return 1000;
+  if (id === 'moon') return 1001;
+  return 2000;
+}
+
 /** 扫描 GTIdle 存档中的所有维度及节点数 */
 export function listGtIdleDims(raw: GtIdleSave): { id: string; label: string; count: number; edges: number }[] {
   const nodeDim = new Map<string, string>();
@@ -208,11 +220,16 @@ export function listGtIdleDims(raw: GtIdleSave): { id: string; label: string; co
     const da = nodeDim.get(e.from), db = nodeDim.get(e.to);
     if (da && da === db) edgeCounts.set(da, (edgeCounts.get(da) ?? 0) + 1);
   }
+  const gardenNames = new Map<string, string>();
+  const realms = (raw as { gardens?: { realms?: { id: string; name?: string }[] } }).gardens?.realms;
+  if (Array.isArray(realms)) {
+    for (const r of realms) if (r?.id && r.name) gardenNames.set(r.id, r.name);
+  }
   return [...counts.entries()]
-    .sort((a, b) => b[1] - a[1])
+    .sort((a, b) => gtIdleDimRank(a[0]) - gtIdleDimRank(b[0]) || a[0].localeCompare(b[0]))
     .map(([id, count]) => ({
       id,
-      label: DIM_LABELS[id] ?? id,
+      label: gardenNames.get(id) ?? DIM_LABELS[id] ?? id,
       count,
       edges: edgeCounts.get(id) ?? 0,
     }));

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.11.6
+// @version      0.11.7
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -180,6 +180,16 @@
     }
     return out;
   }
+  function gtIdleDimRank(id) {
+    if (id === "overworld") return 0;
+    if (id === "nether") return 1;
+    if (id === "garden") return 100;
+    const gm = /^garden(\d+)$/.exec(id);
+    if (gm) return 100 + Number(gm[1]);
+    if (id === "end") return 1e3;
+    if (id === "moon") return 1001;
+    return 2e3;
+  }
   function listGtIdleDims(raw) {
     const nodeDim = /* @__PURE__ */ new Map();
     const counts = /* @__PURE__ */ new Map();
@@ -198,9 +208,14 @@
       const da = nodeDim.get(e.from), db = nodeDim.get(e.to);
       if (da && da === db) edgeCounts.set(da, (edgeCounts.get(da) ?? 0) + 1);
     }
-    return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id, count]) => ({
+    const gardenNames = /* @__PURE__ */ new Map();
+    const realms = raw.gardens?.realms;
+    if (Array.isArray(realms)) {
+      for (const r of realms) if (r?.id && r.name) gardenNames.set(r.id, r.name);
+    }
+    return [...counts.entries()].sort((a, b) => gtIdleDimRank(a[0]) - gtIdleDimRank(b[0]) || a[0].localeCompare(b[0])).map(([id, count]) => ({
       id,
-      label: DIM_LABELS[id] ?? id,
+      label: gardenNames.get(id) ?? DIM_LABELS[id] ?? id,
       count,
       edges: edgeCounts.get(id) ?? 0
     }));
@@ -436,6 +451,8 @@
             fluidDiscardDialog: typeof fluidDiscardDialog === 'function' ? fluidDiscardDialog : undefined,
             discardDialog: typeof discardDialog === 'function' ? discardDialog : undefined,
             itemImage: typeof itemImage === 'function' ? itemImage : undefined,
+            tabItemIcon: typeof tabItemIcon === 'function' ? tabItemIcon : undefined,
+            dimensionBlockIcon: typeof dimensionBlockIcon === 'function' ? dimensionBlockIcon : undefined,
             assetURL: typeof assetURL === 'function' ? assetURL : (typeof nativeAssetURL === 'function' ? nativeAssetURL : undefined),
             storageDisplayCells: typeof storageDisplayCells === 'function' ? storageDisplayCells : undefined,
             storageItemName: typeof storageItemName === 'function' ? storageItemName : undefined,
@@ -2990,8 +3007,15 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.11.6";
+  const PLUGIN_VERSION = "0.11.7";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.11.7",
+      date: "2026-12-14",
+      highlights: [
+        "底栏维度切换按钮全面对齐 GTIdle 原版顺序（主世界 → 下界 → 花园 → 末地 → 月球）并接入对应原版方块/传送门图标，同时同步显示自定义花园名称"
+      ]
+    },
     {
       version: "0.11.6",
       date: "2026-12-14",
@@ -5849,6 +5873,19 @@ void main() {
   border-radius: 4px;
   padding: 4px 10px;
   cursor: pointer;
+}
+.gt3d-dim-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.gt3d-dim-btn .tab-item-icon,
+.gt3d-dim-btn img,
+.gt3d-dim-btn svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  image-rendering: pixelated;
 }
 .gt3d-btn:hover { background: #242d39; border-color: #3f4e60; }
 .gt3d-btn.active { background: #293848; border-color: #e0a13c; color: #fff; }
@@ -9834,10 +9871,24 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
         if (outEl) outEl.innerHTML = this.renderMachineCellsHtml(id, "out");
       }
     }
+    /** 与 GTIdle 原版一致的维度图标（主世界草方块 / 下界地狱岩 / 花园传送门 / 末地石 / 月球火箭） */
+    dimIconHtml(dimId) {
+      if (dimId === "overworld") {
+        if (this.bridge.tabItemIcon) return this.bridge.tabItemIcon("world");
+      } else if (dimId === "nether" || dimId === "end") {
+        if (this.bridge.dimensionBlockIcon) return this.bridge.dimensionBlockIcon(dimId);
+        if (this.bridge.tabItemIcon) return this.bridge.tabItemIcon(dimId);
+      } else if (dimId === "garden" || /^garden\d+$/.test(dimId)) {
+        if (this.bridge.itemImage) return this.bridge.itemImage("gardenPortal");
+      } else if (dimId === "moon") {
+        if (this.bridge.itemImage) return this.bridge.itemImage("rocket");
+      }
+      return "";
+    }
     renderDimButtons() {
       if (!this.scene) return;
       this.dimsEl.innerHTML = this.scene.dims.map(
-        (d) => `<button class="gt3d-btn ${d.id === this.currentDim ? "active" : ""}" data-dim="${d.id}">${d.label} (${d.count})</button>`
+        (d) => `<button class="gt3d-btn gt3d-dim-btn ${d.id === this.currentDim ? "active" : ""}" data-dim="${this.esc(d.id)}">${this.dimIconHtml(d.id)}<span>${this.esc(d.label)} (${d.count})</span></button>`
       ).join("");
       this.dimsEl.querySelectorAll("[data-dim]").forEach((btn) => {
         btn.addEventListener("click", () => {

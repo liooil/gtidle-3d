@@ -161,6 +161,19 @@ export const USERSCRIPT_CSS = `
   padding: 4px 10px;
   cursor: pointer;
 }
+.gt3d-dim-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.gt3d-dim-btn .tab-item-icon,
+.gt3d-dim-btn img,
+.gt3d-dim-btn svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  image-rendering: pixelated;
+}
 .gt3d-btn:hover { background: #242d39; border-color: #3f4e60; }
 .gt3d-btn.active { background: #293848; border-color: #e0a13c; color: #fff; }
 .gt3d-btn.ov-active { background: #233344; border-color: #4aa8d8; color: #e8f6ff; }
