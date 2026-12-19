@@ -1,5 +1,7 @@
 # GTIdle 3D 工厂视图 & 交互编辑器
 
+另有 [GTIdle 单档实时模拟器（Windows x64）](player/README.md) · 实验版，默认回写原档，请先自行备份。
+
 > 为《放置格雷 GTIdle》打造的 **WebGL2 3D 等距工厂渲染组件** 与 **Tampermonkey 油猴插件**。
 
 ![GTIdle 3D 工厂实机截图（花园 1 · 拓扑重排 + 关联连线透视高亮）](docs/assets/userscript-3d-live.png)
