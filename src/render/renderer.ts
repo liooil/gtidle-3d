@@ -261,6 +261,7 @@ export class Renderer {
   private fenceQuads = 0;
   /** 固定 16×16 平台的玻璃顶棚（真实平台相对地面 z=5） */
   private roofBuf: GLBuf | null = null;
+  showGlassRoof = false;
   private structures: GLBuf | null = null;
   private pipes: GLBuf | null = null;
   /** 架空管段（z >= 1）：常规视图下走 Depth Prepass 干净半透明，流体 Overlay 或选中高亮时实心呈现 */
@@ -1576,7 +1577,7 @@ export class Renderer {
       gl.uniform1f(this.uAlpha, 0.34);
       if (this.structures) this.draw(this.structures);
       // 玻璃顶棚是固定平台的一部分，半透明显示以保留下方机器可见性。
-      if (this.roofBuf && this.roofBuf.count > 0) {
+      if (this.showGlassRoof && this.dimBiome === 'overworld' && this.roofBuf && this.roofBuf.count > 0) {
         gl.depthMask(false);
         gl.uniform1f(this.uAlpha, 0.16);
         this.draw(this.roofBuf);
@@ -1616,7 +1617,7 @@ export class Renderer {
       if (this.fencesBuf && this.fencesBuf.count > 0) this.draw(this.fencesBuf);
       if (this.structures) this.draw(this.structures);
       // 玻璃顶棚：低透明度固定结构，不代表动态方块扫描。
-      if (this.roofBuf && this.roofBuf.count > 0) {
+      if (this.showGlassRoof && this.dimBiome === 'overworld' && this.roofBuf && this.roofBuf.count > 0) {
         gl.depthMask(false);
         gl.uniform1f(this.uAlpha, 0.16);
         this.draw(this.roofBuf);

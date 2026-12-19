@@ -69,6 +69,7 @@ const BTN_STEP = 1.25;
 const SHOW_NAMES_KEY = 'gtidle3d.showNames.v1';
 const SHOW_IDS_KEY = 'gtidle3d.showIds.v1';
 const SHOW_GROUPS_KEY = 'gtidle3d.showGroups.v1';
+const GLASS_ROOF_KEY = 'gtidle3d.showGlassRoof.v1';
 const OVERHEAD_TRANSLUCENT_KEY = 'gtidle3d.overheadTranslucent.v1';
 const MINIMAP_COLLAPSED_KEY = 'gtidle3d.minimapCollapsed.v1';
 
@@ -123,6 +124,7 @@ export class GtIdle3DWidget {
   private showNamesBtnEl!: HTMLButtonElement;
   private showIdsBtnEl!: HTMLButtonElement;
   private showGroupsBtnEl!: HTMLButtonElement;
+  private glassRoofBtnEl!: HTMLButtonElement;
   private overheadTransBtnEl!: HTMLButtonElement;
   private bagEl!: HTMLElement;
   private bagBtnEl!: HTMLButtonElement;
@@ -147,6 +149,7 @@ export class GtIdle3DWidget {
   showNames = true;
   showIds = false;
   showGroups = true;
+  private showGlassRoof = false;
   overheadTranslucent = true;
   private lastDiagSig = '';
   private lastBagSig = '';
@@ -238,6 +241,7 @@ export class GtIdle3DWidget {
     this.showNames = localStorage.getItem(SHOW_NAMES_KEY) !== '0';
     this.showIds = localStorage.getItem(SHOW_IDS_KEY) === '1';
     this.showGroups = localStorage.getItem(SHOW_GROUPS_KEY) !== '0';
+    this.showGlassRoof = localStorage.getItem(GLASS_ROOF_KEY) === '1';
     this.overheadTranslucent = localStorage.getItem(OVERHEAD_TRANSLUCENT_KEY) !== '0';
     this.minimapCollapsed = localStorage.getItem(MINIMAP_COLLAPSED_KEY) === '1';
     this.mountStyles();
@@ -483,6 +487,7 @@ export class GtIdle3DWidget {
           <button class="gt3d-btn" id="gt3d-btn-names" title="在 3D 地图上显示已重命名（rename）的机器/存储名称">显示命名</button>
           <button class="gt3d-btn" id="gt3d-btn-ids" title="在 3D 地图上显示每台机器/存储的唯一标识（如 d234、c908）">显示 ID</button>
           <button class="gt3d-btn" id="gt3d-btn-groups" title="在 3D 地板上显示产线编组地坪分区框与标题标牌">显示编组</button>
+          <button type="button" class="gt3d-btn" id="gt3d-btn-glass-roof" title="显示或隐藏主世界机器上方的玻璃顶棚">玻璃顶棚</button>
           <button class="gt3d-btn" id="gt3d-btn-overhead-trans" title="常规视图下将架空管廊（z >= 1）以干净半透明显示，避免遮挡下方机器（流体视图和选中高亮时仍实心）">架空半透</button>
         </div>
         <div class="gt3d-sep"></div>
@@ -527,6 +532,7 @@ export class GtIdle3DWidget {
     this.showNamesBtnEl = shell.querySelector('#gt3d-btn-names')!;
     this.showIdsBtnEl = shell.querySelector('#gt3d-btn-ids')!;
     this.showGroupsBtnEl = shell.querySelector('#gt3d-btn-groups')!;
+    this.glassRoofBtnEl = shell.querySelector('#gt3d-btn-glass-roof')!;
     this.overheadTransBtnEl = shell.querySelector('#gt3d-btn-overhead-trans')!;
     this.dimsEl = shell.querySelector('#gt3d-dims')!;
     this.zoomLabelEl = shell.querySelector('#gt3d-zlabel')!;
@@ -641,6 +647,12 @@ export class GtIdle3DWidget {
       this.syncGroupZones();
       this.updateMapLabels();
       this.needsRebuild = true;
+    });
+    this.glassRoofBtnEl.addEventListener('click', () => {
+      this.showGlassRoof = !this.showGlassRoof;
+      try { localStorage.setItem(GLASS_ROOF_KEY, this.showGlassRoof ? '1' : '0'); } catch {}
+      if (this.renderer) this.renderer.showGlassRoof = this.showGlassRoof;
+      this.syncLabelButtons();
     });
     this.overheadTransBtnEl.addEventListener('click', () => {
       this.overheadTranslucent = !this.overheadTranslucent;
@@ -884,6 +896,8 @@ export class GtIdle3DWidget {
     this.showNamesBtnEl.classList.toggle('ov-active', this.showNames);
     this.showIdsBtnEl.classList.toggle('ov-active', this.showIds);
     this.showGroupsBtnEl.classList.toggle('ov-active', this.showGroups);
+    this.glassRoofBtnEl.classList.toggle('ov-active', this.showGlassRoof);
+    this.glassRoofBtnEl.setAttribute('aria-pressed', String(this.showGlassRoof));
     this.overheadTransBtnEl.classList.toggle('ov-active', this.overheadTranslucent);
   }
 
@@ -900,6 +914,7 @@ export class GtIdle3DWidget {
       this.renderer = new Renderer(this.canvasEl, this.hybridAtlas.atlas);
     }
     this.renderer.overheadTranslucent = this.overheadTranslucent;
+    this.renderer.showGlassRoof = this.showGlassRoof;
     this.renderer.resize();
     if (window.innerWidth <= 820) {
       // 手机端进入 3D 视图：默认收起小地图与底部属性抽屉，保证满屏视野
@@ -1003,6 +1018,7 @@ export class GtIdle3DWidget {
     const effectiveDim = visiting ? visiting.dim : this.currentDim;
     const biome = resolveDimBiome(effectiveDim);
     this.stageEl.dataset.dimBiome = biome;
+    this.glassRoofBtnEl.style.display = biome === 'overworld' ? '' : 'none';
     this.renderer?.setDimension(effectiveDim);
     if (mp) {
       const off = visiting ? { gx: 0, gy: 0 } : mp.getLocalOffset?.(effectiveDim);
