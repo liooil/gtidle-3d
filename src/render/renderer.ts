@@ -261,6 +261,7 @@ export class Renderer {
   private fenceQuads = 0;
   /** 固定 16×16 平台的玻璃顶棚（真实平台相对地面 z=5） */
   private roofBuf: GLBuf | null = null;
+  private glowstoneBuf: GLBuf | null = null;
   showGlassRoof = false;
   private structures: GLBuf | null = null;
   private pipes: GLBuf | null = null;
@@ -795,14 +796,24 @@ export class Renderer {
         }
       }
 
-      // 预览服平台的固定防雨结构：每个已申领区块铺满 16×16 玻璃，顶面相对地面 z=5。
+      // 与 PlatformPlan 一致：每个 16×16 顶棚在 3、6、9、12 交点嵌入萤石。
       const rb = new MeshBuilder();
+      const lamps = new MeshBuilder();
       for (const [key] of ownerMap) {
         const [cx, cy] = key.split(',').map(Number);
         const rx0 = cx * 16, ry0 = cy * 16, rx1 = rx0 + 16, ry1 = ry0 + 16;
         rb.quad([rx0, ry0, 5], [rx1, ry0, 5], [rx1, ry1, 5], [rx0, ry1, 5], whiteUV, [0.62, 0.82, 1.0], 1.0);
+        for (let x = rx0 + 3; x < rx1 - 1; x += 3) for (let y = ry0 + 3; y < ry1 - 1; y += 3) {
+          lamps.prism(x, y, 4.84, x + 1, y + 1, 5, whiteUV, [0.85, 0.52, 0.18]);
+          // 用暖色像素表现发光面，不依赖额外图集。
+          for (const [dx, dy] of [[0.10, 0.10], [0.55, 0.09], [0.09, 0.54], [0.53, 0.52]]) {
+            const u = x + dx, v = y + dy;
+            lamps.quad([u, v, 5], [u + 0.36, v, 5], [u + 0.36, v + 0.36, 5], [u, v + 0.36, 5], whiteUV, [1, 0.94, 0.58], 1);
+          }
+        }
       }
       this.roofBuf = this.upload(this.roofBuf, rb.data, rb.count);
+      this.glowstoneBuf = this.upload(this.glowstoneBuf, lamps.data, lamps.count);
 
       // ── 3D 世界锚（Railcraft 风格：黑曜石底座 + 鎏金框 + 紫晶核心 + 启用时垂直能量光柱）──
       const anchorObsidian: [number, number, number] = [0.18, 0.14, 0.24];
@@ -1536,6 +1547,20 @@ export class Renderer {
     this.cursorBuf = this.upload(this.cursorBuf, b.data, b.count);
   }
 
+  private drawRoof(): void {
+    if (!this.showGlassRoof || this.dimBiome !== 'overworld' || !this.roofBuf?.count) return;
+    const gl = this.gl;
+    gl.depthMask(false);
+    gl.uniform1f(this.uAlpha, 0.16);
+    this.draw(this.roofBuf);
+    if (this.glowstoneBuf?.count) {
+      gl.uniform1f(this.uAlpha, this.mezzanine ? 0.40 : 0.78);
+      this.draw(this.glowstoneBuf);
+    }
+    gl.uniform1f(this.uAlpha, 1);
+    gl.depthMask(true);
+  }
+
   render(): void {
     const gl = this.gl;
     if (this.sizeDirty || this.canvas.width <= 1 || this.canvas.height <= 1) this.resize();
@@ -1555,14 +1580,7 @@ export class Renderer {
       gl.bindTexture(gl.TEXTURE_2D, this.tex);
       gl.uniform1f(this.uAlpha, 0.34);
       if (this.structures) this.draw(this.structures);
-      // 玻璃顶棚是固定平台的一部分，半透明显示以保留下方机器可见性。
-      if (this.showGlassRoof && this.dimBiome === 'overworld' && this.roofBuf && this.roofBuf.count > 0) {
-        gl.depthMask(false);
-        gl.uniform1f(this.uAlpha, 0.16);
-        this.draw(this.roofBuf);
-        gl.uniform1f(this.uAlpha, 1);
-        gl.depthMask(true);
-      }
+      this.drawRoof();
       gl.depthMask(true);
       gl.uniform1f(this.uAlpha, 1);
       if (this.pipes) this.draw(this.pipes);
@@ -1595,14 +1613,7 @@ export class Renderer {
       if (this.shadows) this.draw(this.shadows);
       if (this.fencesBuf && this.fencesBuf.count > 0) this.draw(this.fencesBuf);
       if (this.structures) this.draw(this.structures);
-      // 玻璃顶棚：低透明度固定结构，不代表动态方块扫描。
-      if (this.showGlassRoof && this.dimBiome === 'overworld' && this.roofBuf && this.roofBuf.count > 0) {
-        gl.depthMask(false);
-        gl.uniform1f(this.uAlpha, 0.16);
-        this.draw(this.roofBuf);
-        gl.uniform1f(this.uAlpha, 1);
-        gl.depthMask(true);
-      }
+      this.drawRoof();
       if (this.decalTex && this.decals && this.decals.count > 0) {
         gl.bindTexture(gl.TEXTURE_2D, this.decalTex);
         this.draw(this.decals);

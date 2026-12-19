@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.12.2
+// @version      0.12.3
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -1970,6 +1970,7 @@ void main() {
     fenceQuads = 0;
     /** 固定 16×16 平台的玻璃顶棚（真实平台相对地面 z=5） */
     roofBuf = null;
+    glowstoneBuf = null;
     showGlassRoof = false;
     structures = null;
     pipes = null;
@@ -2490,12 +2491,21 @@ void main() {
           }
         }
         const rb = new MeshBuilder();
+        const lamps = new MeshBuilder();
         for (const [key] of ownerMap) {
           const [cx, cy] = key.split(",").map(Number);
           const rx0 = cx * 16, ry0 = cy * 16, rx1 = rx0 + 16, ry1 = ry0 + 16;
           rb.quad([rx0, ry0, 5], [rx1, ry0, 5], [rx1, ry1, 5], [rx0, ry1, 5], whiteUV2, [0.62, 0.82, 1], 1);
+          for (let x = rx0 + 3; x < rx1 - 1; x += 3) for (let y = ry0 + 3; y < ry1 - 1; y += 3) {
+            lamps.prism(x, y, 4.84, x + 1, y + 1, 5, whiteUV2, [0.85, 0.52, 0.18]);
+            for (const [dx, dy] of [[0.1, 0.1], [0.55, 0.09], [0.09, 0.54], [0.53, 0.52]]) {
+              const u = x + dx, v = y + dy;
+              lamps.quad([u, v, 5], [u + 0.36, v, 5], [u + 0.36, v + 0.36, 5], [u, v + 0.36, 5], whiteUV2, [1, 0.94, 0.58], 1);
+            }
+          }
         }
         this.roofBuf = this.upload(this.roofBuf, rb.data, rb.count);
+        this.glowstoneBuf = this.upload(this.glowstoneBuf, lamps.data, lamps.count);
         const anchorObsidian = [0.18, 0.14, 0.24];
         const anchorGold = [0.95, 0.78, 0.24];
         const anchorCoreOn = [0.74, 0.38, 1];
@@ -3172,6 +3182,19 @@ void main() {
       }
       this.cursorBuf = this.upload(this.cursorBuf, b.data, b.count);
     }
+    drawRoof() {
+      if (!this.showGlassRoof || this.dimBiome !== "overworld" || !this.roofBuf?.count) return;
+      const gl = this.gl;
+      gl.depthMask(false);
+      gl.uniform1f(this.uAlpha, 0.16);
+      this.draw(this.roofBuf);
+      if (this.glowstoneBuf?.count) {
+        gl.uniform1f(this.uAlpha, this.mezzanine ? 0.4 : 0.78);
+        this.draw(this.glowstoneBuf);
+      }
+      gl.uniform1f(this.uAlpha, 1);
+      gl.depthMask(true);
+    }
     render() {
       const gl = this.gl;
       if (this.sizeDirty || this.canvas.width <= 1 || this.canvas.height <= 1) this.resize();
@@ -3190,13 +3213,7 @@ void main() {
         gl.bindTexture(gl.TEXTURE_2D, this.tex);
         gl.uniform1f(this.uAlpha, 0.34);
         if (this.structures) this.draw(this.structures);
-        if (this.showGlassRoof && this.dimBiome === "overworld" && this.roofBuf && this.roofBuf.count > 0) {
-          gl.depthMask(false);
-          gl.uniform1f(this.uAlpha, 0.16);
-          this.draw(this.roofBuf);
-          gl.uniform1f(this.uAlpha, 1);
-          gl.depthMask(true);
-        }
+        this.drawRoof();
         gl.depthMask(true);
         gl.uniform1f(this.uAlpha, 1);
         if (this.pipes) this.draw(this.pipes);
@@ -3229,13 +3246,7 @@ void main() {
         if (this.shadows) this.draw(this.shadows);
         if (this.fencesBuf && this.fencesBuf.count > 0) this.draw(this.fencesBuf);
         if (this.structures) this.draw(this.structures);
-        if (this.showGlassRoof && this.dimBiome === "overworld" && this.roofBuf && this.roofBuf.count > 0) {
-          gl.depthMask(false);
-          gl.uniform1f(this.uAlpha, 0.16);
-          this.draw(this.roofBuf);
-          gl.uniform1f(this.uAlpha, 1);
-          gl.depthMask(true);
-        }
+        this.drawRoof();
         if (this.decalTex && this.decals && this.decals.count > 0) {
           gl.bindTexture(gl.TEXTURE_2D, this.decalTex);
           this.draw(this.decals);
@@ -4086,8 +4097,13 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.12.2";
+  const PLUGIN_VERSION = "0.12.3";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.12.3",
+      date: "2026-12-19",
+      highlights: ["每个主世界区块的玻璃顶棚嵌入 4×4 排列的萤石，随顶棚开关一起显示或隐藏。"]
+    },
     {
       version: "0.12.2",
       date: "2026-12-19",

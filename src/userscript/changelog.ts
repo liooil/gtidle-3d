@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.12.2';
+export const PLUGIN_VERSION = '0.12.3';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.12.3',
+    date: '2026-12-19',
+    highlights: ['每个主世界区块的玻璃顶棚嵌入 4×4 排列的萤石，随顶棚开关一起显示或隐藏。'],
+  },
   {
     version: '0.12.2',
     date: '2026-12-19',
