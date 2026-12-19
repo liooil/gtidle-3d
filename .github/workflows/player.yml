@@ -1,0 +1,89 @@
+name: Player Windows release
+on:
+  pull_request:
+    paths: ['player/**', '.github/workflows/player.yml']
+  push:
+    tags: ['player-v*-T*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: player
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: player
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Build and test from locked source
+        run: |
+          rustup toolchain install 1.97.1 --profile minimal --component rustfmt,clippy
+          rustup override set 1.97.1
+          node build.mjs
+          cargo fmt --check
+          cargo test --locked
+          cargo clippy --locked --all-targets -- -D warnings
+          node smoke.mjs
+      - name: Package only tested executable and manual
+        run: |
+          $name = 'GTIdle-v0.13.11-Test-T2.3-Windows-x64'
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "player-v0.13.11-T2.3") {throw "Wrong release tag"}
+          New-Item -ItemType Directory release
+          Copy-Item "target/$name.exe" release/
+          Compress-Archive -LiteralPath "release/$name.exe",README.md -DestinationPath "release/$name.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-x64
+          path: player/release/
+          if-no-files-found: error
+  publish:
+    if: github.event_name == 'push' && github.repository == 'liooil/gtidle-3d' && startsWith(github.ref, 'refs/tags/player-v')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: windows-x64
+          path: release
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
+      - name: Sign and verify both files with workflow OIDC
+        working-directory: release
+        run: |
+          set -euo pipefail
+          sha256sum *.exe *.zip > SHA256SUMS
+          for file in *.exe *.zip; do
+            cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
+            cosign verify-blob --bundle "$file.sigstore.json" --certificate-identity "https://github.com/$GITHUB_WORKFLOW_REF" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$file"
+          done
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        id: provenance
+        with:
+          subject-path: |
+            release/*.exe
+            release/*.zip
+      - name: Verify provenance and publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          for file in release/*.exe release/*.zip; do
+            gh attestation verify "$file" --bundle "$BUNDLE" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/player.yml" --source-ref "$GITHUB_REF" --deny-self-hosted-runners
+          done
+          cp "$BUNDLE" release/provenance.jsonl
+          gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "GTIdle 0.13.11 · T2.3 Windows x64" --notes "实验版：请先自行备份。默认每 60 秒覆盖传入的 JSON，仅部分工厂机制。仅跑分请使用 --read-only。GitHub Actions 构建，带 Sigstore 分离签名与来源证明，非 Windows Authenticode。https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_REF_NAME/player"
