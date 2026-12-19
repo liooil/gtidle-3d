@@ -201,7 +201,7 @@ export function computeNodeMeterData(
         const totalItems = Object.values(nm.items).reduce((s, n) => s + (n > 0 ? n : 0), 0);
         itemRatio = totalCap > 0 ? clamp01(totalItems / totalCap) : 0;
       } else {
-        const st = bridge.Game.storage ? bridge.Game.storage(nm.id, dim) : null;
+        const st = rawEntity && bridge.Game.storage ? bridge.Game.storage(nm.id, dim) : null;
         const cap = (rawEntity && bridge.Game.containerSlots ? Number(bridge.Game.containerSlots(rawEntity)) : 0)
           || st?.capacity
           || (Number(itemDef.slots) || 0);

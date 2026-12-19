@@ -17,7 +17,7 @@ async function main(): Promise<void> {
   }
   const widget = new GtIdle3DWidget(bridge);
   pw.__GTIDLE_3D_WIDGET__ = widget;
-  console.info('[GTIdle 3D] 已挂载 3D 工厂视图插件（按 F9 或点击右下角按钮打开）。');
+  console.info('[GTIdle 3D] 已挂载 3D 工厂视图插件（按 F9 或点击 3D 视图打开）。');
 }
 
 if (document.readyState === 'loading') {

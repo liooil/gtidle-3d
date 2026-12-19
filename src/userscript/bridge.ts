@@ -45,6 +45,24 @@ export interface GtIdleRecipe {
   [k: string]: unknown;
 }
 
+export interface GtIdleDismantleResult {
+  completed?: boolean;
+  machines?: number;
+  cards?: number;
+  connections?: number;
+  overflow?: boolean;
+  lossKey?: string;
+  lost?: Record<string, number>;
+  returned?: Record<string, number>;
+  contentsLost?: boolean;
+  contentsKey?: string;
+  destroyed?: Record<string, number>;
+  unfinished?: Record<string, number>;
+  processing?: number;
+  energy?: number;
+  heat?: number;
+}
+
 export interface GtIdleLiveBridge {
   Game: {
     state: GtIdleSave;
@@ -123,6 +141,15 @@ export interface GtIdleLiveBridge {
     environment?: (dim: string) => Record<string, unknown>;
     buildMax?: (structureId: string, opts?: Record<string, unknown>) => number;
     structureInputs?: (structureId: string, opts?: Record<string, unknown>) => Record<string, number>;
+    build?: (structureId: string, opts?: Record<string, unknown>) => { id: string; type: string; [k: string]: unknown };
+    deployables?: (dim?: string) => Array<{ id: string; type: string; dim?: string; storage?: string | null; label?: string; deployed?: boolean; [k: string]: unknown }>;
+    deploy?: (id: string, dim?: string) => { id: string; type: string; [k: string]: unknown };
+    deployStorageMachine?: (entityId: string, x: number, y: number) => string;
+    placeFactoryEntity?: (action: 'deploy' | 'build' | 'node', id: string, label?: string, options?: Record<string, unknown>) => { id: string; type: string; [k: string]: unknown };
+    attachCard?: (id: string) => unknown;
+    pack?: (id: string) => unknown;
+    dismantle?: (ids: string[], options?: { preview?: boolean; discardContents?: boolean; contentsKey?: string; discardOverflow?: boolean; lossKey?: string }) => GtIdleDismantleResult;
+    hasDeployed?: (type: string, dim?: string) => boolean;
     canAdjustOverclock?: (type: string) => boolean;
   };
   ui: {
@@ -138,7 +165,7 @@ export interface GtIdleLiveBridge {
   ITEMS: Record<string, { name?: string; icon?: string; fluid?: boolean; container?: boolean; device?: boolean; slots?: number; drawer?: boolean; volume?: number; voltage?: number; tier?: string; [k: string]: unknown }>;
   RECIPE_BY_ID?: Record<string, GtIdleRecipe>;
   RECIPES?: GtIdleRecipe[];
-  STRUCTURES?: Array<{ id: string; name?: string; out?: string; retiredStructure?: boolean; blocked?: boolean; [k: string]: unknown }>;
+  STRUCTURES?: Array<{ id: string; name?: string; out?: string; input?: Record<string, number>; note?: string; retiredStructure?: boolean; blocked?: boolean; [k: string]: unknown }>;
   EDITION?: { version?: string; [k: string]: unknown };
   GAME_CHANGELOG?: unknown[];
   runGTOS?: (cmd: string) => { text: string; changed?: boolean; open?: () => void };
@@ -398,10 +425,8 @@ export function canMoveLiveNode(
   const positions = bridge.Game.state.positions || {};
   const key = `connection:${dim}:${nodeId}`;
   const cur = positions[key];
-  if (!cur) return { ok: false, reason: '该容器尚未添加到 2D 连接画布', px: tx, py: ty };
-
-  const w = cur.w || 240;
-  const h = cur.h || 520;
+  const w = cur?.w || 240;
+  const h = cur?.h || 520;
   const bounds = bridge.Game.boardBounds?.(dim) ?? bridge.Game.state.boardBounds?.[dim];
   if (bounds && (tx < bounds.left || ty < bounds.top || tx + w > bounds.right || ty + h > bounds.bottom)) {
     return { ok: false, reason: '超出 2D 网格边界，请先在 2D 画布扩张边缘', px: tx, py: ty };
@@ -438,7 +463,13 @@ export function liveMoveNode(
   }
   const key = `connection:${dim}:${nodeId}`;
   if (!Game.state.positions?.[key]) {
-    return { ok: false, msg: '该容器未挂载在 2D 连接画布上，无法移动位置' };
+    // 刚部署尚未进入过 2D 连接页的设备，自动为其初始化 2D 坐标槽，让 3D 直接可拖可移！
+    const baseInit = cellToPx(gx, gy);
+    Game.state.positions ??= {};
+    Game.state.positions[key] = { x: baseInit.x, y: baseInit.y, w: 240, h: 360 };
+    Game.save?.();
+    bridge.render?.();
+    return { ok: true, px: baseInit.x, py: baseInit.y };
   }
 
   // 确保 activeDim 对齐当前 3D 维度
@@ -774,4 +805,76 @@ export function liveMoveNodes(
   } catch (e) {
     return { ok: false, msg: e instanceof Error ? e.message : String(e) };
   }
+}
+
+type LiveResult<T> = {ok: true; value: T} | {ok: false; msg: string};
+
+// 宿主 attempt 会捕获异常并返回 false，保留原始报错供 3D 界面展示。
+function runAction<T>(bridge: GtIdleLiveBridge, dim: string, action: () => T, preview = false): LiveResult<T> {
+  try {
+    bridge.Game.setDimension?.(dim);
+    bridge.ui.dim = dim;
+    if (preview) return { ok: true, value: action() };
+    let result: LiveResult<T> = {ok: false, msg: '操作未执行'};
+    const status = bridge.attempt(() => {
+      try { result = {ok: true, value: action()}; }
+      catch (e) { result = {ok: false, msg: e instanceof Error ? e.message : String(e)}; throw e; }
+    });
+    if (status === false && (result as LiveResult<T>).ok) return {ok: false, msg: '操作失败，请检查存档状态'};
+    return result as LiveResult<T>;
+  } catch (e) { return {ok: false, msg: e instanceof Error ? e.message : String(e)}; }
+}
+
+export function liveDeployEntity(bridge: GtIdleLiveBridge, dim: string, id: string, gx?: number, gy?: number) {
+  const game = bridge.Game;
+  const result = runAction(bridge, dim, () => {
+    const entity = game.deployables?.(dim).find(e => e.id === id);
+    if (!entity || !game.placeFactoryEntity) throw Error('设备不在可部署库存中');
+    if (gx === undefined || gy === undefined) return game.placeFactoryEntity('deploy', id).id;
+    const pos = cellToPx(gx, gy);
+    if (!game.deployStorageMachine || entity.type === 'portal') throw Error('请通过建造面板摆放该设备');
+    try { return game.deployStorageMachine(id, pos.x, pos.y); }
+    catch (e) {
+      // 工作台等无端口设备没有连接卡片，用原版部署并为 3D 单独记下坐标。
+      if (!String(e).includes('不能部署为连接卡片') || !bridge.ITEMS[entity.type]?.device) throw e;
+      const dest = canMoveLiveNode(bridge, dim, id, gx, gy);
+      if (!dest.ok) throw Error(dest.reason);
+      const placed = game.placeFactoryEntity('deploy', id);
+      game.state.positions[`connection:${dim}:${placed.id}`] = { ...pos, w: 240, h: 320 };
+      return placed.id;
+    }
+  });
+  return result.ok ? {ok: true as const, id: result.value} : result;
+}
+
+export function liveBuildStructure(bridge: GtIdleLiveBridge, dim: string, id: string) {
+  const result = runAction(bridge, dim, () => {
+    if (!bridge.Game.placeFactoryEntity) throw Error('当前版本不支持多方块建造');
+    return bridge.Game.placeFactoryEntity('build', id).id;
+  });
+  return result.ok ? {ok: true as const, id: result.value} : result;
+}
+
+export function livePackEntity(bridge: GtIdleLiveBridge, dim: string, id: string) {
+  return runAction(bridge, dim, () => {
+    if (!bridge.Game.pack) throw Error('当前版本不支持回收');
+    bridge.Game.pack(id);
+  });
+}
+
+export function liveDismantleEntities(bridge: GtIdleLiveBridge, dim: string, ids: string[],
+  options: Parameters<NonNullable<GtIdleLiveBridge['Game']['dismantle']>>[1],
+ ): {ok: boolean; result?: GtIdleDismantleResult; msg?: string} {
+  const result = runAction(bridge, dim, () => {
+    if (!bridge.Game.dismantle) throw Error('当前版本不支持拆除');
+    return bridge.Game.dismantle(ids, options);
+  }, options?.preview);
+  return result.ok ? {ok: true, result: result.value} : result;
+}
+
+export function liveCraftRecipe(bridge: GtIdleLiveBridge, dim: string, id: string, batches: number) {
+  return runAction(bridge, dim, () => {
+    if (!bridge.Game.craft) throw Error('当前版本不支持手动合成');
+    bridge.Game.craft(id, batches, dim);
+  });
 }

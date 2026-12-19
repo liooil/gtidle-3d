@@ -8,7 +8,8 @@
 
 - **直接安装 / Greasy Fork 同步直链**：
   `https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js`
-- 安装后打开《放置格雷 GTIdle》（B 站小游戏），点击右下角 **「3D 工厂视图」** 或按 **`F9`** 即可打开常驻 3D 工作层。
+- 在 GTOS 左侧点击 **「3D 视图」**（`F9`）或 **「合成清单」**（`Shift+C`）。没有 GTOS 的旧版游戏仍使用右下角悬浮入口。
+- 在 3D 视图中按 **`G`** 部署设备或建造多方块，双击工作台打开手工合成面板。联机状态与区块管理仅在接入联机客户端时显示。
 
 > 完整发布介绍见 [`docs/greasyfork-listing.md`](docs/greasyfork-listing.md)。
 

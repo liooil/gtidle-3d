@@ -331,7 +331,9 @@ export function computeSceneStats(state: SceneData, meta: Map<string, GtIdleNode
  */
 export function buildGtIdleScene(raw: GtIdleSave, dimId?: string): GtIdleScene {
   const dims = listGtIdleDims(raw);
-  const dim = dimId && dims.some(d => d.id === dimId) ? dimId : (dims[0]?.id ?? 'overworld');
+  // 允许进入本人尚未建机器的公共维度（如通过他人下界门传送去参观别人的下界工厂！）
+  const allowExternalDim = dimId === 'nether' || dimId === 'end' || dimId === 'moon' || dimId === 'overworld';
+  const dim = dimId && (dims.some(d => d.id === dimId) || allowExternalDim) ? dimId : (dims[0]?.id ?? 'overworld');
 
   const meta = new Map<string, GtIdleNodeMeta>();
   const placed: PlacedNode[] = [];

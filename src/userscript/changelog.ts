@@ -5,9 +5,18 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.11.7';
+export const PLUGIN_VERSION = '0.12.0';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.12.0',
+    date: '2026-12-19',
+    highlights: [
+      '3D 视图与合成清单移入 GTOS 左侧，适配手机窄屏；旧版游戏没有 GTOS 时保留悬浮入口。',
+      '可在 3D 视图中按 G 部署设备及建造多方块，双击工作台查看手工配方。',
+      '同步移动端面板、框选与整组拖拽、机器及背包增量刷新优化。',
+    ],
+  },
   {
     version: '0.11.7',
     date: '2026-12-14',

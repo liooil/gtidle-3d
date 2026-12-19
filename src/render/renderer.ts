@@ -187,6 +187,16 @@ const PIPE_COLOR: Record<string, [number, number, number]> = {
 
 export type OverlayMode = 'normal' | 'power' | 'fluid' | 'item';
 export type RenderTheme = 'classic' | 'ae' | 'endfield';
+export type DimBiome = 'overworld' | 'nether' | 'garden' | 'end' | 'moon';
+export type WeatherKind = 'clear' | 'rain' | 'thunder' | 'snow';
+
+export function resolveDimBiome(dimId: string): DimBiome {
+  if (dimId === 'nether') return 'nether';
+  if (dimId === 'garden' || /^garden\d+$/.test(dimId)) return 'garden';
+  if (dimId === 'end') return 'end';
+  if (dimId === 'moon') return 'moon';
+  return 'overworld';
+}
 
 export interface TopMeter {
   /** 填充比例 0..1 */
@@ -238,11 +248,19 @@ export class Renderer {
   private ground: GLBuf | null = null;
   private groundSig = '';
   private groundQuads = 0;
+  /** 无限平面地面缓冲（花园维度的无尽超平坦草地，随镜头平移/缩放零开销无限铺满） */
+  private infiniteGround: GLBuf | null = null;
+  private infiniteGroundKey = '';
   private shadows: GLBuf | null = null;
   private shadowSig = '';
   private shadowQuads = 0;
   private zoneFill: GLBuf | null = null;
   private zoneBorder: GLBuf | null = null;
+  private fencesBuf: GLBuf | null = null;
+  private fenceSig = '';
+  private fenceQuads = 0;
+  /** 固定 16×16 平台的玻璃顶棚（真实平台相对地面 z=5） */
+  private roofBuf: GLBuf | null = null;
   private structures: GLBuf | null = null;
   private pipes: GLBuf | null = null;
   /** 架空管段（z >= 1）：常规视图下走 Depth Prepass 干净半透明，流体 Overlay 或选中高亮时实心呈现 */
@@ -256,18 +274,28 @@ export class Renderer {
   private markers: GLBuf | null = null;
   private ghostBuf: GLBuf | null = null;
   private cursorBuf: GLBuf | null = null;
+  private weatherBuf: GLBuf | null = null;
+  private weatherSplashBuf: GLBuf | null = null;
 
   mezzanine = false;
   /** 架空管段（z >= 1）常规视图下是否半透明显示（默认开启） */
   overheadTranslucent = true;
   overlay: OverlayMode = 'normal';
   theme: RenderTheme = 'classic';
+  dimBiome: DimBiome = 'overworld';
+  weather: WeatherKind = 'clear';
+  /** 降雨/降雪风偏角（度，与原版 Game.environment().rainAngle 对齐） */
+  rainAngle = 0;
   highlightedWire: string | null = null;
   selectedId: string | null = null;
   /** 多选/编组选中高亮集合（含所有成员时整组高亮并连带高亮关联管线） */
   selectedIds: Set<string> = new Set();
   /** 3D 地板工业分区框（GTIdle boardGroups 地坪标线） */
   zones: FloorZone[] = [];
+  /** 主世界已申领区块归属映射（chunkKey -> ownerId），用于沿每片领地外沿绘制 3D 橡木栅栏与火把（仅主世界显示） */
+  chunkOwners: Record<string, string> | null = null;
+  /** 当前维度已安装世界锚的区块列表（用于在 3D 区块中心绘制紫金世界锚方尖碑与能量光柱） */
+  worldAnchors: { cx: number; cy: number; enabled: boolean }[] = [];
   /** 3D 搜索匹配高亮集合（非 null 时：命中建筑亮金高亮，未命中柔和压暗） */
   searchMatchIds: Set<string> | null = null;
   /** 拖拽/移动单台或整组机器时的实时 3D 预览状态（含机器虚影与简化连线预览） */
@@ -283,7 +311,7 @@ export class Renderer {
   quadCount = 0;
 
   constructor(private canvas: HTMLCanvasElement, atlas: Atlas) {
-    const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true });
+    const gl = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: true });
     if (!gl) throw new Error('需要 WebGL2');
     this.gl = gl;
     this.atlas = atlas;
@@ -302,12 +330,13 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
     // 预烘焙一张 256×256 的 16×16 区块地砖纹理（支持 classic / ae / endfield 三套主题）
-    this.chunkTex = this.bakeChunkTexture('classic');
+    this.chunkTex = this.bakeChunkTexture('classic', 'overworld');
 
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.clearColor(0.043, 0.051, 0.063, 1);
+    // 透明清屏，让下方 .gt3d-stage 的维度专属大气背景图自然透出
+    gl.clearColor(0, 0, 0, 0);
   }
 
   private link(vsSrc: string, fsSrc: string): WebGLProgram {
@@ -333,22 +362,38 @@ export class Renderer {
   setTheme(next: RenderTheme): void {
     if (this.theme === next) return;
     this.theme = next;
-    const gl = this.gl;
-    if (next === 'ae') {
-      gl.clearColor(0.118, 0.125, 0.165, 1); // #1e202a 深 ME 灰紫
-    } else if (next === 'endfield') {
-      gl.clearColor(0.918, 0.918, 0.902, 1); // #eaeae6 终末地工程纸白
-    } else {
-      gl.clearColor(0.043, 0.051, 0.063, 1); // #0b0d10 经典工业深色
+    this.refreshChunkTexture();
+  }
+
+  /** 切换 3D 维度生态（主世界草地 / 下界地狱岩 / 花园翠绿草坪 / 末地石 / 月球灰岩） */
+  setDimension(dimId: string): void {
+    const next = resolveDimBiome(dimId);
+    if (this.dimBiome === next) return;
+    this.dimBiome = next;
+    this.refreshChunkTexture();
+  }
+
+  /** 同步原版天气（晴天 / 雨天 / 雷暴 / 下雪）与风偏角 */
+  setWeather(weather: WeatherKind, rainAngle = 0): void {
+    this.weather = weather;
+    this.rainAngle = Number.isFinite(rainAngle) ? rainAngle : 0;
+    if (weather === 'clear') {
+      if (this.weatherBuf) this.weatherBuf.count = 0;
+      if (this.weatherSplashBuf) this.weatherSplashBuf.count = 0;
     }
+  }
+
+  private refreshChunkTexture(): void {
+    const gl = this.gl;
+    gl.clearColor(0, 0, 0, 0);
     const oldTex = this.chunkTex;
-    this.chunkTex = this.bakeChunkTexture(next);
+    this.chunkTex = this.bakeChunkTexture(this.theme, this.dimBiome);
     if (oldTex) gl.deleteTexture(oldTex);
     this.groundSig = '';
     this.shadowSig = '';
   }
 
-  private bakeChunkTexture(theme: RenderTheme): WebGLTexture {
+  private bakeChunkTexture(theme: RenderTheme, biome: DimBiome): WebGLTexture {
     const gl = this.gl;
     const c = document.createElement('canvas');
     c.width = 256;
@@ -356,56 +401,17 @@ export class Renderer {
     const ctx = c.getContext('2d')!;
     ctx.imageSmoothingEnabled = false;
 
-    if (theme === 'classic') {
-      const uv = this.atlas.uvOf('platform_tile');
-      const S = this.atlas.size;
-      const sx = Math.floor(uv[0] * S);
-      const sy = Math.floor(uv[1] * S);
-      const sw = Math.max(1, Math.round((uv[2] - uv[0]) * S));
-      const sh = Math.max(1, Math.round((uv[3] - uv[1]) * S));
-
-      const tileCanvas = document.createElement('canvas');
-      tileCanvas.width = 16;
-      tileCanvas.height = 16;
-      const tctx = tileCanvas.getContext('2d')!;
-      tctx.imageSmoothingEnabled = false;
-      tctx.drawImage(this.atlas.canvas, sx, sy, sw, sh, 0, 0, 16, 16);
-      const srcImg = tctx.getImageData(0, 0, 16, 16).data;
-      const dstImg = ctx.createImageData(256, 256);
-      const dst = dstImg.data;
-
-      for (let gx = 0; gx < 16; gx++) {
-        for (let gy = 0; gy < 16; gy++) {
-          const n = ((gx * 73856093) ^ (gy * 19349663)) & 255;
-          let shade = 0.92 + (n / 255) * 0.16;
-          let tr = 1, tg = 1, tb = 1;
-          if (gx === 0 || gy === 0) {
-            shade *= 1.35;
-            tr = 0.95; tg = 1.0; tb = 1.06;
-          }
-          for (let py = 0; py < 16; py++) {
-            for (let px = 0; px < 16; px++) {
-              const si = (py * 16 + px) * 4;
-              const di = ((gy * 16 + py) * 256 + (gx * 16 + px)) * 4;
-              dst[di] = Math.min(255, Math.round(srcImg[si] * tr * shade));
-              dst[di + 1] = Math.min(255, Math.round(srcImg[si + 1] * tg * shade));
-              dst[di + 2] = Math.min(255, Math.round(srcImg[si + 2] * tb * shade));
-              dst[di + 3] = 255;
-            }
-          }
-        }
-      }
-      ctx.putImageData(dstImg, 0, 0);
-    } else if (theme === 'ae') {
-      // AE2 灰紫终端斜边网格板 + ME 青色区块界线
+    if (theme === 'ae') {
+      // AE2 灰紫终端斜边网格板 + ME 青色区块界线（轻微混入维度色调）
+      const tint = biome === 'nether' ? [1.08, 0.92, 0.92] : biome === 'garden' ? [0.92, 1.06, 0.95] : [1, 1, 1];
       for (let gx = 0; gx < 16; gx++) {
         for (let gy = 0; gy < 16; gy++) {
           const ox = gx * 16, oy = gy * 16;
           const n = (((gx * 73856093) ^ (gy * 19349663)) & 15) - 7;
           const isBorder = gx === 0 || gy === 0;
-          const baseR = (isBorder ? 174 : 158) + n;
-          const baseG = (isBorder ? 190 : 162) + n;
-          const baseB = (isBorder ? 204 : 182) + n;
+          const baseR = Math.min(255, Math.round(((isBorder ? 174 : 158) + n) * tint[0]));
+          const baseG = Math.min(255, Math.round(((isBorder ? 190 : 162) + n) * tint[1]));
+          const baseB = Math.min(255, Math.round(((isBorder ? 204 : 182) + n) * tint[2]));
           ctx.fillStyle = `rgb(${baseR},${baseG},${baseB})`;
           ctx.fillRect(ox, oy, 16, 16);
           // 经典 AE 凹凸像素边
@@ -420,7 +426,7 @@ export class Renderer {
           ctx.fillRect(ox + 2, oy + 2, 1, 1);
         }
       }
-    } else {
+    } else if (theme === 'endfield') {
       // 终末地（Endfield）高对比浅白工程网格底板 + 细工业点阵 + 炭黑区块界线
       for (let gx = 0; gx < 16; gx++) {
         for (let gy = 0; gy < 16; gy++) {
@@ -428,7 +434,10 @@ export class Renderer {
           const n = (((gx * 73856093) ^ (gy * 19349663)) & 7) - 3;
           const isBorder = gx === 0 || gy === 0;
           const v = (isBorder ? 232 : 241) + n;
-          ctx.fillStyle = `rgb(${v},${v},${v - 2})`;
+          const tr = biome === 'nether' ? 6 : biome === 'garden' ? -5 : 0;
+          const tg = biome === 'garden' ? 4 : biome === 'nether' ? -6 : 0;
+          const tb = biome === 'nether' ? -8 : biome === 'garden' ? -4 : -2;
+          ctx.fillStyle = `rgb(${Math.min(255, v + tr)},${Math.min(255, v + tg)},${Math.min(255, v + tb)})`;
           ctx.fillRect(ox, oy, 16, 16);
           // 浅灰细网格线 & 区块深炭界线
           ctx.fillStyle = isBorder ? '#9a9a94' : '#d8d8d3';
@@ -439,6 +448,101 @@ export class Renderer {
           ctx.fillRect(ox, oy, 2, 2);
         }
       }
+    } else {
+      // 经典模式：按维度定制 MC 风格像素生态地面纹理（16×16 区块预烘焙）
+      const dstImg = ctx.createImageData(256, 256);
+      const dst = dstImg.data;
+      const hash2 = (x: number, y: number, seed = 0) => {
+        let h = Math.imul(x + 374761393, 668265263) ^ Math.imul(y + 1274126177, 2246822519) ^ Math.imul(seed + 1, 3266489917);
+        h = Math.imul(h ^ (h >>> 13), 1274126177);
+        return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+      };
+
+      for (let gx = 0; gx < 16; gx++) {
+        for (let gy = 0; gy < 16; gy++) {
+          const isChunkEdge = gx === 0 || gy === 0;
+          const tileRand = hash2(gx, gy, 11);
+          for (let py = 0; py < 16; py++) {
+            for (let px = 0; px < 16; px++) {
+              const wx = gx * 16 + px;
+              const wy = gy * 16 + py;
+              const pRand = hash2(wx, wy, 3);
+              const pRand2 = hash2(wx >> 1, wy >> 1, 7);
+              const isCellGrid = px === 0 || py === 0;
+              let r = 46, g = 58, b = 48;
+
+              if (biome === 'overworld') {
+                // 主世界：自然苔藓草地 + 淡泥土/鹅卵石斑点 + 低对比工程格线
+                const grassShade = 0.86 + tileRand * 0.14 + (pRand - 0.5) * 0.16;
+                r = 66 * grassShade;
+                g = 104 * grassShade;
+                b = 58 * grassShade;
+                if (pRand2 > 0.84) {
+                  r += 10; g += 18; b += 6;
+                } else if (pRand < 0.08) {
+                  r = 82 * grassShade; g = 74 * grassShade; b = 60 * grassShade;
+                }
+                if (isCellGrid) { r *= 0.88; g *= 0.90; b *= 0.88; }
+                if (isChunkEdge) { r = r * 1.18 + 12; g = g * 1.22 + 16; b = b * 1.14 + 8; }
+              } else if (biome === 'nether') {
+                // 下界：暗红地狱岩 + 深玄武岩裂纹 + 炽热岩浆脉络微光
+                const nShade = 0.82 + tileRand * 0.18 + (pRand - 0.5) * 0.24;
+                r = 96 * nShade;
+                g = 40 * nShade;
+                b = 38 * nShade;
+                if (pRand2 > 0.86 && pRand > 0.65) {
+                  r = 185; g = 86; b = 32;
+                } else if (pRand < 0.14) {
+                  r = 56 * nShade; g = 26 * nShade; b = 28 * nShade;
+                }
+                if (isCellGrid) { r *= 0.84; g *= 0.82; b *= 0.82; }
+                if (isChunkEdge) { r = r * 1.3 + 26; g = g * 1.18 + 10; b = b * 1.05 + 6; }
+              } else if (biome === 'garden') {
+                // 花园：永久正午明媚翡翠草坪 + 棋盘式修剪草纹 + 零星野花点缀
+                const checker = ((gx + gy) & 1) ? 1.04 : 0.96;
+                const gShade = (0.90 + tileRand * 0.12 + (pRand - 0.5) * 0.14) * checker;
+                r = 88 * gShade;
+                g = 148 * gShade;
+                b = 76 * gShade;
+                if (pRand2 > 0.86) { r += 14; g += 22; b += 10; }
+                if (px > 3 && px < 13 && py > 3 && py < 13 && hash2(wx, wy, 99) > 0.9965) {
+                  const fc = hash2(gx, gy, 53);
+                  if (fc < 0.35) { r = 246; g = 222; b = 96; }
+                  else if (fc < 0.7) { r = 244; g = 166; b = 192; }
+                  else { r = 245; g = 250; b = 255; }
+                }
+                if (isCellGrid) { r *= 0.91; g *= 0.93; b *= 0.91; }
+                if (isChunkEdge) { r = r * 1.16 + 14; g = g * 1.18 + 18; b = b * 1.12 + 10; }
+              } else if (biome === 'end') {
+                // 末地：淡米黄末地石多孔纹理 + 淡紫虚空区块线
+                const eShade = 0.88 + tileRand * 0.12 + (pRand - 0.5) * 0.18;
+                r = 186 * eShade;
+                g = 182 * eShade;
+                b = 132 * eShade;
+                if (pRand < 0.12) { r *= 0.78; g *= 0.77; b *= 0.74; }
+                if (isCellGrid) { r *= 0.91; g *= 0.90; b *= 0.89; }
+                if (isChunkEdge) { r = r * 0.95 + 16; g = g * 0.88 + 8; b = b * 1.12 + 24; }
+              } else {
+                // 月球：银灰月壤 + 环形山微坑纹理
+                const mShade = 0.85 + tileRand * 0.16 + (pRand - 0.5) * 0.2;
+                r = 112 * mShade;
+                g = 116 * mShade;
+                b = 126 * mShade;
+                if (pRand2 < 0.16) { r *= 0.78; g *= 0.79; b *= 0.82; }
+                if (isCellGrid) { r *= 0.88; g *= 0.89; b *= 0.90; }
+                if (isChunkEdge) { r = r * 1.2 + 12; g = g * 1.22 + 14; b = b * 1.28 + 18; }
+              }
+
+              const di = (wy * 256 + wx) * 4;
+              dst[di] = Math.max(0, Math.min(255, Math.round(r)));
+              dst[di + 1] = Math.max(0, Math.min(255, Math.round(g)));
+              dst[di + 2] = Math.max(0, Math.min(255, Math.round(b)));
+              dst[di + 3] = 255;
+            }
+          }
+        }
+      }
+      ctx.putImageData(dstImg, 0, 0);
     }
 
     const tex = gl.createTexture()!;
@@ -499,6 +603,42 @@ export class Renderer {
     this.invVP = mat4Invert(this.vp);
     gl.useProgram(this.prog);
     gl.uniformMatrix4fv(this.uVP, false, this.vp);
+    if (this.dimBiome === 'garden') {
+      this.syncInfiniteGardenGround(halfW, halfH);
+    }
+  }
+
+  /** 为无边界花园维度动态生成覆盖整屏视野的无缝平铺草坪（REPEAT 纹理采样，任意拖动/缩放永无尽头） */
+  private syncInfiniteGardenGround(halfW: number, halfH: number): void {
+    const reachChunks = Math.ceil((Math.max(halfW, halfH) * 2.6) / 16) + 4;
+    const cCx = Math.floor(this.center[0] / 16);
+    const cCy = Math.floor(this.center[1] / 16);
+    const step = Math.max(1, Math.floor(reachChunks / 4));
+    const snapX = Math.floor(cCx / step) * step;
+    const snapY = Math.floor(cCy / step) * step;
+    const pad = reachChunks + step;
+    const minC_X = snapX - pad;
+    const maxC_X = snapX + pad + 1;
+    const minC_Y = snapY - pad;
+    const maxC_Y = snapY + pad + 1;
+    const key = `${minC_X},${minC_Y},${maxC_X},${maxC_Y}`;
+    if (key === this.infiniteGroundKey && this.infiniteGround) return;
+    this.infiniteGroundKey = key;
+
+    const x0 = minC_X * 16;
+    const x1 = maxC_X * 16;
+    const y0 = minC_Y * 16;
+    const y1 = maxC_Y * 16;
+    const spanCX = maxC_X - minC_X;
+    const spanCY = maxC_Y - minC_Y;
+    const gb = new MeshBuilder();
+    gb.quad(
+      [x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0],
+      [0, spanCY, spanCX, 0],
+      [1, 1, 1],
+      1.0,
+    );
+    this.infiniteGround = this.upload(this.infiniteGround, gb.data, gb.count);
   }
 
   private upload(buf: GLBuf | null, data: number[], count: number): GLBuf {
@@ -539,29 +679,178 @@ export class Renderer {
     this.quadCount = 0;
 
     // ── 地面（每区块仅 1 个 quad，片元着色器做图集内平铺 + 逐格哈希 + 区块边界线）──
-    const gSig = s.chunks.join('|');
-    if (gSig !== this.groundSig || !this.ground) {
-      this.groundSig = gSig;
-      const gb = new MeshBuilder();
-      const claimed = new Set(s.chunks);
-      const SKIRT = 1.6;
-      for (const key of s.chunks) {
-        const [cx, cy] = key.split(',').map(Number);
-        const x0 = cx * 16, y0 = cy * 16, x1 = x0 + 16, y1 = y0 + 16;
-        // 1 区块 = 1 quad，直接映射 0..1 到预烘焙的 256×256 区块贴图
-        gb.quad([x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0], [0, 1, 1, 0], [1, 1, 1], 1.0);
-        // 暴露侧壁裙边：采样贴图内非边界行（0.0625..0.1625），水平铺满 16 格不拉伸
-        if (!claimed.has(`${cx + 1},${cy}`)) {
-          gb.quad([x1, y0, 0], [x1, y1, 0], [x1, y1, -SKIRT], [x1, y0, -SKIRT], [0, 0.0625, 1, 0.1625], [0.62, 0.66, 0.74], 1.0);
+    if (this.dimBiome === 'garden') {
+      const w = this.canvas.width || 1, h = this.canvas.height || 1;
+      const ppu = BASE_PPU * this.zoom * this.dpr;
+      this.syncInfiniteGardenGround(w / 2 / ppu, h / 2 / ppu);
+      this.groundQuads = 1;
+    } else {
+      const gSig = this.theme + '|' + this.dimBiome + '|' + s.chunks.join('|');
+      if (gSig !== this.groundSig || !this.ground) {
+        this.groundSig = gSig;
+        const gb = new MeshBuilder();
+        const claimed = new Set(s.chunks);
+        const SKIRT = 1.6;
+        // 按维度调整浮岛侧壁裙边色（主世界泥土岩层 / 下界深红地狱岩 / 花园暖棕土层 / 末地暗石 / 月岩）
+        const skirtEast: [number, number, number] = this.theme !== 'classic'
+          ? [0.62, 0.66, 0.74]
+          : this.dimBiome === 'overworld' ? [0.64, 0.50, 0.36]
+          : this.dimBiome === 'nether' ? [0.56, 0.24, 0.22]
+          : this.dimBiome === 'end' ? [0.68, 0.65, 0.48]
+          : [0.56, 0.58, 0.64];
+        const skirtSouth: [number, number, number] = [skirtEast[0] * 0.72, skirtEast[1] * 0.72, skirtEast[2] * 0.74];
+        for (const key of s.chunks) {
+          const [cx, cy] = key.split(',').map(Number);
+          const x0 = cx * 16, y0 = cy * 16, x1 = x0 + 16, y1 = y0 + 16;
+          // 1 区块 = 1 quad，直接映射 0..1 到预烘焙的 256×256 区块贴图
+          gb.quad([x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0], [0, 1, 1, 0], [1, 1, 1], 1.0);
+          // 暴露侧壁裙边：采样贴图内非边界行（0.0625..0.1625），水平铺满 16 格不拉伸
+          if (!claimed.has(`${cx + 1},${cy}`)) {
+            gb.quad([x1, y0, 0], [x1, y1, 0], [x1, y1, -SKIRT], [x1, y0, -SKIRT], [0, 0.0625, 1, 0.1625], skirtEast, 1.0);
+          }
+          if (!claimed.has(`${cx},${cy + 1}`)) {
+            gb.quad([x0, y1, 0], [x1, y1, 0], [x1, y1, -SKIRT], [x0, y1, -SKIRT], [0, 0.0625, 1, 0.1625], skirtSouth, 1.0);
+          }
         }
-        if (!claimed.has(`${cx},${cy + 1}`)) {
-          gb.quad([x0, y1, 0], [x1, y1, 0], [x1, y1, -SKIRT], [x0, y1, -SKIRT], [0, 0.0625, 1, 0.1625], [0.44, 0.48, 0.56], 1.0);
-        }
+        this.ground = this.upload(this.ground, gb.data, gb.count);
+        this.groundQuads = gb.count / 6;
       }
-      this.ground = this.upload(this.ground, gb.data, gb.count);
-      this.groundQuads = gb.count / 6;
     }
     this.quadCount += this.groundQuads;
+
+    // ── 主世界 3D 木栅栏与照明火把（仅在主世界对已申领领地外边界绘制，MC 风格立柱 + 双横栏 + 亮焰火把）──
+    const ownerEntries = this.dimBiome === 'overworld'
+      ? (this.chunkOwners && Object.keys(this.chunkOwners).length > 0
+          ? Object.entries(this.chunkOwners).sort((a, b) => a[0].localeCompare(b[0]))
+          : s.chunks.map(k => [k, 'self'] as [string, string]))
+      : [];
+    const aSig = this.worldAnchors.map(a => `${a.cx},${a.cy}:${a.enabled ? 1 : 0}`).sort().join(';');
+    const fSig = this.dimBiome + '|' + ownerEntries.map(([k, o]) => `${k}=${o}`).join(';') + '|A:' + aSig;
+    if (fSig !== this.fenceSig || !this.fencesBuf) {
+      this.fenceSig = fSig;
+      const fb = new MeshBuilder();
+      const whiteUV = this.atlas.uvOf('__white');
+      const ownerMap = new Map(ownerEntries);
+      const woodPost: [number, number, number] = [0.58, 0.41, 0.23];
+      const woodRail: [number, number, number] = [0.68, 0.50, 0.29];
+      const torchStick: [number, number, number] = [0.46, 0.30, 0.16];
+      const flameOuter: [number, number, number] = [1.0, 0.58, 0.14];
+      const flameCore: [number, number, number] = [1.0, 0.94, 0.54];
+      const torchGlow: [number, number, number] = [1.0, 0.80, 0.32];
+
+      const addPost = (px: number, py: number, withTorch: boolean) => {
+        const pw = 0.13;
+        fb.prism(px - pw, py - pw, 0, px + pw, py + pw, 0.68, whiteUV, woodPost);
+        if (withTorch) {
+          // 栅栏顶立一根火把（木柄 + 外焰 + 亮芯 + 地面微弱暖光晕）
+          const sw = 0.055;
+          fb.prism(px - sw, py - sw, 0.68, px + sw, py + sw, 0.98, whiteUV, torchStick);
+          fb.prism(px - 0.085, py - 0.085, 0.98, px + 0.085, py + 0.085, 1.15, whiteUV, flameOuter);
+          fb.prism(px - 0.05, py - 0.05, 1.12, px + 0.05, py + 0.05, 1.24, whiteUV, flameCore);
+          fb.quad(
+            [px - 0.55, py - 0.55, 0.018], [px + 0.55, py - 0.55, 0.018],
+            [px + 0.55, py + 0.55, 0.018], [px - 0.55, py + 0.55, 0.018],
+            whiteUV, torchGlow, 0.35,
+          );
+        }
+      };
+      const addFloorTorch = (px: number, py: number) => {
+        // 与真实 PlatformPlan 的内部 9 根火把一致：落在地面格中心。
+        fb.prism(px - 0.045, py - 0.045, 0.02, px + 0.045, py + 0.045, 0.34, whiteUV, torchStick);
+        fb.prism(px - 0.075, py - 0.075, 0.34, px + 0.075, py + 0.075, 0.50, whiteUV, flameOuter);
+        fb.prism(px - 0.04, py - 0.04, 0.47, px + 0.04, py + 0.04, 0.59, whiteUV, flameCore);
+        fb.quad(
+          [px - 0.46, py - 0.46, 0.018], [px + 0.46, py - 0.46, 0.018],
+          [px + 0.46, py + 0.46, 0.018], [px - 0.46, py + 0.46, 0.018],
+          whiteUV, torchGlow, 0.28,
+        );
+      };
+
+      for (const [key, owner] of ownerMap) {
+        const [cx, cy] = key.split(',').map(Number);
+        const x0 = cx * 16, y0 = cy * 16, x1 = x0 + 16, y1 = y0 + 16;
+        const inset = 0.22;
+
+        // 北边界 (-Y)
+        if (ownerMap.get(`${cx},${cy - 1}`) !== owner) {
+          const y = y0 + inset;
+          fb.prism(x0 + inset, y - 0.05, 0.22, x1 - inset, y + 0.05, 0.34, whiteUV, woodRail);
+          fb.prism(x0 + inset, y - 0.05, 0.46, x1 - inset, y + 0.05, 0.58, whiteUV, woodRail);
+          for (let i = 0; i <= 16; i += 2) {
+            const px = Math.min(x1 - inset, Math.max(x0 + inset, x0 + i));
+            addPost(px, y, i === 0 || i === 8 || i === 16);
+          }
+        }
+        // 南边界 (+Y)
+        if (ownerMap.get(`${cx},${cy + 1}`) !== owner) {
+          const y = y1 - inset;
+          fb.prism(x0 + inset, y - 0.05, 0.22, x1 - inset, y + 0.05, 0.34, whiteUV, woodRail);
+          fb.prism(x0 + inset, y - 0.05, 0.46, x1 - inset, y + 0.05, 0.58, whiteUV, woodRail);
+          for (let i = 0; i <= 16; i += 2) {
+            const px = Math.min(x1 - inset, Math.max(x0 + inset, x0 + i));
+            addPost(px, y, i === 0 || i === 8 || i === 16);
+          }
+        }
+        // 西边界 (-X)
+        if (ownerMap.get(`${cx - 1},${cy}`) !== owner) {
+          const x = x0 + inset;
+          fb.prism(x - 0.05, y0 + inset, 0.22, x + 0.05, y1 - inset, 0.34, whiteUV, woodRail);
+          fb.prism(x - 0.05, y0 + inset, 0.46, x + 0.05, y1 - inset, 0.58, whiteUV, woodRail);
+          for (let i = 2; i <= 14; i += 2) {
+            addPost(x, y0 + i, i === 8);
+          }
+        }
+        // 东边界 (+X)
+        if (ownerMap.get(`${cx + 1},${cy}`) !== owner) {
+          const x = x1 - inset;
+          fb.prism(x - 0.05, y0 + inset, 0.22, x + 0.05, y1 - inset, 0.34, whiteUV, woodRail);
+          fb.prism(x - 0.05, y0 + inset, 0.46, x + 0.05, y1 - inset, 0.58, whiteUV, woodRail);
+          for (let i = 2; i <= 14; i += 2) {
+            addPost(x, y0 + i, i === 8);
+          }
+        }
+        // 真实 PlatformPlan 的内部照明：local x/z = 3, 8, 12，共 9 根地面火把。
+        for (const lx of [3, 8, 12]) for (const ly of [3, 8, 12]) {
+          addFloorTorch(x0 + lx + 0.5, y0 + ly + 0.5);
+        }
+      }
+
+      // 预览服平台的固定防雨结构：每个已申领区块铺满 16×16 玻璃，顶面相对地面 z=5。
+      const rb = new MeshBuilder();
+      for (const [key] of ownerMap) {
+        const [cx, cy] = key.split(',').map(Number);
+        const rx0 = cx * 16, ry0 = cy * 16, rx1 = rx0 + 16, ry1 = ry0 + 16;
+        rb.quad([rx0, ry0, 5], [rx1, ry0, 5], [rx1, ry1, 5], [rx0, ry1, 5], whiteUV, [0.62, 0.82, 1.0], 1.0);
+      }
+      this.roofBuf = this.upload(this.roofBuf, rb.data, rb.count);
+
+      // ── 3D 世界锚（Railcraft 风格：黑曜石底座 + 鎏金框 + 紫晶核心 + 启用时垂直能量光柱）──
+      const anchorObsidian: [number, number, number] = [0.18, 0.14, 0.24];
+      const anchorGold: [number, number, number] = [0.95, 0.78, 0.24];
+      const anchorCoreOn: [number, number, number] = [0.74, 0.38, 1.0];
+      const anchorCoreOff: [number, number, number] = [0.36, 0.34, 0.42];
+      const anchorBeam: [number, number, number] = [0.68, 0.36, 1.0];
+      for (const a of this.worldAnchors) {
+        // 放在区块东北角内侧 (cx*16 + 1.2, cy*16 + 1.2)，既醒目又几乎不挡中心产线
+        const ax = a.cx * 16 + 1.2;
+        const ay = a.cy * 16 + 1.2;
+        fb.prism(ax - 0.42, ay - 0.42, 0, ax + 0.42, ay + 0.42, 0.26, whiteUV, anchorObsidian);
+        fb.prism(ax - 0.32, ay - 0.32, 0.26, ax + 0.32, ay + 0.32, 0.88, whiteUV, anchorGold);
+        fb.prism(ax - 0.20, ay - 0.20, 0.36, ax + 0.20, ay + 0.20, 1.18, whiteUV, a.enabled ? anchorCoreOn : anchorCoreOff);
+        if (a.enabled) {
+          // 激活态：向天空射出细长紫晶能量光柱 + 地面微弱紫色光环
+          fb.prism(ax - 0.08, ay - 0.08, 1.18, ax + 0.08, ay + 0.08, 4.6, whiteUV, anchorBeam);
+          fb.quad(
+            [ax - 0.85, ay - 0.85, 0.02], [ax + 0.85, ay - 0.85, 0.02],
+            [ax + 0.85, ay + 0.85, 0.02], [ax - 0.85, ay + 0.85, 0.02],
+            whiteUV, anchorCoreOn, 0.42,
+          );
+        }
+      }
+      this.fencesBuf = this.upload(this.fencesBuf, fb.data, fb.count);
+      this.fenceQuads = fb.count / 6;
+    }
+    this.quadCount += this.fenceQuads;
 
     // ── 接触阴影（与地面解耦，移动机器不触发地面重建）──
     const shSig = this.theme + '|' + s.nodes.map(m => `${m.id}:${m.x},${m.y}`).join(';');
@@ -1094,6 +1383,124 @@ export class Renderer {
     return this.pulseTracks.length;
   }
 
+  /** 独立 60fps 3D 天气粒子层（主世界下雨/雷暴斜向立体雨丝+地面水花，下雪轻飘雪花；随镜头平移与缩放自动铺满视野） */
+  updateWeather(nowSec: number): void {
+    if (this.dimBiome !== 'overworld' || this.weather === 'clear') {
+      if (this.weatherBuf) this.weatherBuf.count = 0;
+      if (this.weatherSplashBuf) this.weatherSplashBuf.count = 0;
+      return;
+    }
+    const w = this.canvas.width || 1;
+    const h = this.canvas.height || 1;
+    const ppu = BASE_PPU * this.zoom * this.dpr;
+    const halfW = w / 2 / ppu;
+    const halfH = h / 2 / ppu;
+    // 视口内覆盖面积（世界单位）
+    const spanX = Math.min(72, Math.max(18, (halfW + halfH * 1.45) * 1.35));
+    const spanY = spanX;
+    const cx0 = this.center[0];
+    const cy0 = this.center[1];
+    // 以 1 格为步长锁定世界网格锚点，保证镜头平移时雨滴在世界空间中自然连续，不产生“贴玻璃”感
+    const anchorX = Math.floor(cx0);
+    const anchorY = Math.floor(cy0);
+    const minX = anchorX - Math.ceil(spanX * 0.5);
+    const minY = anchorY - Math.ceil(spanY * 0.5);
+    const isThunder = this.weather === 'thunder';
+    const isSnow = this.weather === 'snow';
+    const whiteUV = this.atlas.uvOf('__white');
+    const wb = new MeshBuilder();
+    const sb = new MeshBuilder();
+
+    // 屏幕右向单位向量 (rx, ry, 0) = (+SQRT1_2, -SQRT1_2, 0)
+    const rx = Math.SQRT1_2;
+    const ry = -Math.SQRT1_2;
+    // 风向偏移：把原版 rainAngle 映射为屏幕右方向的水平倾斜
+    const windAngleRad = (Math.max(-24, Math.min(24, this.rainAngle || (isThunder ? -14 : -8))) * Math.PI) / 180;
+    const windSlope = Math.tan(windAngleRad);
+    const zTop = isSnow ? 15 : 17;
+    const count = isSnow ? 180 : isThunder ? 320 : 230;
+    // 线宽按缩放做像素级补偿，保证无论拉远还是拉近都能清晰看到纤细雨丝
+    const pxWorld = 1 / Math.max(12, BASE_PPU * this.zoom);
+
+    // 确定性哈希，保证每个采样槽位粒子平滑连续
+    const hash01 = (n: number): number => {
+      const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+      return s - Math.floor(s);
+    };
+
+    if (isSnow) {
+      const snowCol: [number, number, number] = [0.95, 0.98, 1.0];
+      const halfS = Math.max(0.06, pxWorld * 2.1);
+      const ux = -Math.SQRT1_2 * 0.5;
+      const uy = -Math.SQRT1_2 * 0.5;
+      const uz = Math.sqrt(0.75);
+      for (let i = 0; i < count; i++) {
+        const h1 = hash01(i * 3 + 1);
+        const h2 = hash01(i * 3 + 2);
+        const h3 = hash01(i * 3 + 3);
+        const speed = 2.2 + h3 * 1.6;
+        const prog = ((nowSec * speed) / zTop + h2) % 1;
+        const z = (1 - prog) * zTop;
+        const sway = Math.sin(nowSec * (1.4 + h3 * 1.2) + i) * 0.45;
+        const drift = (zTop - z) * windSlope * 0.5 + sway;
+        const bx = minX + h1 * spanX + rx * drift;
+        const by = minY + hash01(i * 7 + 5) * spanY + ry * drift;
+        const r = halfS * (0.75 + h3 * 0.55);
+        const p0: [number, number, number] = [bx - rx * r - ux * r, by - ry * r - uy * r, z - uz * r];
+        const p1: [number, number, number] = [bx + rx * r - ux * r, by + ry * r - uy * r, z - uz * r];
+        const p2: [number, number, number] = [bx + rx * r + ux * r, by + ry * r + uy * r, z + uz * r];
+        const p3: [number, number, number] = [bx - rx * r + ux * r, by - ry * r + uy * r, z + uz * r];
+        wb.quad(p0, p1, p2, p3, whiteUV, snowCol, 0.92 + h3 * 0.08);
+      }
+    } else {
+      const rainCol: [number, number, number] = isThunder ? [0.76, 0.90, 1.0] : [0.72, 0.88, 1.0];
+      const splashCol: [number, number, number] = [0.80, 0.93, 1.0];
+      const halfWDrop = Math.max(0.022, pxWorld * (isThunder ? 1.15 : 0.95));
+      const dropLen = isThunder ? 1.55 : 1.22;
+      for (let i = 0; i < count; i++) {
+        const h1 = hash01(i * 5 + 1);
+        const h2 = hash01(i * 5 + 2);
+        const h3 = hash01(i * 5 + 3);
+        const h4 = hash01(i * 5 + 4);
+        const speed = (isThunder ? 24 : 18) + h3 * 7;
+        const phase = (nowSec * speed) / zTop + h2;
+        const prog = phase - Math.floor(phase);
+        const zBot = (1 - prog) * zTop;
+        const zHead = zBot + dropLen * (0.75 + h4 * 0.55);
+        // 落点锚定在世界坐标，顶部沿风向反推，落地后在落点激起小水花
+        const landX = minX + h1 * spanX;
+        const landY = minY + h4 * spanY;
+        const x0 = landX + rx * (zBot * windSlope);
+        const y0 = landY + ry * (zBot * windSlope);
+        const x1 = landX + rx * (zHead * windSlope);
+        const y1 = landY + ry * (zHead * windSlope);
+        const shade = 0.85 + h3 * 0.15;
+        wb.quad(
+          [x0 - rx * halfWDrop, y0 - ry * halfWDrop, zBot],
+          [x0 + rx * halfWDrop, y0 + ry * halfWDrop, zBot],
+          [x1 + rx * halfWDrop, y1 + ry * halfWDrop, zHead],
+          [x1 - rx * halfWDrop, y1 - ry * halfWDrop, zHead],
+          whiteUV, rainCol, shade,
+        );
+        // 约 28% 的雨滴在落地瞬间（prog > 0.90）在 z=0.04 地面激起像素水花环
+        if (i % 4 === 0 && prog > 0.88) {
+          const spT = (prog - 0.88) / 0.12;
+          const sr = 0.08 + spT * 0.24;
+          const st = Math.max(0.025, pxWorld * 1.0);
+          const sz = 0.045;
+          // 菱形/方形细水花边框（4 条极细短边）
+          sb.quad([landX - sr, landY - sr, sz], [landX + sr, landY - sr, sz], [landX + sr, landY - sr + st, sz], [landX - sr, landY - sr + st, sz], whiteUV, splashCol, 1 - spT * 0.5);
+          sb.quad([landX - sr, landY + sr - st, sz], [landX + sr, landY + sr - st, sz], [landX + sr, landY + sr, sz], [landX - sr, landY + sr, sz], whiteUV, splashCol, 1 - spT * 0.5);
+          sb.quad([landX - sr, landY - sr, sz], [landX - sr + st, landY - sr, sz], [landX - sr + st, landY + sr, sz], [landX - sr, landY + sr, sz], whiteUV, splashCol, 1 - spT * 0.5);
+          sb.quad([landX + sr - st, landY - sr, sz], [landX + sr, landY - sr, sz], [landX + sr, landY + sr, sz], [landX + sr - st, landY + sr, sz], whiteUV, splashCol, 1 - spT * 0.5);
+        }
+      }
+    }
+
+    this.weatherBuf = this.upload(this.weatherBuf, wb.data, wb.count);
+    this.weatherSplashBuf = this.upload(this.weatherSplashBuf, sb.data, sb.count);
+  }
+
   private tilesFor(type: string, active = false, frame = 0, tierHint?: number): { top: string; side: string; front: string } {
     const a = this.atlas;
     if (a.has(`mb:${type}:body`)) {
@@ -1163,10 +1570,19 @@ export class Renderer {
       gl.depthMask(false);
       gl.uniform1f(this.uAlpha, 0.14);
       gl.bindTexture(gl.TEXTURE_2D, this.chunkTex);
-      if (this.ground) this.draw(this.ground);
+      const activeGround = this.dimBiome === 'garden' ? this.infiniteGround : this.ground;
+      if (activeGround) this.draw(activeGround);
       gl.bindTexture(gl.TEXTURE_2D, this.tex);
       gl.uniform1f(this.uAlpha, 0.34);
       if (this.structures) this.draw(this.structures);
+      // 玻璃顶棚是固定平台的一部分，半透明显示以保留下方机器可见性。
+      if (this.roofBuf && this.roofBuf.count > 0) {
+        gl.depthMask(false);
+        gl.uniform1f(this.uAlpha, 0.16);
+        this.draw(this.roofBuf);
+        gl.uniform1f(this.uAlpha, 1);
+        gl.depthMask(true);
+      }
       gl.depthMask(true);
       gl.uniform1f(this.uAlpha, 1);
       if (this.pipes) this.draw(this.pipes);
@@ -1179,7 +1595,8 @@ export class Renderer {
     } else {
       gl.uniform1f(this.uAlpha, 1);
       gl.bindTexture(gl.TEXTURE_2D, this.chunkTex);
-      if (this.ground) this.draw(this.ground);
+      const activeGround = this.dimBiome === 'garden' ? this.infiniteGround : this.ground;
+      if (activeGround) this.draw(activeGround);
       gl.bindTexture(gl.TEXTURE_2D, this.tex);
       if (this.zoneFill && this.zoneFill.count > 0) {
         gl.depthMask(false);
@@ -1196,7 +1613,16 @@ export class Renderer {
         gl.depthMask(true);
       }
       if (this.shadows) this.draw(this.shadows);
+      if (this.fencesBuf && this.fencesBuf.count > 0) this.draw(this.fencesBuf);
       if (this.structures) this.draw(this.structures);
+      // 玻璃顶棚：低透明度固定结构，不代表动态方块扫描。
+      if (this.roofBuf && this.roofBuf.count > 0) {
+        gl.depthMask(false);
+        gl.uniform1f(this.uAlpha, 0.16);
+        this.draw(this.roofBuf);
+        gl.uniform1f(this.uAlpha, 1);
+        gl.depthMask(true);
+      }
       if (this.decalTex && this.decals && this.decals.count > 0) {
         gl.bindTexture(gl.TEXTURE_2D, this.decalTex);
         this.draw(this.decals);
@@ -1259,6 +1685,21 @@ export class Renderer {
       gl.depthMask(false);
       gl.uniform1f(this.uAlpha, 0.66);
       this.draw(ghost);
+      gl.uniform1f(this.uAlpha, 1);
+      gl.depthMask(true);
+    }
+    // 3D 天气粒子（立体雨丝 + 地面水花 / 雪花），带深度测试以自然穿梭于高大机器与多方块之间
+    if (this.dimBiome === 'overworld' && this.weather !== 'clear') {
+      gl.bindTexture(gl.TEXTURE_2D, this.tex);
+      gl.depthMask(false);
+      if (this.weatherSplashBuf && this.weatherSplashBuf.count > 0) {
+        gl.uniform1f(this.uAlpha, 0.42);
+        this.draw(this.weatherSplashBuf);
+      }
+      if (this.weatherBuf && this.weatherBuf.count > 0) {
+        gl.uniform1f(this.uAlpha, this.weather === 'snow' ? 0.78 : this.weather === 'thunder' ? 0.62 : 0.52);
+        this.draw(this.weatherBuf);
+      }
       gl.uniform1f(this.uAlpha, 1);
       gl.depthMask(true);
     }

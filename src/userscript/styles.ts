@@ -1,5 +1,20 @@
 /** 隔离前缀 gt3d-* 的内联样式，避免污染宿主 GTIdle 的 CSS */
 export const USERSCRIPT_CSS = `
+/* 独立版不能给按钮套用 .gtos-launch，否则会同时触发宿主命令行。 */
+#app .topbar .gt3d-actions { display: flex; align-items: center; gap: inherit; }
+#app .topbar .gt3d-actions button {
+  padding: 6px 11px; min-height: 34px; font: 700 14px/1.2 monospace; letter-spacing: .06em;
+}
+#app .topbar .stats:has(.gt3d-actions) { gap: 8px; white-space: nowrap; }
+@media (max-width: 760px) {
+  #app .topbar:has(.gt3d-actions) { padding-inline: 10px; gap: 6px; }
+  #app .topbar .stats:has(.gt3d-actions) { gap: 5px; }
+  #app .topbar .stats:has(.gt3d-actions) :is(.gtos-launch, .gt3d-actions button) { padding-inline: 6px; letter-spacing: 0; }
+}
+@media (max-width: 440px) {
+  #app .topbar:has(.gt3d-actions) .mobile-brand span,
+  #app .topbar .stats:has(.gt3d-actions) .gtag-launch-btn kbd { display: none; }
+}
 .gt3d-dock {
   position: fixed;
   right: 18px;
@@ -331,6 +346,97 @@ export const USERSCRIPT_CSS = `
   display: flex;
   justify-content: space-between;
 }
+.gt3d-build, .gt3d-bench {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 400px;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 24px);
+  z-index: 26;
+  background: #141921;
+  border: 1px solid #2d3846;
+  border-radius: 6px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.68);
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+}
+.gt3d-bench {
+  left: 50%;
+  right: auto;
+  top: 12px;
+  transform: translateX(-50%);
+  width: 470px;
+  z-index: 28;
+}
+.gt3d-build.open, .gt3d-bench.open { display: flex; }
+.gt3d-build .gt3d-diag-head, .gt3d-bench .gt3d-diag-head { cursor: move; flex: none; }
+.gt3d-build .gt3d-diag-body, .gt3d-bench .gt3d-diag-body { min-height: 0; }
+.gt3d-panel-toolbar select { max-width: 28%; min-width: 0; font-size: 12px; }
+.gt3d-build-card, .gt3d-diag-body > .gt3d-diag-tabs { flex: none; }
+.gt3d-build-card .gt3d-btn:disabled { opacity: .5; cursor: not-allowed; }
+.gt3d-confirm-box { max-height: 85dvh; overflow-y: auto; }
+.gt3d-confirm-box .gt3d-loss { color: #ff948e; font-weight: bold; }
+.gt3d-panel-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: #10151c;
+  border-bottom: 1px solid #242d38;
+}
+.gt3d-panel-toolbar .gt3d-search { flex: 1; min-width: 0; }
+.gt3d-chk-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: #aebcd0;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.gt3d-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.gt3d-build-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: 5px;
+  background: #10151c;
+  border: 1px solid #263140;
+}
+.gt3d-build-card.ready { border-color: #2f5e48; }
+.gt3d-build-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gt3d-build-card-top img { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
+.gt3d-build-card-meta { flex: 1; min-width: 0; }
+.gt3d-build-card-name { font-size: 12.5px; font-weight: 600; color: #eef4fc; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.gt3d-build-card-sub { font-size: 11px; color: #8c9cb2; margin-top: 1px; }
+.gt3d-build-card-acts { display: flex; align-items: center; gap: 4px; flex: none; }
+.gt3d-build-ings { display: flex; flex-wrap: wrap; gap: 4px; }
+.gt3d-ing-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 10.5px;
+  background: #18212c;
+  border: 1px solid #2b3848;
+  color: #cbd7e6;
+}
+.gt3d-ing-chip.ok { border-color: #2b5944; color: #9de8c0; }
+.gt3d-ing-chip.lack { border-color: #6b2f35; color: #f6a4aa; }
+.gt3d-ing-chip img { width: 14px; height: 14px; image-rendering: pixelated; }
 .gt3d-item.err { border-left-color: #e05a5a; }
 .gt3d-item.paused { border-left-color: #798da6; }
 .gt3d-hint { font-size: 11px; color: #6c7686; margin: 5px 0 10px; }
@@ -356,8 +462,128 @@ export const USERSCRIPT_CSS = `
   position: relative;
   overflow: hidden;
   background: radial-gradient(circle at 50% 40%, #141a22 0%, #080a0d 78%);
+  transition: background 0.35s ease;
 }
-.gt3d-gl { display: block; width: 100%; height: 100%; }
+/* ── 维度专属大气背景图（透明 WebGL2 画布自然透出：主世界 MC 空岛蓝天白云 + 昼夜/天气联动 / 下界熔岩余烬 / 花园正午草坪晴空 / 末地紫雾虚空 / 月球星海） ── */
+.gt3d-stage[data-dim-biome="overworld"] {
+  /* MC 原版空岛白昼天空：顶部清透天蓝 #78a7ff → 地平线淡青雾 #c6e2ff + 方块白云层 + 下方空岛淡雾虚空 */
+  background:
+    /* MC 风格像素方形太阳（右上高空） */
+    linear-gradient(135deg, rgba(255, 252, 214, 0.92), rgba(255, 240, 168, 0.85)) 84% 11% / 44px 44px no-repeat,
+    radial-gradient(circle 120px at 84% 12%, rgba(255, 248, 200, 0.42) 0%, rgba(255, 244, 184, 0) 72%),
+    /* MC 方块状平流白云（多层扁平方块云带） */
+    linear-gradient(180deg, rgba(255, 255, 255, 0.82), rgba(235, 246, 255, 0.62)) 14% 16% / 138px 22px no-repeat,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(235, 246, 255, 0.52)) 19% 19% / 84px 16px no-repeat,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.78), rgba(235, 246, 255, 0.56)) 58% 12% / 168px 24px no-repeat,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.62), rgba(226, 242, 255, 0.42)) 66% 15% / 96px 15px no-repeat,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.52), rgba(226, 242, 255, 0.30)) 86% 29% / 124px 18px no-repeat,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.38), rgba(220, 238, 255, 0.16)) 8% 38% / 110px 14px no-repeat,
+    /* 空岛经典天际线：上亮天蓝 → 中部地平线白蓝雾 → 底部微深空岛下方大气雾 */
+    linear-gradient(180deg, #689ef5 0%, #86b9fb 34%, #b5d9fc 58%, #cde6fd 72%, #9dc3e8 88%, #779ec7 100%);
+}
+.gt3d-stage[data-dim-biome="overworld"][data-sky-phase="sunset"] {
+  /* 日出/黄昏 MC 空岛暖橘晚霞 */
+  background:
+    linear-gradient(135deg, rgba(255, 214, 138, 0.92), rgba(255, 146, 82, 0.85)) 84% 24% / 44px 44px no-repeat,
+    radial-gradient(ellipse 68% 36% at 84% 28%, rgba(255, 152, 84, 0.45) 0%, rgba(255, 120, 68, 0) 72%),
+    linear-gradient(180deg, rgba(255, 218, 186, 0.62), rgba(255, 174, 132, 0.38)) 18% 18% / 140px 20px no-repeat,
+    linear-gradient(180deg, rgba(255, 212, 178, 0.56), rgba(255, 166, 124, 0.32)) 60% 14% / 160px 22px no-repeat,
+    linear-gradient(180deg, #4b6cb0 0%, #7d7eb2 32%, #d8967c 62%, #f0b27a 78%, #6d617a 100%);
+}
+.gt3d-stage[data-dim-biome="overworld"][data-sky-phase="night"] {
+  /* MC 空岛午夜星空 + 方形银月 */
+  background:
+    linear-gradient(135deg, rgba(236, 244, 255, 0.92), rgba(188, 208, 238, 0.82)) 82% 14% / 36px 36px no-repeat,
+    radial-gradient(circle 100px at 82% 15%, rgba(180, 212, 255, 0.22) 0%, rgba(140, 180, 240, 0) 70%),
+    radial-gradient(circle at 12% 14%, rgba(255,255,255,0.85) 1px, transparent 1.6px),
+    radial-gradient(circle at 26% 24%, rgba(220,236,255,0.75) 1px, transparent 1.5px),
+    radial-gradient(circle at 44% 10%, rgba(255,255,255,0.8) 1.2px, transparent 1.8px),
+    radial-gradient(circle at 63% 19%, rgba(210,230,255,0.75) 1px, transparent 1.5px),
+    radial-gradient(circle at 74% 8%, rgba(255,255,255,0.85) 1px, transparent 1.6px),
+    radial-gradient(circle at 91% 32%, rgba(220,236,255,0.7) 1px, transparent 1.5px),
+    linear-gradient(180deg, #0b1428 0%, #101e3b 48%, #182b4d 76%, #0c1629 100%);
+}
+.gt3d-stage[data-dim-biome="overworld"][data-sky-weather="rain"] {
+  /* 阴雨天：仅让天空背景转为铅灰厚云，不对整块 .gt3d-stage（含机器/UI）套 filter，避免画面发灰雾蒙蒙 */
+  background:
+    linear-gradient(180deg, rgba(162, 178, 198, 0.42), rgba(118, 134, 156, 0.24)) 12% 14% / 170px 26px no-repeat,
+    linear-gradient(180deg, rgba(150, 168, 188, 0.38), rgba(108, 124, 146, 0.22)) 54% 10% / 210px 28px no-repeat,
+    linear-gradient(180deg, rgba(138, 156, 178, 0.34), rgba(96, 114, 136, 0.18)) 82% 22% / 150px 22px no-repeat,
+    linear-gradient(180deg, #4b5d73 0%, #5c7088 38%, #6d8199 68%, #4c5e74 100%);
+}
+.gt3d-stage[data-dim-biome="overworld"][data-sky-weather="rain"][data-sky-phase="night"] {
+  background:
+    linear-gradient(180deg, #0b1220 0%, #131e30 48%, #18263b 76%, #0c1422 100%);
+}
+.gt3d-stage[data-dim-biome="overworld"][data-sky-weather="thunder"] {
+  background:
+    linear-gradient(180deg, rgba(120, 136, 158, 0.36), rgba(76, 90, 112, 0.22)) 16% 12% / 190px 28px no-repeat,
+    linear-gradient(180deg, rgba(110, 126, 148, 0.34), rgba(68, 82, 104, 0.20)) 60% 10% / 220px 30px no-repeat,
+    linear-gradient(180deg, #2b3749 0%, #37465c 42%, #44566e 72%, #283344 100%);
+}
+.gt3d-stage[data-dim-biome="overworld"][data-sky-weather="thunder"][data-sky-phase="night"] {
+  background:
+    linear-gradient(180deg, #080d18 0%, #0f1828 52%, #152136 78%, #070c16 100%);
+}
+.gt3d-stage[data-dim-biome="overworld"][data-sky-weather="snow"] {
+  background:
+    linear-gradient(180deg, rgba(242, 248, 255, 0.72), rgba(210, 224, 240, 0.42)) 16% 14% / 170px 24px no-repeat,
+    linear-gradient(180deg, rgba(238, 246, 255, 0.68), rgba(202, 218, 236, 0.38)) 58% 12% / 195px 26px no-repeat,
+    linear-gradient(180deg, #7f97b5 0%, #9ab2cc 44%, #b5cae0 74%, #7b93ae 100%);
+}
+.gt3d-stage[data-dim-biome="overworld"][data-sky-weather="snow"][data-sky-phase="night"] {
+  background:
+    linear-gradient(180deg, #101b30 0%, #182742 52%, #223554 78%, #0e182b 100%);
+}
+.gt3d-stage[data-dim-biome="overworld"][data-sky-weather="thunder"]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  background: rgba(216, 236, 255, 0.9);
+  opacity: 0;
+  animation: gt3d-lightning 11s infinite;
+}
+@keyframes gt3d-lightning {
+  0%, 93%, 95.5%, 97.5%, 100% { opacity: 0; }
+  94% { opacity: 0.14; }
+  96.5% { opacity: 0.08; }
+}
+.gt3d-stage[data-dim-biome="nether"] {
+  background:
+    radial-gradient(ellipse 60% 34% at 50% 88%, rgba(255, 118, 36, 0.34) 0%, rgba(180, 40, 16, 0.14) 48%, rgba(40, 8, 8, 0) 78%),
+    radial-gradient(ellipse 46% 28% at 18% 22%, rgba(215, 62, 34, 0.22) 0%, rgba(80, 12, 10, 0) 72%),
+    radial-gradient(ellipse 50% 30% at 84% 26%, rgba(255, 140, 48, 0.16) 0%, rgba(60, 10, 10, 0) 72%),
+    linear-gradient(180deg, #2a0a0b 0%, #1d0708 52%, #130405 100%);
+}
+.gt3d-stage[data-dim-biome="garden"] {
+  background:
+    radial-gradient(circle 180px at 82% 14%, rgba(255, 248, 198, 0.46) 0%, rgba(255, 232, 148, 0.14) 46%, rgba(255, 232, 148, 0) 78%),
+    radial-gradient(ellipse 52% 20% at 24% 18%, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(ellipse 42% 16% at 62% 24%, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 70%),
+    linear-gradient(180deg, #4fa4e8 0%, #7bc4f2 42%, #4a8e7a 82%, #244a42 100%);
+}
+.gt3d-stage[data-dim-biome="end"] {
+  background:
+    radial-gradient(ellipse 64% 40% at 32% 24%, rgba(154, 92, 236, 0.24) 0%, rgba(80, 34, 136, 0) 70%),
+    radial-gradient(ellipse 54% 36% at 76% 74%, rgba(196, 130, 255, 0.18) 0%, rgba(64, 24, 110, 0) 70%),
+    radial-gradient(circle at 20% 40%, rgba(255,255,255,0.65) 1px, transparent 1.5px),
+    radial-gradient(circle at 72% 18%, rgba(232,210,255,0.6) 1px, transparent 1.5px),
+    linear-gradient(180deg, #170c26 0%, #0d0718 56%, #07030e 100%);
+}
+.gt3d-stage[data-dim-biome="moon"] {
+  background:
+    radial-gradient(circle at 14% 18%, rgba(255,255,255,0.8) 1px, transparent 1.8px),
+    radial-gradient(circle at 38% 12%, rgba(210,232,255,0.7) 1px, transparent 1.6px),
+    radial-gradient(circle at 76% 22%, rgba(255,255,255,0.75) 1.2px, transparent 2px),
+    radial-gradient(circle at 86% 64%, rgba(190,220,255,0.6) 1px, transparent 1.6px),
+    radial-gradient(ellipse 56% 32% at 62% 28%, rgba(84, 124, 198, 0.16) 0%, rgba(20, 30, 56, 0) 72%),
+    linear-gradient(180deg, #060912 0%, #090d1a 55%, #04060c 100%);
+}
+.gt3d-gl { display: block; width: 100%; height: 100%; touch-action: none; -webkit-user-select: none; user-select: none; }
+.gt3d-mob-only { display: none; }
+.gt3d-mob-sheet-bar { display: none; }
 .gt3d-labels {
   position: absolute;
   inset: 0;
@@ -386,6 +612,16 @@ export const USERSCRIPT_CSS = `
 .gt3d-tag.named {
   border-color: rgba(224, 161, 60, 0.78);
   color: #ffe8b5;
+}
+.gt3d-tag.portal {
+  border-color: #a78bfa;
+  background: rgba(24, 14, 42, 0.90);
+  color: #efe5ff;
+}
+.gt3d-tag.portal.garden {
+  border-color: #4fc98a;
+  background: rgba(12, 34, 24, 0.90);
+  color: #c8ffe1;
 }
 .gt3d-tag.selected {
   border-color: #79e6ff;
@@ -439,14 +675,26 @@ export const USERSCRIPT_CSS = `
 .gt3d-zone-cnt { font: 600 10.5px ui-monospace, Consolas, monospace; opacity: 0.78; }
 .gt3d-marquee {
   position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   display: none;
   pointer-events: none;
   z-index: 15;
-  border: 1.5px dashed #ffd166;
-  background: rgba(224, 161, 60, 0.16);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  overflow: visible;
 }
 .gt3d-marquee.open { display: block; }
+.gt3d-marquee polygon {
+  fill: rgba(224, 161, 60, 0.18);
+  stroke: #ffd166;
+  stroke-width: 1.8;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+}
+.gt3d-marquee.chunk-mode polygon {
+  fill: rgba(82, 217, 245, 0.20);
+  stroke: #52d9f5;
+}
 .gt3d-group-form {
   display: flex;
   flex-direction: column;
@@ -611,6 +859,8 @@ export const USERSCRIPT_CSS = `
 }
 .gt3d-win-head img { width: 24px; height: 24px; image-rendering: pixelated; flex: none; pointer-events: none; }
 .gt3d-win-title { font-size: 13.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gt3d-win-mob-handle { display: none; }
+.gt3d-win-acts { grid-template-columns: repeat(3, 1fr); margin-top: 0; }
 .gt3d-win-body {
   padding: 10px 12px;
   overflow-y: auto;
@@ -1169,6 +1419,8 @@ html[data-ui-theme="ae"] .gt3d-map-card,
 html[data-ui-theme="ae"] .gt3d-bag,
 html[data-ui-theme="ae"] .gt3d-win,
 html[data-ui-theme="ae"] .gt3d-diag,
+html[data-ui-theme="ae"] .gt3d-build,
+html[data-ui-theme="ae"] .gt3d-bench,
 html[data-ui-theme="ae"] .gt3d-search-drop {
   border-radius: 0;
   background: #c6c8d3;
@@ -1221,7 +1473,7 @@ html[data-ui-theme="ae"] .gt3d-ritem { border-radius: 0; background: #a8acbf; bo
 html[data-ui-theme="ae"] .gt3d-ritem:hover { background: #c1c7da; border-color: #087f96; }
 html[data-ui-theme="ae"] .gt3d-zone-tag { border-radius: 0; background: rgba(198, 200, 211, 0.94); color: #1c2235; border-width: 2px; box-shadow: inset 1px 1px #eceef8, 0 3px 8px rgba(0,0,0,0.35); }
 html[data-ui-theme="ae"] .gt3d-zone-tag.selected { background: var(--zc, #087f96); color: #ffffff; }
-html[data-ui-theme="ae"] .gt3d-marquee { border-color: #008ca7; background: rgba(37, 163, 189, 0.22); }
+html[data-ui-theme="ae"] .gt3d-marquee polygon { stroke: #008ca7; fill: rgba(37, 163, 189, 0.22); }
 html[data-ui-theme="ae"] .gt3d-group-form { border-radius: 0; background: #b7bdce; border-color: #7d839b; }
 html[data-ui-theme="ae"] .gt3d-group-form input[type="text"] { border-radius: 0; background: #9299b0; color: #1c2235; border-color: #62697f; }
 html[data-ui-theme="ae"] .gt3d-group-chip { border-radius: 0; background: #b7bdce; color: #1c2235; }
@@ -1351,6 +1603,8 @@ html[data-ui-theme="endfield"] .gt3d-map-card,
 html[data-ui-theme="endfield"] .gt3d-bag,
 html[data-ui-theme="endfield"] .gt3d-win,
 html[data-ui-theme="endfield"] .gt3d-diag,
+html[data-ui-theme="endfield"] .gt3d-build,
+html[data-ui-theme="endfield"] .gt3d-bench,
 html[data-ui-theme="endfield"] .gt3d-search-drop {
   border-radius: 0;
   background: rgba(255, 255, 255, 0.96);
@@ -1416,7 +1670,7 @@ html[data-ui-theme="endfield"] .gt3d-ritem { border-radius: 0; background: #e6e6
 html[data-ui-theme="endfield"] .gt3d-ritem:hover { background: #fffa00; border-color: #161616; }
 html[data-ui-theme="endfield"] .gt3d-zone-tag { border-radius: 0; background: rgba(22, 22, 22, 0.92); color: #ffffff; border-width: 2px; box-shadow: 2px 2px 0 rgba(22,22,22,0.28); }
 html[data-ui-theme="endfield"] .gt3d-zone-tag.selected { background: #fffa00; color: #161616; border-color: #161616; }
-html[data-ui-theme="endfield"] .gt3d-marquee { border-color: #161616; background: rgba(255, 250, 0, 0.26); }
+html[data-ui-theme="endfield"] .gt3d-marquee polygon { stroke: #161616; fill: rgba(255, 250, 0, 0.26); }
 html[data-ui-theme="endfield"] .gt3d-group-form { border-radius: 0; background: #f4f4f0; border-color: #161616; }
 html[data-ui-theme="endfield"] .gt3d-group-form input[type="text"] { border-radius: 0; background: #ffffff; color: #161616; border-color: #9e9e98; }
 html[data-ui-theme="endfield"] .gt3d-group-chip { border-radius: 0; background: #161616; color: #ffffff; }
@@ -1751,4 +2005,341 @@ html[data-ui-theme="endfield"] .gt3d-bag-trash.drop-over { background: #b3261e; 
 html[data-ui-theme="endfield"] .gt3d-confirm-box { border-radius: 0; background: #ffffff; color: #161616; border: 2px solid #161616; box-shadow: 6px 6px 0 rgba(22,22,22,0.28); }
 html[data-ui-theme="endfield"] .gt3d-confirm-box h3 { color: #161616; }
 html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
+
+/* ── 多人领地区块标牌、队友 3D 实时光标与移动端自适应 ── */
+.gt3d-mp-chunk-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(12, 17, 24, 0.88);
+  border: 1.5px solid var(--mc, #58b4ff);
+  color: #edf4ff;
+  font: 600 11px/1.3 system-ui, "Microsoft YaHei", sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+.gt3d-mp-chunk-tag .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #6c788a;
+}
+.gt3d-mp-chunk-tag .dot.on { background: #4fc98a; box-shadow: 0 0 6px #4fc98a; }
+.gt3d-mp-chunk-tag .ck { color: #8fa3bd; font: 500 10px ui-monospace, Consolas, monospace; }
+.gt3d-mp-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 3px;
+  pointer-events: none;
+  transform-origin: 0 0;
+  will-change: transform;
+  z-index: 6;
+}
+.gt3d-mp-cursor .ptr-svg {
+  width: 17px;
+  height: 20px;
+  flex: none;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.65));
+}
+.gt3d-mp-cursor.viewport {
+  align-items: center;
+  gap: 5px;
+}
+.gt3d-mp-cursor .vp-svg {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.7));
+}
+.gt3d-mp-cursor .nm {
+  margin-top: 10px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--mc, #ff8f5c);
+  color: #0b0e12;
+  font: 700 10.5px/1.25 system-ui, "Microsoft YaHei", sans-serif;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+.gt3d-mp-cursor.viewport .nm {
+  margin-top: 0;
+  border-radius: 999px;
+  background: rgba(12, 18, 26, 0.90);
+  color: #edf5ff;
+  border: 1.5px solid var(--mc, #ff8f5c);
+}
+/* 3D 队友选中机器角标（贴在对应机器右上角顶面） */
+.gt3d-mp-sel-badges {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+  z-index: 5;
+}
+.gt3d-mp-sel-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(10, 15, 22, 0.90);
+  border: 1.5px solid var(--mc, #ff8f5c);
+  color: #f0f6ff;
+  font: 700 10px/1.3 system-ui, "Microsoft YaHei", sans-serif;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+.gt3d-mp-sel-pill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mc, #ff8f5c);
+  box-shadow: 0 0 5px var(--mc, #ff8f5c);
+  display: inline-block;
+}
+.gt3d-mp-owner-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--mc, #58b4ff);
+  color: var(--mc, #58b4ff);
+  font: 600 10.5px/1.2 system-ui, "Microsoft YaHei", sans-serif;
+  white-space: nowrap;
+  flex: none;
+}
+.gt3d-mp-fence-btn {
+  position: absolute;
+  left: 0;
+  top: 0;
+  min-width: 24px !important;
+  min-height: 24px !important;
+  height: 24px !important;
+  padding: 0 6px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1.5px solid #e0a13c;
+  background: rgba(28, 20, 10, 0.92);
+  color: #ffe3a3;
+  font: 700 13px/1 system-ui, "Microsoft YaHei", sans-serif;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+  z-index: 6;
+}
+.gt3d-mp-fence-btn:hover {
+  background: #3d2a12;
+  border-color: #ffd06b;
+  color: #ffffff;
+}
+.gt3d-mp-fence-btn.selected {
+  background: #1c4a34;
+  border-color: #4fc98a;
+  color: #d8ffea;
+  padding: 0 10px !important;
+  font-size: 11px;
+  white-space: nowrap;
+}
+@media (max-width: 820px) {
+  .gt3d-shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas:
+      "top"
+      "stage"
+      "bottom";
+  }
+  .gt3d-mob-only { display: inline-flex; align-items: center; justify-content: center; }
+  .gt3d-btn kbd { display: none; }
+  /* 顶栏：强制单行横向滚动，彻底消灭 4 行堆叠遮挡 */
+  .gt3d-top {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    height: 40px;
+    min-height: 40px;
+    padding: 0 8px;
+    gap: 5px;
+  }
+  .gt3d-top::-webkit-scrollbar, .gt3d-bottom::-webkit-scrollbar { display: none; }
+  .gt3d-brand { font-size: 12px; letter-spacing: 0.2px; flex: none; }
+  .gt3d-ver-btn, .gt3d-stat, .gt3d-top-search, .gt3d-top .gt3d-spacer, #gt3d-btn-theme, #gt3d-btn-sync { display: none !important; }
+  .gt3d-top .gt3d-btn { padding: 4px 8px; font-size: 11.5px; flex: none; height: 28px; min-height: 28px; display: inline-flex; align-items: center; }
+  #gt3d-btn-close { margin-left: auto; }
+  /* 底栏：强制单行紧凑横滑，仅占 42px */
+  .gt3d-bottom {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    height: 42px;
+    min-height: 42px;
+    padding: 0 8px;
+    gap: 6px;
+  }
+  .gt3d-bottom .gt3d-group { flex: none; flex-wrap: nowrap; }
+  .gt3d-bottom .gt3d-spacer { display: none; }
+  .gt3d-bottom .gt3d-btn { padding: 4px 8px; font-size: 11.5px; flex: none; height: 28px; min-height: 28px; display: inline-flex; align-items: center; }
+  .gt3d-badge, .gt3d-mode-badge { display: none !important; }
+  .gt3d-map-card { top: 8px; left: 8px; }
+  /* 移动端属性/访客面板：默认隐藏不遮挡画面，仅按需展开并自带顶部「收起 ×」关闭栏 */
+  .gt3d-right {
+    display: none;
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: 48px;
+    width: auto;
+    max-height: 46vh;
+    border-radius: 10px;
+    border: 1px solid #354558;
+    border-left: 1px solid #354558;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+    z-index: 25;
+    padding-top: 6px;
+  }
+  .gt3d-right.mob-open { display: flex; flex-direction: column; overflow-y: auto; gap: 6px; padding: 8px 10px 10px; }
+  .gt3d-mob-sheet-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 6px;
+    margin-bottom: 2px;
+    border-bottom: 1px solid #243040;
+    flex: none;
+  }
+  .gt3d-mob-pill {
+    width: 34px;
+    height: 4px;
+    border-radius: 999px;
+    background: #485b74;
+    margin-left: calc(50% - 17px);
+  }
+  .gt3d-stage, .gt3d-gl { touch-action: none !important; }
+  /* ── 移动端重新设计的机器 / 箱子底部抽屉窗体（全宽自适应、大触控区、零溢出）── */
+  .gt3d-desk-hint { display: none !important; }
+  .gt3d-win {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    z-index: 42;
+  }
+  .gt3d-win-mob-handle {
+    display: none !important;
+  }
+  .gt3d-win-mob-handle > i {
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: #4e627c;
+  }
+  .gt3d-win-head {
+    padding: max(10px, env(safe-area-inset-top)) 12px 10px;
+    gap: 7px;
+    cursor: default;
+    flex: none;
+  }
+  .gt3d-win-head img { width: 26px; height: 26px; }
+  .gt3d-win-title { font-size: 13.5px; }
+  .gt3d-win-head .gt3d-btn {
+    height: 30px;
+    min-height: 30px;
+    padding: 0 9px !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px !important;
+  }
+  .gt3d-win-body {
+    flex: 1;
+    min-height: 0;
+    padding: 10px 12px max(16px, env(safe-area-inset-bottom));
+    gap: 10px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .gt3d-win-acts {
+    display: flex !important;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 6px;
+    padding-bottom: 2px;
+  }
+  .gt3d-win-acts::-webkit-scrollbar { display: none; }
+  .gt3d-win-acts .gt3d-btn {
+    flex: none;
+    height: 34px;
+    min-height: 34px;
+    padding: 0 11px;
+    font-size: 12px;
+    border-radius: 7px;
+  }
+  .gt3d-cell-grid, .gt3d-cell-grid.compact {
+    width: 100% !important;
+    grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)) !important;
+    gap: 5px !important;
+    max-height: 48dvh !important;
+    padding: 3px !important;
+  }
+  .gt3d-cell {
+    width: 100% !important;
+    height: 46px !important;
+    border-radius: 6px !important;
+    touch-action: manipulation !important;
+  }
+  .gt3d-cell img { width: 32px; height: 32px; }
+  .gt3d-cell .cq { font-size: 10.5px; right: 3px; bottom: 1px; }
+  .gt3d-fluid-row { min-height: 34px; font-size: 12.5px; padding: 6px 10px; border-radius: 6px; }
+  /* 移动端随身背包、诊断面板、合成清单同步全屏，顶栏关闭按钮永远固定可见不超屏 */
+  .gt3d-bag {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-width: none !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    border: none !important;
+    z-index: 46;
+  }
+  .gt3d-bag-head { padding: max(10px, env(safe-area-inset-top)) 12px 10px; gap: 6px; cursor: default; flex-wrap: nowrap; overflow-x: auto; flex: none; }
+  .gt3d-bag-body { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px max(16px, env(safe-area-inset-bottom)); }
+  .gt3d-diag, .gt3d-chk, .gt3d-build, .gt3d-bench {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-width: none !important;
+    max-height: 100dvh !important;
+    transform: none !important;
+    border-radius: 0 !important;
+    border: none !important;
+    z-index: 48 !important;
+  }
+}
 `;
