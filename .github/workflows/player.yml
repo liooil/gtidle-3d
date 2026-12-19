@@ -25,6 +25,8 @@ jobs:
           package-manager-cache: false
       - name: Build and test from locked source
         run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
           rustup toolchain install 1.97.1 --profile minimal --component rustfmt,clippy
           rustup override set 1.97.1
           node build.mjs
