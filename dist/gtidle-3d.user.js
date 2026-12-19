@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.12.3
+// @version      0.13.0
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -935,10 +935,10 @@
     }, options?.preview);
     return result.ok ? { ok: true, result: result.value } : result;
   }
-  function liveCraftRecipe(bridge, dim, id, batches) {
+  function liveCraftRecipe(bridge, dim, id, batches2) {
     return runAction(bridge, dim, () => {
       if (!bridge.Game.craft) throw Error("当前版本不支持手动合成");
-      bridge.Game.craft(id, batches, dim);
+      bridge.Game.craft(id, batches2, dim);
     });
   }
   function getDisplayCells(bridge, storageId, dim) {
@@ -4097,8 +4097,16 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.12.3";
+  const PLUGIN_VERSION = "0.13.0";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.13.0",
+      date: "2026-12-19",
+      highlights: [
+        "合成中心统一配方图鉴、合成清单与 3D 工作台；按 Shift+C 打开，双击工作台直达手工配方。",
+        "按物品搜索、查看用途、收藏和批量合成。缺料时可带着配方与数量加入清单，点击原料回查配方，支持手机布局。"
+      ]
+    },
     {
       version: "0.12.3",
       date: "2026-12-19",
@@ -4618,17 +4626,17 @@ void main() {
       const manual = isManualCraftRecipe(bridge, recipe);
       const outs = recipeOutputsMap(recipe);
       const perBatch = outs[itemId] || recipe.n || 1;
-      const batches = Math.ceil(shortage / perBatch);
+      const batches2 = Math.ceil(shortage / perBatch);
       const nextStack = [...stack, recipe.id];
       let maxChildDepth = -1;
       const inputs = recipeInputsMap(recipe, manual);
       for (const [inId, inAmt] of Object.entries(inputs)) {
         if (!(inAmt > 0) || bridge.ITEMS[inId]?.tool) continue;
-        const d = ensureItem(inId, inAmt * batches, nextStack);
+        const d = ensureItem(inId, inAmt * batches2, nextStack);
         if (d > maxChildDepth) maxChildDepth = d;
       }
       for (const [tk, wear] of Object.entries(recipeToolsMap(recipe))) {
-        if (wear > 0) ensureTool(tk, wear * batches);
+        if (wear > 0) ensureTool(tk, wear * batches2);
       }
       for (const [catId, catAmt] of Object.entries(recipe.catalysts ?? {})) {
         if (!(catAmt > 0)) continue;
@@ -4641,14 +4649,14 @@ void main() {
       const myDepth = maxChildDepth + 1;
       const existing = stepAcc.get(recipe.id);
       if (existing) {
-        existing.batches += batches;
+        existing.batches += batches2;
         if (myDepth > existing.depth) existing.depth = myDepth;
       } else {
-        stepAcc.set(recipe.id, { recipe, itemId, batches, depth: myDepth, altCount: candidates.length });
+        stepAcc.set(recipe.id, { recipe, itemId, batches: batches2, depth: myDepth, altCount: candidates.length });
         stepOrder.push(recipe.id);
       }
       for (const [outId, outAmt] of Object.entries(outs)) {
-        const produced = outAmt * batches;
+        const produced = outAmt * batches2;
         if (outId === itemId) {
           const surplus = produced - shortage;
           if (surplus > 1e-9) addVirtual(outId, surplus);
@@ -4837,6 +4845,264 @@ void main() {
       counts
     };
   }
+  const PAGE$1 = 32, CARDS = 4;
+  const esc$2 = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const batches = (value) => Math.min(999, Math.max(1, Math.floor(Number(value)) || 1));
+  class CraftAtlas {
+    constructor(root, bridge, host) {
+      this.root = root;
+      this.bridge = bridge;
+      this.host = host;
+      root.innerHTML = `
+      <aside class="ca-index">
+        <div class="ca-row"><input type="search" placeholder="物品名 / 拼音 / ID" aria-label="搜索物品" autocomplete="off"><select aria-label="物品分类"></select></div>
+        <div class="ca-row ca-filters"><button data-filter="all">全部</button><button data-filter="manual">手工</button><button data-filter="ready">可合成</button><button data-filter="saved">★ 收藏</button></div>
+        <div class="ca-list"></div>
+        <div class="ca-tip">点击 / R 查配方 · 右键 / U 查用途</div>
+      </aside><div class="ca-detail"></div>`;
+      this.query = root.querySelector("input");
+      this.group = root.querySelector("select");
+      this.list = root.querySelector(".ca-list");
+      this.detail = root.querySelector(".ca-detail");
+      this.query.oninput = () => {
+        window.clearTimeout(this.timer);
+        this.timer = window.setTimeout(() => this.search(), 140);
+      };
+      this.query.onkeydown = (e) => {
+        if (e.key === "Enter" && !e.isComposing) this.search();
+      };
+      this.group.onchange = () => this.search();
+      root.addEventListener("click", (e) => this.click(e));
+      root.addEventListener("contextmenu", (e) => {
+        const id = e.target.closest("[data-gt3d-item]")?.dataset.gt3dItem;
+        if (id) {
+          e.preventDefault();
+          this.lookup(id, true);
+        }
+      });
+      this.detail.oninput = (e) => {
+        const input = e.target;
+        const id = input.dataset.batch;
+        if (!id) return;
+        this.drafts.set(id, batches(input.value));
+        const card = input.closest("[data-rid]");
+        const recipe = this.bridge.RECIPE_BY_ID?.[id];
+        if (!card || !recipe) return;
+        const next = document.createElement("template");
+        next.innerHTML = this.card(recipe);
+        for (const selector of [".ca-flow", ".ca-tools", ".ca-controls span", ".ca-actions"]) {
+          const replacement = next.content.querySelector(selector);
+          if (replacement) card.querySelector(selector)?.replaceWith(replacement);
+        }
+      };
+      this.detail.onchange = (e) => {
+        const input = e.target;
+        if (input.dataset.batch) input.value = String(batches(input.value));
+      };
+    }
+    query;
+    group;
+    list;
+    detail;
+    filter = "all";
+    page = 0;
+    selected = { id: "", uses: false, page: 0 };
+    history = [];
+    drafts = /* @__PURE__ */ new Map();
+    manual = /* @__PURE__ */ new Map();
+    stock;
+    saved = /* @__PURE__ */ new Set();
+    results = [];
+    timer = 0;
+    initialize() {
+      if (this.group.options.length) return;
+      const groups = new Set(Object.values(this.bridge.ITEMS).map((i) => String(i.group || "")).filter(Boolean));
+      this.group.add(new Option("全部分类", ""));
+      for (const group of groups) this.group.add(new Option(group, group));
+      for (const r of this.bridge.RECIPES ?? Object.values(this.bridge.RECIPE_BY_ID ?? {})) {
+        if (!r.out || r.blocked || r.buildingOnly || r.castingOnly || !isManualCraftRecipe(this.bridge, r)) continue;
+        if (!this.manual.has(r.out)) this.manual.set(r.out, []);
+        this.manual.get(r.out).push(r);
+      }
+    }
+    openBench() {
+      this.filter = "manual";
+      this.query.value = this.group.value = "";
+      this.history = [];
+      this.search();
+    }
+    lookup(id, uses) {
+      if (!this.bridge.ITEMS[id]) return;
+      if (this.selected.id && (this.selected.id !== id || this.selected.uses !== uses)) {
+        this.history.push(this.selected);
+        if (this.history.length > 40) this.history.shift();
+      }
+      this.selected = { id, uses, page: 0 };
+      this.showList();
+      this.showRecipes();
+      this.detail.scrollTop = 0;
+    }
+    search() {
+      window.clearTimeout(this.timer);
+      this.timer = 0;
+      this.page = 0;
+      this.selected = { id: "", uses: false, page: 0 };
+      this.refresh(true);
+      this.detail.scrollTop = 0;
+      this.list.scrollTop = 0;
+    }
+    refresh(force) {
+      if (!force && (this.timer || this.root.matches(":active") || this.detail.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement)) return;
+      this.initialize();
+      const { Game, ITEMS, Catalog, RECIPE_BY_ID } = this.bridge;
+      const stock = Game.craftQuantityReader?.(this.host.dim(), this.stock);
+      if (!force && stock && stock === this.stock) return;
+      this.stock = stock;
+      this.saved = new Set(getBookmarkedRecipeIds(this.bridge));
+      const q = this.query.value.trim().toLowerCase(), group = this.group.value;
+      const ids = q || group ? Catalog?.search?.(q, group) ?? Object.keys(ITEMS).filter((id) => (!group || ITEMS[id].group === group) && (id + this.label(id)).toLowerCase().includes(q)) : null;
+      const matches = ids && new Set(ids);
+      if (this.filter === "saved") {
+        this.results = [...new Set([...this.saved].map((rid) => RECIPE_BY_ID?.[rid]?.out).filter((id) => !!id && (!matches || matches.has(id))))];
+      } else if (this.filter === "all") {
+        this.results = ids ?? [.../* @__PURE__ */ new Set([...this.manual.keys(), ...Object.keys(ITEMS)])];
+      } else {
+        this.results = (ids ?? [...this.manual.keys()]).filter((id) => this.manual.get(id)?.some((r) => {
+          if (Game.state.settings?.strict && !r.audited) return false;
+          if (this.filter !== "ready") return true;
+          if (stock && Game.state.mode !== "sandbox" && Object.entries(r.input ?? {}).some(([key, n]) => stock.owned(key) < n)) return false;
+          return this.max(r) > 0;
+        }));
+      }
+      if (!this.selected.id) this.selected.id = (!q && !group && this.results.includes("bench") ? "bench" : this.results[0]) || "";
+      this.showList();
+      this.showRecipes();
+    }
+    label(id) {
+      return this.bridge.ITEMS[id]?.name || id;
+    }
+    icon(id) {
+      return this.bridge.itemImage?.(id) || "";
+    }
+    owned(id) {
+      return this.stock?.owned(id) ?? this.bridge.Game.count?.(id, this.host.dim()) ?? 0;
+    }
+    max(r) {
+      return Math.min(999, this.bridge.Game.craftMax?.(r.id, this.host.dim()) || 0);
+    }
+    pager(kind, page, pages) {
+      return `<button data-${kind}="-1" aria-label="上一页" ${page ? "" : "disabled"}>‹</button> ${page + 1} / ${pages} <button data-${kind}="1" aria-label="下一页" ${page + 1 < pages ? "" : "disabled"}>›</button>`;
+    }
+    showList() {
+      this.root.querySelectorAll("[data-filter]").forEach((el) => el.setAttribute("aria-pressed", String(el.dataset.filter === this.filter)));
+      const pages = Math.max(1, Math.ceil(this.results.length / PAGE$1));
+      this.page = Math.min(pages - 1, Math.max(0, this.page));
+      const grid = this.results.slice(this.page * PAGE$1, (this.page + 1) * PAGE$1).map((id) => {
+        const name = esc$2(this.label(id)), owned = this.owned(id);
+        return `<button data-gt3d-item="${esc$2(id)}" aria-pressed="${this.selected.id === id}" title="${name} · 持有 ${owned}">${this.icon(id)}<span>${name}</span>${owned ? `<small>${formatCount(owned)}</small>` : ""}</button>`;
+      }).join("");
+      this.list.innerHTML = `<div class="ca-row ca-pages"><span>${this.results.length} 种物品</span>${this.pager("items", this.page, pages)}</div>
+      ${grid ? `<div class="ca-grid">${grid}</div>` : `<div class="ca-empty">${this.filter === "saved" ? "暂无匹配的收藏。点配方上的 ☆ 即可收藏。" : "没有符合条件的物品"}<br><button data-reset>查看全部</button></div>`}`;
+    }
+    showRecipes() {
+      const { id, uses } = this.selected;
+      if (!id) {
+        this.detail.innerHTML = '<div class="ca-empty">选择物品，查看配方和用途</div>';
+        return;
+      }
+      const { Catalog, Game } = this.bridge;
+      const strict = Game.state.settings?.strict;
+      const rows2 = (uses ? Catalog?.recipes?.(id, "uses") ?? [] : getCandidateRecipes(this.bridge, id)).filter((r) => !r.blocked && !r.buildingOnly && (!strict || r.audited));
+      const rank = (r) => {
+        const manual = !r.castingOnly && isManualCraftRecipe(this.bridge, r);
+        if (this.filter === "ready" && manual && this.max(r)) return 0;
+        if (this.filter === "manual" && manual) return 1;
+        return this.saved.has(r.id) ? 2 : manual ? 3 : 4;
+      };
+      if (!uses) rows2.sort((a, b) => rank(a) - rank(b));
+      const pages = Math.max(1, Math.ceil(rows2.length / CARDS));
+      const page = this.selected.page = Math.min(pages - 1, Math.max(0, this.selected.page));
+      const cards = rows2.slice(page * CARDS, (page + 1) * CARDS).map((r) => this.card(r)).join("");
+      this.detail.innerHTML = `
+      <div class="ca-row ca-heading"><button data-back ${this.history.length ? "" : "disabled"} aria-label="返回上一物品">←</button>
+        <b data-gt3d-item="${esc$2(id)}">${this.icon(id)}${esc$2(this.label(id))}</b><span>持有 ${formatCount(this.owned(id))}${this.unit(id)}</span></div>
+      <div class="ca-row ca-pages"><button data-mode="makes" aria-pressed="${!uses}">合成配方</button><button data-mode="uses" aria-pressed="${uses}">用途</button>
+        <span>${rows2.length} 条</span>${pages > 1 ? this.pager("recipes", page, pages) : ""}</div>
+      ${cards || `<div class="ca-empty">${uses ? "暂无已收录的用途" : "没有可用配方，可作为原料加入清单"}<br><button data-raw>＋ 加入清单</button></div>`}`;
+    }
+    unit(id) {
+      return this.bridge.ITEMS[id]?.fluid ? " mB" : "";
+    }
+    slot(id, count, output) {
+      const have = this.owned(id);
+      const missing = !output && have < count && this.bridge.Game.state.mode !== "sandbox";
+      return `<button class="ca-slot ${missing ? "ca-lack" : ""}" data-gt3d-item="${esc$2(id)}">${this.icon(id)}<span>${esc$2(this.label(id))}
+      <small>${output ? "× " : formatCount(have) + " / "}${formatCount(count)}${this.unit(id)}${missing ? ` · 缺 ${formatCount(count - have)}` : ""}</small></span></button>`;
+    }
+    card(r) {
+      const { Game, Catalog } = this.bridge, dim = this.host.dim();
+      const rid = esc$2(r.id), n = this.drafts.get(r.id) ?? 1;
+      const manual = isManualCraftRecipe(this.bridge, r) && !r.castingOnly;
+      const max = manual ? this.max(r) : 0;
+      const machines = manual ? 0 : findDeployedMachinesForRecipe(this.bridge, dim, r).length;
+      const reason = manual ? Game.craftError?.(r, n, dim) || (max < n ? "当前材料或空间不足" : "") : "";
+      const status = manual ? [max ? `可合成 ${max} 批` : "", reason].filter(Boolean).join(" · ") : machines ? `${machines} 台设备可用` : "暂无可用设备";
+      const meta = [manual ? "手工合成" : Game.recipeMachineLabel?.(r) || r.machine || "机器加工", r.seconds && `${r.seconds} 秒/批`, r.eut && `${r.eut} EU/t`, r.heat && `≥ ${r.heat} K`, r.circuit && `电路 ${r.circuit}`].filter(Boolean).join(" · ");
+      const tools = Object.entries(recipeToolsMap(r)).map(([id, wear]) => `${Catalog?.toolLabel?.(id) || id} · 耐久 ${wear * n}`);
+      const inputs = Object.entries(recipeInputsMap(r, manual)).map(([id, count]) => this.slot(id, count * n, false));
+      const catalysts = Object.entries(r.catalysts ?? {}).map(([id, count]) => this.slot(id, count, false));
+      const outputs = Object.entries(recipeOutputsMap(r)).map(([id, count]) => this.slot(id, count * n, true));
+      const saved = this.saved.has(r.id);
+      return `<article class="ca-card" data-rid="${rid}">
+      <div class="ca-row"><b>${esc$2(meta)}</b><button data-bookmark-recipe="${rid}" aria-label="${saved ? "取消收藏" : "收藏配方"}" aria-pressed="${saved}">${saved ? "★" : "☆"}</button></div>
+      <div class="ca-flow"><div>${inputs.join("") || "无需原料"}</div><strong>→</strong><div>${outputs.join("")}</div></div>
+      ${tools.length ? `<div class="ca-tools">${esc$2(tools.join("、"))}</div>` : ""}${catalysts.length ? `<div>催化剂 ${catalysts.join("")}</div>` : ""}
+      <div class="ca-row ca-controls"><label>批次 <input type="number" min="1" max="999" value="${n}" data-batch="${rid}"></label>
+        <button data-n="1">1</button><button data-n="10">10</button>${manual ? `<button data-n="${max}" ${max ? "" : "disabled"}>最大</button>` : ""}
+        <span class="${reason ? "ca-lack" : ""}">${esc$2(status)}</span></div>
+      <div class="ca-row ca-actions"><button data-plan>＋ 加入清单</button>
+        ${manual ? `<button class="ca-primary" data-make ${reason ? "disabled" : ""}>合成 ${n} 批</button>` : machines ? `<button data-machine="locate">定位机器</button><button class="ca-primary" data-machine="order">下单 ${n} 批</button>` : ""}</div>
+    </article>`;
+    }
+    click(e) {
+      const button = e.target.closest("button");
+      if (!button) return;
+      const d = button.dataset;
+      if (d.filter || "reset" in d) {
+        this.filter = d.filter || "all";
+        if (!d.filter) this.group.value = this.query.value = "";
+        this.search();
+      } else if (d.items) {
+        this.page += Number(d.items);
+        this.showList();
+        this.list.scrollTop = 0;
+      } else if (d.gt3dItem) this.lookup(d.gt3dItem, false);
+      else if (d.mode) this.lookup(this.selected.id, d.mode === "uses");
+      else if ("back" in d || d.recipes) {
+        if (d.recipes) this.selected.page += Number(d.recipes);
+        else this.selected = this.history.pop() ?? this.selected;
+        this.showList();
+        this.showRecipes();
+        this.detail.scrollTop = 0;
+      } else if ("raw" in d) this.host.add(this.selected.id, 1);
+      else if (d.bookmarkRecipe) {
+        window.setTimeout(() => this.refresh(true), 0);
+      } else {
+        const rid = button.closest("[data-rid]")?.dataset.rid;
+        const r = rid && this.bridge.RECIPE_BY_ID?.[rid];
+        if (!r) return;
+        const n = this.drafts.get(r.id) ?? 1;
+        if (d.n) {
+          this.drafts.set(r.id, batches(d.n));
+          this.showRecipes();
+        } else if ("make" in d) this.host.make(r.id, n);
+        else if ("plan" in d) {
+          const id = this.selected.uses ? r.out : this.selected.id;
+          this.host.add(id, n * (recipeOutputsMap(r)[id] || r.n || 1), r.id);
+        } else if (d.machine === "order" || d.machine === "locate") this.host.machine(r.id, d.machine, n);
+      }
+    }
+  }
   const STORAGE_KEY = "gtidle3d.checklists.v1";
   function makeDefaultPlan(name = "默认清单") {
     return {
@@ -4870,12 +5136,22 @@ void main() {
       this.addQtyEl = this.rootEl.querySelector("#gt3d-chk-qty");
       this.addDropEl = this.rootEl.querySelector("#gt3d-chk-drop");
       this.pickerOverlayEl = this.rootEl.querySelector("#gt3d-chk-picker");
+      this.atlas = new CraftAtlas(this.rootEl.querySelector(".gt3d-atlas"), bridge, {
+        dim: () => this.currentDim(),
+        add: (id, n, recipe) => this.addTarget(id, n, recipe),
+        make: (rid, n) => this.executeCraftStep(rid, n),
+        machine: (rid, action, n) => this.openMachineChooser(rid, action, n)
+      });
       this.bindEvents();
       this.syncPlanSelector();
       this.install2DRecipeButtons();
       this.install2DMachineDialogEnhancer();
     }
     store;
+    atlas;
+    view = "atlas";
+    bench = "";
+    feedbackTimer = 0;
     rootEl;
     bodyEl;
     planSelectEl;
@@ -4897,15 +5173,21 @@ void main() {
     buildShellHtml() {
       return `
       <div class="gt3d-chk-head" id="gt3d-chk-head">
-        <strong>合成清单</strong>
+        <strong>合成中心</strong>
+        <button class="gt3d-btn gt3d-chk-hide-mini" data-view="atlas">配方</button>
+        <button class="gt3d-btn" data-view="plan">清单 <span id="gt3d-target-count"></span></button>
+        <span class="gt3d-feedback" role="status"></span>
+        <button type="button" class="gt3d-btn" id="gt3d-chk-mini" title="切换迷你悬浮清单模式">迷你</button>
+        <button type="button" class="gt3d-btn" id="gt3d-chk-close">×</button>
+      </div>
+      <div class="gt3d-atlas"></div>
+      <div class="gt3d-plan-bar gt3d-chk-hide-mini">
         <select class="gt3d-chk-sel" id="gt3d-chk-plan-sel" title="切换合成计划"></select>
         <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-new" title="新建一份合成计划">+</button>
         <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-ren" title="重命名当前计划">改名</button>
         <button type="button" class="gt3d-btn danger gt3d-chk-hide-mini" id="gt3d-chk-del" title="删除当前计划">删</button>
         <span style="flex:1"></span>
         <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-deduct" title="开关是否扣除当前维度已有库存（关闭可查看完整总原料表）">扣库存</button>
-        <button type="button" class="gt3d-btn" id="gt3d-chk-mini" title="切换迷你悬浮清单模式">迷你</button>
-        <button type="button" class="gt3d-btn" id="gt3d-chk-close">×</button>
       </div>
       <div class="gt3d-chk-add" id="gt3d-chk-add">
         <div class="gt3d-chk-search-box">
@@ -4950,7 +5232,7 @@ void main() {
       return this.store.plans.find((p) => p.id === this.store.activeId) ?? this.store.plans[0];
     }
     currentDim() {
-      return this.bridge.ui?.dim || "overworld";
+      return this.host.is3DOpen() ? this.host.dim() : this.bridge.ui?.dim || "overworld";
     }
     itemLabel(id) {
       return this.bridge.ITEMS[id]?.name || id;
@@ -4958,17 +5240,62 @@ void main() {
     itemIcon(id) {
       return this.bridge.itemImage ? this.bridge.itemImage(id) : "";
     }
+    openBench(id) {
+      this.bench = id;
+      this.setView("atlas");
+      this.atlas.openBench();
+      this.toggle(true);
+    }
+    lookup(itemId, uses) {
+      this.setView("atlas");
+      this.refresh(true);
+      this.atlas.lookup(itemId, uses);
+    }
+    setView(view, mini = false) {
+      this.view = view;
+      this.mini = mini;
+      this.rootEl.classList.toggle("mini", mini);
+      this.miniBtnEl.textContent = mini ? "展开" : "迷你";
+      this.rootEl.dataset.view = view;
+      this.rootEl.querySelectorAll("button[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
+      this.pickerOverlayEl.classList.remove("open");
+      this.addDropEl.classList.remove("open");
+      if (this.rootEl.style.left) {
+        this.rootEl.style.left = `${Math.max(0, Math.min(this.rootEl.offsetLeft, innerWidth - this.rootEl.offsetWidth))}px`;
+        this.rootEl.style.top = `${Math.max(0, Math.min(this.rootEl.offsetTop, innerHeight - this.rootEl.offsetHeight))}px`;
+      }
+    }
+    validBench() {
+      if (!this.bench) return true;
+      const node = this.bridge.Game.node(this.bench);
+      if (this.host.is3DOpen() && !this.host.visiting() && node?.deployed && node.type === "bench" && node.dim === this.currentDim()) return true;
+      this.toggle(false);
+      return false;
+    }
+    feedback(message, ok) {
+      const el = this.rootEl.querySelector(".gt3d-feedback");
+      el.textContent = el.title = message;
+      el.classList.toggle("ca-lack", !ok);
+      window.clearTimeout(this.feedbackTimer);
+      this.feedbackTimer = window.setTimeout(() => {
+        el.textContent = el.title = "";
+      }, 3500);
+      this.host.notify(message, ok ? "ok" : "err");
+    }
     toggle(force) {
       this.open = force !== void 0 ? force : !this.open;
       this.rootEl.classList.toggle("open", this.open);
       if (this.open) {
+        this.setView(this.view, this.mini);
         this.refresh(true);
+        if (!this.open) return;
         if (!this.refreshTimer) {
           this.refreshTimer = window.setInterval(() => {
             if (this.open) this.refresh(false);
           }, 500);
         }
       } else {
+        this.bench = "";
         this.pickerOverlayEl.classList.remove("open");
         this.addDropEl.classList.remove("open");
         if (this.refreshTimer) {
@@ -4995,9 +5322,10 @@ void main() {
       }
       plan.stopItems = plan.stopItems.filter((x) => x !== normId);
       this.saveStore();
+      this.setView("plan");
       if (!this.open) this.toggle(true);
       else this.refresh(true);
-      this.host.notify(`已加入合成清单：${this.itemLabel(normId)} × ${count}`, "ok");
+      this.feedback(`已加入合成清单：${this.itemLabel(normId)} × ${count}`, true);
     }
     bindEvents() {
       const head = this.rootEl.querySelector("#gt3d-chk-head");
@@ -5014,8 +5342,8 @@ void main() {
       });
       window.addEventListener("pointermove", (e) => {
         if (!this.drag) return;
-        const nx = Math.max(6, Math.min(window.innerWidth - 120, this.drag.left + e.clientX - this.drag.startX));
-        const ny = Math.max(6, Math.min(window.innerHeight - 60, this.drag.top + e.clientY - this.drag.startY));
+        const nx = Math.max(6, Math.min(window.innerWidth - this.rootEl.offsetWidth - 6, this.drag.left + e.clientX - this.drag.startX));
+        const ny = Math.max(6, Math.min(window.innerHeight - this.rootEl.offsetHeight - 6, this.drag.top + e.clientY - this.drag.startY));
         this.rootEl.style.left = `${nx}px`;
         this.rootEl.style.top = `${ny}px`;
       });
@@ -5023,13 +5351,16 @@ void main() {
         this.drag = null;
       });
       this.rootEl.querySelector("#gt3d-chk-close").addEventListener("click", () => this.toggle(false));
-      this.miniBtnEl.addEventListener("click", () => {
-        this.mini = !this.mini;
-        this.rootEl.classList.toggle("mini", this.mini);
-        this.miniBtnEl.classList.toggle("active", this.mini);
-        this.miniBtnEl.textContent = this.mini ? "展开" : "迷你";
-        this.refresh(true);
+      head.querySelectorAll("button[data-view]").forEach((button) => {
+        button.onclick = () => {
+          this.setView(button.dataset.view === "plan" ? "plan" : "atlas");
+          this.refresh(true);
+        };
       });
+      this.miniBtnEl.onclick = () => {
+        this.setView("plan", !this.mini);
+        this.refresh(true);
+      };
       this.deductBtnEl.addEventListener("click", () => {
         this.activePlan.deductStock = !this.activePlan.deductStock;
         this.saveStore();
@@ -5159,8 +5490,8 @@ void main() {
             const r = this.bridge.RECIPE_BY_ID?.[rid];
             if (!r) return;
             const qtyInput = document.getElementById("qty-" + rid);
-            const batches = Math.max(1, Math.floor(Number(qtyInput?.value) || 1));
-            this.addTarget(r.out, batches * (r.n || 1), rid);
+            const batches2 = Math.max(1, Math.floor(Number(qtyInput?.value) || 1));
+            this.addTarget(r.out, batches2 * (r.n || 1), rid);
             this.syncPlanSelector();
           });
           head.appendChild(btn);
@@ -5204,10 +5535,16 @@ void main() {
     }
     refresh(force) {
       const plan = this.activePlan;
+      if (!this.validBench()) return;
+      this.rootEl.querySelector("#gt3d-target-count").textContent = String(plan.targets.length);
+      if (this.view === "atlas") {
+        this.atlas.refresh(force);
+        return;
+      }
       const dim = this.currentDim();
       this.deductBtnEl.classList.toggle("active", plan.deductStock);
       this.deductBtnEl.textContent = plan.deductStock ? "扣库存：开" : "扣库存：关";
-      this.syncPlanSelector();
+      if (force) this.syncPlanSelector();
       const solved = solveCraftingChecklist(this.bridge, plan, dim);
       this.lastSolved = solved;
       const sig = JSON.stringify([
@@ -5221,12 +5558,12 @@ void main() {
         solved.materials.map((m) => [m.itemId, m.needed, m.owned, m.missing, m.stopped]),
         solved.steps.map((s) => [s.recipeId, s.batches, s.status, s.craftableBatches, s.ownedOutput, s.deployedMachineIds.length])
       ]);
-      if (!force && (sig === this.lastRenderSig || this.bodyEl.matches(":active"))) return;
+      if (!force && (sig === this.lastRenderSig || this.bodyEl.matches(":active") || this.bodyEl.querySelector("input[type=number]:focus"))) return;
       this.lastRenderSig = sig;
       if (plan.targets.length === 0) {
         this.bodyEl.innerHTML = `<div class="gt3d-chk-empty">
-        <p>清单为空。</p>
-        <p class="gt3d-hint">在上方搜物品添加目标，或直接去原版「制造-配方」页点击任意配方右上角 <b>+ 清单</b>。</p>
+        <p>还没有合成目标</p>
+        <button class="gt3d-btn active" data-browse>从配方选择目标 →</button>
         <p class="gt3d-hint">默认优先按你的 <b>原版收藏配方（${getBookmarkedRecipeIds(this.bridge).length} 条）</b> 自动展开整棵合成树。</p>
       </div>`;
         return;
@@ -5239,7 +5576,7 @@ void main() {
         const unit = this.bridge.ITEMS[t.itemId]?.fluid ? " mB" : "";
         return `<div class="gt3d-chk-target ${t.done ? "done" : ""}" data-gt3d-item="${esc$1(t.itemId)}" data-recipe-item="${esc$1(t.itemId)}">
         ${this.itemIcon(t.itemId)}
-        <span class="nm" title="${esc$1(this.itemLabel(t.itemId))}">${esc$1(this.itemLabel(t.itemId))}</span>
+        <button class="nm ca-link" data-lookup="${esc$1(t.itemId)}" title="${esc$1(this.itemLabel(t.itemId))}">${esc$1(this.itemLabel(t.itemId))}</button>
         <span class="own">已有 ${formatCount(t.owned)}${unit}</span>
         <input type="number" class="gt3d-num-input" data-tqty="${esc$1(t.itemId)}" min="1" max="999999" value="${t.targetQty}" style="width:58px" />
         ${t.recipeId ? `<button type="button" class="gt3d-btn" data-pick-rec="${esc$1(t.itemId)}" title="切换该目标所用配方" style="padding:1px 6px;font-size:10.5px">换配方</button>` : ""}
@@ -5255,25 +5592,30 @@ void main() {
           <div class="gt3d-chk-byp">${solved.byproducts.map((b) => `<span class="gt3d-chk-byp-pill" data-gt3d-item="${esc$1(b.itemId)}" data-recipe-item="${esc$1(b.itemId)}">${this.itemIcon(b.itemId)}${esc$1(this.itemLabel(b.itemId))} × ${formatCount(b.qty)}${b.isFluid ? " mB" : ""}</span>`).join("")}</div>
         </div>` : "";
       const readyCount = solved.counts.readyManualSteps;
+      const finished = solved.targets.filter((t) => t.done).length;
       this.bodyEl.innerHTML = `
+      <div class="ca-progress">
+        <div class="ca-row"><b>已达成 ${finished} / ${solved.targets.length} 个目标</b><span>${plan.deductStock ? `缺 ${missMats.length} 种原料 · ${readyCount} 步可合成` : "理论用量 · 仅可逐步合成"}</span></div>
+        <progress max="${solved.targets.length}" value="${finished}"></progress>
+      </div>
       <div class="gt3d-chk-sec">
         <div class="gt3d-chk-sec-h">
           <span>目标（${solved.targets.length}）</span>
-          <span class="gt3d-chk-stat">缺料 <b>${solved.counts.missingMaterials}</b> · 工序 ${solved.counts.doneSteps}/${solved.counts.totalSteps}</span>
+          <span class="gt3d-hint">持有 / 目标数量</span>
         </div>
         <div class="gt3d-chk-targets">${targetsHtml}</div>
       </div>
       <div class="gt3d-chk-sec">
         <div class="gt3d-chk-sec-h">
           <span>原料总览（缺 ${missMats.length} · 已齐 ${okMats.length}）</span>
-          ${missMats.length > 0 && okMats.length > 0 ? `<button type="button" class="gt3d-mini-btn" data-toggle-ok-mats="1">${this.showOkMats ? "收起已备齐" : `展开已备齐 (${okMats.length})`}</button>` : '<span class="gt3d-hint" style="margin:0;font-size:10.5px">点原料找箱子 · 点展开拆解</span>'}
+          ${missMats.length > 0 && okMats.length > 0 ? `<button type="button" class="gt3d-mini-btn" data-toggle-ok-mats="1">${this.showOkMats ? "收起已备齐" : `展开已备齐 (${okMats.length})`}</button>` : '<span class="gt3d-hint" style="margin:0;font-size:10.5px">点原料查配方 · 展开拆解</span>'}
         </div>
         ${matsHtml}
       </div>
       <div class="gt3d-chk-sec">
         <div class="gt3d-chk-sec-h">
-          <span>自底向上工序 Checklist（${solved.steps.length}）</span>
-          ${readyCount > 0 ? `<button type="button" class="gt3d-btn active" data-craft-all-ready="1" style="padding:2px 8px;font-size:11px">一键手搓就绪步骤 (${readyCount})</button>` : ""}
+          <span>合成顺序（${solved.steps.length}）</span>
+          ${plan.deductStock && readyCount > 0 ? `<button type="button" class="gt3d-btn active" data-craft-all-ready="1" style="padding:2px 8px;font-size:11px">合成就绪步骤 (${readyCount})</button>` : ""}
         </div>
         <div class="gt3d-chk-steps">${stepsHtml}</div>
       </div>
@@ -5287,7 +5629,7 @@ void main() {
       <div class="gt3d-chk-mini-bar">
         <span>缺料 <b>${solved.counts.missingMaterials}</b></span>
         <span>工序 <b>${solved.counts.doneSteps}/${solved.counts.totalSteps}</b></span>
-        ${solved.counts.readyManualSteps > 0 ? `<button type="button" class="gt3d-btn active" data-craft-all-ready="1" style="margin-left:auto;padding:1px 7px;font-size:11px">手搓就绪 (${solved.counts.readyManualSteps})</button>` : ""}
+        ${this.activePlan.deductStock && solved.counts.readyManualSteps > 0 ? `<button type="button" class="gt3d-btn active" data-craft-all-ready="1" style="margin-left:auto;padding:1px 7px;font-size:11px">合成就绪 (${solved.counts.readyManualSteps})</button>` : ""}
       </div>
       ${missing.length ? `<div class="gt3d-chk-sec"><div class="gt3d-chk-sec-h"><span>当前缺料</span></div>
         <div class="gt3d-chk-mat-grid compact">${missing.map((m) => this.renderMaterialChip(m)).join("")}</div></div>` : ""}
@@ -5303,7 +5645,7 @@ void main() {
       const hasBox = m.stockNodeIds.length > 0;
       const machTag = m.machineOwned > 0 ? ` <span class="gt3d-mach-tag" title="其中 ${formatCount(m.machineOwned)}${unit} 位于本维度机器内部缓存">含机缓</span>` : "";
       return `<div class="gt3d-chk-mat ${stateCls}" data-gt3d-item="${esc$1(m.itemId)}" data-recipe-item="${esc$1(m.itemId)}">
-      <div class="gt3d-chk-mat-top" data-find-item="${esc$1(m.itemId)}" title="${esc$1(label)}${m.machineOwned > 0 ? `（含机器缓存 ${formatCount(m.machineOwned)}${unit}）` : ""}${hasBox ? ` · 点击高亮本维度 ${m.stockNodeIds.length} 处库存位置` : ""}">
+      <div class="gt3d-chk-mat-top" data-lookup="${esc$1(m.itemId)}" title="${esc$1(label)}${m.machineOwned > 0 ? `（含机器缓存 ${formatCount(m.machineOwned)}${unit}）` : ""}${hasBox ? ` · 本维度 ${m.stockNodeIds.length} 处库存位置` : ""}">
         ${this.itemIcon(m.itemId)}
         <div class="gt3d-chk-mat-info">
           <div class="nm">${esc$1(label)}</div>
@@ -5314,13 +5656,13 @@ void main() {
       </div>
       <div class="gt3d-chk-mat-acts">
         ${hasBox ? `<button type="button" class="gt3d-mini-btn" data-find-item="${esc$1(m.itemId)}" title="在地图中高亮本维度 ${m.stockNodeIds.length} 处含该原料的箱子">找(${m.stockNodeIds.length})</button>` : ""}
-        ${!m.isTool && m.expandable ? `<button type="button" class="gt3d-mini-btn" data-pick-rec="${esc$1(m.itemId)}" title="${m.stopped ? "取消停展并选择配方继续拆解" : "选择配方展开该原料的下游工序"}">${m.stopped ? "重展" : `展(${m.recipeCount})`}</button>` : ""}
+        ${!m.isTool && m.expandable ? `<button type="button" class="gt3d-mini-btn" data-pick-rec="${esc$1(m.itemId)}" title="${m.stopped ? "取消停展并选择配方继续拆解" : "选择配方展开该原料的下游工序"}">${m.stopped ? "重展" : `展开(${m.recipeCount})`}</button>` : ""}
       </div>
     </div>`;
     }
     renderStepRow(s) {
       const unit = this.bridge.ITEMS[s.itemId]?.fluid ? " mB" : "";
-      const statusBadge = s.status === "done" ? '<span class="gt3d-step-st done">✓ 已完成</span>' : s.status === "ready" ? `<span class="gt3d-step-st ready">可手搓 (${s.craftableBatches}/${s.batches}批)</span>` : s.status === "machine" ? '<span class="gt3d-step-st mach">机器加工</span>' : '<span class="gt3d-step-st wait">缺前置料</span>';
+      const statusBadge = s.status === "done" ? '<span class="gt3d-step-st done">✓ 已完成</span>' : s.status === "ready" ? `<span class="gt3d-step-st ready">可合成 (${s.craftableBatches}/${s.batches}批)</span>` : s.status === "machine" ? '<span class="gt3d-step-st mach">机器加工</span>' : '<span class="gt3d-step-st wait">缺前置料</span>';
       const feedOpen = this.expandedStepFeeds.has(s.recipeId);
       const circuitPill = s.recipe.circuit !== void 0 ? `<span class="gt3d-recipe-pill">电路 ${s.recipe.circuit}</span>` : "";
       const heatPill = s.recipe.heat ? `<span class="gt3d-recipe-pill">${s.recipe.heat}K</span>` : "";
@@ -5341,7 +5683,7 @@ void main() {
         </div>
       </div>
       <div class="gt3d-chk-step-acts">
-        ${s.isManual && s.canCraftNow ? `<button type="button" class="gt3d-mini-btn primary" data-craft-step="${esc$1(s.recipeId)}" data-craft-n="${s.craftableBatches}">手搓 ×${s.craftableBatches}批</button>` : ""}
+        ${s.isManual && s.canCraftNow ? `<button type="button" class="gt3d-mini-btn primary" data-craft-step="${esc$1(s.recipeId)}" data-craft-n="${s.craftableBatches}">合成 ×${s.craftableBatches}批</button>` : ""}
         ${!s.isManual && s.deployedMachineIds.length > 0 ? `<button type="button" class="gt3d-mini-btn primary" data-loc-step="${esc$1(s.recipeId)}" title="定位到本维度可运行此配方的机器（共 ${s.deployedMachineIds.length} 台；多台时展开带流体详情的选择列表）">定位机器(${s.deployedMachineIds.length})</button>` : ""}
         ${!s.isManual && (this.bridge.factoryRecipePicker || this.bridge.openCatalogOrder) && s.deployedMachineIds.length > 0 ? `<button type="button" class="gt3d-mini-btn" data-order-rec="${esc$1(s.recipeId)}" data-order-batches="${s.batches}" title="选择具体机器（显示内部溶液、电路与订单）并下单">下单</button>` : ""}
         <button type="button" class="gt3d-mini-btn" data-toggle-feed="${esc$1(s.recipeId)}" title="查看本步所需原料与库存去向">${feedOpen ? "收起料单" : "喂料清单"}</button>
@@ -5384,6 +5726,16 @@ void main() {
       }
     }
     handleBodyClick(e) {
+      const item = e.target.closest("[data-lookup]")?.dataset.lookup;
+      if (item) {
+        this.lookup(item, false);
+        return;
+      }
+      if (e.target.closest("[data-browse]")) {
+        this.setView("atlas");
+        this.refresh(true);
+        return;
+      }
       const el = e.target?.closest("[data-trem],[data-pick-rec],[data-stop-item],[data-find-item],[data-craft-step],[data-craft-all-ready],[data-loc-step],[data-order-rec],[data-toggle-feed],[data-toggle-ok-mats]");
       if (!el) return;
       if (el.dataset.toggleOkMats) {
@@ -5439,35 +5791,33 @@ void main() {
       }
       if (el.dataset.orderRec) {
         const rid = el.dataset.orderRec;
-        const batches = Math.max(1, Math.floor(Number(el.dataset.orderBatches) || 1));
-        this.openMachineChooser(rid, "order", batches);
+        const batches2 = Math.max(1, Math.floor(Number(el.dataset.orderBatches) || 1));
+        this.openMachineChooser(rid, "order", batches2);
         return;
       }
     }
-    executeCraftStep(rid, batches) {
+    executeCraftStep(rid, batches2) {
+      if (!this.activePlan.deductStock || !this.validBench() || this.host.visiting()) return;
       const r = this.bridge.RECIPE_BY_ID?.[rid];
       if (!r || typeof this.bridge.Game.craft !== "function") {
         this.host.notify("当前版本未暴露 Game.craft 接口", "err");
         return;
       }
       const dim = this.currentDim();
-      const max = typeof this.bridge.Game.craftMax === "function" ? Math.max(0, this.bridge.Game.craftMax(rid, dim) || 0) : batches;
-      const runN = Math.min(batches, max, 999);
-      if (runN < 1) {
-        this.host.notify("原料或空间不足，无法执行此手搓步骤", "err");
+      const max = typeof this.bridge.Game.craftMax === "function" ? Math.max(0, this.bridge.Game.craftMax(rid, dim) || 0) : batches2;
+      if (!isManualCraftRecipe(this.bridge, r) || batches2 < 1 || batches2 > Math.min(999, max)) {
+        this.feedback(this.bridge.Game.craftError?.(r, batches2, dim) || "库存已变化，请重新选择批次", false);
+        this.refresh(true);
         return;
       }
-      try {
-        this.bridge.attempt(() => this.bridge.Game.craft(rid, runN, dim));
-        this.host.onStateMutated();
-        this.refresh(true);
-        this.host.notify(`已手搓：${this.itemLabel(r.out)} × ${runN * (r.n || 1)}（${runN} 批）`, "ok");
-      } catch (err) {
-        this.host.notify(err instanceof Error ? err.message : String(err), "err");
-      }
+      const result = liveCraftRecipe(this.bridge, dim, rid, batches2);
+      if (result.ok) this.host.onStateMutated();
+      this.refresh(true);
+      this.feedback(result.ok ? `已合成 ${this.itemLabel(r.out)} × ${batches2 * (recipeOutputsMap(r)[r.out] || r.n || 1)}` : result.msg || "合成失败", result.ok);
     }
     /** 按自底向上拓扑顺序循环执行所有当前原料已齐的手工步骤（最多 16 轮，防死循环） */
     executeAllReadyManualSteps() {
+      if (!this.validBench() || this.host.visiting()) return;
       if (typeof this.bridge.Game.craft !== "function") return;
       const dim = this.currentDim();
       let totalOps = 0;
@@ -5476,16 +5826,18 @@ void main() {
         const next = solved.steps.find((s) => s.isManual && s.canCraftNow && s.craftableBatches > 0 && s.status !== "done");
         if (!next) break;
         const runN = Math.min(next.craftableBatches, 999);
-        try {
-          this.bridge.attempt(() => this.bridge.Game.craft(next.recipeId, runN, dim));
-          totalOps++;
-        } catch {
-          break;
+        const result = liveCraftRecipe(this.bridge, dim, next.recipeId, runN);
+        if (!result.ok) {
+          this.feedback(result.msg || "合成失败", false);
+          this.refresh(true);
+          return;
         }
+        totalOps++;
+        if (!this.activePlan.deductStock) break;
       }
       this.host.onStateMutated();
       this.refresh(true);
-      this.host.notify(totalOps > 0 ? `已连续完成 ${totalOps} 道就绪手工工序` : "当前没有可直接手搓的就绪步骤", totalOps > 0 ? "ok" : "info");
+      this.feedback(totalOps > 0 ? `已连续完成 ${totalOps} 道就绪手工工序` : "当前没有可直接合成的就绪步骤", totalOps > 0);
     }
     openRecipePicker(itemId) {
       const candidates = getCandidateRecipes(this.bridge, itemId);
@@ -5533,7 +5885,8 @@ void main() {
       this.pickerOverlayEl.classList.add("open");
     }
     /** 机器选择器（多台同类机器时，直观展示每台机器内的流体溶液、电路号、命名与运行状态，匹配所需流体的自动置顶标绿） */
-    openMachineChooser(recipeId, action, batches) {
+    openMachineChooser(recipeId, action, batches2) {
+      if (!this.validBench() || this.host.visiting()) return;
       const r = this.bridge.RECIPE_BY_ID?.[recipeId];
       if (!r) return;
       const dim = this.currentDim();
@@ -5543,7 +5896,7 @@ void main() {
         return;
       }
       if (ids.length === 1) {
-        this.dispatchMachineAction(ids[0], recipeId, action, batches);
+        this.dispatchMachineAction(ids[0], recipeId, action, batches2);
         return;
       }
       const reqFluids = new Set(
@@ -5564,7 +5917,7 @@ void main() {
           const hit = reqFluids.has(f.fluidId);
           return `<span class="gt3d-mfluid-pill ${hit ? "hit" : ""}" data-gt3d-item="${esc$1(f.fluidId)}" data-recipe-item="${esc$1(f.fluidId)}" title="${esc$1(this.itemLabel(f.fluidId))} · R/U 查配方">${this.itemIcon(f.fluidId)}<span>${esc$1(this.itemLabel(f.fluidId))}</span><b>${formatCount(Math.round(f.n))} mB</b></span>`;
         }).join("") : '<span class="sub">内部无流体</span>';
-        return `<div class="gt3d-chk-pick-row ${matchedFluid ? "active" : ""}" data-gt3d-item="${esc$1(dev.type)}" data-recipe-item="${esc$1(dev.type)}" data-mchoose-id="${esc$1(id)}" data-mchoose-rid="${esc$1(recipeId)}" data-mchoose-act="${action}" data-mchoose-n="${batches}">
+        return `<div class="gt3d-chk-pick-row ${matchedFluid ? "active" : ""}" data-gt3d-item="${esc$1(dev.type)}" data-recipe-item="${esc$1(dev.type)}" data-mchoose-id="${esc$1(id)}" data-mchoose-rid="${esc$1(recipeId)}" data-mchoose-act="${action}" data-mchoose-n="${batches2}">
         <div class="meta">
           ${this.itemIcon(dev.type)}
           <b>${esc$1(title)}</b>
@@ -5592,14 +5945,14 @@ void main() {
     `;
       this.pickerOverlayEl.classList.add("open");
     }
-    dispatchMachineAction(nodeId, recipeId, action, batches) {
+    dispatchMachineAction(nodeId, recipeId, action, batches2) {
       if (action === "locate") {
         if (this.host.is3DOpen()) this.host.flyToNodeIn3D(nodeId);
         else focusBoard2D(this.bridge, nodeId);
         return;
       }
       if (typeof this.bridge.factoryRecipePicker === "function") {
-        this.bridge.factoryRecipePicker(nodeId, false, false, { recipe: recipeId, batches: Math.min(999, Math.max(1, batches)) });
+        this.bridge.factoryRecipePicker(nodeId, false, false, { recipe: recipeId, batches: Math.min(999, Math.max(1, batches2)) });
         const dlg = document.getElementById("dialog");
         if (dlg) {
           dlg.addEventListener("close", () => {
@@ -5658,23 +6011,22 @@ void main() {
       this.bridge = bridge;
       this.button = button;
       this.host = host;
+      this.panel.id = this.panel.className = "gt3d-build";
       this.panel.innerHTML = `
-      <div class="gt3d-diag-head"><strong></strong><button type="button" class="gt3d-btn" aria-label="关闭">×</button></div>
+      <div class="gt3d-diag-head"><strong>建造与部署</strong><button type="button" id="gt3d-build-close" class="gt3d-btn" aria-label="关闭">×</button></div>
       <div class="gt3d-diag-tabs">
         <button type="button" class="gt3d-btn" data-gt3d-btab="deploy">待部署设备</button>
         <button type="button" class="gt3d-btn" data-gt3d-btab="multiblock">多方块建造</button>
       </div>
       <div class="gt3d-panel-toolbar">
-        <input type="search" class="gt3d-search" placeholder="名称 / 拼音 / ID" aria-label="搜索" />
-        <select aria-label="配方分类"></select>
-        <label class="gt3d-chk-toggle"><input type="checkbox" />仅看可用</label>
+        <input id="gt3d-build-search" type="search" class="gt3d-search" placeholder="名称 / 拼音 / ID" aria-label="搜索" />
+        <label class="gt3d-chk-toggle"><input id="gt3d-build-only-ready" type="checkbox" />仅看可用</label>
       </div>
-      <div class="gt3d-diag-body"></div>`;
+      <div id="gt3d-build-body" class="gt3d-diag-body"></div>`;
       stage.append(this.panel);
       this.body = this.panel.querySelector(".gt3d-diag-body");
       this.query = this.panel.querySelector("input[type=search]");
       this.ready = this.panel.querySelector("input[type=checkbox]");
-      this.category = this.panel.querySelector("select");
       button.addEventListener("click", () => this.toggleBuild());
       this.panel.querySelector("button").addEventListener("click", () => this.close());
       this.panel.querySelector(".gt3d-diag-head").onpointerdown = (e) => {
@@ -5684,33 +6036,25 @@ void main() {
       this.panel.querySelectorAll("[data-gt3d-btab]").forEach((btn) => {
         btn.onclick = () => {
           this.tab = btn.dataset.gt3dBtab === "deploy" ? "deploy" : "multiblock";
-          this.show("");
+          this.show();
         };
       });
       this.query.oninput = () => {
         window.clearTimeout(this.searchTimer);
         this.searchTimer = window.setTimeout(() => this.resetList(), 90);
       };
-      this.ready.onchange = this.category.onchange = () => this.resetList();
+      this.ready.onchange = () => this.resetList();
       this.body.onclick = (e) => {
         const btn = e.target.closest("button");
         if (!btn || btn.disabled || !this.valid()) return;
-        const { page, deploy, build, recipe, batches } = btn.dataset;
+        const { page, deploy, build } = btn.dataset;
         if (page) {
           this.page += Number(page);
           this.render();
           this.body.scrollTop = 0;
           return;
         }
-        if (recipe && this.benchId) {
-          const n = Number(batches);
-          const result = liveCraftRecipe(this.bridge, this.dim, recipe, n);
-          if (result.ok) {
-            this.host.changed();
-            this.host.notify(`已手动合成 ${n} 批`, "ok");
-          } else this.host.notify(result.msg || "合成失败", "err");
-          this.render();
-        } else if (!this.benchId && (deploy || build)) {
+        if (deploy || build) {
           const result = deploy ? liveDeployEntity(this.bridge, this.dim, deploy) : liveBuildStructure(this.bridge, this.dim, build);
           if (!result.ok) {
             this.host.notify(result.msg || "摆放失败", "err");
@@ -5727,80 +6071,49 @@ void main() {
     body;
     query;
     ready;
-    category;
-    benchId = "";
     tab = "deploy";
     dim = "";
     page = 0;
     lastRefresh = 0;
     previous = "";
-    recipes;
-    stock;
-    filtered;
     searchTimer = 0;
-    inputs = /* @__PURE__ */ new Map();
     get isOpen() {
       return this.panel.classList.contains("open");
     }
     close() {
       window.clearTimeout(this.searchTimer);
       this.searchTimer = 0;
-      this.stock = void 0;
       this.panel.classList.remove("open");
       this.button.classList.remove("active");
-      this.benchId = "";
     }
     toggleBuild() {
-      if (this.isOpen && !this.benchId) this.close();
-      else this.show("");
-    }
-    openBench(id) {
-      this.show(id);
+      if (this.isOpen) this.close();
+      else this.show();
     }
     deployable(type) {
       const def = this.bridge.ITEMS[type];
       return !!(def?.device || def?.container) && !def.global && !def.equipBackpack && !def.seedBag && (!def.portableFluid || !!def.portableDeployable);
     }
     valid() {
-      const bench = this.benchId && this.bridge.Game.node(this.benchId);
-      if (this.host.visiting() || this.dim !== this.host.dim() || this.benchId && (!bench || !bench.deployed || bench.type !== "bench" || bench.dim !== this.dim)) {
+      if (this.host.visiting() || this.dim !== this.host.dim()) {
         this.close();
         this.host.notify("仅可操作当前维度的己方设备", "err");
         return false;
       }
       return this.isOpen;
     }
-    show(id) {
-      const bench = !!id;
+    show() {
       this.dim = this.host.dim();
-      this.benchId = id;
-      const key = bench ? "gt3d-bench" : "gt3d-build";
-      this.panel.className = key + " open";
-      this.panel.id = key;
+      this.panel.classList.add("open");
       if (!this.valid()) return;
       this.panel.style.cssText = "";
       this.host.front(this.panel);
-      this.button.classList.toggle("active", !bench);
-      this.panel.querySelector("strong").textContent = bench ? "工作台 · 手动合成" : "建造与部署";
-      this.panel.querySelector("button").id = key + "-close";
-      this.panel.querySelector(".gt3d-diag-tabs").style.display = bench ? "none" : "";
+      this.button.classList.add("active");
       this.panel.querySelectorAll("[data-gt3d-btab]").forEach((b) => b.classList.toggle("active", this.tab === b.dataset.gt3dBtab));
-      this.body.id = key + "-body";
-      this.query.id = key + "-search";
       this.query.value = "";
-      this.ready.id = key + "-only-ready";
       this.ready.checked = false;
-      this.ready.parentElement.style.display = !bench && this.tab === "deploy" ? "none" : "";
-      this.category.style.display = bench ? "" : "none";
-      if (bench) {
-        this.recipes ??= (this.bridge.RECIPES ?? Object.values(this.bridge.RECIPE_BY_ID ?? {})).filter((r) => r.out && !r.blocked && !r.castingOnly && !r.buildingOnly && isManualCraftRecipe(this.bridge, r));
-        const cats = new Set(this.recipes.map((r) => this.group(r)));
-        this.category.replaceChildren(new Option("全部分类", ""), ...Array.from(cats, (c) => new Option(c, c)));
-      }
+      this.ready.parentElement.style.display = this.tab === "deploy" ? "none" : "";
       this.resetList();
-    }
-    group(r) {
-      return String(r.cat || this.bridge.ITEMS[r.out]?.group || "其他");
     }
     resetList() {
       window.clearTimeout(this.searchTimer);
@@ -5810,9 +6123,9 @@ void main() {
       this.body.scrollTop = 0;
     }
     refresh(now) {
-      if (this.isOpen && !this.searchTimer && now - this.lastRefresh >= 1e3 && !this.body.matches(":active")) this.render(true);
+      if (this.isOpen && !this.searchTimer && now - this.lastRefresh >= 1e3 && !this.body.matches(":active")) this.render();
     }
-    render(automatic = false) {
+    render() {
       if (!this.valid()) return;
       this.lastRefresh = performance.now();
       const { Game, ITEMS, STRUCTURES } = this.bridge;
@@ -5820,9 +6133,7 @@ void main() {
       const label = (id) => ITEMS[id]?.name || id;
       const icon = (id) => this.bridge.itemImage?.(id) || "";
       const matches = (item, extra) => !q || extra.toLowerCase().includes(q) || matchesItemQuery(this.bridge, item, q);
-      const stock = Game.craftQuantityReader?.(this.dim, this.stock);
-      if (automatic && this.benchId && stock && stock === this.stock) return;
-      this.stock = this.benchId ? stock : void 0;
+      const stock = this.tab === "multiblock" ? Game.craftQuantityReader?.(this.dim) : void 0;
       const owned = (id) => stock?.owned(id) ?? Game.count?.(id, this.dim) ?? 0;
       const materials = (input) => Object.entries(input).map(([id, need]) => {
         const have = owned(id);
@@ -5839,54 +6150,7 @@ void main() {
         </div>
         ${ingredients ? `<div class="gt3d-build-ings">${ingredients}</div>` : ""}
       </div>`;
-      if (this.benchId) {
-        const strict = Game.state.settings?.strict;
-        const category = this.category.value;
-        const key = JSON.stringify([q, category, !!strict]);
-        if (this.filtered?.key !== key) {
-          const recipes = (this.recipes ?? []).filter((r) => (!strict || r.audited) && (!category || this.group(r) === category) && matches(r.out, r.id));
-          this.filtered = { key, recipes };
-        }
-        const candidates = [];
-        const missing = [];
-        for (const r of this.filtered.recipes) {
-          let input = this.inputs.get(r);
-          if (!input) {
-            input = Object.entries(recipeInputsMap(r, true));
-            this.inputs.set(r, input);
-          }
-          const enough = !stock || Game.state.mode === "sandbox" || input.every(([id, need]) => stock.owned(id) >= need);
-          if (enough) candidates.push(r);
-          else if (!this.ready.checked) missing.push(r);
-        }
-        const first = this.page * PAGE;
-        const last = first + PAGE;
-        const available = this.ready.checked;
-        const maxima = /* @__PURE__ */ new Map();
-        if (available) {
-          for (const r of candidates) {
-            const max = Game.craftMax?.(r.id, this.dim) || 0;
-            if (max) maxima.set(r, max);
-            if (maxima.size > last) break;
-          }
-        }
-        const ordered = available ? [...maxima.keys()] : candidates.concat(missing);
-        const start = Math.min(first, Math.max(0, Math.floor((ordered.length - 1) / PAGE) * PAGE));
-        for (const r of ordered.slice(start, start + PAGE)) {
-          rows2.push({ ready: true, html: () => {
-            const max = Math.min(999, maxima.get(r) ?? Game.craftMax?.(r.id, this.dim) ?? 0);
-            const output = recipeOutputsMap(r)[r.out] || r.n || 1;
-            const batches = [1, ...max >= 10 ? [10] : [], ...max > 1 && max !== 10 ? [max] : []];
-            const buttons = batches.map((n) => `<button type="button" class="gt3d-btn" data-recipe="${esc(r.id)}" data-batches="${n}" ${max ? "" : "disabled"}>${n === max && n !== 1 && n !== 10 ? "全部" : "×" + n}</button>`).join("");
-            const tools = Object.entries(recipeToolsMap(r)).map(([t, n]) => `${this.bridge.Catalog?.toolLabel?.(t) || t} ×${n}`).join("、");
-            const why = max ? `可做 ${max} 批` : Game.craftError?.(r, 1, this.dim) || "暂不可做";
-            return card(r.out, `${label(r.out)} ×${output}`, `持有 ${owned(r.out)} · ${why}${tools ? " · " + tools : ""}`, buttons, materials(recipeInputsMap(r, true)));
-          } });
-        }
-        this.page = start / PAGE;
-        this.display(rows2, ordered.length, available && ordered.length > last);
-        return;
-      } else if (this.tab === "deploy") {
+      if (this.tab === "deploy") {
         for (const e of Game.deployables?.(this.dim) ?? []) {
           if (!this.deployable(e.type) || !matches(e.type, `${e.id} ${e.label || ""}`)) continue;
           const source = !e.storage || e.storage === "inventory" ? "随身背包" : `容器 ${e.storage}`;
@@ -5915,14 +6179,13 @@ void main() {
       this.page = Math.min(this.page, Math.max(0, Math.ceil(rows2.length / PAGE) - 1));
       this.display(rows2.slice(this.page * PAGE, (this.page + 1) * PAGE), rows2.length);
     }
-    display(rows2, total, more = false) {
+    display(rows2, total) {
       const pages = Math.max(1, Math.ceil(total / PAGE));
-      this.page = Math.min(pages - 1, this.page);
       const pager = pages < 2 ? "" : `<div class="gt3d-diag-tabs">
       <button type="button" class="gt3d-btn" data-page="-1" ${this.page ? "" : "disabled"}>上一页</button>
-      <span>${this.page + 1}/${more ? "…" : pages}</span>
+      <span>${this.page + 1}/${pages}</span>
       <button type="button" class="gt3d-btn" data-page="1" ${this.page + 1 < pages ? "" : "disabled"}>下一页</button></div>`;
-      const html = pager + (rows2.map((row) => row.html()).join("") || (!this.benchId && this.tab === "deploy" ? "没有匹配的待部署设备。可先通过合成清单制作工作台。" : "暂无匹配结果，试试其他关键词或取消筛选。"));
+      const html = pager + (rows2.map((row) => row.html()).join("") || (this.tab === "deploy" ? "没有匹配的待部署设备。可先打开「合成」制作工作台。" : "暂无匹配结果，试试其他关键词或取消筛选。"));
       if (html !== this.previous) {
         this.body.innerHTML = html;
         this.previous = html;
@@ -7018,7 +7281,7 @@ void main() {
   display: flex;
   justify-content: space-between;
 }
-.gt3d-build, .gt3d-bench {
+.gt3d-build {
   position: absolute;
   top: 12px;
   right: 12px;
@@ -7034,17 +7297,9 @@ void main() {
   flex-direction: column;
   overflow: hidden;
 }
-.gt3d-bench {
-  left: 50%;
-  right: auto;
-  top: 12px;
-  transform: translateX(-50%);
-  width: 470px;
-  z-index: 28;
-}
-.gt3d-build.open, .gt3d-bench.open { display: flex; }
-.gt3d-build .gt3d-diag-head, .gt3d-bench .gt3d-diag-head { cursor: move; flex: none; }
-.gt3d-build .gt3d-diag-body, .gt3d-bench .gt3d-diag-body { min-height: 0; }
+.gt3d-build.open { display: flex; }
+.gt3d-build .gt3d-diag-head { cursor: move; flex: none; }
+.gt3d-build .gt3d-diag-body { min-height: 0; }
 .gt3d-panel-toolbar select { max-width: 28%; min-width: 0; font-size: 12px; }
 .gt3d-build-card, .gt3d-diag-body > .gt3d-diag-tabs { flex: none; }
 .gt3d-build-card .gt3d-btn:disabled { opacity: .5; cursor: not-allowed; }
@@ -8092,7 +8347,6 @@ html[data-ui-theme="ae"] .gt3d-bag,
 html[data-ui-theme="ae"] .gt3d-win,
 html[data-ui-theme="ae"] .gt3d-diag,
 html[data-ui-theme="ae"] .gt3d-build,
-html[data-ui-theme="ae"] .gt3d-bench,
 html[data-ui-theme="ae"] .gt3d-search-drop {
   border-radius: 0;
   background: #c6c8d3;
@@ -8276,7 +8530,6 @@ html[data-ui-theme="endfield"] .gt3d-bag,
 html[data-ui-theme="endfield"] .gt3d-win,
 html[data-ui-theme="endfield"] .gt3d-diag,
 html[data-ui-theme="endfield"] .gt3d-build,
-html[data-ui-theme="endfield"] .gt3d-bench,
 html[data-ui-theme="endfield"] .gt3d-search-drop {
   border-radius: 0;
   background: rgba(255, 255, 255, 0.96);
@@ -9001,7 +9254,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
   }
   .gt3d-bag-head { padding: max(10px, env(safe-area-inset-top)) 12px 10px; gap: 6px; cursor: default; flex-wrap: nowrap; overflow-x: auto; flex: none; }
   .gt3d-bag-body { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px max(16px, env(safe-area-inset-bottom)); }
-  .gt3d-diag, .gt3d-chk, .gt3d-build, .gt3d-bench {
+  .gt3d-diag, .gt3d-chk, .gt3d-build {
     position: fixed !important;
     inset: 0 !important;
     width: 100vw !important;
@@ -9013,6 +9266,100 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
     border: none !important;
     z-index: 48 !important;
   }
+}
+
+/* 配方图鉴与计划共用窗口，复用宿主主题的文字色。 */
+.gt3d-chk { --ca-accent: #83dcc5; --ca-ink: #0f2429; --ca-low: #ffab92; --ca-edge: color-mix(in srgb,currentColor 18%,transparent); --ca-well: color-mix(in srgb,currentColor 5%,transparent); }
+html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent: #146557; --ca-ink: white; --ca-low: #a43519; }
+.gt3d-chk[data-view="atlas"] { width: 960px; height: 670px; }
+.ca-progress { padding: 10px; background: var(--ca-well); border-radius: 5px; }
+.ca-progress progress { display: block; width: 100%; height: 6px; margin-top: 7px; accent-color: var(--ca-accent); }
+.gt3d-chk .ca-link { color: inherit; text-align: left; background: none; border: none; padding: 4px 0; font-size: 13px; }
+.gt3d-chk :is(.ca-link,.gt3d-chk-mat-top):hover { color: var(--ca-accent); text-decoration: underline; }
+.gt3d-chk:not(.mini) .gt3d-chk-body { padding: 12px; gap: 14px; }
+.gt3d-chk:not(.mini) .gt3d-chk-sec-h { font-size: 13px; }
+.gt3d-chk:not(.mini) :is(.gt3d-chk-mat,.gt3d-chk-target,.gt3d-chk-step) { padding: 8px; }
+.gt3d-chk:not(.mini) .gt3d-mini-btn { font-size: 12px; padding: 5px 7px; }
+.gt3d-chk .ca-row button[data-bookmark-recipe] { font-size: 18px; line-height: 1; padding: 5px; }
+.gt3d-chk .ca-row button[data-bookmark-recipe][aria-pressed=true] { color: #f9bd42; background: #42331b; border-color: #ba8531; }
+.gt3d-chk[data-view="atlas"] :is(.gt3d-plan-bar,.gt3d-chk-add,.gt3d-chk-body), .gt3d-chk[data-view="plan"] .gt3d-atlas { display: none; }
+.gt3d-chk-head { flex: none; gap: 7px; padding: 9px 10px; }
+.gt3d-chk-head .gt3d-btn { font-size: 12px; padding: 6px 10px; }
+.gt3d-chk-head strong { margin-right: 6px; font-size: 14px; }
+.gt3d-feedback { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gt3d-plan-bar { display: flex; padding: 8px; gap: 6px; align-items: center; }
+.gt3d-chk-body { min-height: 0; overscroll-behavior: contain; }
+.gt3d-chk-body > * { flex: none; }
+.gt3d-atlas { display: grid; grid-template-columns: 35% minmax(0,1fr); flex: 1; min-height: 0; font-variant-numeric: tabular-nums; }
+.ca-index, .ca-detail { min-width: 0; min-height: 0; padding: 12px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.ca-index { display: flex; flex-direction: column; gap: 9px; border-right: 1px solid var(--ca-edge); }
+.ca-detail { padding: 14px 18px; background: var(--ca-well); }
+.ca-row { display: flex; align-items: center; gap: 6px; }
+.gt3d-atlas :is(input,select,button) { min-width: 0; padding: 6px 9px; font: inherit; color: inherit; background: var(--ca-well); border: 1px solid var(--ca-edge); border-radius: 4px; box-shadow: none; height: auto; }
+.gt3d-atlas button { cursor: pointer; line-height: 1.25; }
+.gt3d-atlas button:is(:hover,:focus-visible):enabled { border-color: var(--ca-accent); }
+.gt3d-atlas button[aria-pressed=true] { border-color: var(--ca-accent); color: var(--ca-accent); background: color-mix(in srgb,var(--ca-accent) 12%,transparent); }
+.gt3d-atlas button.ca-primary { background: var(--ca-accent); color: var(--ca-ink); font-weight: 700; min-width: 110px; }
+.gt3d-atlas button.ca-primary:hover:enabled { filter: brightness(1.12); }
+.gt3d-atlas button:disabled { opacity: .46; cursor: default; }
+.gt3d-atlas img { object-fit: contain; width: 28px; height: 28px; flex: none; image-rendering: pixelated; }
+.ca-index input, .ca-filters button, .ca-row > b { flex: 1; }
+.ca-index select { max-width: 40%; }
+.ca-index option { background: Canvas; color: CanvasText; }
+.ca-pages { font-size: 12px; margin-bottom: 9px; }
+.ca-pages > span { margin-right: auto; opacity: .8; }
+.ca-pages button { padding: 4px 9px; }
+.ca-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; }
+.ca-grid button { position: relative; padding: 6px 2px; font-size: 11px; text-align: center; }
+.ca-grid button > span:last-of-type { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: 4px; }
+.ca-grid small { position: absolute; right: 3px; top: 2px; font-size: 10px; padding: 1px 3px; color: white; background: #101821de; border-radius: 3px; }
+.ca-list { min-height: 0; overflow-y: auto; flex: 1; scrollbar-width: thin; }
+.ca-tip, .ca-empty { text-align: center; font-size: 12px; opacity: .8; }
+.ca-empty { padding: 32px 4px; line-height: 2.4; }
+.ca-heading { margin-bottom: 12px; }
+.ca-heading b { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+.ca-card { padding: 10px 14px 14px; margin-top: 12px; border: 1px solid var(--ca-edge); border-radius: 6px; background: var(--ca-well); display: grid; gap: 10px; grid-template-columns: minmax(0,1fr); }
+.ca-flow { display: grid; grid-template-columns: minmax(0, 1.75fr) 22px minmax(0, 1fr); gap: 8px; align-items: center; }
+.ca-flow strong { color: var(--ca-accent); font-size: 19px; }
+.ca-flow > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,128px),1fr)); gap: 5px; }
+.gt3d-atlas .ca-slot { display: flex; gap: 6px; align-items: center; text-align: left; overflow-wrap: anywhere; padding: 7px; }
+.ca-slot small { display: block; font-size: 11px; margin-top: 3px; font-weight: 600; }
+.ca-flow > div:last-child small, .ca-controls > span { color: var(--ca-accent); }
+.gt3d-chk .ca-lack { color: var(--ca-low); }
+.ca-controls, .ca-actions { flex-wrap: wrap; }
+.ca-controls input { width: 66px; }
+.ca-controls > span { margin-left: auto; font-size: 12px; }
+.ca-actions { border-top: 1px solid var(--ca-edge); padding-top: 10px; justify-content: flex-end; }
+.ca-actions button:first-child { margin-right: auto; }
+@media (max-width: 820px) {
+  .gt3d-chk.open { z-index: 100005 !important; }
+  .gt3d-chk-head { padding: 8px; gap: 4px; }
+  .gt3d-chk-head .gt3d-btn { padding: 7px; }
+  .gt3d-plan-bar { flex-wrap: wrap; }
+  .gt3d-atlas { grid-template-columns: 40% minmax(0,1fr); }
+  .ca-index, .ca-detail, .ca-card { padding: 8px; }
+  .ca-filters button { padding-inline: 2px; }
+  .ca-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .ca-tip { display: none; }
+}
+@media (max-width: 650px) {
+  .gt3d-atlas { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); }
+  .ca-index { border-right: none; border-bottom: 1px solid var(--ca-edge); gap: 6px; max-height: 39dvh; }
+  .ca-index .ca-list { flex: auto; }
+  .ca-list .ca-pages { position: absolute; right: 10px; margin-top: -35px; }
+  .ca-list .ca-pages span { display: none; }
+  .ca-filters { margin-right: 115px; gap: 3px; }
+  .ca-filters button { font-size: 11px; flex: auto; }
+  .ca-grid { grid-template-columns: repeat(5,minmax(0,1fr)); max-height: 128px; }
+  .ca-controls > span { flex-basis: 100%; }
+  .ca-flow { grid-template-columns: minmax(0,1.3fr) 18px minmax(0,1fr); gap: 4px; }
+  .ca-heading b { font-size: 14px; }
+  .gt3d-chk-mat-grid { grid-template-columns: 1fr; }
+  .gt3d-chk-target { flex-wrap: wrap; }
+  .gt3d-chk-target .nm { min-width: 65px; }
+  .gt3d-chk-head:has(.gt3d-feedback:not(:empty)) { flex-wrap: wrap; }
+  .gt3d-feedback:not(:empty) { order: 2; flex-basis: 100%; }
+  #gt3d-chk-mini { margin-left: auto; }
 }
 `;
   const MIN_ZOOM = 0.2;
@@ -9041,6 +9388,8 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       this.mountDOM();
       this.checklist = new CraftingChecklistUI(bridge, {
         is3DOpen: () => this.open,
+        dim: () => this.currentDim,
+        visiting: () => !!this.getMpAdapter()?.getVisitingBanner?.(),
         highlightItemIn3D: (itemId) => {
           const name = this.itemLabel(itemId);
           this.bridge.ui.inventoryQuery = name;
@@ -9248,8 +9597,8 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       chkFab.className = "gt3d-fab";
       chkFab.id = "gt3d-chk-fab";
       chkFab.type = "button";
-      chkFab.title = "打开/关闭全局 AE2 风格手工合成清单（2D / 3D 全程可用，快捷键 Shift+C）";
-      chkFab.innerHTML = "<b>✓</b> 合成清单";
+      chkFab.title = "打开/关闭合成面板（2D / 3D 全程可用，快捷键 Shift+C）";
+      chkFab.textContent = "合成";
       const fab = document.createElement("button");
       fab.className = "gt3d-fab";
       fab.id = "gt3d-fab";
@@ -9289,7 +9638,6 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
           }
         };
         fab.textContent = "3D 视图";
-        chkFab.textContent = "合成清单";
         dock.append(fab, chkFab);
         placeDock();
         if (app) new MutationObserver(placeDock).observe(app, { childList: true });
@@ -9309,7 +9657,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
         </div>
         <div class="gt3d-spacer"></div>
         <button type="button" class="gt3d-btn" id="gt3d-btn-build" title="摆放设备或建造多方块">建造 <kbd>G</kbd></button>
-        <button class="gt3d-btn" id="gt3d-btn-chk" title="打开/关闭全局 AE2 风格合成清单（快捷键 Shift+C）">合成清单</button>
+        <button class="gt3d-btn" id="gt3d-btn-chk" title="打开/关闭合成面板（快捷键 Shift+C）">合成</button>
         <button class="gt3d-btn" id="gt3d-btn-bag" title="打开/关闭随身背包抽屉（可拖到 3D 机器/箱子投放）">背包 <kbd>B</kbd></button>
         <button class="gt3d-btn" id="gt3d-btn-diag" title="打开工厂诊断面板（异常告警、高扇出枢纽、3D 管网状态）">诊断<span class="gt3d-diag-badge" id="gt3d-diag-badge"></span></button>
         <button class="gt3d-btn" id="gt3d-btn-theme" title="切换界面风格（经典 / AE / 终末地，实时同步原版设置与存档）">风格：经典</button>
@@ -9652,6 +10000,19 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
         this.needsRebuild = true;
       });
       window.addEventListener("keydown", (e) => {
+        if (!this.checklist.open || !this.pointerPos || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+        const key = e.key.toLowerCase();
+        if (key !== "r" && key !== "u") return;
+        if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLElement && e.target.isContentEditable) return;
+        const { x, y } = this.pointerPos;
+        const item = document.elementFromPoint(x, y)?.closest("#gt3d-checklist [data-gt3d-item]");
+        const id = item?.dataset.gt3dItem;
+        if (!id) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        this.checklist.lookup(id, key === "u");
+      }, { capture: true });
+      window.addEventListener("keydown", (e) => {
         if (e.key === "F9") {
           e.preventDefault();
           void this.toggle();
@@ -9662,20 +10023,6 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
             e.preventDefault();
             this.checklist.toggle();
             return;
-          }
-        }
-        if (!this.open && this.checklist.open && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.key === "r" || e.key === "R" || e.key === "u" || e.key === "U")) {
-          if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement)) {
-            const under = this.pointerPos ? document.elementFromPoint(this.pointerPos.x, this.pointerPos.y) : null;
-            if (under?.closest("#gt3d-checklist")) {
-              const id = this.resolveItemAtPointer();
-              if (id && this.bridge.selectCatalogItem) {
-                e.preventDefault();
-                e.stopImmediatePropagation();
-                this.bridge.selectCatalogItem(id, e.key === "r" || e.key === "R" ? "makes" : "uses");
-                return;
-              }
-            }
           }
         }
         if (!this.open && e.key === "Escape" && this.checklist.open) {
@@ -10943,7 +11290,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       this.selectedId = hit.id;
       this.refreshInspector(true);
       this.needsRebuild = true;
-      if (nm?.gtType === "bench") this.workshop.openBench(hit.id);
+      if (nm?.gtType === "bench") this.openBench(hit.id);
       else this.openNodeModal(hit.id);
     }
     /** 切换到指定维度（可选聚焦目标节点，自动退出他人花园参观态） */
@@ -11131,6 +11478,20 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
         const size = this.scene.meta.get(n.id)?.spec;
         return x < n.x + (size?.w ?? 1) && x + w > n.x && y < n.y + (size?.d ?? 1) && y + d > n.y;
       });
+    }
+    openBench(id) {
+      const mp = this.getMpAdapter();
+      const bench = this.bridge.Game.node(id);
+      if (mp?.getVisitingBanner?.() || mp?.isRemoteNode(id) || !bench?.deployed || bench.type !== "bench" || bench.dim !== this.currentDim) {
+        this.toast("仅可操作当前维度的己方设备", "err");
+        return;
+      }
+      this.workshop.close();
+      if (window.innerWidth <= 820) {
+        this.setMobileSheetOpen(false);
+        this.toggleBag(false);
+      }
+      this.checklist.openBench(id);
     }
     afterWorkshopAction(id, focus = true) {
       if (id) {
@@ -11880,7 +12241,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       });
       q("pack")?.addEventListener("click", () => this.packNode(id));
       q("dismantle")?.addEventListener("click", () => this.confirmRemoval(id));
-      q("bench")?.addEventListener("click", () => this.workshop.openBench(id));
+      q("bench")?.addEventListener("click", () => this.openBench(id));
       q("recipe")?.addEventListener("click", () => {
         this.openNativeDialog(() => {
           if (this.bridge.factoryRecipePicker) this.bridge.factoryRecipePicker(id, false, false);
@@ -13033,7 +13394,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
         });
         this.inspectorEl.querySelector("#gt3d-act-pack")?.addEventListener("click", () => this.packNode(m.id));
         this.inspectorEl.querySelector("#gt3d-act-dismantle")?.addEventListener("click", () => this.confirmRemoval(m.id));
-        this.inspectorEl.querySelector("#gt3d-act-bench")?.addEventListener("click", () => this.workshop.openBench(m.id));
+        this.inspectorEl.querySelector("#gt3d-act-bench")?.addEventListener("click", () => this.openBench(m.id));
         this.inspectorEl.querySelector("#gt3d-act-modal")?.addEventListener("click", () => {
           this.openNodeModal(m.id);
         });

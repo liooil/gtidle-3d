@@ -5,9 +5,17 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.12.3';
+export const PLUGIN_VERSION = '0.13.0';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.13.0',
+    date: '2026-12-19',
+    highlights: [
+      '合成中心统一配方图鉴、合成清单与 3D 工作台；按 Shift+C 打开，双击工作台直达手工配方。',
+      '按物品搜索、查看用途、收藏和批量合成。缺料时可带着配方与数量加入清单，点击原料回查配方，支持手机布局。',
+    ],
+  },
   {
     version: '0.12.3',
     date: '2026-12-19',

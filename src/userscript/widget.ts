@@ -248,6 +248,8 @@ export class GtIdle3DWidget {
     this.mountDOM();
     this.checklist = new CraftingChecklistUI(bridge, {
       is3DOpen: () => this.open,
+      dim: () => this.currentDim,
+      visiting: () => !!this.getMpAdapter()?.getVisitingBanner?.(),
       highlightItemIn3D: (itemId: string) => {
         const name = this.itemLabel(itemId);
         this.bridge.ui.inventoryQuery = name;
@@ -326,8 +328,8 @@ export class GtIdle3DWidget {
     chkFab.className = 'gt3d-fab';
     chkFab.id = 'gt3d-chk-fab';
     chkFab.type = 'button';
-    chkFab.title = '打开/关闭全局 AE2 风格手工合成清单（2D / 3D 全程可用，快捷键 Shift+C）';
-    chkFab.innerHTML = '<b>✓</b> 合成清单';
+    chkFab.title = '打开/关闭合成面板（2D / 3D 全程可用，快捷键 Shift+C）';
+    chkFab.textContent = '合成';
 
     const fab = document.createElement('button');
     fab.className = 'gt3d-fab';
@@ -371,7 +373,6 @@ export class GtIdle3DWidget {
         }
       };
       fab.textContent = '3D 视图';
-      chkFab.textContent = '合成清单';
       dock.append(fab, chkFab);
       placeDock();
       // GTIdle 整页渲染只替换 #app 的直接子节点，不监听高频生产状态更新。
@@ -394,7 +395,7 @@ export class GtIdle3DWidget {
         </div>
         <div class="gt3d-spacer"></div>
         <button type="button" class="gt3d-btn" id="gt3d-btn-build" title="摆放设备或建造多方块">建造 <kbd>G</kbd></button>
-        <button class="gt3d-btn" id="gt3d-btn-chk" title="打开/关闭全局 AE2 风格合成清单（快捷键 Shift+C）">合成清单</button>
+        <button class="gt3d-btn" id="gt3d-btn-chk" title="打开/关闭合成面板（快捷键 Shift+C）">合成</button>
         <button class="gt3d-btn" id="gt3d-btn-bag" title="打开/关闭随身背包抽屉（可拖到 3D 机器/箱子投放）">背包 <kbd>B</kbd></button>
         <button class="gt3d-btn" id="gt3d-btn-diag" title="打开工厂诊断面板（异常告警、高扇出枢纽、3D 管网状态）">诊断<span class="gt3d-diag-badge" id="gt3d-diag-badge"></span></button>
         <button class="gt3d-btn" id="gt3d-btn-theme" title="切换界面风格（经典 / AE / 终末地，实时同步原版设置与存档）">风格：经典</button>
@@ -719,6 +720,22 @@ export class GtIdle3DWidget {
       this.needsRebuild = true;
     });
 
+    // 只在合成面板的物品上抢先处理 R/U，避免原版查找切走当前视图。
+    window.addEventListener('keydown', e => {
+      if (!this.checklist.open || !this.pointerPos || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+      const key = e.key.toLowerCase();
+      if (key !== 'r' && key !== 'u') return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement ||
+          (e.target instanceof HTMLElement && e.target.isContentEditable)) return;
+      const { x, y } = this.pointerPos;
+      const item = document.elementFromPoint(x, y)?.closest<HTMLElement>('#gt3d-checklist [data-gt3d-item]');
+      const id = item?.dataset.gt3dItem;
+      if (!id) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      this.checklist.lookup(id, key === 'u');
+    }, { capture: true });
+
     window.addEventListener('keydown', e => {
       if (e.key === 'F9') {
         e.preventDefault();
@@ -730,21 +747,6 @@ export class GtIdle3DWidget {
           e.preventDefault();
           this.checklist.toggle();
           return;
-        }
-      }
-      // 2D 视图下悬停全局合成清单内的任意物品/流体/机器时，同样支持 NEI R/U 查配方（覆盖所有原版标签页，不仅限 craft/inventory/factory）
-      if (!this.open && this.checklist.open && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.key === 'r' || e.key === 'R' || e.key === 'u' || e.key === 'U')) {
-        if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement)) {
-          const under = this.pointerPos ? (document.elementFromPoint(this.pointerPos.x, this.pointerPos.y) as HTMLElement | null) : null;
-          if (under?.closest('#gt3d-checklist')) {
-            const id = this.resolveItemAtPointer();
-            if (id && this.bridge.selectCatalogItem) {
-              e.preventDefault();
-              e.stopImmediatePropagation();
-              this.bridge.selectCatalogItem(id, (e.key === 'r' || e.key === 'R') ? 'makes' : 'uses');
-              return;
-            }
-          }
         }
       }
       if (!this.open && e.key === 'Escape' && this.checklist.open) {
@@ -2104,7 +2106,7 @@ export class GtIdle3DWidget {
     this.selectedId = hit.id;
     this.refreshInspector(true);
     this.needsRebuild = true;
-    if (nm?.gtType === 'bench') this.workshop.openBench(hit.id);
+    if (nm?.gtType === 'bench') this.openBench(hit.id);
     else this.openNodeModal(hit.id);
   }
 
@@ -2311,6 +2313,18 @@ export class GtIdle3DWidget {
       const size = this.scene!.meta.get(n.id)?.spec;
       return x < n.x + (size?.w ?? 1) && x + w > n.x && y < n.y + (size?.d ?? 1) && y + d > n.y;
     });
+  }
+
+  private openBench(id: string): void {
+    const mp = this.getMpAdapter();
+    const bench = this.bridge.Game.node(id);
+    if (mp?.getVisitingBanner?.() || mp?.isRemoteNode(id) || !bench?.deployed || bench.type !== 'bench' || bench.dim !== this.currentDim) {
+      this.toast('仅可操作当前维度的己方设备', 'err');
+      return;
+    }
+    this.workshop.close();
+    if (window.innerWidth <= 820) { this.setMobileSheetOpen(false); this.toggleBag(false); }
+    this.checklist.openBench(id);
   }
 
   private afterWorkshopAction(id?: string, focus = true): void {
@@ -3089,7 +3103,7 @@ export class GtIdle3DWidget {
     });
     q('pack')?.addEventListener('click', () => this.packNode(id));
     q('dismantle')?.addEventListener('click', () => this.confirmRemoval(id));
-    q('bench')?.addEventListener('click', () => this.workshop.openBench(id));
+    q('bench')?.addEventListener('click', () => this.openBench(id));
     q('recipe')?.addEventListener('click', () => {
       this.openNativeDialog(() => {
         if (this.bridge.factoryRecipePicker) this.bridge.factoryRecipePicker(id, false, false);
@@ -4243,7 +4257,7 @@ export class GtIdle3DWidget {
       });
       this.inspectorEl.querySelector('#gt3d-act-pack')?.addEventListener('click', () => this.packNode(m.id));
       this.inspectorEl.querySelector('#gt3d-act-dismantle')?.addEventListener('click', () => this.confirmRemoval(m.id));
-      this.inspectorEl.querySelector('#gt3d-act-bench')?.addEventListener('click', () => this.workshop.openBench(m.id));
+      this.inspectorEl.querySelector('#gt3d-act-bench')?.addEventListener('click', () => this.openBench(m.id));
       this.inspectorEl.querySelector('#gt3d-act-modal')?.addEventListener('click', () => {
         this.openNodeModal(m.id);
       });

@@ -1,4 +1,5 @@
-import { focusBoard2D, type GtIdleLiveBridge, type GtIdleRecipe } from './bridge';
+import { CraftAtlas } from './craft-atlas';
+import { focusBoard2D, liveCraftRecipe, type GtIdleLiveBridge, type GtIdleRecipe } from './bridge';
 import {
   findDeployedMachinesForRecipe,
   getBookmarkedRecipeIds,
@@ -24,6 +25,8 @@ interface PersistedChecklistStore {
 
 export interface ChecklistHostCallbacks {
   is3DOpen: () => boolean;
+  dim(): string;
+  visiting(): boolean;
   highlightItemIn3D: (itemId: string) => void;
   flyToNodeIn3D: (nodeId: string) => void;
   onStateMutated: () => void;
@@ -49,6 +52,10 @@ function esc(s: string): string {
 /** 全局可用的 AE2 风格手工合成 Checklist 悬浮窗（2D 原版页与 3D 视图全程共享、实时同步库存） */
 export class CraftingChecklistUI {
   private store: PersistedChecklistStore;
+  private atlas: CraftAtlas;
+  private view: 'atlas' | 'plan' = 'atlas';
+  private bench = '';
+  private feedbackTimer = 0;
   private rootEl: HTMLElement;
   private bodyEl: HTMLElement;
   private planSelectEl: HTMLSelectElement;
@@ -89,6 +96,12 @@ export class CraftingChecklistUI {
     this.addDropEl = this.rootEl.querySelector('#gt3d-chk-drop')!;
     this.pickerOverlayEl = this.rootEl.querySelector('#gt3d-chk-picker')!;
 
+    this.atlas = new CraftAtlas(this.rootEl.querySelector('.gt3d-atlas')!, bridge, {
+      dim: () => this.currentDim(),
+      add: (id, n, recipe) => this.addTarget(id, n, recipe),
+      make: (rid, n) => this.executeCraftStep(rid, n),
+      machine: (rid, action, n) => this.openMachineChooser(rid, action, n),
+    });
     this.bindEvents();
     this.syncPlanSelector();
     this.install2DRecipeButtons();
@@ -98,15 +111,21 @@ export class CraftingChecklistUI {
   private buildShellHtml(): string {
     return `
       <div class="gt3d-chk-head" id="gt3d-chk-head">
-        <strong>合成清单</strong>
+        <strong>合成中心</strong>
+        <button class="gt3d-btn gt3d-chk-hide-mini" data-view="atlas">配方</button>
+        <button class="gt3d-btn" data-view="plan">清单 <span id="gt3d-target-count"></span></button>
+        <span class="gt3d-feedback" role="status"></span>
+        <button type="button" class="gt3d-btn" id="gt3d-chk-mini" title="切换迷你悬浮清单模式">迷你</button>
+        <button type="button" class="gt3d-btn" id="gt3d-chk-close">×</button>
+      </div>
+      <div class="gt3d-atlas"></div>
+      <div class="gt3d-plan-bar gt3d-chk-hide-mini">
         <select class="gt3d-chk-sel" id="gt3d-chk-plan-sel" title="切换合成计划"></select>
         <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-new" title="新建一份合成计划">+</button>
         <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-ren" title="重命名当前计划">改名</button>
         <button type="button" class="gt3d-btn danger gt3d-chk-hide-mini" id="gt3d-chk-del" title="删除当前计划">删</button>
         <span style="flex:1"></span>
         <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-deduct" title="开关是否扣除当前维度已有库存（关闭可查看完整总原料表）">扣库存</button>
-        <button type="button" class="gt3d-btn" id="gt3d-chk-mini" title="切换迷你悬浮清单模式">迷你</button>
-        <button type="button" class="gt3d-btn" id="gt3d-chk-close">×</button>
       </div>
       <div class="gt3d-chk-add" id="gt3d-chk-add">
         <div class="gt3d-chk-search-box">
@@ -151,7 +170,7 @@ export class CraftingChecklistUI {
   }
 
   private currentDim(): string {
-    return this.bridge.ui?.dim || 'overworld';
+    return this.host.is3DOpen() ? this.host.dim() : this.bridge.ui?.dim || 'overworld';
   }
 
   private itemLabel(id: string): string {
@@ -162,17 +181,65 @@ export class CraftingChecklistUI {
     return this.bridge.itemImage ? this.bridge.itemImage(id) : '';
   }
 
+  openBench(id: string): void {
+    this.bench = id;
+    this.setView('atlas');
+    this.atlas.openBench();
+    this.toggle(true);
+  }
+
+  lookup(itemId: string, uses: boolean): void {
+    this.setView('atlas');
+    this.refresh(true);
+    this.atlas.lookup(itemId, uses);
+  }
+
+  private setView(view: 'atlas' | 'plan', mini = false): void {
+    this.view = view;
+    this.mini = mini;
+    this.rootEl.classList.toggle('mini', mini);
+    this.miniBtnEl.textContent = mini ? '展开' : '迷你';
+    this.rootEl.dataset.view = view;
+    this.rootEl.querySelectorAll<HTMLElement>('button[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+    this.pickerOverlayEl.classList.remove('open');
+    this.addDropEl.classList.remove('open');
+    if (this.rootEl.style.left) {
+      this.rootEl.style.left = `${Math.max(0, Math.min(this.rootEl.offsetLeft, innerWidth - this.rootEl.offsetWidth))}px`;
+      this.rootEl.style.top = `${Math.max(0, Math.min(this.rootEl.offsetTop, innerHeight - this.rootEl.offsetHeight))}px`;
+    }
+  }
+
+  private validBench(): boolean {
+    if (!this.bench) return true;
+    const node = this.bridge.Game.node(this.bench);
+    if (this.host.is3DOpen() && !this.host.visiting() && node?.deployed && node.type === 'bench' && node.dim === this.currentDim()) return true;
+    this.toggle(false);
+    return false;
+  }
+
+  private feedback(message: string, ok: boolean): void {
+    const el = this.rootEl.querySelector<HTMLElement>('.gt3d-feedback')!;
+    el.textContent = el.title = message;
+    el.classList.toggle('ca-lack', !ok);
+    window.clearTimeout(this.feedbackTimer);
+    this.feedbackTimer = window.setTimeout(() => { el.textContent = el.title = ''; }, 3500);
+    this.host.notify(message, ok ? 'ok' : 'err');
+  }
+
   toggle(force?: boolean): void {
     this.open = force !== undefined ? force : !this.open;
     this.rootEl.classList.toggle('open', this.open);
     if (this.open) {
+      this.setView(this.view, this.mini);
       this.refresh(true);
+      if (!this.open) return;
       if (!this.refreshTimer) {
         this.refreshTimer = window.setInterval(() => {
           if (this.open) this.refresh(false);
         }, 500);
       }
     } else {
+      this.bench = '';
       this.pickerOverlayEl.classList.remove('open');
       this.addDropEl.classList.remove('open');
       if (this.refreshTimer) {
@@ -201,9 +268,10 @@ export class CraftingChecklistUI {
     // 若目标曾被标记为底层停展，移除停展以便展开工序
     plan.stopItems = plan.stopItems.filter(x => x !== normId);
     this.saveStore();
+    this.setView('plan');
     if (!this.open) this.toggle(true);
     else this.refresh(true);
-    this.host.notify(`已加入合成清单：${this.itemLabel(normId)} × ${count}`, 'ok');
+    this.feedback(`已加入合成清单：${this.itemLabel(normId)} × ${count}`, true);
   }
 
   private bindEvents(): void {
@@ -221,21 +289,18 @@ export class CraftingChecklistUI {
     });
     window.addEventListener('pointermove', e => {
       if (!this.drag) return;
-      const nx = Math.max(6, Math.min(window.innerWidth - 120, this.drag.left + e.clientX - this.drag.startX));
-      const ny = Math.max(6, Math.min(window.innerHeight - 60, this.drag.top + e.clientY - this.drag.startY));
+      const nx = Math.max(6, Math.min(window.innerWidth - this.rootEl.offsetWidth - 6, this.drag.left + e.clientX - this.drag.startX));
+      const ny = Math.max(6, Math.min(window.innerHeight - this.rootEl.offsetHeight - 6, this.drag.top + e.clientY - this.drag.startY));
       this.rootEl.style.left = `${nx}px`;
       this.rootEl.style.top = `${ny}px`;
     });
     window.addEventListener('pointerup', () => { this.drag = null; });
 
     this.rootEl.querySelector('#gt3d-chk-close')!.addEventListener('click', () => this.toggle(false));
-    this.miniBtnEl.addEventListener('click', () => {
-      this.mini = !this.mini;
-      this.rootEl.classList.toggle('mini', this.mini);
-      this.miniBtnEl.classList.toggle('active', this.mini);
-      this.miniBtnEl.textContent = this.mini ? '展开' : '迷你';
-      this.refresh(true);
+    head.querySelectorAll<HTMLButtonElement>('button[data-view]').forEach(button => {
+      button.onclick = () => { this.setView(button.dataset.view === 'plan' ? 'plan' : 'atlas'); this.refresh(true); };
     });
+    this.miniBtnEl.onclick = () => { this.setView('plan', !this.mini); this.refresh(true); };
     this.deductBtnEl.addEventListener('click', () => {
       this.activePlan.deductStock = !this.activePlan.deductStock;
       this.saveStore();
@@ -417,10 +482,13 @@ export class CraftingChecklistUI {
 
   refresh(force: boolean): void {
     const plan = this.activePlan;
+    if (!this.validBench()) return;
+    this.rootEl.querySelector('#gt3d-target-count')!.textContent = String(plan.targets.length);
+    if (this.view === 'atlas') { this.atlas.refresh(force); return; }
     const dim = this.currentDim();
     this.deductBtnEl.classList.toggle('active', plan.deductStock);
     this.deductBtnEl.textContent = plan.deductStock ? '扣库存：开' : '扣库存：关';
-    this.syncPlanSelector();
+    if (force) this.syncPlanSelector();
 
     const solved = solveCraftingChecklist(this.bridge, plan, dim);
     this.lastSolved = solved;
@@ -431,13 +499,13 @@ export class CraftingChecklistUI {
       solved.materials.map(m => [m.itemId, m.needed, m.owned, m.missing, m.stopped]),
       solved.steps.map(s => [s.recipeId, s.batches, s.status, s.craftableBatches, s.ownedOutput, s.deployedMachineIds.length]),
     ]);
-    if (!force && (sig === this.lastRenderSig || this.bodyEl.matches(':active'))) return;
+    if (!force && (sig === this.lastRenderSig || this.bodyEl.matches(':active') || this.bodyEl.querySelector('input[type=number]:focus'))) return;
     this.lastRenderSig = sig;
 
     if (plan.targets.length === 0) {
       this.bodyEl.innerHTML = `<div class="gt3d-chk-empty">
-        <p>清单为空。</p>
-        <p class="gt3d-hint">在上方搜物品添加目标，或直接去原版「制造-配方」页点击任意配方右上角 <b>+ 清单</b>。</p>
+        <p>还没有合成目标</p>
+        <button class="gt3d-btn active" data-browse>从配方选择目标 →</button>
         <p class="gt3d-hint">默认优先按你的 <b>原版收藏配方（${getBookmarkedRecipeIds(this.bridge).length} 条）</b> 自动展开整棵合成树。</p>
       </div>`;
       return;
@@ -452,7 +520,7 @@ export class CraftingChecklistUI {
       const unit = this.bridge.ITEMS[t.itemId]?.fluid ? ' mB' : '';
       return `<div class="gt3d-chk-target ${t.done ? 'done' : ''}" data-gt3d-item="${esc(t.itemId)}" data-recipe-item="${esc(t.itemId)}">
         ${this.itemIcon(t.itemId)}
-        <span class="nm" title="${esc(this.itemLabel(t.itemId))}">${esc(this.itemLabel(t.itemId))}</span>
+        <button class="nm ca-link" data-lookup="${esc(t.itemId)}" title="${esc(this.itemLabel(t.itemId))}">${esc(this.itemLabel(t.itemId))}</button>
         <span class="own">已有 ${formatCount(t.owned)}${unit}</span>
         <input type="number" class="gt3d-num-input" data-tqty="${esc(t.itemId)}" min="1" max="999999" value="${t.targetQty}" style="width:58px" />
         ${t.recipeId ? `<button type="button" class="gt3d-btn" data-pick-rec="${esc(t.itemId)}" title="切换该目标所用配方" style="padding:1px 6px;font-size:10.5px">换配方</button>` : ''}
@@ -478,11 +546,16 @@ export class CraftingChecklistUI {
       : '';
 
     const readyCount = solved.counts.readyManualSteps;
+    const finished = solved.targets.filter(t => t.done).length;
     this.bodyEl.innerHTML = `
+      <div class="ca-progress">
+        <div class="ca-row"><b>已达成 ${finished} / ${solved.targets.length} 个目标</b><span>${plan.deductStock ? `缺 ${missMats.length} 种原料 · ${readyCount} 步可合成` : '理论用量 · 仅可逐步合成'}</span></div>
+        <progress max="${solved.targets.length}" value="${finished}"></progress>
+      </div>
       <div class="gt3d-chk-sec">
         <div class="gt3d-chk-sec-h">
           <span>目标（${solved.targets.length}）</span>
-          <span class="gt3d-chk-stat">缺料 <b>${solved.counts.missingMaterials}</b> · 工序 ${solved.counts.doneSteps}/${solved.counts.totalSteps}</span>
+          <span class="gt3d-hint">持有 / 目标数量</span>
         </div>
         <div class="gt3d-chk-targets">${targetsHtml}</div>
       </div>
@@ -491,14 +564,14 @@ export class CraftingChecklistUI {
           <span>原料总览（缺 ${missMats.length} · 已齐 ${okMats.length}）</span>
           ${missMats.length > 0 && okMats.length > 0
             ? `<button type="button" class="gt3d-mini-btn" data-toggle-ok-mats="1">${this.showOkMats ? '收起已备齐' : `展开已备齐 (${okMats.length})`}</button>`
-            : '<span class="gt3d-hint" style="margin:0;font-size:10.5px">点原料找箱子 · 点展开拆解</span>'}
+            : '<span class="gt3d-hint" style="margin:0;font-size:10.5px">点原料查配方 · 展开拆解</span>'}
         </div>
         ${matsHtml}
       </div>
       <div class="gt3d-chk-sec">
         <div class="gt3d-chk-sec-h">
-          <span>自底向上工序 Checklist（${solved.steps.length}）</span>
-          ${readyCount > 0 ? `<button type="button" class="gt3d-btn active" data-craft-all-ready="1" style="padding:2px 8px;font-size:11px">一键手搓就绪步骤 (${readyCount})</button>` : ''}
+          <span>合成顺序（${solved.steps.length}）</span>
+          ${plan.deductStock && readyCount > 0 ? `<button type="button" class="gt3d-btn active" data-craft-all-ready="1" style="padding:2px 8px;font-size:11px">合成就绪步骤 (${readyCount})</button>` : ''}
         </div>
         <div class="gt3d-chk-steps">${stepsHtml}</div>
       </div>
@@ -513,7 +586,7 @@ export class CraftingChecklistUI {
       <div class="gt3d-chk-mini-bar">
         <span>缺料 <b>${solved.counts.missingMaterials}</b></span>
         <span>工序 <b>${solved.counts.doneSteps}/${solved.counts.totalSteps}</b></span>
-        ${solved.counts.readyManualSteps > 0 ? `<button type="button" class="gt3d-btn active" data-craft-all-ready="1" style="margin-left:auto;padding:1px 7px;font-size:11px">手搓就绪 (${solved.counts.readyManualSteps})</button>` : ''}
+        ${this.activePlan.deductStock && solved.counts.readyManualSteps > 0 ? `<button type="button" class="gt3d-btn active" data-craft-all-ready="1" style="margin-left:auto;padding:1px 7px;font-size:11px">合成就绪 (${solved.counts.readyManualSteps})</button>` : ''}
       </div>
       ${missing.length ? `<div class="gt3d-chk-sec"><div class="gt3d-chk-sec-h"><span>当前缺料</span></div>
         <div class="gt3d-chk-mat-grid compact">${missing.map(m => this.renderMaterialChip(m)).join('')}</div></div>` : ''}
@@ -532,7 +605,7 @@ export class CraftingChecklistUI {
     const hasBox = m.stockNodeIds.length > 0;
     const machTag = m.machineOwned > 0 ? ` <span class="gt3d-mach-tag" title="其中 ${formatCount(m.machineOwned)}${unit} 位于本维度机器内部缓存">含机缓</span>` : '';
     return `<div class="gt3d-chk-mat ${stateCls}" data-gt3d-item="${esc(m.itemId)}" data-recipe-item="${esc(m.itemId)}">
-      <div class="gt3d-chk-mat-top" data-find-item="${esc(m.itemId)}" title="${esc(label)}${m.machineOwned > 0 ? `（含机器缓存 ${formatCount(m.machineOwned)}${unit}）` : ''}${hasBox ? ` · 点击高亮本维度 ${m.stockNodeIds.length} 处库存位置` : ''}">
+      <div class="gt3d-chk-mat-top" data-lookup="${esc(m.itemId)}" title="${esc(label)}${m.machineOwned > 0 ? `（含机器缓存 ${formatCount(m.machineOwned)}${unit}）` : ''}${hasBox ? ` · 本维度 ${m.stockNodeIds.length} 处库存位置` : ''}">
         ${this.itemIcon(m.itemId)}
         <div class="gt3d-chk-mat-info">
           <div class="nm">${esc(label)}</div>
@@ -545,7 +618,7 @@ export class CraftingChecklistUI {
       </div>
       <div class="gt3d-chk-mat-acts">
         ${hasBox ? `<button type="button" class="gt3d-mini-btn" data-find-item="${esc(m.itemId)}" title="在地图中高亮本维度 ${m.stockNodeIds.length} 处含该原料的箱子">找(${m.stockNodeIds.length})</button>` : ''}
-        ${!m.isTool && m.expandable ? `<button type="button" class="gt3d-mini-btn" data-pick-rec="${esc(m.itemId)}" title="${m.stopped ? '取消停展并选择配方继续拆解' : '选择配方展开该原料的下游工序'}">${m.stopped ? '重展' : `展(${m.recipeCount})`}</button>` : ''}
+        ${!m.isTool && m.expandable ? `<button type="button" class="gt3d-mini-btn" data-pick-rec="${esc(m.itemId)}" title="${m.stopped ? '取消停展并选择配方继续拆解' : '选择配方展开该原料的下游工序'}">${m.stopped ? '重展' : `展开(${m.recipeCount})`}</button>` : ''}
       </div>
     </div>`;
   }
@@ -555,7 +628,7 @@ export class CraftingChecklistUI {
     const statusBadge = s.status === 'done'
       ? '<span class="gt3d-step-st done">✓ 已完成</span>'
       : s.status === 'ready'
-        ? `<span class="gt3d-step-st ready">可手搓 (${s.craftableBatches}/${s.batches}批)</span>`
+        ? `<span class="gt3d-step-st ready">可合成 (${s.craftableBatches}/${s.batches}批)</span>`
         : s.status === 'machine'
           ? '<span class="gt3d-step-st mach">机器加工</span>'
           : '<span class="gt3d-step-st wait">缺前置料</span>';
@@ -580,7 +653,7 @@ export class CraftingChecklistUI {
       </div>
       <div class="gt3d-chk-step-acts">
         ${s.isManual && s.canCraftNow
-          ? `<button type="button" class="gt3d-mini-btn primary" data-craft-step="${esc(s.recipeId)}" data-craft-n="${s.craftableBatches}">手搓 ×${s.craftableBatches}批</button>`
+          ? `<button type="button" class="gt3d-mini-btn primary" data-craft-step="${esc(s.recipeId)}" data-craft-n="${s.craftableBatches}">合成 ×${s.craftableBatches}批</button>`
           : ''}
         ${!s.isManual && s.deployedMachineIds.length > 0
           ? `<button type="button" class="gt3d-mini-btn primary" data-loc-step="${esc(s.recipeId)}" title="定位到本维度可运行此配方的机器（共 ${s.deployedMachineIds.length} 台；多台时展开带流体详情的选择列表）">定位机器(${s.deployedMachineIds.length})</button>`
@@ -627,6 +700,9 @@ export class CraftingChecklistUI {
   }
 
   private handleBodyClick(e: Event): void {
+    const item = (e.target as HTMLElement).closest<HTMLElement>('[data-lookup]')?.dataset.lookup;
+    if (item) { this.lookup(item, false); return; }
+    if ((e.target as HTMLElement).closest('[data-browse]')) { this.setView('atlas'); this.refresh(true); return; }
     const el = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-trem],[data-pick-rec],[data-stop-item],[data-find-item],[data-craft-step],[data-craft-all-ready],[data-loc-step],[data-order-rec],[data-toggle-feed],[data-toggle-ok-mats]');
     if (!el) return;
 
@@ -690,6 +766,7 @@ export class CraftingChecklistUI {
   }
 
   private executeCraftStep(rid: string, batches: number): void {
+    if (!this.activePlan.deductStock || !this.validBench() || this.host.visiting()) return;
     const r = this.bridge.RECIPE_BY_ID?.[rid];
     if (!r || typeof this.bridge.Game.craft !== 'function') {
       this.host.notify('当前版本未暴露 Game.craft 接口', 'err');
@@ -697,23 +774,20 @@ export class CraftingChecklistUI {
     }
     const dim = this.currentDim();
     const max = typeof this.bridge.Game.craftMax === 'function' ? Math.max(0, this.bridge.Game.craftMax(rid, dim) || 0) : batches;
-    const runN = Math.min(batches, max, 999);
-    if (runN < 1) {
-      this.host.notify('原料或空间不足，无法执行此手搓步骤', 'err');
+    if (!isManualCraftRecipe(this.bridge, r) || batches < 1 || batches > Math.min(999, max)) {
+      this.feedback(this.bridge.Game.craftError?.(r, batches, dim) || '库存已变化，请重新选择批次', false);
+      this.refresh(true);
       return;
     }
-    try {
-      this.bridge.attempt(() => this.bridge.Game.craft!(rid, runN, dim));
-      this.host.onStateMutated();
-      this.refresh(true);
-      this.host.notify(`已手搓：${this.itemLabel(r.out)} × ${runN * (r.n || 1)}（${runN} 批）`, 'ok');
-    } catch (err) {
-      this.host.notify(err instanceof Error ? err.message : String(err), 'err');
-    }
+    const result = liveCraftRecipe(this.bridge, dim, rid, batches);
+    if (result.ok) this.host.onStateMutated();
+    this.refresh(true);
+    this.feedback(result.ok ? `已合成 ${this.itemLabel(r.out)} × ${batches * (recipeOutputsMap(r)[r.out] || r.n || 1)}` : result.msg || '合成失败', result.ok);
   }
 
   /** 按自底向上拓扑顺序循环执行所有当前原料已齐的手工步骤（最多 16 轮，防死循环） */
   private executeAllReadyManualSteps(): void {
+    if (!this.validBench() || this.host.visiting()) return;
     if (typeof this.bridge.Game.craft !== 'function') return;
     const dim = this.currentDim();
     let totalOps = 0;
@@ -722,16 +796,14 @@ export class CraftingChecklistUI {
       const next = solved.steps.find(s => s.isManual && s.canCraftNow && s.craftableBatches > 0 && s.status !== 'done');
       if (!next) break;
       const runN = Math.min(next.craftableBatches, 999);
-      try {
-        this.bridge.attempt(() => this.bridge.Game.craft!(next.recipeId, runN, dim));
-        totalOps++;
-      } catch {
-        break;
-      }
+      const result = liveCraftRecipe(this.bridge, dim, next.recipeId, runN);
+      if (!result.ok) { this.feedback(result.msg || '合成失败', false); this.refresh(true); return; }
+      totalOps++;
+      if (!this.activePlan.deductStock) break;
     }
     this.host.onStateMutated();
     this.refresh(true);
-    this.host.notify(totalOps > 0 ? `已连续完成 ${totalOps} 道就绪手工工序` : '当前没有可直接手搓的就绪步骤', totalOps > 0 ? 'ok' : 'info');
+    this.feedback(totalOps > 0 ? `已连续完成 ${totalOps} 道就绪手工工序` : '当前没有可直接合成的就绪步骤', totalOps > 0);
   }
 
   private openRecipePicker(itemId: string): void {
@@ -784,6 +856,7 @@ export class CraftingChecklistUI {
 
   /** 机器选择器（多台同类机器时，直观展示每台机器内的流体溶液、电路号、命名与运行状态，匹配所需流体的自动置顶标绿） */
   private openMachineChooser(recipeId: string, action: 'locate' | 'order', batches: number): void {
+    if (!this.validBench() || this.host.visiting()) return;
     const r = this.bridge.RECIPE_BY_ID?.[recipeId];
     if (!r) return;
     const dim = this.currentDim();
