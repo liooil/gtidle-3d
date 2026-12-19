@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.12.1
+// @version      0.12.2
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -2440,7 +2440,6 @@ void main() {
         const torchStick = [0.46, 0.3, 0.16];
         const flameOuter = [1, 0.58, 0.14];
         const flameCore = [1, 0.94, 0.54];
-        const torchGlow = [1, 0.8, 0.32];
         const addPost = (px, py, withTorch) => {
           const pw = 0.13;
           fb.prism(px - pw, py - pw, 0, px + pw, py + pw, 0.68, whiteUV2, woodPost);
@@ -2449,30 +2448,7 @@ void main() {
             fb.prism(px - sw, py - sw, 0.68, px + sw, py + sw, 0.98, whiteUV2, torchStick);
             fb.prism(px - 0.085, py - 0.085, 0.98, px + 0.085, py + 0.085, 1.15, whiteUV2, flameOuter);
             fb.prism(px - 0.05, py - 0.05, 1.12, px + 0.05, py + 0.05, 1.24, whiteUV2, flameCore);
-            fb.quad(
-              [px - 0.55, py - 0.55, 0.018],
-              [px + 0.55, py - 0.55, 0.018],
-              [px + 0.55, py + 0.55, 0.018],
-              [px - 0.55, py + 0.55, 0.018],
-              whiteUV2,
-              torchGlow,
-              0.35
-            );
           }
-        };
-        const addFloorTorch = (px, py) => {
-          fb.prism(px - 0.045, py - 0.045, 0.02, px + 0.045, py + 0.045, 0.34, whiteUV2, torchStick);
-          fb.prism(px - 0.075, py - 0.075, 0.34, px + 0.075, py + 0.075, 0.5, whiteUV2, flameOuter);
-          fb.prism(px - 0.04, py - 0.04, 0.47, px + 0.04, py + 0.04, 0.59, whiteUV2, flameCore);
-          fb.quad(
-            [px - 0.46, py - 0.46, 0.018],
-            [px + 0.46, py - 0.46, 0.018],
-            [px + 0.46, py + 0.46, 0.018],
-            [px - 0.46, py + 0.46, 0.018],
-            whiteUV2,
-            torchGlow,
-            0.28
-          );
         };
         for (const [key, owner] of ownerMap) {
           const [cx, cy] = key.split(",").map(Number);
@@ -2511,9 +2487,6 @@ void main() {
             for (let i = 2; i <= 14; i += 2) {
               addPost(x, y0 + i, i === 8);
             }
-          }
-          for (const lx of [3, 8, 12]) for (const ly of [3, 8, 12]) {
-            addFloorTorch(x0 + lx + 0.5, y0 + ly + 0.5);
           }
         }
         const rb = new MeshBuilder();
@@ -4113,8 +4086,13 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.12.1";
+  const PLUGIN_VERSION = "0.12.2";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.12.2",
+      date: "2026-12-19",
+      highlights: ["主世界草地恢复平整，移除区块内的地面火把和褐色光斑，保留围栏上的火把。"]
+    },
     {
       version: "0.12.1",
       date: "2026-12-19",

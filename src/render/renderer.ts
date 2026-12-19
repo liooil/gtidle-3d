@@ -737,34 +737,17 @@ export class Renderer {
       const torchStick: [number, number, number] = [0.46, 0.30, 0.16];
       const flameOuter: [number, number, number] = [1.0, 0.58, 0.14];
       const flameCore: [number, number, number] = [1.0, 0.94, 0.54];
-      const torchGlow: [number, number, number] = [1.0, 0.80, 0.32];
 
       const addPost = (px: number, py: number, withTorch: boolean) => {
         const pw = 0.13;
         fb.prism(px - pw, py - pw, 0, px + pw, py + pw, 0.68, whiteUV, woodPost);
         if (withTorch) {
-          // 栅栏顶立一根火把（木柄 + 外焰 + 亮芯 + 地面微弱暖光晕）
+          // 火把只放在围栏上，避免方形光晕盖住草地。
           const sw = 0.055;
           fb.prism(px - sw, py - sw, 0.68, px + sw, py + sw, 0.98, whiteUV, torchStick);
           fb.prism(px - 0.085, py - 0.085, 0.98, px + 0.085, py + 0.085, 1.15, whiteUV, flameOuter);
           fb.prism(px - 0.05, py - 0.05, 1.12, px + 0.05, py + 0.05, 1.24, whiteUV, flameCore);
-          fb.quad(
-            [px - 0.55, py - 0.55, 0.018], [px + 0.55, py - 0.55, 0.018],
-            [px + 0.55, py + 0.55, 0.018], [px - 0.55, py + 0.55, 0.018],
-            whiteUV, torchGlow, 0.35,
-          );
         }
-      };
-      const addFloorTorch = (px: number, py: number) => {
-        // 与真实 PlatformPlan 的内部 9 根火把一致：落在地面格中心。
-        fb.prism(px - 0.045, py - 0.045, 0.02, px + 0.045, py + 0.045, 0.34, whiteUV, torchStick);
-        fb.prism(px - 0.075, py - 0.075, 0.34, px + 0.075, py + 0.075, 0.50, whiteUV, flameOuter);
-        fb.prism(px - 0.04, py - 0.04, 0.47, px + 0.04, py + 0.04, 0.59, whiteUV, flameCore);
-        fb.quad(
-          [px - 0.46, py - 0.46, 0.018], [px + 0.46, py - 0.46, 0.018],
-          [px + 0.46, py + 0.46, 0.018], [px - 0.46, py + 0.46, 0.018],
-          whiteUV, torchGlow, 0.28,
-        );
       };
 
       for (const [key, owner] of ownerMap) {
@@ -809,10 +792,6 @@ export class Renderer {
           for (let i = 2; i <= 14; i += 2) {
             addPost(x, y0 + i, i === 8);
           }
-        }
-        // 真实 PlatformPlan 的内部照明：local x/z = 3, 8, 12，共 9 根地面火把。
-        for (const lx of [3, 8, 12]) for (const ly of [3, 8, 12]) {
-          addFloorTorch(x0 + lx + 0.5, y0 + ly + 0.5);
         }
       }
 

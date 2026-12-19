@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.12.1';
+export const PLUGIN_VERSION = '0.12.2';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.12.2',
+    date: '2026-12-19',
+    highlights: ['主世界草地恢复平整，移除区块内的地面火把和褐色光斑，保留围栏上的火把。'],
+  },
   {
     version: '0.12.1',
     date: '2026-12-19',
