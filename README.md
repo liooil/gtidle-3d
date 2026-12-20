@@ -12,6 +12,7 @@
   `https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js`
 - 在 GTOS 左侧点击 **「3D 视图」**（`F9`）或 **「合成清单」**（`Shift+C`）。没有 GTOS 的旧版游戏仍使用右下角悬浮入口。
 - 在 3D 视图中按 **`G`** 部署设备或建造多方块，双击工作台打开手工合成面板。联机状态与区块管理仅在接入联机客户端时显示。
+- 选中 MV 坎塔尔电力高炉、砖高炉或焦炉，在「多方块结构」切换完整、剖视、分层和展开。按层查看时从底向上编号。电力高炉和砖高炉的层形参考 GT5U，仓位为示意；视图切换不改建造成本、存档和接线。
 
 > 完整发布介绍见 [`docs/greasyfork-listing.md`](docs/greasyfork-listing.md)。
 

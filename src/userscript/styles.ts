@@ -799,6 +799,10 @@ export const USERSCRIPT_CSS = `
 
 .gt3d-sec { border-top: 1px solid #262d38; padding-top: 8px; margin-top: 8px; }
 .gt3d-sec h4 { margin: 0 0 6px; font-size: 10.5px; letter-spacing: 0.14em; color: #7e8798; text-transform: uppercase; }
+.gt3d-blueprint .gt3d-cuts:not([hidden]) { display: flex; gap: 4px; margin-bottom: 5px; }
+.gt3d-blueprint .gt3d-cuts .gt3d-btn { flex: 1; min-width: 0; padding: 4px 2px; font-size: 12px; min-height: 30px; }
+.gt3d-blueprint .gt3d-sub { white-space: normal; line-height: 1.5; }
+@media (max-width: 820px) { .gt3d-blueprint .gt3d-cuts .gt3d-btn { min-height: 36px; } }
 .gt3d-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 2px 0; }
 .gt3d-row span:last-child { font-family: ui-monospace, Consolas, monospace; color: #b9c3d1; }
 .gt3d-wire {

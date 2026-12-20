@@ -5,9 +5,17 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.13.0';
+export const PLUGIN_VERSION = '0.14.0';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.14.0',
+    date: '2026-12-20',
+    highlights: [
+      '逐方块结构：MV 坎塔尔电力高炉、砖高炉、焦炉。线圈随运行状态变色。',
+      '在设备面板选择完整、剖视、分层或展开。仓位是结构示意，不影响接线、占地与存档。',
+    ],
+  },
   {
     version: '0.13.0',
     date: '2026-12-19',

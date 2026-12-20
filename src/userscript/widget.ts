@@ -1,3 +1,4 @@
+import { layerPitch, modelFor, parts, type Blueprint, type Cut, type Inspection } from '../core/multiblock';
 import { machineRows, rows as syncRows, syncFluids, syncGrid, text as setText } from './live-dom';
 import {
   buildGtIdleScene,
@@ -190,6 +191,7 @@ export class GtIdle3DWidget {
   wireKind: WireKind = 'item';
   currentDim = 'overworld';
   selectedId: string | null = null;
+  private inspection?: Inspection;
   /** 多选/编组选中集合（单选时为空或仅含 selectedId，多选时含 ≥2 个节点 ID） */
   selectedIds = new Set<string>();
   /** 右侧检查器正在编辑或新建编组时锁定自动重绘，防止输入框失焦 */
@@ -1234,6 +1236,7 @@ export class GtIdle3DWidget {
       w: sp.w, d: sp.d, h: sp.h, tier: sp.tier,
       tileKey,
       multiblock: sp.multiblock,
+      inspection: this.inspection?.id === m.id && this.selectedId === m.id ? this.inspection : undefined,
       coilKey: sp.coilKey,
       isPowerNode: Boolean(meterData?.hasEnergy || meterData?.primaryKind === 'energy' || sp.category === 'generator'),
       isFluidNode: Boolean(meterData?.hasFluid || /tank|boiler|turbine|pump|collector|fluid/i.test(nm.gtType)),
@@ -1292,7 +1295,18 @@ export class GtIdle3DWidget {
           this.renderer.animFrame = Math.floor(now / 260) % 4;
           this.renderer.selectedId = this.movingId ?? this.wireSourceId ?? this.selectedId;
           this.renderer.selectedIds = new Set(this.selectedIds);
-          this.renderer.buildScene(this.scene.state, this.paths, this.ghost, m => this.resolveVisual(m));
+          let ghost = this.ghost;
+          if (this.inspection && !this.movingId) {
+            const target = this.scene.state.nodes.find(n => n.id === this.inspection?.id);
+            if (target) {
+              ghost = new Set(this.ghost);
+              const spec = this.scene.meta.get(target.id)!.spec;
+              const blockers = this.renderer.occluders(this.scene.state, target.x + Math.floor(spec.w / 2), target.y + Math.floor(spec.d / 2), m => this.resolveVisual(m));
+              for (const id of blockers) ghost.add(id);
+              ghost.delete(target.id);
+            }
+          }
+          this.renderer.buildScene(this.scene.state, this.paths, ghost, m => this.resolveVisual(m));
           this.lastBuild = now;
           this.needsRebuild = false;
         }
@@ -3990,8 +4004,82 @@ export class GtIdle3DWidget {
     });
   }
 
+  private frameStructure(id: string, plan: Blueprint, mode: Cut): void {
+    const r = this.renderer, node = this.scene?.state.nodes.find(n => n.id === id);
+    if (!r || !node) return;
+    const rect = this.canvasEl.getBoundingClientRect();
+    const bottom = this.mobileSheetOpen && window.innerWidth <= 820
+      ? Math.min(rect.bottom, this.inspectorEl.getBoundingClientRect().top) : rect.bottom;
+    const available = Math.max(160, bottom - rect.top);
+    const h = mode === 'explode' ? (plan.h - 1) * layerPitch + 1 : plan.h;
+    // Fit the projected height, including the diamond footprint. No camera changes during live refresh.
+    const scale = Math.min((available - 42) / (h * 40 + (plan.w + plan.d) * 16), (rect.width - 32) / ((plan.w + plan.d) * 32));
+    this.setZoom(Math.min(1.45, scale));
+    r.updateCamera();
+    const p = r.worldToScreen(node.x + plan.w / 2, node.y + plan.d / 2, h / 2);
+    const [dx, dy] = r.screenDeltaToWorld(p.x - rect.left - rect.width / 2, p.y - rect.top - available / 2);
+    r.center = [r.center[0] + dx, r.center[1] + dy];
+    r.updateCamera();
+  }
+
+  private bindBlueprint(id: string, plan: Blueprint): void {
+    const panel = this.inspectorEl.querySelector<HTMLElement>('.gt3d-blueprint')!;
+    const modes: [Cut, string][] = [['full', '完整'], ['section', '剖视'], ['layer', '分层'], ['explode', '展开']];
+    const view = this.inspection ?? { id, mode: 'full', layer: 0 };
+    const buttons = document.createElement('div');
+    buttons.className = 'gt3d-cuts';
+    const layers = document.createElement('div');
+    layers.className = 'gt3d-cuts';
+    const note = document.createElement('div');
+    note.className = 'gt3d-sub';
+    note.setAttribute('aria-live', 'polite');
+    const refresh = () => {
+      for (const b of buttons.querySelectorAll('button')) {
+        const on = b.dataset.cut === view.mode;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', String(on));
+      }
+      layers.hidden = view.mode !== 'layer';
+      for (const b of layers.querySelectorAll('button')) {
+        const on = Number(b.dataset.floor) === view.layer;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', String(on));
+      }
+      const z = view.layer;
+      const names = new Set(plan.blocks.filter(b => b.z === z && b.part !== 'c').map(b => parts[b.part]));
+      note.textContent = view.mode === 'layer'
+        ? `${plan.layers[z]} · ${plan.blocks.filter(b => b.z === z).length} 块` + (names.size > 1 ? `（${[...names].join('、')}）` : '')
+        : view.mode === 'section' ? '切去前侧与右侧，保留炉底和后壁'
+        : view.mode === 'explode' ? '各层垂直展开 · 不影响实际占地' : plan.note;
+    };
+    const choose = (mode: Cut, layer = view.layer) => {
+      if (mode !== 'full' && mode !== view.mode) this.frameStructure(id, plan, mode);
+      view.mode = mode; view.layer = layer;
+      this.inspection = mode === 'full' ? undefined : view;
+      this.needsRebuild = true;
+      refresh();
+    };
+    for (const [mode, label] of modes) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'gt3d-btn'; b.textContent = label;
+      b.dataset.cut = mode; b.onclick = () => choose(mode); buttons.append(b);
+    }
+    plan.layers.forEach((name, z) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'gt3d-btn'; b.textContent = `第 ${z + 1} 层`;
+      b.title = name; b.dataset.floor = String(z); b.onclick = () => choose('layer', z);
+      layers.append(b);
+    });
+    panel.append(buttons, layers, note);
+    refresh();
+  }
+
   private refreshInspector(force: boolean): void {
     if (!this.scene) return;
+    if (this.inspection && (this.inspection.id !== this.selectedId || this.selectedIds.size > 1 || this.mode === 'chunk' || !this.scene.meta.has(this.inspection.id))) {
+      this.inspection = undefined;
+      this.needsRebuild = true;
+    }
     this.renderInspectorInner(force);
     this.ensureMobileSheetHandle();
   }
@@ -4153,6 +4241,7 @@ export class GtIdle3DWidget {
     const inputs = isDevice ? machineRows(this.bridge, raw, 'in') : [];
     const outputs = isDevice ? machineRows(this.bridge, raw, 'out') : [];
     const machine = !!(inputs.length || outputs.length);
+    const plan = modelFor(nm.spec);
     const sig = JSON.stringify(['node', sc.dim, m.id, nm.gtType, nm.customLabel, m.x, m.y, nm.origPos, isRenaming,
       ownerGroup, localPortalDest, storage, !!inputs.length, !!outputs.length, wires.length, wireLayout]);
     if (sig !== this.lastInspectorSig) {
@@ -4169,6 +4258,7 @@ export class GtIdle3DWidget {
           </div>
         ` : ''}
         <div class="gt3d-sub">${m.id} · ${nm.gtType} · ${nm.spec.w}×${nm.spec.d}×${nm.spec.h} · ${tierName}</div>
+        ${plan ? `<section class="gt3d-sec gt3d-blueprint"><h4>多方块结构 · ${plan.blocks.length} 块</h4></section>` : ''}
         <div class="gt3d-sec">
           ${nm.customLabel ? `<div class="gt3d-row"><span>自定义名称</span><span style="color:#ffe4a8">${this.esc(nm.customLabel)}</span></div>` : ''}
           ${ownerGroup ? `<div class="gt3d-row"><span>所属编组</span><button type="button" class="gt3d-group-chip" id="gt3d-act-selgroup" style="--zc:${this.esc(ownerGroup.color)}" title="点击选中整个编组"><span class="gt3d-zone-dot"></span>${this.esc(ownerGroup.name)} · ${ownerGroup.members.length}</button></div>` : ''}
@@ -4216,6 +4306,7 @@ export class GtIdle3DWidget {
         </div>
       `);
 
+      if (plan) this.bindBlueprint(m.id, plan);
       this.inspectorEl.querySelector('#gt3d-act-rename')?.addEventListener('click', () => {
         this.renamingInspectorId = this.renamingInspectorId === m.id ? null : m.id;
         this.refreshInspector(true);

@@ -1,3 +1,4 @@
+import { layerPitch, modelFor, visibleBlocks, type Inspection, type Blueprint, type Part } from '../core/multiblock';
 import type { Cell } from '../core/routing';
 import type { NodeStatus, SceneData, SceneNode } from '../core/types';
 import type { GtIdleVisualSpec } from '../gtidle/catalog';
@@ -5,6 +6,11 @@ import { Atlas } from './atlas';
 import { mat4Invert, mat4IsoView, mat4LookAt, mat4Multiply, mat4Ortho, rayAABB, rayPlaneZ, transformPoint, type Mat4 } from './math';
 
 export const BASE_PPU = 64 / Math.SQRT2;
+type RGB = [number, number, number];
+const PORT_TINT: Partial<Record<Part, RGB>> = {
+  i: [.32,.91,.67], o: [1,.60,.26], e: [1,.88,.26],
+  f: [.3,.72,1], g: [.63,.51,.97], r: [.67,.73,.78],
+};
 const EYE_DIR: [number, number, number] = [Math.sqrt(0.375), Math.sqrt(0.375), 0.5];
 // 标准等距主光来自左上：顶面最亮，左下正面 (+Y) 次亮，右下侧面 (+X) 偏暗
 const SHADE_TOP = 1.0, SHADE_Y = 0.82, SHADE_X = 0.62;
@@ -223,6 +229,7 @@ export interface RenderVisual {
   tier: number;
   tileKey: string;
   multiblock?: boolean;
+  inspection?: Inspection;
   coilKey?: string;
   isPowerNode?: boolean;
   isFluidNode?: boolean;
@@ -927,6 +934,7 @@ export class Renderer {
       const key = def.tileKey;
       const tiles = this.tilesFor(key, active, this.animFrame, def.tier);
       const isMulti = !!def.multiblock;
+      const plan = isMulti && this.atlas.has(`mb:${key}:body`) ? modelFor(def) : undefined;
       const rot = isMulti ? 0 : m.rot;
       if (ghostIds.has(m.id)) {
         ghostB.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, [0.16, 0.2, 0.26], 0, rot);
@@ -936,7 +944,9 @@ export class Renderer {
       const mpPos = previewMap.get(m.id);
       if (mpPos && this.movePreview) {
         const pTint: [number, number, number] = this.movePreview.ok ? [0.72, 1.18, 0.92] : [1.25, 0.45, 0.45];
-        if (isMulti && def.coilKey && def.h >= 4 && this.atlas.has(def.coilKey)) {
+        if (plan) {
+          this.drawBlueprint(ghostB, plan, def, m, mpPos.x, mpPos.y, pTint);
+        } else if (isMulti && def.coilKey && def.h >= 4 && this.atlas.has(def.coilKey)) {
           ghostB.box(mpPos.x, mpPos.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, pTint, 0, 0);
           ghostB.box(mpPos.x, mpPos.y, def.w, def.d, def.h - 2, def.coilKey, def.coilKey, def.coilKey, this.atlas, pTint, 1, 0);
           ghostB.box(mpPos.x, mpPos.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, pTint, def.h - 1, 0);
@@ -962,7 +972,9 @@ export class Renderer {
         tint = def.isChest ? [1.15, 1.12, 0.9] : [0.65, 0.68, 0.72];
       }
       // EBF 等带中间线圈层的多方块：底层底座 + 中间两层线圈 + 顶层外壳
-      if (isMulti && def.coilKey && def.h >= 4 && this.atlas.has(def.coilKey)) {
+      if (plan) {
+        this.drawBlueprint(sb, plan, def, m, m.x, m.y, tint, def.inspection);
+      } else if (isMulti && def.coilKey && def.h >= 4 && this.atlas.has(def.coilKey)) {
         sb.box(m.x, m.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, 0);
         sb.box(m.x, m.y, def.w, def.d, def.h - 2, def.coilKey, def.coilKey, def.coilKey, this.atlas, tint, 1, 0);
         sb.box(m.x, m.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, tint, def.h - 1, 0);
@@ -973,7 +985,7 @@ export class Renderer {
       } else {
         sb.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, rot);
       }
-      if (isMulti) {
+      if (isMulti && !plan) {
         const activeCtrl = `mb:${key}:ctrl:active`;
         const ctrl = active && this.atlas.has(activeCtrl) ? activeCtrl : `mb:${key}:ctrl`;
         if (this.atlas.has(ctrl)) {
@@ -1021,7 +1033,7 @@ export class Renderer {
         }
       }
       // 顶部迷你条：深色底槽 + 按比例填充彩色条（加工进度 / 电量 / 容器储量 / 流体液位）
-      if (def.topMeter !== null) {
+      if (def.topMeter !== null && (!def.inspection || def.inspection.mode === 'full')) {
         const meter: TopMeter = def.topMeter ?? { ratio: 1, color: STATUS_COLOR[m.status] ?? [0.6, 0.6, 0.6] };
         const ratio = Math.max(0, Math.min(1, meter.ratio));
         const zBg = def.h + 0.016;
@@ -1492,6 +1504,52 @@ export class Renderer {
     this.weatherSplashBuf = this.upload(this.weatherSplashBuf, sb.data, sb.count);
   }
 
+  private drawBlueprint(mesh: MeshBuilder, plan: Blueprint, def: RenderVisual, m: SceneNode,
+    ox: number, oy: number, tint: RGB, view?: Inspection): void {
+    const key = def.tileKey, active = m.status === 'running';
+    const atlas = this.atlas, white = atlas.uvOf('__white');
+    const body = atlas.uvOf(`mb:${key}:body`);
+    const ctrl = atlas.uvOf(`mb:${key}:ctrl` + (active && atlas.has(`mb:${key}:ctrl:active`) ? ':active' : ''));
+    const coil = def.coilKey && atlas.has(def.coilKey) ? atlas.uvOf(def.coilKey) : body;
+    const heat: RGB = active ? [tint[0] * 1.65, tint[1] * 0.83, tint[2] * 0.50] : tint;
+    const facingX = m.rot === 1;
+    for (const p of visibleBlocks(plan, m.rot, view?.mode, view?.layer)) {
+      const x = ox + p.x, y = oy + p.y, z = p.z, top = z + 1;
+      const uv = p.part === 'h' ? coil : body;
+      const tone = p.part === 'h' ? heat : tint;
+      if (p.top) mesh.quad([x,y,top], [x+1,y,top], [x+1,y+1,top], [x,y+1,top], uv, tone, SHADE_TOP);
+      if (p.front) mesh.quad([x,y+1,z], [x+1,y+1,z], [x+1,y+1,top], [x,y+1,top], uv, tone, SHADE_Y);
+      if (p.right) mesh.quad([x+1,y+1,z], [x+1,y,z], [x+1,y,top], [x+1,y+1,top], uv, tone, SHADE_X);
+      if (p.part === 'm' && p.top) {
+        mesh.prism(x+.1,y+.1,top,x+.9,y+.9,top+.07,white,[.17,.19,.22]);
+        for (let i = 0; i < 4; i++) {
+          const v = y+.17+i*.19;
+          mesh.prism(x+.16,v,top+.07,x+.84,v+.085,top+.12,white,active ? [1,.59,.22] : [.56,.61,.66]);
+        }
+      }
+      if (p.part === 's') {
+        if (facingX && p.right) mesh.quad([x+1.01,y+1,z],[x+1.01,y,z],[x+1.01,y,top],[x+1.01,y+1,top],ctrl,tint,.90);
+        if (!facingX && p.front) mesh.quad([x,y+1.01,z],[x+1,y+1.01,z],[x+1,y+1.01,top],[x,y+1.01,top],ctrl,tint,.96);
+      }
+      const port = PORT_TINT[p.part];
+      if (!port) continue;
+      const frame: RGB = [.13,.16,.19];
+      const light: RGB = [port[0]*tint[0],port[1]*tint[1],port[2]*tint[2]];
+      if (p.front && p.y === def.d-1) {
+        mesh.prism(x+.15,y+1,z+.15,x+.85,y+1.04,z+.85,white,frame);
+        mesh.prism(x+.26,y+1.04,z+.26,x+.74,y+1.06,z+.74,white,light);
+      }
+      if (p.right && p.x === def.w-1) {
+        mesh.prism(x+1,y+.15,z+.15,x+1.04,y+.85,z+.85,white,frame);
+        mesh.prism(x+1.04,y+.26,z+.26,x+1.06,y+.74,z+.74,white,light);
+      }
+      if (p.top && (view?.mode === 'explode' || view?.mode === 'layer')) {
+        mesh.prism(x+.17,y+.17,top,x+.83,y+.83,top+.015,white,frame);
+        mesh.prism(x+.27,y+.27,top+.015,x+.73,y+.73,top+.03,white,light);
+      }
+    }
+  }
+
   private tilesFor(type: string, active = false, frame = 0, tierHint?: number): { top: string; side: string; front: string } {
     const a = this.atlas;
     if (a.has(`mb:${type}:body`)) {
@@ -1721,7 +1779,10 @@ export class Renderer {
     for (const m of state.nodes) {
       const def = getVis(m);
       if (!def) continue;
-      const t = rayAABB(ray, [m.x, m.y, 0], [m.x + def.w, m.y + def.d, def.h]);
+      const v = def.inspection;
+      const base = v?.mode === 'layer' ? v.layer : 0;
+      const height = v?.mode === 'explode' ? (def.h - 1) * layerPitch + 1 : v?.mode === 'layer' ? base + 1 : def.h;
+      const t = rayAABB(ray, [m.x, m.y, base], [m.x + def.w, m.y + def.d, height]);
       if (t !== null && (!best || t < best.t)) best = { m, t };
     }
     return best?.m ?? null;

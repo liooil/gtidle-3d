@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.13.0
+// @version      0.14.0
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -941,6 +941,80 @@
       bridge.Game.craft(id, batches2, dim);
     });
   }
+  const parts = {
+    c: "机壳",
+    s: "主控",
+    h: "加热线圈",
+    m: "消声仓",
+    e: "能源仓",
+    i: "输入总线",
+    o: "输出总线",
+    f: "流体输入",
+    g: "流体输出",
+    r: "维护仓"
+  };
+  function blueprint(rows2, captions, note) {
+    const h = rows2.length, d = rows2[0]?.length, w = rows2[0]?.[0]?.length;
+    if (!w || !d || captions.length !== h) throw Error("无效的蓝图尺寸");
+    const blocks = [];
+    rows2.forEach((floor, i) => {
+      if (floor.length !== d) throw Error("蓝图层深度不一致");
+      floor.forEach((row, j) => {
+        if (row.length !== w) throw Error("蓝图行宽不一致");
+        [...row].forEach((part, x) => {
+          if (part === ".") return;
+          if (!(part in parts)) throw Error("未知蓝图部件：" + part);
+          blocks.push({ x, y: d - 1 - j, z: h - 1 - i, part });
+        });
+      });
+    });
+    if (blocks.filter((b) => b.part === "s").length !== 1) throw Error("需要一个主控");
+    return { w, d, h, blocks, layers: captions.slice().reverse(), note };
+  }
+  const registry = /* @__PURE__ */ new Map([
+    ["gt_ebf", blueprint([
+      ["cgc", "cmc", "ccc"],
+      ["hhh", "h.h", "hhh"],
+      ["hhh", "h.h", "hhh"],
+      ["iso", "fce", "rgc"]
+    ], ["消声仓与排气口", "上层线圈 ×8", "下层线圈 ×8", "主控与总线"], "16 块线圈 · 仓位为示意，不改变接线")],
+    ["brick_blast_furnace", blueprint([
+      ["ccc", "c.c", "ccc"],
+      ["ccc", "c.c", "ccc"],
+      ["csc", "c.c", "ccc"],
+      ["ccc", "ccc", "ccc"]
+    ], ["烟道开口", "上层炉膛", "主控与炉膛", "耐火砖底座"], "中空炉膛 · 顶部排烟")],
+    ["coke_oven", blueprint([
+      ["ccc", "ccc", "ccc"],
+      ["csc", "c.c", "ccc"],
+      ["ccc", "ccc", "ccc"]
+    ], ["炉顶", "炉门与炭化室", "炉底"], "空心炭化室 · 结构示意")]
+  ]);
+  function modelFor(spec) {
+    const b = registry.get(spec.tileKey);
+    return b && b.w === spec.w && b.d === spec.d && b.h === spec.h ? b : void 0;
+  }
+  const layerPitch = 1.95;
+  const cache = /* @__PURE__ */ new WeakMap();
+  function visibleBlocks(b, rot, mode = "full", layer = 0) {
+    const facing = rot === 1 ? 1 : 0;
+    const key = `${mode}:${mode === "layer" ? layer : 0}:${facing}`;
+    let views = cache.get(b);
+    if (!views) cache.set(b, views = /* @__PURE__ */ new Map());
+    const known = views.get(key);
+    if (known) return known;
+    const blocks = b.blocks.filter((p) => mode !== "layer" || p.z === layer).map((p) => facing ? { ...p, x: p.y, y: b.w - 1 - p.x } : p).filter((p) => mode !== "section" || p.z === 0 || p.x < b.w - 1 && p.y < b.d - 1);
+    const cells = new Set(blocks.map((p) => `${p.x},${p.y},${p.z}`));
+    const result = [];
+    for (const { x, y, z, part } of blocks) {
+      const top = mode === "explode" || !cells.has(`${x},${y},${z + 1}`);
+      const right = !cells.has(`${x + 1},${y},${z}`);
+      const front = !cells.has(`${x},${y + 1},${z}`);
+      if (top || right || front) result.push({ x, y, z: mode === "explode" ? z * layerPitch : z, part, top, right, front });
+    }
+    views.set(key, result);
+    return result;
+  }
   function getDisplayCells(bridge, storageId, dim) {
     if (bridge.storageDisplayCells) {
       try {
@@ -1767,6 +1841,14 @@
     return tmin >= 0 ? tmin : tmax >= 0 ? tmax : null;
   }
   const BASE_PPU = 64 / Math.SQRT2;
+  const PORT_TINT = {
+    i: [0.32, 0.91, 0.67],
+    o: [1, 0.6, 0.26],
+    e: [1, 0.88, 0.26],
+    f: [0.3, 0.72, 1],
+    g: [0.63, 0.51, 0.97],
+    r: [0.67, 0.73, 0.78]
+  };
   const EYE_DIR = [Math.sqrt(0.375), Math.sqrt(0.375), 0.5];
   const SHADE_TOP = 1, SHADE_Y = 0.82, SHADE_X = 0.62;
   const VERT = `#version 300 es
@@ -2608,6 +2690,7 @@ void main() {
         const key = def.tileKey;
         const tiles = this.tilesFor(key, active, this.animFrame, def.tier);
         const isMulti = !!def.multiblock;
+        const plan = isMulti && this.atlas.has(`mb:${key}:body`) ? modelFor(def) : void 0;
         const rot = isMulti ? 0 : m.rot;
         if (ghostIds.has(m.id)) {
           ghostB.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, [0.16, 0.2, 0.26], 0, rot);
@@ -2616,7 +2699,9 @@ void main() {
         const mpPos = previewMap.get(m.id);
         if (mpPos && this.movePreview) {
           const pTint = this.movePreview.ok ? [0.72, 1.18, 0.92] : [1.25, 0.45, 0.45];
-          if (isMulti && def.coilKey && def.h >= 4 && this.atlas.has(def.coilKey)) {
+          if (plan) {
+            this.drawBlueprint(ghostB, plan, def, m, mpPos.x, mpPos.y, pTint);
+          } else if (isMulti && def.coilKey && def.h >= 4 && this.atlas.has(def.coilKey)) {
             ghostB.box(mpPos.x, mpPos.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, pTint, 0, 0);
             ghostB.box(mpPos.x, mpPos.y, def.w, def.d, def.h - 2, def.coilKey, def.coilKey, def.coilKey, this.atlas, pTint, 1, 0);
             ghostB.box(mpPos.x, mpPos.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, pTint, def.h - 1, 0);
@@ -2632,7 +2717,9 @@ void main() {
         } else if (this.overlay === "item") {
           tint = def.isChest ? [1.15, 1.12, 0.9] : [0.65, 0.68, 0.72];
         }
-        if (isMulti && def.coilKey && def.h >= 4 && this.atlas.has(def.coilKey)) {
+        if (plan) {
+          this.drawBlueprint(sb, plan, def, m, m.x, m.y, tint, def.inspection);
+        } else if (isMulti && def.coilKey && def.h >= 4 && this.atlas.has(def.coilKey)) {
           sb.box(m.x, m.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, 0);
           sb.box(m.x, m.y, def.w, def.d, def.h - 2, def.coilKey, def.coilKey, def.coilKey, this.atlas, tint, 1, 0);
           sb.box(m.x, m.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, tint, def.h - 1, 0);
@@ -2642,7 +2729,7 @@ void main() {
         } else {
           sb.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, rot);
         }
-        if (isMulti) {
+        if (isMulti && !plan) {
           const activeCtrl = `mb:${key}:ctrl:active`;
           const ctrl = active && this.atlas.has(activeCtrl) ? activeCtrl : `mb:${key}:ctrl`;
           if (this.atlas.has(ctrl)) {
@@ -2713,7 +2800,7 @@ void main() {
             );
           }
         }
-        if (def.topMeter !== null) {
+        if (def.topMeter !== null && (!def.inspection || def.inspection.mode === "full")) {
           const meter = def.topMeter ?? { ratio: 1, color: STATUS_COLOR[m.status] ?? [0.6, 0.6, 0.6] };
           const ratio = Math.max(0, Math.min(1, meter.ratio));
           const zBg = def.h + 0.016;
@@ -3139,6 +3226,50 @@ void main() {
       this.weatherBuf = this.upload(this.weatherBuf, wb.data, wb.count);
       this.weatherSplashBuf = this.upload(this.weatherSplashBuf, sb.data, sb.count);
     }
+    drawBlueprint(mesh, plan, def, m, ox, oy, tint, view) {
+      const key = def.tileKey, active = m.status === "running";
+      const atlas = this.atlas, white = atlas.uvOf("__white");
+      const body = atlas.uvOf(`mb:${key}:body`);
+      const ctrl = atlas.uvOf(`mb:${key}:ctrl` + (active && atlas.has(`mb:${key}:ctrl:active`) ? ":active" : ""));
+      const coil = def.coilKey && atlas.has(def.coilKey) ? atlas.uvOf(def.coilKey) : body;
+      const heat = active ? [tint[0] * 1.65, tint[1] * 0.83, tint[2] * 0.5] : tint;
+      const facingX = m.rot === 1;
+      for (const p of visibleBlocks(plan, m.rot, view?.mode, view?.layer)) {
+        const x = ox + p.x, y = oy + p.y, z = p.z, top = z + 1;
+        const uv = p.part === "h" ? coil : body;
+        const tone = p.part === "h" ? heat : tint;
+        if (p.top) mesh.quad([x, y, top], [x + 1, y, top], [x + 1, y + 1, top], [x, y + 1, top], uv, tone, SHADE_TOP);
+        if (p.front) mesh.quad([x, y + 1, z], [x + 1, y + 1, z], [x + 1, y + 1, top], [x, y + 1, top], uv, tone, SHADE_Y);
+        if (p.right) mesh.quad([x + 1, y + 1, z], [x + 1, y, z], [x + 1, y, top], [x + 1, y + 1, top], uv, tone, SHADE_X);
+        if (p.part === "m" && p.top) {
+          mesh.prism(x + 0.1, y + 0.1, top, x + 0.9, y + 0.9, top + 0.07, white, [0.17, 0.19, 0.22]);
+          for (let i = 0; i < 4; i++) {
+            const v = y + 0.17 + i * 0.19;
+            mesh.prism(x + 0.16, v, top + 0.07, x + 0.84, v + 0.085, top + 0.12, white, active ? [1, 0.59, 0.22] : [0.56, 0.61, 0.66]);
+          }
+        }
+        if (p.part === "s") {
+          if (facingX && p.right) mesh.quad([x + 1.01, y + 1, z], [x + 1.01, y, z], [x + 1.01, y, top], [x + 1.01, y + 1, top], ctrl, tint, 0.9);
+          if (!facingX && p.front) mesh.quad([x, y + 1.01, z], [x + 1, y + 1.01, z], [x + 1, y + 1.01, top], [x, y + 1.01, top], ctrl, tint, 0.96);
+        }
+        const port = PORT_TINT[p.part];
+        if (!port) continue;
+        const frame = [0.13, 0.16, 0.19];
+        const light = [port[0] * tint[0], port[1] * tint[1], port[2] * tint[2]];
+        if (p.front && p.y === def.d - 1) {
+          mesh.prism(x + 0.15, y + 1, z + 0.15, x + 0.85, y + 1.04, z + 0.85, white, frame);
+          mesh.prism(x + 0.26, y + 1.04, z + 0.26, x + 0.74, y + 1.06, z + 0.74, white, light);
+        }
+        if (p.right && p.x === def.w - 1) {
+          mesh.prism(x + 1, y + 0.15, z + 0.15, x + 1.04, y + 0.85, z + 0.85, white, frame);
+          mesh.prism(x + 1.04, y + 0.26, z + 0.26, x + 1.06, y + 0.74, z + 0.74, white, light);
+        }
+        if (p.top && (view?.mode === "explode" || view?.mode === "layer")) {
+          mesh.prism(x + 0.17, y + 0.17, top, x + 0.83, y + 0.83, top + 0.015, white, frame);
+          mesh.prism(x + 0.27, y + 0.27, top + 0.015, x + 0.73, y + 0.73, top + 0.03, white, light);
+        }
+      }
+    }
     tilesFor(type, active = false, frame = 0, tierHint) {
       const a = this.atlas;
       if (a.has(`mb:${type}:body`)) {
@@ -3346,7 +3477,10 @@ void main() {
       for (const m of state.nodes) {
         const def = getVis(m);
         if (!def) continue;
-        const t = rayAABB(ray, [m.x, m.y, 0], [m.x + def.w, m.y + def.d, def.h]);
+        const v = def.inspection;
+        const base = v?.mode === "layer" ? v.layer : 0;
+        const height = v?.mode === "explode" ? (def.h - 1) * layerPitch + 1 : v?.mode === "layer" ? base + 1 : def.h;
+        const t = rayAABB(ray, [m.x, m.y, base], [m.x + def.w, m.y + def.d, height]);
         if (t !== null && (!best || t < best.t)) best = { m, t };
       }
       return best?.m ?? null;
@@ -4097,8 +4231,16 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.13.0";
+  const PLUGIN_VERSION = "0.14.0";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.14.0",
+      date: "2026-12-20",
+      highlights: [
+        "逐方块结构：MV 坎塔尔电力高炉、砖高炉、焦炉。线圈随运行状态变色。",
+        "在设备面板选择完整、剖视、分层或展开。仓位是结构示意，不影响接线、占地与存档。"
+      ]
+    },
     {
       version: "0.13.0",
       date: "2026-12-19",
@@ -5514,17 +5656,17 @@ void main() {
           const raw = this.bridge.Game.node(id);
           if (!raw) return;
           const fluids = readDeviceFluids(this.bridge, raw);
-          const parts = [];
-          if (raw.label?.trim()) parts.push(`名称: ${raw.label.trim()}`);
-          if (raw.config?.circuit !== void 0 && raw.config?.circuit !== null) parts.push(`电路 ${raw.config.circuit}`);
+          const parts2 = [];
+          if (raw.label?.trim()) parts2.push(`名称: ${raw.label.trim()}`);
+          if (raw.config?.circuit !== void 0 && raw.config?.circuit !== null) parts2.push(`电路 ${raw.config.circuit}`);
           if (fluids.length) {
-            parts.push("流体: " + fluids.slice(0, 3).map((f) => `${this.itemLabel(f.fluidId)} ${formatCount(Math.round(f.n))} mB`).join(" · "));
+            parts2.push("流体: " + fluids.slice(0, 3).map((f) => `${this.itemLabel(f.fluidId)} ${formatCount(Math.round(f.n))} mB`).join(" · "));
           } else {
-            parts.push("无流体");
+            parts2.push("无流体");
           }
           const info = document.createElement("small");
           info.className = "gt3d-mach-fluids";
-          info.textContent = parts.join(" · ");
+          info.textContent = parts2.join(" · ");
           const span = btn.querySelector("span");
           (span || btn).appendChild(info);
         });
@@ -7734,6 +7876,10 @@ void main() {
 
 .gt3d-sec { border-top: 1px solid #262d38; padding-top: 8px; margin-top: 8px; }
 .gt3d-sec h4 { margin: 0 0 6px; font-size: 10.5px; letter-spacing: 0.14em; color: #7e8798; text-transform: uppercase; }
+.gt3d-blueprint .gt3d-cuts:not([hidden]) { display: flex; gap: 4px; margin-bottom: 5px; }
+.gt3d-blueprint .gt3d-cuts .gt3d-btn { flex: 1; min-width: 0; padding: 4px 2px; font-size: 12px; min-height: 30px; }
+.gt3d-blueprint .gt3d-sub { white-space: normal; line-height: 1.5; }
+@media (max-width: 820px) { .gt3d-blueprint .gt3d-cuts .gt3d-btn { min-height: 36px; } }
 .gt3d-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 2px 0; }
 .gt3d-row span:last-child { font-family: ui-monospace, Consolas, monospace; color: #b9c3d1; }
 .gt3d-wire {
@@ -9545,6 +9691,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
     wireKind = "item";
     currentDim = "overworld";
     selectedId = null;
+    inspection;
     /** 多选/编组选中集合（单选时为空或仅含 selectedId，多选时含 ≥2 个节点 ID） */
     selectedIds = /* @__PURE__ */ new Set();
     /** 右侧检查器正在编辑或新建编组时锁定自动重绘，防止输入框失焦 */
@@ -10476,6 +10623,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
         tier: sp.tier,
         tileKey,
         multiblock: sp.multiblock,
+        inspection: this.inspection?.id === m.id && this.selectedId === m.id ? this.inspection : void 0,
         coilKey: sp.coilKey,
         isPowerNode: Boolean(meterData?.hasEnergy || meterData?.primaryKind === "energy" || sp.category === "generator"),
         isFluidNode: Boolean(meterData?.hasFluid || /tank|boiler|turbine|pump|collector|fluid/i.test(nm.gtType)),
@@ -10534,7 +10682,18 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
             this.renderer.animFrame = Math.floor(now / 260) % 4;
             this.renderer.selectedId = this.movingId ?? this.wireSourceId ?? this.selectedId;
             this.renderer.selectedIds = new Set(this.selectedIds);
-            this.renderer.buildScene(this.scene.state, this.paths, this.ghost, (m) => this.resolveVisual(m));
+            let ghost = this.ghost;
+            if (this.inspection && !this.movingId) {
+              const target = this.scene.state.nodes.find((n) => n.id === this.inspection?.id);
+              if (target) {
+                ghost = new Set(this.ghost);
+                const spec = this.scene.meta.get(target.id).spec;
+                const blockers = this.renderer.occluders(this.scene.state, target.x + Math.floor(spec.w / 2), target.y + Math.floor(spec.d / 2), (m) => this.resolveVisual(m));
+                for (const id of blockers) ghost.add(id);
+                ghost.delete(target.id);
+              }
+            }
+            this.renderer.buildScene(this.scene.state, this.paths, ghost, (m) => this.resolveVisual(m));
             this.lastBuild = now;
             this.needsRebuild = false;
           }
@@ -12819,11 +12978,11 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
         const contentKey = `${hasName ? nm.customLabel : ""}|${hasId ? m.id : ""}|${portalText}`;
         if (el.dataset.k !== contentKey) {
           el.dataset.k = contentKey;
-          const parts = [];
-          if (portalText) parts.push(`<span>${this.esc(portalText)}</span>`);
-          if (hasName) parts.push(`<span>${this.esc(nm.customLabel)}</span>`);
-          if (hasId) parts.push(`<span class="tid">${this.esc(m.id)}</span>`);
-          el.innerHTML = parts.join("");
+          const parts2 = [];
+          if (portalText) parts2.push(`<span>${this.esc(portalText)}</span>`);
+          if (hasName) parts2.push(`<span>${this.esc(nm.customLabel)}</span>`);
+          if (hasId) parts2.push(`<span class="tid">${this.esc(m.id)}</span>`);
+          el.innerHTML = parts2.join("");
         }
         el.classList.toggle("portal", !!portalDest);
         el.classList.toggle("garden", !!portalDest?.isGarden);
@@ -13099,8 +13258,84 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
         text(row.lastElementChild, Math.round(count) + unit);
       });
     }
+    frameStructure(id, plan, mode) {
+      const r = this.renderer, node = this.scene?.state.nodes.find((n) => n.id === id);
+      if (!r || !node) return;
+      const rect = this.canvasEl.getBoundingClientRect();
+      const bottom = this.mobileSheetOpen && window.innerWidth <= 820 ? Math.min(rect.bottom, this.inspectorEl.getBoundingClientRect().top) : rect.bottom;
+      const available = Math.max(160, bottom - rect.top);
+      const h = mode === "explode" ? (plan.h - 1) * layerPitch + 1 : plan.h;
+      const scale = Math.min((available - 42) / (h * 40 + (plan.w + plan.d) * 16), (rect.width - 32) / ((plan.w + plan.d) * 32));
+      this.setZoom(Math.min(1.45, scale));
+      r.updateCamera();
+      const p = r.worldToScreen(node.x + plan.w / 2, node.y + plan.d / 2, h / 2);
+      const [dx, dy] = r.screenDeltaToWorld(p.x - rect.left - rect.width / 2, p.y - rect.top - available / 2);
+      r.center = [r.center[0] + dx, r.center[1] + dy];
+      r.updateCamera();
+    }
+    bindBlueprint(id, plan) {
+      const panel = this.inspectorEl.querySelector(".gt3d-blueprint");
+      const modes = [["full", "完整"], ["section", "剖视"], ["layer", "分层"], ["explode", "展开"]];
+      const view = this.inspection ?? { id, mode: "full", layer: 0 };
+      const buttons = document.createElement("div");
+      buttons.className = "gt3d-cuts";
+      const layers = document.createElement("div");
+      layers.className = "gt3d-cuts";
+      const note = document.createElement("div");
+      note.className = "gt3d-sub";
+      note.setAttribute("aria-live", "polite");
+      const refresh = () => {
+        for (const b of buttons.querySelectorAll("button")) {
+          const on = b.dataset.cut === view.mode;
+          b.classList.toggle("active", on);
+          b.setAttribute("aria-pressed", String(on));
+        }
+        layers.hidden = view.mode !== "layer";
+        for (const b of layers.querySelectorAll("button")) {
+          const on = Number(b.dataset.floor) === view.layer;
+          b.classList.toggle("active", on);
+          b.setAttribute("aria-pressed", String(on));
+        }
+        const z = view.layer;
+        const names = new Set(plan.blocks.filter((b) => b.z === z && b.part !== "c").map((b) => parts[b.part]));
+        note.textContent = view.mode === "layer" ? `${plan.layers[z]} · ${plan.blocks.filter((b) => b.z === z).length} 块` + (names.size > 1 ? `（${[...names].join("、")}）` : "") : view.mode === "section" ? "切去前侧与右侧，保留炉底和后壁" : view.mode === "explode" ? "各层垂直展开 · 不影响实际占地" : plan.note;
+      };
+      const choose = (mode, layer = view.layer) => {
+        if (mode !== "full" && mode !== view.mode) this.frameStructure(id, plan, mode);
+        view.mode = mode;
+        view.layer = layer;
+        this.inspection = mode === "full" ? void 0 : view;
+        this.needsRebuild = true;
+        refresh();
+      };
+      for (const [mode, label] of modes) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "gt3d-btn";
+        b.textContent = label;
+        b.dataset.cut = mode;
+        b.onclick = () => choose(mode);
+        buttons.append(b);
+      }
+      plan.layers.forEach((name, z) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "gt3d-btn";
+        b.textContent = `第 ${z + 1} 层`;
+        b.title = name;
+        b.dataset.floor = String(z);
+        b.onclick = () => choose("layer", z);
+        layers.append(b);
+      });
+      panel.append(buttons, layers, note);
+      refresh();
+    }
     refreshInspector(force) {
       if (!this.scene) return;
+      if (this.inspection && (this.inspection.id !== this.selectedId || this.selectedIds.size > 1 || this.mode === "chunk" || !this.scene.meta.has(this.inspection.id))) {
+        this.inspection = void 0;
+        this.needsRebuild = true;
+      }
       this.renderInspectorInner(force);
       this.ensureMobileSheetHandle();
     }
@@ -13274,6 +13509,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       const inputs = isDevice ? machineRows(this.bridge, raw, "in") : [];
       const outputs = isDevice ? machineRows(this.bridge, raw, "out") : [];
       const machine = !!(inputs.length || outputs.length);
+      const plan = modelFor(nm.spec);
       const sig = JSON.stringify([
         "node",
         sc.dim,
@@ -13306,6 +13542,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
           </div>
         ` : ""}
         <div class="gt3d-sub">${m.id} · ${nm.gtType} · ${nm.spec.w}×${nm.spec.d}×${nm.spec.h} · ${tierName}</div>
+        ${plan ? `<section class="gt3d-sec gt3d-blueprint"><h4>多方块结构 · ${plan.blocks.length} 块</h4></section>` : ""}
         <div class="gt3d-sec">
           ${nm.customLabel ? `<div class="gt3d-row"><span>自定义名称</span><span style="color:#ffe4a8">${this.esc(nm.customLabel)}</span></div>` : ""}
           ${ownerGroup ? `<div class="gt3d-row"><span>所属编组</span><button type="button" class="gt3d-group-chip" id="gt3d-act-selgroup" style="--zc:${this.esc(ownerGroup.color)}" title="点击选中整个编组"><span class="gt3d-zone-dot"></span>${this.esc(ownerGroup.name)} · ${ownerGroup.members.length}</button></div>` : ""}
@@ -13350,6 +13587,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
         }).join("") || '<div class="gt3d-hint">暂无连线</div>'}</div>
         </div>
       `);
+        if (plan) this.bindBlueprint(m.id, plan);
         this.inspectorEl.querySelector("#gt3d-act-rename")?.addEventListener("click", () => {
           this.renamingInspectorId = this.renamingInspectorId === m.id ? null : m.id;
           this.refreshInspector(true);
