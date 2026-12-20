@@ -1,9 +1,9 @@
+import { machineStatus } from '../core/industrial';
 import {
   chunkKey,
   chunkOf,
   createNode,
   type Medium,
-  type NodeStatus,
   type SceneData,
   type SceneNode,
   type SceneWire,
@@ -160,18 +160,6 @@ export function isGtIdleSave(obj: unknown): obj is GtIdleSave {
   if (!obj || typeof obj !== 'object') return false;
   const o = obj as Record<string, unknown>;
   return Array.isArray(o.devices) && Array.isArray(o.containers) && Array.isArray(o.edges);
-}
-
-function mapStatus(raw: GtIdleRawDevice | GtIdleRawContainer): NodeStatus {
-  const s = (raw.status ?? '').trim();
-  if ('paused' in raw && raw.paused) return 'off';
-  if ('active' in raw && raw.active) return 'running';
-  if (/运行|工作|发电|产汽|产出|采矿|冶炼|加工|抽水/.test(s)) return 'running';
-  if (/缺电|无电|电压|跳闸|过载/.test(s)) return 'no-power';
-  if (/等待|缺料|缺少|输入/.test(s)) return 'no-input';
-  if (/满|堵/.test(s)) return 'output-full';
-  if (/空转|待机|就绪/.test(s)) return 'idle';
-  return 'idle';
 }
 
 function mapMedium(kind: string): Medium {
@@ -417,7 +405,7 @@ export function buildGtIdleScene(raw: GtIdleSave, dimId?: string): GtIdleScene {
   const nodes: SceneNode[] = placed.map(p => {
     const rawEntity = rawDevMap.get(p.id) ?? rawContMap.get(p.id)!;
     const m = createNode(p.id, p.meta.gtType, p.x, p.y, 0);
-    m.status = mapStatus(rawEntity);
+    m.status = machineStatus(rawEntity);
     m.progress = 'progress' in rawEntity && typeof rawEntity.progress === 'number' ? rawEntity.progress : 0;
     return m;
   });

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.14.0
+// @version      0.15.0
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -17,6 +17,22 @@
 
 (function() {
   "use strict";
+  function machineStatus(raw) {
+    const s = raw.status?.trim() ?? "";
+    if (raw.paused || /暂停|停机/.test(s)) return "off";
+    if (/缺电|无电|缺少电力|电压不足|电压或线圈|跳闸|过载/.test(s)) return "no-power";
+    if (/堵|已满|输出满|缓存满|无空间/.test(s)) return "output-full";
+    if (/等待|缺料|缺少|缺水|不足|未部署/.test(s)) return "no-input";
+    if (/空转|待机|就绪|冷却中|未运行|缓存供电/.test(s)) return "idle";
+    if (raw.active || /运行|工作中|发电|产汽|产出|采矿|冶炼|加工|抽水|预热|燃烧|烧制|焦化/.test(s)) return "running";
+    return "idle";
+  }
+  function boilerShape(cells) {
+    const width = cells === 1 ? 1 : cells <= 16 ? 2 : 3;
+    return { width, height: 1 + cells / (width * width) };
+  }
+  const boilerSizes = [1, 8, 12, 16, 18, 27, 36];
+  const steamRotors = /* @__PURE__ */ new Set(["steam_turbine", "gt_steam_turbine_mv", "gt_steam_turbine_hv", "power_turbine"]);
   const CHUNK_SIZE = 16;
   function chunkOf(v) {
     return Math.floor(v / CHUNK_SIZE);
@@ -117,8 +133,31 @@
     oakCompDrawer: S("橡木压缩抽屉", "mc_drawer_2", 2, "container"),
     glassTank: S("玻璃储罐", "mc_glass_tank", 1, "container"),
     mod_IronTanks_goldTank_0: S("金质储罐", "mc_gold_tank", 2, "container"),
-    rcTank_iron_3x4: S("RC 铁质蓄水器", "gt_rc_tank", 2, "multiblock", 3, 3, 4, { multiblock: true })
+    rcTank_iron_3x4: S("RC 铁质蓄水器", "gt_rc_tank", 2, "multiblock", 3, 3, 4, { multiblock: true }),
+    // Optional machine IDs: these visual specs do not add recipes or unlock devices.
+    largeSteamTurbine: S("大型蒸汽涡轮", "gt_steam_grinder", 4, "multiblock", 3, 3, 3, { multiblock: true, modelKey: "power_turbine" }),
+    hvSteamTurbine: S("HV 蒸汽轮机", "gt_steam_turbine_mv", 4, "generator"),
+    largeChemicalReactor: S("大型化学反应釜", "gt_cleanroom", 4, "multiblock", 3, 3, 3, { multiblock: true, modelKey: "power_reactor" }),
+    industrialCokeOven: S("工业焦炉", "coke_oven", 2, "multiblock", 3, 3, 3, { multiblock: true }),
+    machineMultiLargeBoilerBronze: S("大型青铜锅炉", "gt_rc_tank", 2, "multiblock", 3, 3, 5, { multiblock: true, modelKey: "power_boiler_36" }),
+    machineMultiLargeBoilerSteel: S("大型钢锅炉", "gt_rc_tank", 3, "multiblock", 3, 3, 5, { multiblock: true, modelKey: "power_boiler_36" })
   };
+  for (const size of boilerSizes) {
+    const { width, height } = boilerShape(size);
+    for (const pressure of ["LP", "HP"]) for (const fuel of ["Solid", "Liquid"]) {
+      const name = `RC ${pressure === "HP" ? "高压" : "低压"}${fuel === "Solid" ? "固体" : "液体"}锅炉 · ${size}块`;
+      GTIDLE_SPECS[`rcBoiler${pressure}${fuel}${size}`] = S(
+        name,
+        "gt_rc_tank",
+        pressure === "HP" ? 3 : 2,
+        "multiblock",
+        width,
+        width,
+        height,
+        { multiblock: true, modelKey: `power_boiler_${size}` }
+      );
+    }
+  }
   function specForGtIdle(type, origin) {
     const hit = GTIDLE_SPECS[type];
     if (hit) return hit;
@@ -156,17 +195,6 @@
     end: "末地",
     moon: "月球"
   };
-  function mapStatus(raw) {
-    const s = (raw.status ?? "").trim();
-    if ("paused" in raw && raw.paused) return "off";
-    if ("active" in raw && raw.active) return "running";
-    if (/运行|工作|发电|产汽|产出|采矿|冶炼|加工|抽水/.test(s)) return "running";
-    if (/缺电|无电|电压|跳闸|过载/.test(s)) return "no-power";
-    if (/等待|缺料|缺少|输入/.test(s)) return "no-input";
-    if (/满|堵/.test(s)) return "output-full";
-    if (/空转|待机|就绪/.test(s)) return "idle";
-    return "idle";
-  }
   function mapMedium(kind) {
     if (kind === "wire") return "power";
     if (kind === "pipe") return "fluid";
@@ -361,7 +389,7 @@
     const nodes = placed.map((p) => {
       const rawEntity = rawDevMap.get(p.id) ?? rawContMap.get(p.id);
       const m = createNode(p.id, p.meta.gtType, p.x, p.y, 0);
-      m.status = mapStatus(rawEntity);
+      m.status = machineStatus(rawEntity);
       m.progress = "progress" in rawEntity && typeof rawEntity.progress === "number" ? rawEntity.progress : 0;
       return m;
     });
@@ -947,6 +975,11 @@
     h: "加热线圈",
     m: "消声仓",
     e: "能源仓",
+    P: "管束",
+    v: "观察窗",
+    t: "转子",
+    a: "锅筒",
+    b: "燃烧室",
     i: "输入总线",
     o: "输出总线",
     f: "流体输入",
@@ -988,10 +1021,31 @@
       ["ccc", "ccc", "ccc"],
       ["csc", "c.c", "ccc"],
       ["ccc", "ccc", "ccc"]
-    ], ["炉顶", "炉门与炭化室", "炉底"], "空心炭化室 · 结构示意")]
+    ], ["炉顶", "炉门与炭化室", "炉底"], "空心炭化室 · 结构示意")],
+    ["power_reactor", blueprint([
+      ["cgc", "chc", "ccc"],
+      ["csc", "vPv", "crc"],
+      ["ioc", "fec", "ccc"]
+    ], ["加热线圈与输出", "中央管道与观察窗", "能源与物料总线"], "观察窗显示代表流体槽液位 · 仓位示意")],
+    ["power_turbine", blueprint([
+      ["ccc", "cmc", "ccc"],
+      ["ctc", "ctv", "ctc"],
+      ["fsg", "cec", "crc"]
+    ], ["排汽口", "转子与轴承", "主控与蒸汽仓"], "大型蒸汽涡轮 · 示意结构")]
   ]);
+  for (const size of boilerSizes) {
+    const { width: w, height } = boilerShape(size);
+    const floors = Array.from({ length: height }, (_, z) => Array.from({ length: w }, (_2, y) => Array.from({ length: w }, (_3, x) => {
+      const center = Math.floor(w / 2);
+      if (z === 0) return y === 0 && x === center ? "s" : "b";
+      if (z === height - 1 && x === center && y === center) return "m";
+      return x === center && y === center ? "P" : "a";
+    }).join("")));
+    const names = floors.map((_, z) => z === 0 ? "燃烧室" : z === height - 1 ? "蒸汽出口" : "锅筒与管束");
+    registry.set(`power_boiler_${size}`, blueprint(floors.reverse(), names.reverse(), `${size} 块锅筒 · RC 锅炉示意`));
+  }
   function modelFor(spec) {
-    const b = registry.get(spec.tileKey);
+    const b = registry.get(spec.modelKey ?? spec.tileKey);
     return b && b.w === spec.w && b.d === spec.d && b.h === spec.h ? b : void 0;
   }
   const layerPitch = 1.95;
@@ -2055,6 +2109,9 @@ void main() {
     glowstoneBuf = null;
     showGlassRoof = false;
     structures = null;
+    effects = [];
+    effectBuf = null;
+    effectTick = -1;
     pipes = null;
     /** 架空管段（z >= 1）：常规视图下走 Depth Prepass 干净半透明，流体 Overlay 或选中高亮时实心呈现 */
     overheadPipes = null;
@@ -2682,6 +2739,8 @@ void main() {
       }
       const sb = new MeshBuilder();
       const ghostB = new MeshBuilder();
+      this.effects.length = 0;
+      this.effectTick = -1;
       const db = new MeshBuilder();
       for (const m of s.nodes) {
         const def = resolveVisual(m);
@@ -2690,7 +2749,7 @@ void main() {
         const key = def.tileKey;
         const tiles = this.tilesFor(key, active, this.animFrame, def.tier);
         const isMulti = !!def.multiblock;
-        const plan = isMulti && this.atlas.has(`mb:${key}:body`) ? modelFor(def) : void 0;
+        const plan = isMulti && (key.startsWith("power_") || this.atlas.has(`mb:${key}:body`)) ? modelFor(def) : void 0;
         const rot = isMulti ? 0 : m.rot;
         if (ghostIds.has(m.id)) {
           ghostB.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, [0.16, 0.2, 0.26], 0, rot);
@@ -2700,7 +2759,7 @@ void main() {
         if (mpPos && this.movePreview) {
           const pTint = this.movePreview.ok ? [0.72, 1.18, 0.92] : [1.25, 0.45, 0.45];
           if (plan) {
-            this.drawBlueprint(ghostB, plan, def, m, mpPos.x, mpPos.y, pTint);
+            this.drawBlueprint(ghostB, plan, def, m, mpPos.x, mpPos.y, pTint, void 0, true);
           } else if (isMulti && def.coilKey && def.h >= 4 && this.atlas.has(def.coilKey)) {
             ghostB.box(mpPos.x, mpPos.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, pTint, 0, 0);
             ghostB.box(mpPos.x, mpPos.y, def.w, def.d, def.h - 2, def.coilKey, def.coilKey, def.coilKey, this.atlas, pTint, 1, 0);
@@ -2728,6 +2787,9 @@ void main() {
           sb.box(m.x + 1, m.y, 1, 1, def.h, "vanilla:dchest_top_r", "vanilla:chest_side", "vanilla:dchest_front_r", this.atlas, tint, 0, 0);
         } else {
           sb.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, rot);
+        }
+        if (!isMulti && steamRotors.has(key) && (rot === 0 || rot === 1)) {
+          this.rotorWindow(sb, m.x, m.y, 0, rot === 1, active && !mpPos);
         }
         if (isMulti && !plan) {
           const activeCtrl = `mb:${key}:ctrl:active`;
@@ -3067,6 +3129,7 @@ void main() {
     /** 机器三面贴图：优先 GT 合成面（含 4 帧 ACTIVE 动画），其次机壳，最后兜底 */
     /** 独立 60fps 轻量流向箭头层：每帧只重建活跃/高亮管线的极少顶点，实现丝滑方向流动 */
     updateFlowPulses(nowSec) {
+      this.updateIndustry(nowSec);
       this.lastPulseTime = nowSec;
       const nb = new MeshBuilder();
       const ob = new MeshBuilder();
@@ -3226,16 +3289,116 @@ void main() {
       this.weatherBuf = this.upload(this.weatherBuf, wb.data, wb.count);
       this.weatherSplashBuf = this.upload(this.weatherSplashBuf, sb.data, sb.count);
     }
-    drawBlueprint(mesh, plan, def, m, ox, oy, tint, view) {
+    // Only moving parts are streamed. Static walls and routing stay in the scene buffers.
+    updateIndustry(seconds) {
+      if (!this.effects.length) {
+        if (this.effectBuf) this.effectBuf.count = 0;
+        return;
+      }
+      const tick = Math.floor(seconds * 24);
+      if (this.effectTick === tick) return;
+      this.effectTick = tick;
+      const b = new MeshBuilder(), white = this.atlas.uvOf("__white");
+      for (const { kind, x, y, z, side, level } of this.effects) {
+        const t = seconds + x * 0.37 + y * 0.21;
+        const point = (u, v) => side ? [x + 1.043, y + u, z + v] : [x + u, y + 1.043, z + v];
+        if (kind === "rotor") {
+          this.rotor(b, x, y, z, side, t * 3.2);
+        } else if (kind === "fire") {
+          for (let i = 0; i < 5; i++) {
+            const u = 0.27 + i * 0.115, h = 0.41 + 0.11 * Math.sin(t * 12 + i * 2) + (2 - Math.abs(i - 2)) * 0.08;
+            b.quad(point(u - 0.058, 0.23), point(u + 0.058, 0.23), point(u + 0.04, h), point(u - 0.04, h), white, i % 2 ? [1, 0.74, 0.14] : [1, 0.32, 0.045], 1);
+          }
+        } else if (kind === "steam") {
+          for (let i = 0; i < 4; i++) {
+            const a = ((t * 0.83 + i * 0.25) % 1 + 1) % 1, radius = 0.055 + 0.05 * Math.sin(a * Math.PI);
+            const u = x + 0.5 + 0.21 * a + 0.08 * Math.sin(t * 3 + i), v = y + 0.5 + 0.09 * Math.cos(t * 3 + i);
+            const h = z + 1.15 + a * 0.94;
+            b.prism(u - radius, v - radius, h, u + radius, v + radius, h + 0.11, white, [0.73, 0.84, 0.95]);
+          }
+        } else {
+          for (let i = 0; i < 3; i++) {
+            const u = 0.3 + i * 0.19 + 0.025 * Math.sin(t * 6 + i), v = 0.19 + ((t * 0.6 + i / 3) % 1 + 1) % 1 * level * 0.6;
+            b.quad(point(u, v), point(u + 0.045, v), point(u + 0.045, v + 0.045), point(u, v + 0.045), white, [0.85, 0.98, 1], 1);
+          }
+        }
+      }
+      this.effectBuf = this.upload(this.effectBuf, b.data, b.count);
+    }
+    rotor(b, x, y, z, side, angle) {
+      const uv = this.atlas.uvOf("__white");
+      const at = (a, radius) => {
+        const u = 0.5 + Math.cos(a) * radius, v = z + 0.5 + Math.sin(a) * radius;
+        return side ? [x + 1.046, y + u, v] : [x + u, y + 1.046, v];
+      };
+      for (let i = 0; i < 6; i++) {
+        const a = angle + i * Math.PI / 3;
+        b.quad(at(a, 0.07), at(a + 0.82, 0.07), at(a + 0.48, 0.385), at(a - 0.16, 0.345), uv, i % 2 ? [0.48, 0.65, 0.74] : [0.87, 0.94, 1], 1);
+      }
+    }
+    rotorWindow(b, x, y, z, side, running) {
+      const white = this.atlas.uvOf("__white");
+      const frame = (inset, depth, color) => {
+        if (side) b.prism(x + 1, y + inset, z + inset, x + 1 + depth, y + 1 - inset, z + 1 - inset, white, color);
+        else b.prism(x + inset, y + 1, z + inset, x + 1 - inset, y + 1 + depth, z + 1 - inset, white, color);
+      };
+      frame(0.06, 0.028, [0.12, 0.17, 0.21]);
+      frame(0.425, 0.065, [0.94, 0.65, 0.24]);
+      if (running) this.effects.push({ kind: "rotor", x, y, z, side, level: 0 });
+      else this.rotor(b, x, y, z, side, 0);
+    }
+    drawBlueprint(mesh, plan, def, m, ox, oy, tint, view, preview = false) {
       const key = def.tileKey, active = m.status === "running";
       const atlas = this.atlas, white = atlas.uvOf("__white");
-      const body = atlas.uvOf(`mb:${key}:body`);
-      const ctrl = atlas.uvOf(`mb:${key}:ctrl` + (active && atlas.has(`mb:${key}:ctrl:active`) ? ":active" : ""));
-      const coil = def.coilKey && atlas.has(def.coilKey) ? atlas.uvOf(def.coilKey) : body;
+      const boiler = key.startsWith("power_boiler_");
+      const live = active && !preview;
+      const casing = boiler && def.tier < 3 ? "bronze" : key === "power_reactor" ? "plascrete" : "solid_steel";
+      const body = atlas.uvOf(atlas.has(`mb:${key}:body`) ? `mb:${key}:body` : `casing:${casing}:side`);
+      const control = boiler ? "steam_boiler" : key === "power_reactor" ? "gt_chemical_reactor_mv" : "steam_turbine";
+      const face = `mb:${key}:ctrl`;
+      const ctrl = atlas.uvOf(atlas.has(face) ? face + (active && atlas.has(face + ":active") ? ":active" : "") : this.tilesFor(control, active && !def.residualHeat, this.animFrame).front);
+      const coil = atlas.uvOf(def.coilKey ?? "mb:gt_ebf:coil");
       const heat = active ? [tint[0] * 1.65, tint[1] * 0.83, tint[2] * 0.5] : tint;
       const facingX = m.rot === 1;
       for (const p of visibleBlocks(plan, m.rot, view?.mode, view?.layer)) {
         const x = ox + p.x, y = oy + p.y, z = p.z, top = z + 1;
+        if ((boiler || key === "power_reactor") && p.x === def.w - 1 && p.y === 0 && p.right) {
+          for (const offset of [0.22, 0.62]) {
+            const u = x + 1.01, v = y + offset;
+            const copper = [0.83 * tint[0], 0.47 * tint[1], 0.22 * tint[2]];
+            mesh.prism(u, v, z, u + 0.12, v + 0.12, top, white, copper);
+            mesh.prism(u - 0.01, v - 0.03, z + 0.08, u + 0.15, v + 0.15, z + 0.21, white, [0.3, 0.38, 0.44]);
+          }
+        }
+        if (p.part === "b" && p.front) {
+          for (const dz of [0.25, 0.45, 0.65]) mesh.prism(x + 0.13, y + 1, z + dz, x + 0.87, y + 1.035, z + dz + 0.085, white, [0.14, 0.16, 0.18]);
+        }
+        if (p.part === "P") {
+          for (const u of [0.25, 0.65]) for (const v of [0.25, 0.65]) {
+            mesh.prism(x + u - 0.09, y + v - 0.09, z, x + u + 0.09, y + v + 0.09, top, white, [0.91, 0.53, 0.26]);
+          }
+          for (const dz of [0.06, 0.83]) mesh.prism(x + 0.11, y + 0.11, z + dz, x + 0.91, y + 0.91, z + dz + 0.09, white, [0.39, 0.52, 0.59]);
+          continue;
+        }
+        if (p.part === "v" && key === "power_reactor") {
+          const level = Math.min(1, Math.max(0, def.liquid?.level ?? 0));
+          const side = p.right && p.x === def.w - 1;
+          for (const dz of [0, 0.86]) mesh.prism(x, y, z + dz, x + 1, y + 1, z + dz + 0.14, white, [0.4, 0.6, 0.66]);
+          for (const u of [0, 0.92]) for (const v of [0, 0.92]) mesh.prism(x + u, y + v, z + 0.14, x + u + 0.08, y + v + 0.08, z + 0.86, white, [0.68, 0.85, 0.87]);
+          if (level > 0 && def.liquid) {
+            mesh.prism(x + 0.08, y + 0.08, z + 0.14, x + 0.92, y + 0.92, z + 0.14 + 0.72 * level, white, def.liquid.color);
+            if (live && level > 0.1) this.effects.push({ kind: "bubbles", x, y, z, side, level });
+          }
+          continue;
+        }
+        if (p.part === "t" && p.front) this.rotorWindow(mesh, x, y, z, false, live);
+        if (p.part === "t" && p.right) this.rotorWindow(mesh, x, y, z, true, live);
+        if (p.part === "m" && p.top && boiler && live && def.emittingSteam) {
+          this.effects.push({ kind: "steam", x, y, z, side: false, level: 0 });
+        }
+        if (p.part === "s" && (boiler || key === "coke_oven") && (facingX ? p.right : p.front)) {
+          if (live && !def.residualHeat) this.effects.push({ kind: "fire", x, y, z, side: facingX, level: 0 });
+        }
         const uv = p.part === "h" ? coil : body;
         const tone = p.part === "h" ? heat : tint;
         if (p.top) mesh.quad([x, y, top], [x + 1, y, top], [x + 1, y + 1, top], [x, y + 1, top], uv, tone, SHADE_TOP);
@@ -3344,6 +3507,7 @@ void main() {
         gl.bindTexture(gl.TEXTURE_2D, this.tex);
         gl.uniform1f(this.uAlpha, 0.34);
         if (this.structures) this.draw(this.structures);
+        if (this.effectBuf?.count) this.draw(this.effectBuf);
         this.drawRoof();
         gl.depthMask(true);
         gl.uniform1f(this.uAlpha, 1);
@@ -3377,6 +3541,7 @@ void main() {
         if (this.shadows) this.draw(this.shadows);
         if (this.fencesBuf && this.fencesBuf.count > 0) this.draw(this.fencesBuf);
         if (this.structures) this.draw(this.structures);
+        if (this.effectBuf?.count) this.draw(this.effectBuf);
         this.drawRoof();
         if (this.decalTex && this.decals && this.decals.count > 0) {
           gl.bindTexture(gl.TEXTURE_2D, this.decalTex);
@@ -4231,8 +4396,16 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.14.0";
+  const PLUGIN_VERSION = "0.15.0";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.15.0",
+      date: "2026-12-20",
+      highlights: [
+        "工业动力：RC 锅炉增加管束、炉排和蒸汽，蒸汽轮机增加旋转叶片，焦炉运行时显示炉火。",
+        "大型化学反应釜显示外露铜管、观察窗和代表流体槽液位。暂停和堵塞时停止动态效果。"
+      ]
+    },
     {
       version: "0.14.0",
       date: "2026-12-20",
@@ -10508,8 +10681,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
         if (!nm) continue;
         const d = devMap.get(m.id);
         if (d) {
-          const s = (d.status ?? "").trim();
-          m.status = d.paused ? "off" : d.active ? "running" : /运行|工作|发电|产汽|产出|采矿|冶炼|加工|抽水/.test(s) ? "running" : /缺电|无电|电压|跳闸|过载/.test(s) ? "no-power" : /等待|缺料|缺少|输入/.test(s) ? "no-input" : /满|堵/.test(s) ? "output-full" : "idle";
+          m.status = machineStatus(d);
           m.progress = typeof d.progress === "number" ? d.progress : 0;
           nm.customLabel = typeof d.label === "string" ? d.label.trim() : "";
           nm.statusText = d.paused ? "已暂停" : d.status || "运行/待机";
@@ -10607,7 +10779,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       const nm = this.scene.meta.get(m.id);
       if (!nm) return null;
       const sp = nm.spec;
-      const tileKey = this.hybridAtlas ? this.hybridAtlas.tileKeyFor(nm.gtType, sp.tileKey) : sp.tileKey;
+      const tileKey = sp.modelKey ?? (this.hybridAtlas ? this.hybridAtlas.tileKeyFor(nm.gtType, sp.tileKey) : sp.tileKey);
       const overlay = this.renderer?.overlay ?? "normal";
       const meterData = this.nodeMeters.get(m.id);
       const topMeter = resolveTopMeter(
@@ -10625,6 +10797,12 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
         multiblock: sp.multiblock,
         inspection: this.inspection?.id === m.id && this.selectedId === m.id ? this.inspection : void 0,
         coilKey: sp.coilKey,
+        emittingSteam: /产汽/.test(nm.statusText),
+        residualHeat: /余热/.test(nm.statusText),
+        liquid: tileKey === "power_reactor" && meterData?.hasFluid ? {
+          level: meterData.fluidRatio,
+          color: this.fluidColors.colorOf(meterData.overlayFluidId)
+        } : void 0,
         isPowerNode: Boolean(meterData?.hasEnergy || meterData?.primaryKind === "energy" || sp.category === "generator"),
         isFluidNode: Boolean(meterData?.hasFluid || /tank|boiler|turbine|pump|collector|fluid/i.test(nm.gtType)),
         isChest: Boolean(meterData?.hasItem || sp.category === "container"),

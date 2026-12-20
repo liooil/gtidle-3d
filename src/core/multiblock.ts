@@ -1,5 +1,8 @@
+import { boilerSizes, boilerShape } from './industrial';
+
 /** StructureLib order: top to bottom, front row first. Local +Y faces the player. */
 export const parts = { c: '机壳', s: '主控', h: '加热线圈', m: '消声仓', e: '能源仓',
+  P: '管束', v: '观察窗', t: '转子', a: '锅筒', b: '燃烧室',
   i: '输入总线', o: '输出总线', f: '流体输入', g: '流体输出', r: '维护仓' } as const;
 export type Part = keyof typeof parts;
 export type Cut = 'full' | 'section' | 'layer' | 'explode';
@@ -38,10 +41,29 @@ const registry = new Map<string, Blueprint>([
   ['coke_oven', blueprint([
     ['ccc', 'ccc', 'ccc'], ['csc', 'c.c', 'ccc'], ['ccc', 'ccc', 'ccc'],
   ], ['炉顶', '炉门与炭化室', '炉底'], '空心炭化室 · 结构示意')],
+  ['power_reactor', blueprint([
+    ['cgc', 'chc', 'ccc'], ['csc', 'vPv', 'crc'], ['ioc', 'fec', 'ccc'],
+  ], ['加热线圈与输出', '中央管道与观察窗', '能源与物料总线'], '观察窗显示代表流体槽液位 · 仓位示意')],
+  ['power_turbine', blueprint([
+    ['ccc', 'cmc', 'ccc'], ['ctc', 'ctv', 'ctc'], ['fsg', 'cec', 'crc'],
+  ], ['排汽口', '转子与轴承', '主控与蒸汽仓'], '大型蒸汽涡轮 · 示意结构')],
 ]);
 
-export function modelFor(spec: {tileKey: string; w: number; d: number; h: number}) {
-  const b = registry.get(spec.tileKey);
+for (const size of boilerSizes) {
+  const { width: w, height } = boilerShape(size);
+  const floors = Array.from({ length: height }, (_, z) => Array.from({ length: w }, (_, y) =>
+    Array.from({ length: w }, (_, x) => {
+      const center = Math.floor(w / 2);
+      if (z === 0) return y === 0 && x === center ? 's' : 'b';
+      if (z === height - 1 && x === center && y === center) return 'm';
+      return x === center && y === center ? 'P' : 'a';
+    }).join('')));
+  const names = floors.map((_, z) => z === 0 ? '燃烧室' : z === height - 1 ? '蒸汽出口' : '锅筒与管束');
+  registry.set(`power_boiler_${size}`, blueprint(floors.reverse(), names.reverse(), `${size} 块锅筒 · RC 锅炉示意`));
+}
+
+export function modelFor(spec: {tileKey: string; modelKey?: string; w: number; d: number; h: number}) {
+  const b = registry.get(spec.modelKey ?? spec.tileKey);
   return b && b.w === spec.w && b.d === spec.d && b.h === spec.h ? b : undefined;
 }
 

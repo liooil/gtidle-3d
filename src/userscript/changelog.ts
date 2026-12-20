@@ -5,9 +5,17 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.14.0';
+export const PLUGIN_VERSION = '0.15.0';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.15.0',
+    date: '2026-12-20',
+    highlights: [
+      '工业动力：RC 锅炉增加管束、炉排和蒸汽，蒸汽轮机增加旋转叶片，焦炉运行时显示炉火。',
+      '大型化学反应釜显示外露铜管、观察窗和代表流体槽液位。暂停和堵塞时停止动态效果。',
+    ],
+  },
   {
     version: '0.14.0',
     date: '2026-12-20',

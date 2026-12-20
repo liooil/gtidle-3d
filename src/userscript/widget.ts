@@ -1,3 +1,4 @@
+import { machineStatus } from '../core/industrial';
 import { layerPitch, modelFor, parts, type Blueprint, type Cut, type Inspection } from '../core/multiblock';
 import { machineRows, rows as syncRows, syncFluids, syncGrid, text as setText } from './live-dom';
 import {
@@ -1113,14 +1114,7 @@ export class GtIdle3DWidget {
       if (!nm) continue;
       const d = devMap.get(m.id);
       if (d) {
-        const s = (d.status ?? '').trim();
-        m.status = d.paused ? 'off'
-          : d.active ? 'running'
-          : /运行|工作|发电|产汽|产出|采矿|冶炼|加工|抽水/.test(s) ? 'running'
-          : /缺电|无电|电压|跳闸|过载/.test(s) ? 'no-power'
-          : /等待|缺料|缺少|输入/.test(s) ? 'no-input'
-          : /满|堵/.test(s) ? 'output-full'
-          : 'idle';
+        m.status = machineStatus(d);
         m.progress = typeof d.progress === 'number' ? d.progress : 0;
         nm.customLabel = typeof d.label === 'string' ? d.label.trim() : '';
         nm.statusText = d.paused ? '已暂停' : (d.status || '运行/待机');
@@ -1223,7 +1217,7 @@ export class GtIdle3DWidget {
     const nm = this.scene.meta.get(m.id);
     if (!nm) return null;
     const sp = nm.spec;
-    const tileKey = this.hybridAtlas ? this.hybridAtlas.tileKeyFor(nm.gtType, sp.tileKey) : sp.tileKey;
+    const tileKey = sp.modelKey ?? (this.hybridAtlas ? this.hybridAtlas.tileKeyFor(nm.gtType, sp.tileKey) : sp.tileKey);
     const overlay = this.renderer?.overlay ?? 'normal';
     const meterData = this.nodeMeters.get(m.id);
     const topMeter = resolveTopMeter(
@@ -1238,6 +1232,11 @@ export class GtIdle3DWidget {
       multiblock: sp.multiblock,
       inspection: this.inspection?.id === m.id && this.selectedId === m.id ? this.inspection : undefined,
       coilKey: sp.coilKey,
+      emittingSteam: /产汽/.test(nm.statusText),
+      residualHeat: /余热/.test(nm.statusText),
+      liquid: tileKey === 'power_reactor' && meterData?.hasFluid ? {
+        level: meterData.fluidRatio, color: this.fluidColors.colorOf(meterData.overlayFluidId),
+      } : undefined,
       isPowerNode: Boolean(meterData?.hasEnergy || meterData?.primaryKind === 'energy' || sp.category === 'generator'),
       isFluidNode: Boolean(meterData?.hasFluid || /tank|boiler|turbine|pump|collector|fluid/i.test(nm.gtType)),
       isChest: Boolean(meterData?.hasItem || sp.category === 'container'),

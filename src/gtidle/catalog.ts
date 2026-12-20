@@ -1,3 +1,5 @@
+import { boilerSizes, boilerShape } from '../core/industrial';
+
 export interface GtIdleVisualSpec {
   name: string;
   w: number;
@@ -7,6 +9,7 @@ export interface GtIdleVisualSpec {
   tier: number;
   /** 对应的图集机器键（m:<key>:*）或多方块键（mb:<key>:*） */
   tileKey: string;
+  modelKey?: string;
   multiblock?: boolean;
   /** EBF 中间层线圈贴图键 */
   coilKey?: string;
@@ -22,7 +25,7 @@ const S = (
   w = 1,
   d = 1,
   h = 1,
-  extra?: { multiblock?: boolean; coilKey?: string },
+  extra?: { multiblock?: boolean; coilKey?: string; modelKey?: string },
 ): GtIdleVisualSpec => ({ name, tileKey, tier, category, w, d, h, ...extra });
 
 /**
@@ -123,7 +126,23 @@ export const GTIDLE_SPECS: Record<string, GtIdleVisualSpec> = {
   glassTank: S('玻璃储罐', 'mc_glass_tank', 1, 'container'),
   mod_IronTanks_goldTank_0: S('金质储罐', 'mc_gold_tank', 2, 'container'),
   rcTank_iron_3x4: S('RC 铁质蓄水器', 'gt_rc_tank', 2, 'multiblock', 3, 3, 4, { multiblock: true }),
+  // Optional machine IDs: these visual specs do not add recipes or unlock devices.
+  largeSteamTurbine: S('大型蒸汽涡轮', 'gt_steam_grinder', 4, 'multiblock', 3, 3, 3, { multiblock: true, modelKey: 'power_turbine' }),
+  hvSteamTurbine: S('HV 蒸汽轮机', 'gt_steam_turbine_mv', 4, 'generator'),
+  largeChemicalReactor: S('大型化学反应釜', 'gt_cleanroom', 4, 'multiblock', 3, 3, 3, { multiblock: true, modelKey: 'power_reactor' }),
+  industrialCokeOven: S('工业焦炉', 'coke_oven', 2, 'multiblock', 3, 3, 3, { multiblock: true }),
+  machineMultiLargeBoilerBronze: S('大型青铜锅炉', 'gt_rc_tank', 2, 'multiblock', 3, 3, 5, { multiblock: true, modelKey: 'power_boiler_36' }),
+  machineMultiLargeBoilerSteel: S('大型钢锅炉', 'gt_rc_tank', 3, 'multiblock', 3, 3, 5, { multiblock: true, modelKey: 'power_boiler_36' }),
 };
+
+for (const size of boilerSizes) {
+  const { width, height } = boilerShape(size);
+  for (const pressure of ['LP', 'HP']) for (const fuel of ['Solid', 'Liquid']) {
+    const name = `RC ${pressure === 'HP' ? '高压' : '低压'}${fuel === 'Solid' ? '固体' : '液体'}锅炉 · ${size}块`;
+    GTIDLE_SPECS[`rcBoiler${pressure}${fuel}${size}`] = S(name, 'gt_rc_tank', pressure === 'HP' ? 3 : 2,
+      'multiblock', width, width, height, { multiblock: true, modelKey: `power_boiler_${size}` });
+  }
+}
 
 export function specForGtIdle(type: string, origin?: string): GtIdleVisualSpec {
   const hit = GTIDLE_SPECS[type];
