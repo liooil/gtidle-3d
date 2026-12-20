@@ -1,5 +1,6 @@
 import { machineStatus } from '../core/industrial';
 import { layerPitch, modelFor, parts, type Blueprint, type Cut, type Inspection } from '../core/multiblock';
+import { assembledLayers, placementState, shortages, type Hologram } from '../core/hologram';
 import { machineRows, rows as syncRows, syncFluids, syncGrid, text as setText } from './live-dom';
 import {
   buildGtIdleScene,
@@ -25,6 +26,7 @@ import {
   focusBoard2D,
   getLiveBoardGroups,
   liveDeployEntity,
+  liveBuildStructure,
   livePackEntity,
   liveDismantleEntities,
   liveConnect,
@@ -193,6 +195,9 @@ export class GtIdle3DWidget {
   currentDim = 'overworld';
   selectedId: string | null = null;
   private inspection?: Inspection;
+  private hologram: (Hologram & { id: string; type: string; dim: string }) | null = null;
+  private readonly holoBar = document.createElement('section');
+  private assembly?: { id: string; start: number; height: number };
   /** 多选/编组选中集合（单选时为空或仅含 selectedId，多选时含 ≥2 个节点 ID） */
   selectedIds = new Set<string>();
   /** 右侧检查器正在编辑或新建编组时锁定自动重绘，防止输入框失焦 */
@@ -549,6 +554,13 @@ export class GtIdle3DWidget {
     this.machineSearchEl = shell.querySelector('#gt3d-machine-search')!;
     this.machineSearchBadgeEl = shell.querySelector('#gt3d-machine-search-cnt')!;
     this.tipEl = shell.querySelector('#gt3d-tip')!;
+    this.holoBar.className = 'gt3d-holo';
+    this.holoBar.hidden = true;
+    this.holoBar.innerHTML = '<strong></strong><button class="gt3d-btn" type="button" data-cancel>取消</button><button class="gt3d-btn active" type="button" data-place disabled>确认建造</button><output></output><small>点击地面选址 · 拖动平移 · Esc 取消</small>';
+    this.holoBar.querySelector('[data-cancel]')!.addEventListener('click', () => this.clearHologram());
+    this.holoBar.querySelector('[data-place]')!.addEventListener('click', () => this.confirmHologram());
+    this.stageEl.append(this.holoBar);
+    shell.querySelector('#gt3d-btn-build')!.addEventListener('click', () => this.clearHologram());
     this.workshop = new Workshop(this.bridge, this.stageEl, shell.querySelector('#gt3d-btn-build')!, {
       dim: () => this.currentDim,
       visiting: () => !!this.getMpAdapter()?.getVisitingBanner?.(),
@@ -559,6 +571,7 @@ export class GtIdle3DWidget {
       },
       drag: (el, e) => { this.startWindowDrag(el, e); el.style.transform = 'none'; },
       changed: id => this.afterWorkshopAction(id),
+      preview: id => this.previewStructure(id),
     });
   }
 
@@ -757,12 +770,13 @@ export class GtIdle3DWidget {
         return;
       }
       if (!this.open) return;
+      if (this.hologram && e.key === 'Escape') { e.preventDefault(); this.clearHologram(); return; }
       if (e.key === 'Escape' && this.workshop.isOpen && !this.confirmOpen && !this.checklist.open) {
         e.preventDefault(); this.workshop.close(); return;
       }
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
       if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !this.confirmOpen && !this.checklist.open && !this.changelogOpen) {
-        if (e.key.toLowerCase() === 'g') { this.workshop.toggleBuild(); return; }
+        if (e.key.toLowerCase() === 'g') { this.clearHologram(); this.workshop.toggleBuild(); return; }
         if ((e.key === 'Delete' || e.key === 'Backspace') && this.selectedId && this.selectedIds.size <= 1 && !this.workshop.isOpen) {
           e.preventDefault(); this.confirmRemoval(this.selectedId); return;
         }
@@ -944,6 +958,9 @@ export class GtIdle3DWidget {
     if (this.confirmOpen) this.closeConfirmDialog();
     if (!preserveWindows) this.closeAllNodeWindows();
     this.open = false;
+    this.clearHologram();
+    this.assembly = undefined;
+    if (this.renderer) this.renderer.assembly = null;
     this.workshop.close();
     this.rootEl.classList.remove('open');
     this.dockEl.style.display = '';
@@ -1278,8 +1295,18 @@ export class GtIdle3DWidget {
         this.lastSync = now;
         this.syncLiveState();
         this.workshop.refresh(now);
+        if (this.hologram) this.refreshHologram();
       }
       if (this.renderer && this.scene) {
+        if (this.assembly) {
+          const { id, height, start } = this.assembly;
+          const layers = assembledLayers(now - start, height);
+          if (layers !== this.renderer.assembly?.layers) {
+            this.renderer.assembly = layers < height ? { id, layers } : null;
+            if (layers >= height) this.assembly = undefined;
+            this.needsRebuild = true;
+          }
+        }
         if (this.fluidColors.dirty) {
           this.fluidColors.dirty = false;
           this.needsRebuild = true;
@@ -1330,6 +1357,7 @@ export class GtIdle3DWidget {
   }
 
   private setMode(m: ToolMode): void {
+    this.clearHologram();
     this.mode = m;
     if (m !== 'move') {
       this.movingId = null;
@@ -1565,6 +1593,10 @@ export class GtIdle3DWidget {
     this.dragging = true;
     this.moved = false;
     this.dragStart = { x: e.clientX, y: e.clientY, cx: this.renderer.center[0], cy: this.renderer.center[1] };
+    if (this.hologram) {
+      if (e.button === 2) { this.clearHologram(); this.dragging = false; }
+      return;
+    }
 
     if (e.button === 2) {
       this.clearMoveState();
@@ -1779,6 +1811,7 @@ export class GtIdle3DWidget {
     }
 
     // 3) 悬停光标与「单击抓起」移动模式的实时 3D 虚影 + 连线预览
+    if (this.hologram) return;
     const cell = this.renderer.pickCell(e.clientX, e.clientY);
     const mp = this.getMpAdapter();
     if (mp?.onPointerWorld && this.open) {
@@ -1976,6 +2009,7 @@ export class GtIdle3DWidget {
 
   private handleClick(px: number, py: number, shiftKey = false): void {
     if (!this.renderer || !this.scene) return;
+    if (this.hologram) { this.positionHologram(px, py); return; }
     const hit = this.renderer.pickMachine(this.scene.state, px, py, m => this.resolveVisual(m));
 
     if (this.mode === 'move') {
@@ -2090,6 +2124,7 @@ export class GtIdle3DWidget {
   }
 
   private onDblClick(e: MouseEvent): void {
+    if (this.hologram) return;
     if (!this.open || !this.renderer || !this.scene) return;
     const hit = this.renderer.pickMachine(this.scene.state, e.clientX, e.clientY, m => this.resolveVisual(m));
     if (!hit) return;
@@ -2125,6 +2160,9 @@ export class GtIdle3DWidget {
 
   /** 切换到指定维度（可选聚焦目标节点，自动退出他人花园参观态） */
   private switchToDimension(dim: string, focusNodeId: string | null = null): void {
+    this.clearHologram();
+    this.assembly = undefined;
+    if (this.renderer) this.renderer.assembly = null;
     this.workshop.close();
     if (this.confirmOpen) this.closeConfirmDialog();
     this.currentDim = dim;
@@ -2341,6 +2379,7 @@ export class GtIdle3DWidget {
   }
 
   private afterWorkshopAction(id?: string, focus = true): void {
+    this.clearHologram();
     if (id) {
       this.setMode('select');
       this.rebuildFromLive(false);
@@ -2350,6 +2389,97 @@ export class GtIdle3DWidget {
     this.refreshBagPanel(true);
     this.refreshAllNodeWindows(true);
     this.refreshInspector(true);
+  }
+
+  private clearHologram(): void {
+    this.hologram = null;
+    this.holoBar.hidden = true;
+    this.renderer?.setHologram(null);
+  }
+
+  private previewStructure(id: string): void {
+    const s = this.bridge.STRUCTURES?.find(row => row.id === id);
+    if (!s?.out || !this.renderer || !this.scene || this.getMpAdapter()?.getVisitingBanner?.()) return;
+    const plan = modelFor(specForGtIdle(s.out));
+    if (!plan) return;
+    this.setMode('select');
+    this.setSelection([]);
+    this.setMobileSheetOpen(false);
+    const [cx, cy] = this.renderer.center;
+    const x = Math.round(cx - plan.w / 2), y = Math.round(cy - plan.d / 2);
+    const off = this.getMpAdapter()?.getLocalOffset?.(this.currentDim);
+    const h = { id, type: s.out, dim: this.currentDim, plan, x, y, state: 'conflict' as const };
+    // Only adjust the initial suggestion. A deliberate click on a blocked cell stays red.
+    search: for (let radius = 0; radius <= 4; radius++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        const dy = radius - Math.abs(dx);
+        for (const offset of dy ? [-dy, dy] : [0]) {
+          const gx = x + dx, gy = y + offset;
+          if (!this.canDropAt(gx, gy, h.type)) continue;
+          if (!canMoveLiveNode(this.bridge, h.dim, '@new', gx - (off?.gx ?? 0), gy - (off?.gy ?? 0), h.type).ok) continue;
+          h.x = gx; h.y = gy; break search;
+        }
+      }
+    }
+    this.hologram = h;
+    this.holoBar.hidden = false;
+    this.holoBar.querySelector('strong')!.textContent = `${s.name || this.itemLabel(s.out)} · ${plan.w}×${plan.d}×${plan.h}`;
+    this.refreshHologram(true);
+  }
+
+  private positionHologram(px: number, py: number): void {
+    const h = this.hologram, cell = this.renderer?.pickCell(px, py);
+    if (!h || !cell) return;
+    const x = cell.x - Math.floor(h.plan.w/2), y = cell.y - Math.floor(h.plan.d/2);
+    if (x === h.x && y === h.y) return;
+    h.x = x; h.y = y;
+    this.refreshHologram(true);
+  }
+
+  private refreshHologram(moved = false): void {
+    const h = this.hologram, mp = this.getMpAdapter();
+    if (!h || !this.renderer) return;
+    const { Game, STRUCTURES } = this.bridge;
+    const row = STRUCTURES?.find(s => s.id === h.id);
+    if (!row || row.blocked || row.retiredStructure || row.out !== h.type || this.currentDim !== h.dim || mp?.getVisitingBanner?.()) {
+      this.clearHologram(); return;
+    }
+    const off = mp?.getLocalOffset?.(h.dim);
+    const dest = canMoveLiveNode(this.bridge, h.dim, '@new', h.x-(off?.gx ?? 0), h.y-(off?.gy ?? 0), h.type);
+    const reason = !this.canDropAt(h.x,h.y,h.type) ? '占地冲突或不在可建区域' : dest.reason;
+    const costs = Game.structureInputs?.(h.id) ?? row.input ?? {};
+    const sandbox = Game.state.mode === 'sandbox';
+    const stock = Game.craftQuantityReader?.(h.dim);
+    const lack = sandbox ? [] : shortages(costs, k => stock?.owned(k) ?? Game.count?.(k, h.dim) ?? 0);
+    const ready = !!Game.buildMax?.(h.id);
+    const state = placementState(!!reason, ready);
+    if (moved || h.state !== state) { h.state = state; this.renderer.setHologram(h); }
+    const msg = reason || (ready ? '可建造' : '暂不可建');
+    const missing = !ready && lack.length ? ' · 缺 ' + lack.map(s => this.itemLabel(s.id) + ' ×' + s.missing).join('、') : '';
+    this.holoBar.dataset.state = state;
+    setText(this.holoBar.querySelector('output')!, `(${h.x}, ${h.y}) ${msg}${missing}`);
+    this.holoBar.querySelector<HTMLButtonElement>('[data-place]')!.disabled = state !== 'ok';
+  }
+
+  private confirmHologram(): void {
+    if (!this.hologram || !this.open || !this.renderer) return;
+    this.syncLiveState();
+    this.refreshHologram();
+    const h = this.hologram;
+    if (!h || h.state !== 'ok') return;
+    const off = this.getMpAdapter()?.getLocalOffset?.(h.dim);
+    const result = liveBuildStructure(this.bridge, h.dim, h.id, { type: h.type, x: h.x-(off?.gx ?? 0), y: h.y-(off?.gy ?? 0) });
+    if (!result.ok) { this.toast(this.esc(result.msg), 'err'); return; }
+    this.afterWorkshopAction(result.id);
+    const actual = this.scene?.state.nodes.find(n => n.id === result.id);
+    if (!result.relocated || actual?.x !== h.x || actual.y !== h.y) {
+      this.toast('已建成，原版调整了位置，已定位到实际建筑。请勿重复建造。', 'info');
+    } else this.toast('建造完成', 'ok');
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.assembly = { id: result.id, start: performance.now(), height: h.plan.h };
+      this.renderer.assembly = {id: result.id, layers: 1};
+      this.needsRebuild = true;
+    }
   }
 
   private canRemove(id: string): boolean {

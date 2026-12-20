@@ -1,7 +1,10 @@
+import { modelFor } from '../core/multiblock';
+import { specForGtIdle } from '../gtidle/catalog';
 import { liveBuildStructure, liveDeployEntity, type GtIdleLiveBridge } from './bridge';
 import { matchesItemQuery } from './transfer';
 
 interface WorkshopHost {
+  preview(structureId: string): void;
   dim(): string;
   visiting(): boolean;
   notify(message: string, kind: 'ok' | 'err'): void;
@@ -64,6 +67,9 @@ export class Workshop {
       if (!btn || btn.disabled || !this.valid()) return;
       const { page, deploy, build } = btn.dataset;
       if (page) { this.page += Number(page); this.render(); this.body.scrollTop = 0; return; }
+      if (btn.dataset.preview) {
+        this.close(); this.host.preview(btn.dataset.preview); return;
+      }
       if (deploy || build) {
         const result = deploy ? liveDeployEntity(this.bridge, this.dim, deploy) : liveBuildStructure(this.bridge, this.dim, build!);
         if (!result.ok) { this.host.notify(result.msg || '摆放失败', 'err'); this.render(); return; }
@@ -154,9 +160,11 @@ export class Workshop {
         if (!s.out || s.blocked || s.retiredStructure || !matches(s.out, `${s.id} ${s.name || ''}`)) continue;
         const max = Game.buildMax?.(s.id) || 0;
         if (!max && this.ready.checked) continue;
+        const preview = !!modelFor(specForGtIdle(s.out));
         rows.push({ ready: max > 0, html: () => card(s.out!, s.name || label(s.out!),
           `${max ? '可建 ' + max : '暂不可建'} · ${s.note || s.id}`,
-          `<button type="button" class="gt3d-btn" data-build="${esc(s.id)}" ${max ? '' : 'disabled'}>建造</button>`,
+          preview ? `<button type="button" class="gt3d-btn" data-preview="${esc(s.id)}">预览</button>`
+            : `<button type="button" class="gt3d-btn" data-build="${esc(s.id)}" ${max ? '' : 'disabled'}>建造</button>`,
           materials(Game.structureInputs?.(s.id) ?? s.input ?? {})) });
       }
     }

@@ -87,6 +87,7 @@ export interface GtIdleLiveBridge {
     editBoardGroup?: (id: string, name: string, color: string) => void;
     removeBoardGroup?: (id: string) => void;
     boardBounds?: (dim?: string) => GtIdleBoardBounds | null | undefined;
+    cardSize?: (d: {type: string; dim: string; id: string}) => {width: number; height: number};
     dimensions?: () => { id: string; name: string }[];
     energyCapacity?: (d: unknown) => number;
     setCircuit?: (id: string, n: number) => unknown;
@@ -420,13 +421,15 @@ export function canMoveLiveNode(
   nodeId: string,
   gx: number,
   gy: number,
+  newType?: string,
 ): { ok: boolean; reason?: string; px: number; py: number } {
   const { x: tx, y: ty } = cellToPx(gx, gy);
   const positions = bridge.Game.state.positions || {};
   const key = `connection:${dim}:${nodeId}`;
   const cur = positions[key];
-  const w = cur?.w || 240;
-  const h = cur?.h || 520;
+  const size = newType && bridge.Game.cardSize?.({type: newType, dim, id: nodeId});
+  const w = (size && size.width) || cur?.w || 240;
+  const h = (size && size.height) || cur?.h || 520;
   const bounds = bridge.Game.boardBounds?.(dim) ?? bridge.Game.state.boardBounds?.[dim];
   if (bounds && (tx < bounds.left || ty < bounds.top || tx + w > bounds.right || ty + h > bounds.bottom)) {
     return { ok: false, reason: '超出 2D 网格边界，请先在 2D 画布扩张边缘', px: tx, py: ty };
@@ -847,12 +850,20 @@ export function liveDeployEntity(bridge: GtIdleLiveBridge, dim: string, id: stri
   return result.ok ? {ok: true as const, id: result.value} : result;
 }
 
-export function liveBuildStructure(bridge: GtIdleLiveBridge, dim: string, id: string) {
+export function liveBuildStructure(bridge: GtIdleLiveBridge, dim: string, id: string, target?: {x: number; y: number; type: string}) {
+  let relocated = true;
   const result = runAction(bridge, dim, () => {
     if (!bridge.Game.placeFactoryEntity) throw Error('当前版本不支持多方块建造');
-    return bridge.Game.placeFactoryEntity('build', id).id;
+    if (!target) return bridge.Game.placeFactoryEntity('build', id).id;
+    if (!bridge.Game.moveNode) throw Error('当前版本不支持指定建造位置');
+    const dest = canMoveLiveNode(bridge, dim, '@new', target.x, target.y, target.type);
+    if (!dest.ok) throw Error(dest.reason);
+    const built = bridge.Game.placeFactoryEntity('build', id);
+    // The host commits placement before moving the new card. Never retry the build if a host rejects only the move.
+    try { bridge.Game.moveNode(built.id, dest.px, dest.py); } catch { relocated = false; }
+    return built.id;
   });
-  return result.ok ? {ok: true as const, id: result.value} : result;
+  return result.ok ? {ok: true as const, id: result.value, relocated} : result;
 }
 
 export function livePackEntity(bridge: GtIdleLiveBridge, dim: string, id: string) {

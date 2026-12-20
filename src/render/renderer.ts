@@ -1,3 +1,4 @@
+import { hologramColors, type Hologram } from '../core/hologram';
 import { steamRotors } from '../core/industrial';
 import { layerPitch, modelFor, visibleBlocks, type Inspection, type Blueprint, type Part } from '../core/multiblock';
 import type { Cell } from '../core/routing';
@@ -290,6 +291,8 @@ export class Renderer {
   private markers: GLBuf | null = null;
   private ghostBuf: GLBuf | null = null;
   private cursorBuf: GLBuf | null = null;
+  private hologramBuf: GLBuf | null = null;
+  assembly: { id: string; layers: number } | null = null;
   private weatherBuf: GLBuf | null = null;
   private weatherSplashBuf: GLBuf | null = null;
 
@@ -1591,6 +1594,7 @@ export class Renderer {
     const heat: RGB = active ? [tint[0] * 1.65, tint[1] * 0.83, tint[2] * 0.50] : tint;
     const facingX = m.rot === 1;
     for (const p of visibleBlocks(plan, m.rot, view?.mode, view?.layer)) {
+      if (!preview && this.assembly?.id === m.id && p.z >= this.assembly.layers) continue;
       const x = ox + p.x, y = oy + p.y, z = p.z, top = z + 1;
       // Vertical return lines break at floor seams so exploded/layer views stay accurate.
       if ((boiler || key === 'power_reactor') && p.x === def.w-1 && p.y === 0 && p.right) {
@@ -1702,6 +1706,17 @@ export class Renderer {
   }
 
 
+  setHologram(h: Hologram | null): void {
+    if (!h) { if (this.hologramBuf) this.hologramBuf.count = 0; return; }
+    const mesh = new MeshBuilder(), white = this.atlas.uvOf('__white');
+    const color = hologramColors[h.state];
+    for (const p of visibleBlocks(h.plan, 0)) {
+      const x = h.x + p.x, y = h.y + p.y, z = p.z;
+      const tint: RGB = p.part === 's' ? [1, 1, 1] : color;
+      mesh.prism(x+.035, y+.035, z+.035, x+.965, y+.965, z+.965, white, tint);
+    }
+    this.hologramBuf = this.upload(this.hologramBuf, mesh.data, mesh.count);
+  }
 
   setCursor(cell: { x: number; y: number; w: number; d: number; color: [number, number, number]; ok: boolean; rot?: 0 | 1 | 2 | 3 } | null): void {
     const b = new MeshBuilder();
@@ -1841,6 +1856,16 @@ export class Renderer {
       if (this.markers) this.draw(this.markers);
     }
     const cursor = this.cursorBuf;
+    const hologram = this.hologramBuf;
+    if (hologram && hologram.count > 0) {
+      gl.depthMask(false);
+      gl.disable(gl.DEPTH_TEST);
+      gl.uniform1f(this.uAlpha, .34);
+      this.draw(hologram);
+      gl.uniform1f(this.uAlpha, 1);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthMask(true);
+    }
     if (cursor && cursor.count > 0) {
       gl.depthMask(false);
       gl.uniform1f(this.uAlpha, 0.38);

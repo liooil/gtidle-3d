@@ -1,5 +1,12 @@
 /** 隔离前缀 gt3d-* 的内联样式，避免污染宿主 GTIdle 的 CSS */
 export const USERSCRIPT_CSS = `
+.gt3d-holo:not([hidden]) { position:absolute; z-index:65; left:50%; transform:translateX(-50%); bottom:12px; width:min(430px,94%); box-sizing:border-box; display:grid; grid-template-columns:1fr auto auto; gap:6px; align-items:center; background:#101c27f5; color:#edf5ff; border:1px solid #58dca2; padding:10px 12px; border-radius:8px; font-size:13px; box-shadow:0 5px 20px #0006; }
+.gt3d-holo output { grid-column:1/-1; max-height:72px; overflow:auto; color:#72efbb; overflow-wrap:anywhere; }
+.gt3d-holo[data-state=missing] output { color:#ffd065; }
+.gt3d-holo[data-state=conflict] output { color:#ff9583; }
+.gt3d-holo small { grid-column:1/-1; color:#b3c6d9; font-size:11px; }
+.gt3d-holo button.gt3d-btn { min-height:34px; padding:4px 8px; }
+.gt3d-holo button:disabled { opacity:.45; cursor:not-allowed; }
 /* 独立版不能给按钮套用 .gtos-launch，否则会同时触发宿主命令行。 */
 #app .topbar .gt3d-actions { display: flex; align-items: center; gap: inherit; }
 #app .topbar .gt3d-actions button {

@@ -5,9 +5,15 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.15.0';
+export const PLUGIN_VERSION = '0.16.0';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.16.0',
+    date: '2026-12-21',
+    highlights: ['全息建造：有结构蓝图的多方块可先预览再选址。绿色可建，黄色提示缺料，红色提示位置冲突。',
+      '点击地面调整投影，确认后逐层组装；取消或按 Esc 不消耗材料。'],
+  },
   {
     version: '0.15.0',
     date: '2026-12-20',

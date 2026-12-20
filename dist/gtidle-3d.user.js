@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.15.0
+// @version      0.16.0
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -599,13 +599,14 @@
       return { ok: false, msg: e instanceof Error ? e.message : String(e) };
     }
   }
-  function canMoveLiveNode(bridge, dim, nodeId, gx, gy) {
+  function canMoveLiveNode(bridge, dim, nodeId, gx, gy, newType) {
     const { x: tx, y: ty } = cellToPx(gx, gy);
     const positions = bridge.Game.state.positions || {};
     const key = `connection:${dim}:${nodeId}`;
     const cur = positions[key];
-    const w = cur?.w || 240;
-    const h = cur?.h || 520;
+    const size = newType && bridge.Game.cardSize?.({ type: newType, dim, id: nodeId });
+    const w = size && size.width || cur?.w || 240;
+    const h = size && size.height || cur?.h || 520;
     const bounds = bridge.Game.boardBounds?.(dim) ?? bridge.Game.state.boardBounds?.[dim];
     if (bounds && (tx < bounds.left || ty < bounds.top || tx + w > bounds.right || ty + h > bounds.bottom)) {
       return { ok: false, reason: "超出 2D 网格边界，请先在 2D 画布扩张边缘", px: tx, py: ty };
@@ -943,12 +944,23 @@
     });
     return result.ok ? { ok: true, id: result.value } : result;
   }
-  function liveBuildStructure(bridge, dim, id) {
+  function liveBuildStructure(bridge, dim, id, target) {
+    let relocated = true;
     const result = runAction(bridge, dim, () => {
       if (!bridge.Game.placeFactoryEntity) throw Error("当前版本不支持多方块建造");
-      return bridge.Game.placeFactoryEntity("build", id).id;
+      if (!target) return bridge.Game.placeFactoryEntity("build", id).id;
+      if (!bridge.Game.moveNode) throw Error("当前版本不支持指定建造位置");
+      const dest = canMoveLiveNode(bridge, dim, "@new", target.x, target.y, target.type);
+      if (!dest.ok) throw Error(dest.reason);
+      const built = bridge.Game.placeFactoryEntity("build", id);
+      try {
+        bridge.Game.moveNode(built.id, dest.px, dest.py);
+      } catch {
+        relocated = false;
+      }
+      return built.id;
     });
-    return result.ok ? { ok: true, id: result.value } : result;
+    return result.ok ? { ok: true, id: result.value, relocated } : result;
   }
   function livePackEntity(bridge, dim, id) {
     return runAction(bridge, dim, () => {
@@ -1068,6 +1080,20 @@
     }
     views.set(key, result);
     return result;
+  }
+  const hologramColors = {
+    ok: [0.2, 1, 0.59],
+    missing: [1, 0.72, 0.12],
+    conflict: [1, 0.23, 0.24]
+  };
+  function shortages(costs, owned) {
+    return Object.entries(costs).map(([id, need]) => ({ id, missing: need - owned(id) })).filter((row) => row.missing > 0);
+  }
+  function placementState(blocked, ready) {
+    return blocked ? "conflict" : ready ? "ok" : "missing";
+  }
+  function assembledLayers(elapsed, height) {
+    return Math.min(height, 1 + Math.floor(Math.max(0, elapsed) / 220));
   }
   function getDisplayCells(bridge, storageId, dim) {
     if (bridge.storageDisplayCells) {
@@ -2124,6 +2150,8 @@ void main() {
     markers = null;
     ghostBuf = null;
     cursorBuf = null;
+    hologramBuf = null;
+    assembly = null;
     weatherBuf = null;
     weatherSplashBuf = null;
     mezzanine = false;
@@ -3361,6 +3389,7 @@ void main() {
       const heat = active ? [tint[0] * 1.65, tint[1] * 0.83, tint[2] * 0.5] : tint;
       const facingX = m.rot === 1;
       for (const p of visibleBlocks(plan, m.rot, view?.mode, view?.layer)) {
+        if (!preview && this.assembly?.id === m.id && p.z >= this.assembly.layers) continue;
         const x = ox + p.x, y = oy + p.y, z = p.z, top = z + 1;
         if ((boiler || key === "power_reactor") && p.x === def.w - 1 && p.y === 0 && p.right) {
           for (const offset of [0.22, 0.62]) {
@@ -3457,6 +3486,20 @@ void main() {
       const top = active && a.has(topAnim) ? topAnim : active && a.has(topActive) ? topActive : a.has(`m:${type}:top`) ? `m:${type}:top` : `${fb}:top`;
       const front = active && a.has(frontAnim) ? frontAnim : active && a.has(frontActive) ? frontActive : a.has(`m:${type}:front`) ? `m:${type}:front` : side;
       return { top, side, front };
+    }
+    setHologram(h) {
+      if (!h) {
+        if (this.hologramBuf) this.hologramBuf.count = 0;
+        return;
+      }
+      const mesh = new MeshBuilder(), white = this.atlas.uvOf("__white");
+      const color = hologramColors[h.state];
+      for (const p of visibleBlocks(h.plan, 0)) {
+        const x = h.x + p.x, y = h.y + p.y, z = p.z;
+        const tint = p.part === "s" ? [1, 1, 1] : color;
+        mesh.prism(x + 0.035, y + 0.035, z + 0.035, x + 0.965, y + 0.965, z + 0.965, white, tint);
+      }
+      this.hologramBuf = this.upload(this.hologramBuf, mesh.data, mesh.count);
     }
     setCursor(cell) {
       const b = new MeshBuilder();
@@ -3589,6 +3632,16 @@ void main() {
         if (this.markers) this.draw(this.markers);
       }
       const cursor = this.cursorBuf;
+      const hologram = this.hologramBuf;
+      if (hologram && hologram.count > 0) {
+        gl.depthMask(false);
+        gl.disable(gl.DEPTH_TEST);
+        gl.uniform1f(this.uAlpha, 0.34);
+        this.draw(hologram);
+        gl.uniform1f(this.uAlpha, 1);
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthMask(true);
+      }
       if (cursor && cursor.count > 0) {
         gl.depthMask(false);
         gl.uniform1f(this.uAlpha, 0.38);
@@ -4396,8 +4449,16 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.15.0";
+  const PLUGIN_VERSION = "0.16.0";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.16.0",
+      date: "2026-12-21",
+      highlights: [
+        "全息建造：有结构蓝图的多方块可先预览再选址。绿色可建，黄色提示缺料，红色提示位置冲突。",
+        "点击地面调整投影，确认后逐层组装；取消或按 Esc 不消耗材料。"
+      ]
+    },
     {
       version: "0.15.0",
       date: "2026-12-20",
@@ -6369,6 +6430,11 @@ void main() {
           this.body.scrollTop = 0;
           return;
         }
+        if (btn.dataset.preview) {
+          this.close();
+          this.host.preview(btn.dataset.preview);
+          return;
+        }
         if (deploy || build) {
           const result = deploy ? liveDeployEntity(this.bridge, this.dim, deploy) : liveBuildStructure(this.bridge, this.dim, build);
           if (!result.ok) {
@@ -6481,11 +6547,12 @@ void main() {
           if (!s.out || s.blocked || s.retiredStructure || !matches(s.out, `${s.id} ${s.name || ""}`)) continue;
           const max = Game.buildMax?.(s.id) || 0;
           if (!max && this.ready.checked) continue;
+          const preview = !!modelFor(specForGtIdle(s.out));
           rows2.push({ ready: max > 0, html: () => card(
             s.out,
             s.name || label(s.out),
             `${max ? "可建 " + max : "暂不可建"} · ${s.note || s.id}`,
-            `<button type="button" class="gt3d-btn" data-build="${esc(s.id)}" ${max ? "" : "disabled"}>建造</button>`,
+            preview ? `<button type="button" class="gt3d-btn" data-preview="${esc(s.id)}">预览</button>` : `<button type="button" class="gt3d-btn" data-build="${esc(s.id)}" ${max ? "" : "disabled"}>建造</button>`,
             materials(Game.structureInputs?.(s.id) ?? s.input ?? {})
           ) });
         }
@@ -7250,6 +7317,13 @@ void main() {
     }
   }
   const USERSCRIPT_CSS = `
+.gt3d-holo:not([hidden]) { position:absolute; z-index:65; left:50%; transform:translateX(-50%); bottom:12px; width:min(430px,94%); box-sizing:border-box; display:grid; grid-template-columns:1fr auto auto; gap:6px; align-items:center; background:#101c27f5; color:#edf5ff; border:1px solid #58dca2; padding:10px 12px; border-radius:8px; font-size:13px; box-shadow:0 5px 20px #0006; }
+.gt3d-holo output { grid-column:1/-1; max-height:72px; overflow:auto; color:#72efbb; overflow-wrap:anywhere; }
+.gt3d-holo[data-state=missing] output { color:#ffd065; }
+.gt3d-holo[data-state=conflict] output { color:#ff9583; }
+.gt3d-holo small { grid-column:1/-1; color:#b3c6d9; font-size:11px; }
+.gt3d-holo button.gt3d-btn { min-height:34px; padding:4px 8px; }
+.gt3d-holo button:disabled { opacity:.45; cursor:not-allowed; }
 /* 独立版不能给按钮套用 .gtos-launch，否则会同时触发宿主命令行。 */
 #app .topbar .gt3d-actions { display: flex; align-items: center; gap: inherit; }
 #app .topbar .gt3d-actions button {
@@ -9865,6 +9939,9 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
     currentDim = "overworld";
     selectedId = null;
     inspection;
+    hologram = null;
+    holoBar = document.createElement("section");
+    assembly;
     /** 多选/编组选中集合（单选时为空或仅含 selectedId，多选时含 ≥2 个节点 ID） */
     selectedIds = /* @__PURE__ */ new Set();
     /** 右侧检查器正在编辑或新建编组时锁定自动重绘，防止输入框失焦 */
@@ -10127,6 +10204,13 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       this.machineSearchEl = shell.querySelector("#gt3d-machine-search");
       this.machineSearchBadgeEl = shell.querySelector("#gt3d-machine-search-cnt");
       this.tipEl = shell.querySelector("#gt3d-tip");
+      this.holoBar.className = "gt3d-holo";
+      this.holoBar.hidden = true;
+      this.holoBar.innerHTML = '<strong></strong><button class="gt3d-btn" type="button" data-cancel>取消</button><button class="gt3d-btn active" type="button" data-place disabled>确认建造</button><output></output><small>点击地面选址 · 拖动平移 · Esc 取消</small>';
+      this.holoBar.querySelector("[data-cancel]").addEventListener("click", () => this.clearHologram());
+      this.holoBar.querySelector("[data-place]").addEventListener("click", () => this.confirmHologram());
+      this.stageEl.append(this.holoBar);
+      shell.querySelector("#gt3d-btn-build").addEventListener("click", () => this.clearHologram());
       this.workshop = new Workshop(this.bridge, this.stageEl, shell.querySelector("#gt3d-btn-build"), {
         dim: () => this.currentDim,
         visiting: () => !!this.getMpAdapter()?.getVisitingBanner?.(),
@@ -10142,7 +10226,8 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
           this.startWindowDrag(el, e);
           el.style.transform = "none";
         },
-        changed: (id) => this.afterWorkshopAction(id)
+        changed: (id) => this.afterWorkshopAction(id),
+        preview: (id) => this.previewStructure(id)
       });
     }
     bindEvents() {
@@ -10350,6 +10435,11 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
           return;
         }
         if (!this.open) return;
+        if (this.hologram && e.key === "Escape") {
+          e.preventDefault();
+          this.clearHologram();
+          return;
+        }
         if (e.key === "Escape" && this.workshop.isOpen && !this.confirmOpen && !this.checklist.open) {
           e.preventDefault();
           this.workshop.close();
@@ -10358,6 +10448,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
         if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
         if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !this.confirmOpen && !this.checklist.open && !this.changelogOpen) {
           if (e.key.toLowerCase() === "g") {
+            this.clearHologram();
             this.workshop.toggleBuild();
             return;
           }
@@ -10529,6 +10620,9 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       if (this.confirmOpen) this.closeConfirmDialog();
       if (!preserveWindows) this.closeAllNodeWindows();
       this.open = false;
+      this.clearHologram();
+      this.assembly = void 0;
+      if (this.renderer) this.renderer.assembly = null;
       this.workshop.close();
       this.rootEl.classList.remove("open");
       this.dockEl.style.display = "";
@@ -10844,8 +10938,18 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
           this.lastSync = now;
           this.syncLiveState();
           this.workshop.refresh(now);
+          if (this.hologram) this.refreshHologram();
         }
         if (this.renderer && this.scene) {
+          if (this.assembly) {
+            const { id, height, start } = this.assembly;
+            const layers = assembledLayers(now - start, height);
+            if (layers !== this.renderer.assembly?.layers) {
+              this.renderer.assembly = layers < height ? { id, layers } : null;
+              if (layers >= height) this.assembly = void 0;
+              this.needsRebuild = true;
+            }
+          }
           if (this.fluidColors.dirty) {
             this.fluidColors.dirty = false;
             this.needsRebuild = true;
@@ -10892,6 +10996,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       this.raf = requestAnimationFrame(tick);
     }
     setMode(m) {
+      this.clearHologram();
       this.mode = m;
       if (m !== "move") {
         this.movingId = null;
@@ -11122,6 +11227,13 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       this.dragging = true;
       this.moved = false;
       this.dragStart = { x: e.clientX, y: e.clientY, cx: this.renderer.center[0], cy: this.renderer.center[1] };
+      if (this.hologram) {
+        if (e.button === 2) {
+          this.clearHologram();
+          this.dragging = false;
+        }
+        return;
+      }
       if (e.button === 2) {
         this.clearMoveState();
         this.wireSourceId = null;
@@ -11312,6 +11424,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
           return;
         }
       }
+      if (this.hologram) return;
       const cell = this.renderer.pickCell(e.clientX, e.clientY);
       const mp = this.getMpAdapter();
       if (mp?.onPointerWorld && this.open) {
@@ -11488,6 +11601,10 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
     }
     handleClick(px, py, shiftKey = false) {
       if (!this.renderer || !this.scene) return;
+      if (this.hologram) {
+        this.positionHologram(px, py);
+        return;
+      }
       const hit = this.renderer.pickMachine(this.scene.state, px, py, (m) => this.resolveVisual(m));
       if (this.mode === "move") {
         if (!this.movingId) {
@@ -11600,6 +11717,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       }
     }
     onDblClick(e) {
+      if (this.hologram) return;
       if (!this.open || !this.renderer || !this.scene) return;
       const hit = this.renderer.pickMachine(this.scene.state, e.clientX, e.clientY, (m) => this.resolveVisual(m));
       if (!hit) return;
@@ -11632,6 +11750,9 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
     }
     /** 切换到指定维度（可选聚焦目标节点，自动退出他人花园参观态） */
     switchToDimension(dim, focusNodeId = null) {
+      this.clearHologram();
+      this.assembly = void 0;
+      if (this.renderer) this.renderer.assembly = null;
       this.workshop.close();
       if (this.confirmOpen) this.closeConfirmDialog();
       this.currentDim = dim;
@@ -11831,6 +11952,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       this.checklist.openBench(id);
     }
     afterWorkshopAction(id, focus = true) {
+      this.clearHologram();
       if (id) {
         this.setMode("select");
         this.rebuildFromLive(false);
@@ -11840,6 +11962,101 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       this.refreshBagPanel(true);
       this.refreshAllNodeWindows(true);
       this.refreshInspector(true);
+    }
+    clearHologram() {
+      this.hologram = null;
+      this.holoBar.hidden = true;
+      this.renderer?.setHologram(null);
+    }
+    previewStructure(id) {
+      const s = this.bridge.STRUCTURES?.find((row) => row.id === id);
+      if (!s?.out || !this.renderer || !this.scene || this.getMpAdapter()?.getVisitingBanner?.()) return;
+      const plan = modelFor(specForGtIdle(s.out));
+      if (!plan) return;
+      this.setMode("select");
+      this.setSelection([]);
+      this.setMobileSheetOpen(false);
+      const [cx, cy] = this.renderer.center;
+      const x = Math.round(cx - plan.w / 2), y = Math.round(cy - plan.d / 2);
+      const off = this.getMpAdapter()?.getLocalOffset?.(this.currentDim);
+      const h = { id, type: s.out, dim: this.currentDim, plan, x, y, state: "conflict" };
+      search: for (let radius = 0; radius <= 4; radius++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          const dy = radius - Math.abs(dx);
+          for (const offset of dy ? [-dy, dy] : [0]) {
+            const gx = x + dx, gy = y + offset;
+            if (!this.canDropAt(gx, gy, h.type)) continue;
+            if (!canMoveLiveNode(this.bridge, h.dim, "@new", gx - (off?.gx ?? 0), gy - (off?.gy ?? 0), h.type).ok) continue;
+            h.x = gx;
+            h.y = gy;
+            break search;
+          }
+        }
+      }
+      this.hologram = h;
+      this.holoBar.hidden = false;
+      this.holoBar.querySelector("strong").textContent = `${s.name || this.itemLabel(s.out)} · ${plan.w}×${plan.d}×${plan.h}`;
+      this.refreshHologram(true);
+    }
+    positionHologram(px, py) {
+      const h = this.hologram, cell = this.renderer?.pickCell(px, py);
+      if (!h || !cell) return;
+      const x = cell.x - Math.floor(h.plan.w / 2), y = cell.y - Math.floor(h.plan.d / 2);
+      if (x === h.x && y === h.y) return;
+      h.x = x;
+      h.y = y;
+      this.refreshHologram(true);
+    }
+    refreshHologram(moved = false) {
+      const h = this.hologram, mp = this.getMpAdapter();
+      if (!h || !this.renderer) return;
+      const { Game, STRUCTURES } = this.bridge;
+      const row = STRUCTURES?.find((s) => s.id === h.id);
+      if (!row || row.blocked || row.retiredStructure || row.out !== h.type || this.currentDim !== h.dim || mp?.getVisitingBanner?.()) {
+        this.clearHologram();
+        return;
+      }
+      const off = mp?.getLocalOffset?.(h.dim);
+      const dest = canMoveLiveNode(this.bridge, h.dim, "@new", h.x - (off?.gx ?? 0), h.y - (off?.gy ?? 0), h.type);
+      const reason = !this.canDropAt(h.x, h.y, h.type) ? "占地冲突或不在可建区域" : dest.reason;
+      const costs = Game.structureInputs?.(h.id) ?? row.input ?? {};
+      const sandbox = Game.state.mode === "sandbox";
+      const stock = Game.craftQuantityReader?.(h.dim);
+      const lack = sandbox ? [] : shortages(costs, (k) => stock?.owned(k) ?? Game.count?.(k, h.dim) ?? 0);
+      const ready = !!Game.buildMax?.(h.id);
+      const state = placementState(!!reason, ready);
+      if (moved || h.state !== state) {
+        h.state = state;
+        this.renderer.setHologram(h);
+      }
+      const msg = reason || (ready ? "可建造" : "暂不可建");
+      const missing = !ready && lack.length ? " · 缺 " + lack.map((s) => this.itemLabel(s.id) + " ×" + s.missing).join("、") : "";
+      this.holoBar.dataset.state = state;
+      text(this.holoBar.querySelector("output"), `(${h.x}, ${h.y}) ${msg}${missing}`);
+      this.holoBar.querySelector("[data-place]").disabled = state !== "ok";
+    }
+    confirmHologram() {
+      if (!this.hologram || !this.open || !this.renderer) return;
+      this.syncLiveState();
+      this.refreshHologram();
+      const h = this.hologram;
+      if (!h || h.state !== "ok") return;
+      const off = this.getMpAdapter()?.getLocalOffset?.(h.dim);
+      const result = liveBuildStructure(this.bridge, h.dim, h.id, { type: h.type, x: h.x - (off?.gx ?? 0), y: h.y - (off?.gy ?? 0) });
+      if (!result.ok) {
+        this.toast(this.esc(result.msg), "err");
+        return;
+      }
+      this.afterWorkshopAction(result.id);
+      const actual = this.scene?.state.nodes.find((n) => n.id === result.id);
+      if (!result.relocated || actual?.x !== h.x || actual.y !== h.y) {
+        this.toast("已建成，原版调整了位置，已定位到实际建筑。请勿重复建造。", "info");
+      } else this.toast("建造完成", "ok");
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        this.assembly = { id: result.id, start: performance.now(), height: h.plan.h };
+        this.renderer.assembly = { id: result.id, layers: 1 };
+        this.needsRebuild = true;
+      }
     }
     canRemove(id) {
       const mp = this.getMpAdapter();
