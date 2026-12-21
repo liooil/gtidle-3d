@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.18.1
+// @version      0.18.2
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -1072,6 +1072,17 @@
     g: "流体输出",
     r: "维护仓"
   };
+  const rimWidth = 0.17;
+  function collectorRim(x, y) {
+    const t = rimWidth;
+    return [
+      [0, y ? 1 - t : 0, 1, y ? 1 : t],
+      [x ? 1 - t : 0, y ? 0 : t, x ? 1 : t, y ? 1 - t : 1]
+    ];
+  }
+  function collectorSurface(level) {
+    return 0.04 + 0.88 * Math.max(0, Math.min(1, level));
+  }
   function blueprint(rows2, captions, note) {
     const h = rows2.length, d = rows2[0]?.length, w = rows2[0]?.[0]?.length;
     if (!w || !d || captions.length !== h) throw Error("无效的蓝图尺寸");
@@ -1135,6 +1146,11 @@
     const captions = rows2.map((floor, i) => floor.some((row) => row.includes("s")) ? "主控层" : i === 0 ? "顶层" : i === rows2.length - 1 ? "底座" : "中间层");
     const plan = blueprint(rows2, captions, approximate ? "结构示意 · 非逐块施工图" : "按结构层形展示 · 仓位示意");
     plan.schematic = approximate;
+    if (type === "collector") {
+      plan.openBasin = true;
+      plan.layers = ["集水器底座", "敞口槽沿"];
+      plan.note = "顶部敞口 · 图鉴水位为示意，场景随储水量变化";
+    }
     registry.set(`shape:${type}`, plan);
   }
   function tankPlan$1(w, h, gauges) {
@@ -1959,6 +1975,29 @@
         if (Math.abs(v) > 1e-3 && !has(p.x, p.y + dy, p.z))
           face(x, y + Number(v > 0), v, u * s, 0, c, "#06152724");
         if (gap > 1 || !has(p.x, p.y, p.z + 1)) face(x, y, v, u * s, -u, v * s, "#ffffff24");
+      }
+      if (b.openBasin && mode !== "section" && !(mode === "layer" && layer === 0)) {
+        const z = (mode === "layer" ? 0 : gap) - h / 2 + 1;
+        ctx.save();
+        ctx.setTransform(scale * v, scale * u * s, -scale * u, scale * v * s, width / 2, height / 2 - scale * z * c);
+        ctx.beginPath();
+        ctx.rect(-1, -1, 2, 2);
+        ctx.clip();
+        ctx.fillStyle = "#bb9663";
+        ctx.fillRect(-1, -1, 2, 2);
+        const half = 1 - rimWidth;
+        ctx.beginPath();
+        ctx.rect(-half, -half, 2 * half, 2 * half);
+        ctx.clip();
+        ctx.fillStyle = "#493327";
+        ctx.fillRect(-half, -half, 2 * half, 2 * half);
+        const drop = (1 - collectorSurface(0.68)) * c / s;
+        ctx.fillStyle = "#3598c6";
+        ctx.fillRect(-half + u * drop, -half + v * drop, 2 * half, 2 * half);
+        ctx.fillStyle = "#9cdff3";
+        ctx.fillRect(-0.42 + u * drop, -0.26 + v * drop, 0.48, 0.04);
+        ctx.fillRect(0.2 + u * drop, 0.26 + v * drop, 0.29, 0.04);
+        ctx.restore();
       }
     }
   }
@@ -3460,8 +3499,8 @@ void main() {
           const zBg = def.h + 0.016;
           const zFg = def.h + 0.022;
           const pad = def.w > 1 ? 0.22 : 0.11;
-          const barDepth = def.d >= 3 ? 0.22 : 0.17;
-          const marginFront = def.d >= 3 ? 0.14 : 0.09;
+          const barDepth = plan?.openBasin ? 0.09 : def.d >= 3 ? 0.22 : 0.17;
+          const marginFront = plan?.openBasin ? 0.04 : def.d >= 3 ? 0.14 : 0.09;
           const x0 = m.x + pad;
           const x1 = m.x + def.w - pad;
           const y1 = m.y + def.d - marginFront;
@@ -3985,6 +4024,19 @@ void main() {
       for (const p of visibleBlocks(plan, m.rot, view?.mode, view?.layer)) {
         if (!preview && this.assembly?.id === m.id && p.z >= this.assembly.layers) continue;
         const x = ox + p.x, y = oy + p.y, z = p.z, top = z + 1;
+        if (plan.openBasin && p.z > 0) {
+          for (const [a, b, c, d] of collectorRim(p.x, p.y)) {
+            mesh.prism(x + a, y + b, z, x + c, y + d, top, body, tint);
+          }
+          const t = rimWidth;
+          const left = x + (p.x ? 0 : t), right = x + (p.x ? 1 - t : 1);
+          const back = y + (p.y ? 0 : t), front = y + (p.y ? 1 - t : 1);
+          const level = def.liquid?.level ?? 0;
+          const depth = z + collectorSurface(level);
+          const water = level > 0 ? [0.18 * tint[0], 0.57 * tint[1], 0.88 * tint[2]] : [0.19, 0.14, 0.1];
+          mesh.quad([left, back, depth], [right, back, depth], [right, front, depth], [left, front, depth], white, water, 1);
+          continue;
+        }
         if (p.part === "w" || p.part === "j" || p.part === "q") {
           const mat = key.split("_")[1];
           const tile2 = `rc:${mat}:${p.part}`;
@@ -4112,6 +4164,10 @@ void main() {
       for (const p of visibleBlocks(h.plan, 0)) {
         const x = h.x + p.x, y = h.y + p.y, z = p.z;
         const tint = p.part === "s" ? [1, 1, 1] : color;
+        if (h.plan.openBasin && z > 0) {
+          for (const [a, b, c, d] of collectorRim(p.x, p.y)) mesh.prism(x + a, y + b, z, x + c, y + d, z + 1, white, tint);
+          continue;
+        }
         mesh.prism(x + 0.035, y + 0.035, z + 0.035, x + 0.965, y + 0.965, z + 0.965, white, tint);
       }
       this.hologramBuf = this.upload(this.hologramBuf, mesh.data, mesh.count);
@@ -5064,8 +5120,13 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.18.1";
+  const PLUGIN_VERSION = "0.18.2";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.18.2",
+      date: "2026-12-21",
+      highlights: ["RC 集水器顶部改为敞口，水面随实际储量升降，图鉴与全息投影同步显示槽沿。"]
+    },
     {
       version: "0.18.1",
       date: "2026-12-21",
@@ -11920,7 +11981,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
         coilKey: sp.coilKey,
         emittingSteam: /产汽/.test(nm.statusText),
         residualHeat: /余热/.test(nm.statusText),
-        liquid: (tileKey === "power_reactor" || tileKey.startsWith("rcTank_")) && meterData?.hasFluid ? {
+        liquid: (nm.gtType === "collector" || tileKey === "power_reactor" || tileKey.startsWith("rcTank_")) && meterData?.hasFluid ? {
           level: meterData.fluidRatio,
           color: this.fluidColors.colorOf(meterData.overlayFluidId)
         } : void 0,

@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.18.1';
+export const PLUGIN_VERSION = '0.18.2';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.18.2',
+    date: '2026-12-21',
+    highlights: ['RC 集水器顶部改为敞口，水面随实际储量升降，图鉴与全息投影同步显示槽沿。'],
+  },
   {
     version: '0.18.1',
     date: '2026-12-21',

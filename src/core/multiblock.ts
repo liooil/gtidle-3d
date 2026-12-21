@@ -10,7 +10,21 @@ export type Part = keyof typeof parts;
 export type Cut = 'full' | 'section' | 'layer' | 'explode';
 export interface Inspection { id: string; mode: Cut; layer: number }
 export interface Block { x: number; y: number; z: number; part: Part }
-export interface Blueprint { w: number; d: number; h: number; blocks: Block[]; layers: string[]; note: string; schematic?: boolean }
+export interface Blueprint { w: number; d: number; h: number; blocks: Block[]; layers: string[]; note: string; schematic?: boolean; openBasin?: boolean }
+
+// Each of the four upper blocks contributes two edges of one continuous basin.
+export const rimWidth = 0.17;
+export function collectorRim(x: number, y: number): [number, number, number, number][] {
+  const t = rimWidth;
+  return [
+    [0, y ? 1-t : 0, 1, y ? 1 : t],
+    [x ? 1-t : 0, y ? 0 : t, x ? 1 : t, y ? 1-t : 1],
+  ];
+}
+
+export function collectorSurface(level: number): number {
+  return .04 + .88 * Math.max(0, Math.min(1, level));
+}
 
 export function blueprint(rows: string[][], captions: string[], note: string): Blueprint {
   const h = rows.length, d = rows[0]?.length, w = rows[0]?.[0]?.length;
@@ -69,6 +83,11 @@ for (const [type, rows] of Object.entries(patterns)) {
   const captions = rows.map((floor, i) => floor.some(row => row.includes('s')) ? '主控层' : i === 0 ? '顶层' : i === rows.length - 1 ? '底座' : '中间层');
   const plan = blueprint(rows, captions, approximate ? '结构示意 · 非逐块施工图' : '按结构层形展示 · 仓位示意');
   plan.schematic = approximate;
+  if (type === 'collector') {
+    plan.openBasin = true;
+    plan.layers = ['集水器底座', '敞口槽沿'];
+    plan.note = '顶部敞口 · 图鉴水位为示意，场景随储水量变化';
+  }
   registry.set(`shape:${type}`, plan);
 }
 

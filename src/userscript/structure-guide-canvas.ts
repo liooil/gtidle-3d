@@ -1,4 +1,4 @@
-import { layerPitch, type Blueprint, type Cut, type Part } from '../core/multiblock';
+import { collectorSurface, rimWidth, layerPitch, type Blueprint, type Cut, type Part } from '../core/multiblock';
 
 const colors: Record<string, string> = {
   s: '#f0b550', h: '#f27a43', m: '#8f8ba1', e: '#ffe273', P: '#59aeac', v: '#78d8eb',
@@ -150,6 +150,21 @@ export class GuideCanvas {
       if (Math.abs(v) > .001 && !has(p.x, p.y + dy, p.z))
         face(x, y + Number(v > 0), v, u * s, 0, c, '#06152724');
       if (gap > 1 || !has(p.x, p.y, p.z + 1)) face(x, y, v, u * s, -u, v * s, '#ffffff24');
+    }
+    // The guide shows a sample fill level; the world renderer uses live water storage.
+    if (b.openBasin && mode !== 'section' && !(mode === 'layer' && layer === 0)) {
+      const z = (mode === 'layer' ? 0 : gap) - h/2 + 1;
+      ctx.save(); ctx.setTransform(scale*v, scale*u*s, -scale*u, scale*v*s, width/2, height/2-scale*z*c);
+      ctx.beginPath(); ctx.rect(-1,-1,2,2); ctx.clip();
+      ctx.fillStyle='#bb9663'; ctx.fillRect(-1,-1,2,2);
+      const half = 1 - rimWidth;
+      ctx.beginPath(); ctx.rect(-half,-half,2*half,2*half); ctx.clip();
+      ctx.fillStyle='#493327'; ctx.fillRect(-half,-half,2*half,2*half);
+      const drop = (1-collectorSurface(.68))*c/s;
+      ctx.fillStyle='#3598c6'; ctx.fillRect(-half + u*drop,-half + v*drop,2*half,2*half);
+      ctx.fillStyle='#9cdff3'; ctx.fillRect(-.42+u*drop,-.26+v*drop,.48,.04);
+      ctx.fillRect(.20+u*drop,.26+v*drop,.29,.04);
+      ctx.restore();
     }
   }
 }

@@ -1270,7 +1270,7 @@ export class GtIdle3DWidget {
       coilKey: sp.coilKey,
       emittingSteam: /产汽/.test(nm.statusText),
       residualHeat: /余热/.test(nm.statusText),
-      liquid: (tileKey === 'power_reactor' || tileKey.startsWith('rcTank_')) && meterData?.hasFluid ? {
+      liquid: (nm.gtType === 'collector' || tileKey === 'power_reactor' || tileKey.startsWith('rcTank_')) && meterData?.hasFluid ? {
         level: meterData.fluidRatio, color: this.fluidColors.colorOf(meterData.overlayFluidId),
       } : undefined,
       isPowerNode: Boolean(meterData?.hasEnergy || meterData?.primaryKind === 'energy' || sp.category === 'generator'),

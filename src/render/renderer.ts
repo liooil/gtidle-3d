@@ -1,3 +1,4 @@
+import { collectorRim, collectorSurface, rimWidth } from '../core/multiblock';
 import { hologramColors, type Hologram } from '../core/hologram';
 import { steamRotors } from '../core/industrial';
 import { layerPitch, modelFor, visibleBlocks, type Inspection, type Blueprint, type Part } from '../core/multiblock';
@@ -1056,8 +1057,8 @@ export class Renderer {
         const zBg = def.h + 0.016;
         const zFg = def.h + 0.022;
         const pad = def.w > 1 ? 0.22 : 0.11;
-        const barDepth = def.d >= 3 ? 0.22 : 0.17;
-        const marginFront = def.d >= 3 ? 0.14 : 0.09;
+        const barDepth = plan?.openBasin ? .09 : def.d >= 3 ? 0.22 : 0.17;
+        const marginFront = plan?.openBasin ? .04 : def.d >= 3 ? 0.14 : 0.09;
         const x0 = m.x + pad;
         const x1 = m.x + def.w - pad;
         const y1 = m.y + def.d - marginFront;
@@ -1622,6 +1623,19 @@ export class Renderer {
     for (const p of visibleBlocks(plan, m.rot, view?.mode, view?.layer)) {
       if (!preview && this.assembly?.id === m.id && p.z >= this.assembly.layers) continue;
       const x = ox + p.x, y = oy + p.y, z = p.z, top = z + 1;
+      if (plan.openBasin && p.z > 0) {
+        for (const [a,b,c,d] of collectorRim(p.x,p.y)) {
+          mesh.prism(x+a,y+b,z,x+c,y+d,top,body,tint);
+        }
+        const t = rimWidth;
+        const left = x + (p.x ? 0 : t), right = x + (p.x ? 1-t : 1);
+        const back = y + (p.y ? 0 : t), front = y + (p.y ? 1-t : 1);
+        const level = def.liquid?.level ?? 0;
+        const depth = z + collectorSurface(level);
+        const water: RGB = level > 0 ? [.18*tint[0], .57*tint[1], .88*tint[2]] : [.19,.14,.10];
+        mesh.quad([left,back,depth],[right,back,depth],[right,front,depth],[left,front,depth],white,water,1);
+        continue;
+      }
       if (p.part === 'w' || p.part === 'j' || p.part === 'q') {
         const mat = key.split('_')[1];
         const tile = `rc:${mat}:${p.part}`;
@@ -1760,6 +1774,10 @@ export class Renderer {
     for (const p of visibleBlocks(h.plan, 0)) {
       const x = h.x + p.x, y = h.y + p.y, z = p.z;
       const tint: RGB = p.part === 's' ? [1, 1, 1] : color;
+      if (h.plan.openBasin && z > 0) {
+        for (const [a,b,c,d] of collectorRim(p.x,p.y)) mesh.prism(x+a,y+b,z,x+c,y+d,z+1,white,tint);
+        continue;
+      }
       mesh.prism(x+.035, y+.035, z+.035, x+.965, y+.965, z+.965, white, tint);
     }
     this.hologramBuf = this.upload(this.hologramBuf, mesh.data, mesh.count);
