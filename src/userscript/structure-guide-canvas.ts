@@ -128,7 +128,7 @@ export class GuideCanvas {
     const h = mode === 'layer' ? 1 : 1 + (b.h - 1) * gap;
     const scale = .89 * this.zoom * Math.min(width / (Math.abs(v) * b.w + Math.abs(u) * b.d),
       height / (s * (Math.abs(u) * b.w + Math.abs(v) * b.d) + c * h));
-    const visible = b.blocks.filter(p => {
+    const visible = (b.renderBlocks ?? b.blocks).filter(p => {
       if (mode === 'layer') return p.z === layer;
       if (mode !== 'section' || !p.z) return true;
       // Remove the near corner, or half of a flat structure such as a portal.

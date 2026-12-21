@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.18.4';
+export const PLUGIN_VERSION = '0.18.5';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.18.5',
+    date: '2026-12-22',
+    highlights: ['补齐匠魂冶炼炉底座外圈和炉墙四角，进度条两端贴合炉沿。保留 3×3 敞口，建造用料不变。'],
+  },
   {
     version: '0.18.4',
     date: '2026-12-21',

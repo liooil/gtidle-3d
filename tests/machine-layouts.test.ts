@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { modelFor, type Part } from '../src/core/multiblock';
+import { modelFor, visibleBlocks, type Part } from '../src/core/multiblock';
 import { specForGtIdle } from '../src/gtidle/catalog';
 
 const plan = (type: string) => modelFor(specForGtIdle(type))!;
@@ -8,7 +8,7 @@ function count(type: string, part: Part) {
 }
 
 describe('GTIdle structure presets', () => {
-  it('keeps the smeltery floor solid, corners and crucible open', () => {
+  it('keeps the original smeltery recipe separate from the decorative edges', () => {
     const b = plan('smeltery');
     expect([b.w,b.d,b.h]).toEqual([5,5,2]);
     expect(b.blocks).toHaveLength(21);
@@ -17,6 +17,20 @@ describe('GTIdle structure presets', () => {
     expect(b.blocks.filter(p=>p.z===1 && !inside(p.x,p.y))).toHaveLength(12);
     expect(b.blocks.some(p=>p.x%4===0 && p.y%4===0)).toBe(false);
     expect([count('smeltery','d'),count('smeltery','u')]).toEqual([1,1]);
+  });
+  it('renders a full base and continuous rim without charging for trim', () => {
+    const b = plan('smeltery');
+    for (const rot of [0, 1]) {
+      const base = visibleBlocks(b, rot, 'layer', 0);
+      const rim = visibleBlocks(b, rot, 'layer', 1);
+      expect(base).toHaveLength(25);
+      expect(rim).toHaveLength(16);
+      expect(rim.every(p => p.x === 0 || p.x === 4 || p.y === 0 || p.y === 4)).toBe(true);
+      expect(rim.filter(p => p.y === 4 && p.top)).toHaveLength(5);
+      expect(visibleBlocks(b, rot, 'explode')).toHaveLength(41);
+    }
+    expect(b.blocks).toHaveLength(21);
+    expect(count('smeltery', 'c')).toBe(18);
   });
   it('places the cleanroom controller and eight filters over an empty room', () => {
     const {blocks} = plan('cleanroom');

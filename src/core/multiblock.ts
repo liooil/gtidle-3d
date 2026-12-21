@@ -11,7 +11,7 @@ export type Part = keyof typeof parts;
 export type Cut = 'full' | 'section' | 'layer' | 'explode';
 export interface Inspection { id: string; mode: Cut; layer: number }
 export interface Block { x: number; y: number; z: number; part: Part }
-export interface Blueprint { w: number; d: number; h: number; blocks: Block[]; layers: string[]; note: string; schematic?: boolean; openBasin?: boolean }
+export interface Blueprint { w: number; d: number; h: number; blocks: Block[]; renderBlocks?: Block[]; layers: string[]; note: string; schematic?: boolean; openBasin?: boolean }
 
 // Each of the four upper blocks contributes two edges of one continuous basin.
 export const rimWidth = 0.17;
@@ -89,8 +89,16 @@ for (const [type, rows] of Object.entries(patterns)) {
     plan.note = '内部 3×3×2 · 一扇门占两格，实际仅消耗一扇；仓位示意';
   }
   if (type === 'smeltery') {
-    plan.layers = ['3×3 焦黑内底', '敞口炉墙、主控、排液口和储罐'];
-    plan.note = '外轮廓 5×5，内底 3×3；四角留空，浇铸台和浇注口另计';
+    // Fill only the outer edges for rendering. The legend and bill of materials use blocks.
+    plan.renderBlocks = plan.blocks.slice();
+    for (const [i, floor] of rows.entries()) for (const [j, row] of floor.entries()) {
+      for (let x = 0; x < plan.w; x++) {
+        const edge = x === 0 || x === plan.w - 1 || j === 0 || j === plan.d - 1;
+        if (edge && row[x] === '.') plan.renderBlocks.push({ x, y: plan.d - 1 - j, z: plan.h - 1 - i, part: 'c' });
+      }
+    }
+    plan.layers = ['5×5 底座（内底 3×3）', '连续炉沿、主控、排液口和储罐'];
+    plan.note = '中央 3×3 敞口；底座外圈和炉墙四角仅作装饰，不额外消耗材料';
   }
   if (type === 'collector') {
     plan.openBasin = true;
@@ -156,7 +164,7 @@ export function visibleBlocks(b: Blueprint, rot: number, mode: Cut = 'full', lay
   if (!views) cache.set(b, views = new Map());
   const known = views.get(key);
   if (known) return known;
-  const blocks = b.blocks.filter(p => mode !== 'layer' || p.z === layer).map(p => facing
+  const blocks = (b.renderBlocks ?? b.blocks).filter(p => mode !== 'layer' || p.z === layer).map(p => facing
     ? { ...p, x: p.y, y: b.w - 1 - p.x } : p).filter(p =>
     mode !== 'section' || b.d === 1 || p.z === 0 || (p.x < b.w - 1 && p.y < b.d - 1));
   const cells = new Set(blocks.map(p => `${p.x},${p.y},${p.z}`));

@@ -11,7 +11,7 @@ GTNH Wiki 本轮直接访问返回 403，以下仅用公开索引中可读的文
 | [焦炉](https://wiki.gtnewhorizons.com/wiki/Coke_Oven) / 砖高炉 | 焦炉 3×3×3 中空，26 块；砖高炉 3×3×4，实心底，三格炉心连通顶部。不是所有机器都应开顶。 |
 | [大型化学反应釜](https://wiki.gtnewhorizons.com/wiki/Large_Chemical_Reactor) | 中央 PTFE 管道与一块相邻线圈；两处观察窗是机壳液位可视化，不额外消耗玻璃。 |
 | [洁净室](https://wiki.gtnewhorizons.com/wiki/Cleanroom) | 按 GTIdle 固定 5×5×4 方案及 MTECleanroom 的过滤层规则，顶置主控加 8 过滤器，内部 3×3×2；一扇门占两格，69 块塑料混凝土，另有能源和维护仓。 |
-| [匠魂冶炼炉](https://tinkers-construct.fandom.com/wiki/Smeltery?direction=next&oldid=9004) | 当前配方为 3×3 实心内底加一层 12 格炉墙，四角留空、顶部敞开，外轮廓 5×5×2；18 焦黑砖块加主控、排液口、焦黑储罐。外接浇铸设备不属于炉墙。 |
+| [匠魂冶炼炉](https://tinkers-construct.fandom.com/wiki/Smeltery?direction=next&oldid=9004) | 当前配方为 3×3 实心内底加一层 12 格炉墙，顶部敞开，外轮廓 5×5×2；18 焦黑砖块加主控、排液口、焦黑储罐。自 v0.18.5 起，渲染补齐底座外圈 16 格和炉墙四角，不计入 21 格配方。外接浇铸设备不属于炉墙。 |
 | 工业高炉 | 依 MTEElectricBlastFurnace 中空双圈和顶置消声仓；五种 GTIdle 预设均为双能源仓、16 线圈和单个顶部流体输出。 |
 | 真空冷冻机 / 内爆压缩机 | 对照 MTEVacuumFreezer、MTEImplosionCompressor：两者均 3³ 中空，后者的宿主配方另含消声仓。 |
 | 蒸馏塔 / 石油裂化装置 | 按 MTEDistillationTower、MTEOilCracker：12 层塔在底层以上每层一个流体输出，底部中心用机壳；裂化机 5×3×3、两圈 16 线圈，进出料分区。 |

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.18.4
+// @version      0.18.5
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -1193,8 +1193,15 @@
       plan.note = "内部 3×3×2 · 一扇门占两格，实际仅消耗一扇；仓位示意";
     }
     if (type === "smeltery") {
-      plan.layers = ["3×3 焦黑内底", "敞口炉墙、主控、排液口和储罐"];
-      plan.note = "外轮廓 5×5，内底 3×3；四角留空，浇铸台和浇注口另计";
+      plan.renderBlocks = plan.blocks.slice();
+      for (const [i, floor] of rows2.entries()) for (const [j, row] of floor.entries()) {
+        for (let x = 0; x < plan.w; x++) {
+          const edge = x === 0 || x === plan.w - 1 || j === 0 || j === plan.d - 1;
+          if (edge && row[x] === ".") plan.renderBlocks.push({ x, y: plan.d - 1 - j, z: plan.h - 1 - i, part: "c" });
+        }
+      }
+      plan.layers = ["5×5 底座（内底 3×3）", "连续炉沿、主控、排液口和储罐"];
+      plan.note = "中央 3×3 敞口；底座外圈和炉墙四角仅作装饰，不额外消耗材料";
     }
     if (type === "collector") {
       plan.openBasin = true;
@@ -1253,7 +1260,7 @@
     if (!views) cache.set(b, views = /* @__PURE__ */ new Map());
     const known = views.get(key);
     if (known) return known;
-    const blocks = b.blocks.filter((p) => mode !== "layer" || p.z === layer).map((p) => facing ? { ...p, x: p.y, y: b.w - 1 - p.x } : p).filter((p) => mode !== "section" || b.d === 1 || p.z === 0 || p.x < b.w - 1 && p.y < b.d - 1);
+    const blocks = (b.renderBlocks ?? b.blocks).filter((p) => mode !== "layer" || p.z === layer).map((p) => facing ? { ...p, x: p.y, y: b.w - 1 - p.x } : p).filter((p) => mode !== "section" || b.d === 1 || p.z === 0 || p.x < b.w - 1 && p.y < b.d - 1);
     const cells = new Set(blocks.map((p) => `${p.x},${p.y},${p.z}`));
     const result = [];
     for (const { x, y, z, part } of blocks) {
@@ -2005,7 +2012,7 @@
         width / (Math.abs(v) * b.w + Math.abs(u) * b.d),
         height / (s * (Math.abs(u) * b.w + Math.abs(v) * b.d) + c * h)
       );
-      const visible = b.blocks.filter((p) => {
+      const visible = (b.renderBlocks ?? b.blocks).filter((p) => {
         if (mode === "layer") return p.z === layer;
         if (mode !== "section" || !p.z) return true;
         return dx * (p.x + 0.5 - b.w / 2) < 0 || dy * (p.y + 0.5 - b.d / 2) < 0;
@@ -5215,8 +5222,13 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.18.4";
+  const PLUGIN_VERSION = "0.18.5";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.18.5",
+      date: "2026-12-22",
+      highlights: ["补齐匠魂冶炼炉底座外圈和炉墙四角，进度条两端贴合炉沿。保留 3×3 敞口，建造用料不变。"]
+    },
     {
       version: "0.18.4",
       date: "2026-12-21",
