@@ -64,6 +64,7 @@ export interface GtIdleRawContainer {
   status?: string;
   inventory?: Record<string, number>;
   fluids?: Record<string, number>;
+  rcGaugeCount?: number;
   structureId?: string;
 }
 
@@ -336,7 +337,8 @@ export function buildGtIdleScene(raw: GtIdleSave, dimId?: string): GtIdleScene {
     entityKind: 'device' | 'container',
     rawEntity: GtIdleRawDevice | GtIdleRawContainer,
   ) => {
-    const spec = specForGtIdle(gtType);
+    const baseSpec = specForGtIdle(gtType);
+    const spec = 'rcGaugeCount' in rawEntity ? { ...baseSpec, gauges: rawEntity.rcGaugeCount } : baseSpec;
     const pos = positions[`connection:${dim}:${id}`];
     const items: Record<string, number> = {};
     const fluids: Record<string, number> = {};

@@ -230,6 +230,8 @@ export interface RenderVisual {
   h: number;
   tier: number;
   tileKey: string;
+  textureKey?: string;
+  gauges?: number;
   multiblock?: boolean;
   inspection?: Inspection;
   liquid?: { level: number; color: RGB };
@@ -945,8 +947,8 @@ export class Renderer {
       const active = m.status === 'running';
       const key = def.tileKey;
       const tiles = this.tilesFor(key, active, this.animFrame, def.tier);
-      const isMulti = !!def.multiblock;
-      const plan = isMulti && (key.startsWith('power_') || this.atlas.has(`mb:${key}:body`)) ? modelFor(def) : undefined;
+      const isMulti = !!def.multiblock || key === 'portal' || key === 'gardenPortal';
+      const plan = isMulti ? modelFor(def) : undefined;
       const rot = isMulti ? 0 : m.rot;
       if (ghostIds.has(m.id)) {
         ghostB.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, [0.16, 0.2, 0.26], 0, rot);
@@ -1579,16 +1581,40 @@ export class Renderer {
     else this.rotor(b,x,y,z,side,0);
   }
 
+  private drawPortal(mesh: MeshBuilder, plan: Blueprint, garden: boolean, x: number, y: number, tint: RGB, view?: Inspection): void {
+    const frame = this.atlas.uvOf(garden ? 'casing:mc_garden_portal:side' : 'casing:mc_obsidian:side');
+    const surface = this.atlas.uvOf(garden ? 'field:gardenPortal' : 'field:portal');
+    for (const b of visibleBlocks(plan, 0, view?.mode, view?.layer)) {
+      if (b.part === 'F') mesh.prism(x+b.x,y,b.z,x+b.x+1,y+1,b.z+1,frame,tint);
+    }
+    const [u,v,u1,v1] = surface;
+    const sheet = (z: number, height: number, lower: number) => {
+      const left = x+1, right = x+plan.w-1, mid = y+.5;
+      mesh.quad([left,mid,z],[right,mid,z],[right,mid,z+height],[left,mid,z+height],
+        [u,v1-(v1-v)*(lower+height)/3,u1,v1-(v1-v)*lower/3],tint,1);
+    };
+    if (view?.mode === 'layer') {
+      if (view.layer>0 && view.layer<4) sheet(view.layer,1,view.layer-1);
+    } else if (view?.mode === 'explode') {
+      for (let z=1;z<=3;z++) sheet(z*layerPitch,1,z-1);
+    } else sheet(1,3,0);
+  }
+
   private drawBlueprint(mesh: MeshBuilder, plan: Blueprint, def: RenderVisual, m: SceneNode,
     ox: number, oy: number, tint: RGB, view?: Inspection, preview = false): void {
     const key = def.tileKey, active = m.status === 'running';
+    if (key === 'portal' || key === 'gardenPortal') {
+      this.drawPortal(mesh, plan, key === 'gardenPortal', ox, oy, tint, view);
+      return;
+    }
     const atlas = this.atlas, white = atlas.uvOf('__white');
     const boiler = key.startsWith('power_boiler_');
     const live = active && !preview;
     const casing = boiler && def.tier < 3 ? 'bronze' : key === 'power_reactor' ? 'plascrete' : 'solid_steel';
-    const body = atlas.uvOf(atlas.has(`mb:${key}:body`) ? `mb:${key}:body` : `casing:${casing}:side`);
+    const texture = key.startsWith('shape:') || key === 'schematic' ? def.textureKey ?? key : key;
+    const body = atlas.uvOf(atlas.has(`mb:${texture}:body`) ? `mb:${texture}:body` : `casing:${casing}:side`);
     const control = boiler ? 'steam_boiler' : key === 'power_reactor' ? 'gt_chemical_reactor_mv' : 'steam_turbine';
-    const face = `mb:${key}:ctrl`;
+    const face = `mb:${texture}:ctrl`;
     const ctrl = atlas.uvOf(atlas.has(face) ? face + (active && atlas.has(face+':active') ? ':active' : '') : this.tilesFor(control, active && !def.residualHeat, this.animFrame).front);
     const coil = atlas.uvOf(def.coilKey ?? 'mb:gt_ebf:coil');
     const heat: RGB = active ? [tint[0] * 1.65, tint[1] * 0.83, tint[2] * 0.50] : tint;
@@ -1596,6 +1622,27 @@ export class Renderer {
     for (const p of visibleBlocks(plan, m.rot, view?.mode, view?.layer)) {
       if (!preview && this.assembly?.id === m.id && p.z >= this.assembly.layers) continue;
       const x = ox + p.x, y = oy + p.y, z = p.z, top = z + 1;
+      if (p.part === 'w' || p.part === 'j' || p.part === 'q') {
+        const mat = key.split('_')[1];
+        const tile = `rc:${mat}:${p.part}`;
+        const panel = atlas.uvOf(atlas.has(tile) ? tile : 'casing:solid_steel:side');
+        if (p.part === 'j') {
+          const ratio = def.liquid?.level ?? 0;
+          const fill = Math.max(0, Math.min(1, ratio * plan.h - Math.round(z / (view?.mode === 'explode' ? layerPitch : 1))));
+          mesh.prism(x+.03,y+.03,z+.02,x+.97,y+.97,z+.98,white,[.13,.21,.26]);
+          if (fill > 0 && def.liquid) mesh.prism(x+.02,y+.02,z+.01,x+.98,y+.98,z+fill,white,def.liquid.color);
+          for (const dz of [0,.90]) mesh.prism(x,y,z+dz,x+1,y+1,z+dz+.10,white,[.65,.74,.78]);
+          for (const dx of [0,.9]) {
+            mesh.prism(x+dx,y+.91,z,x+dx+.1,y+1,top,white,[.60,.72,.76]);
+            mesh.prism(x+.91,y+dx,z,x+1,y+dx+.1,top,white,[.60,.72,.76]);
+          }
+        } else {
+          if (p.top) mesh.quad([x,y,top],[x+1,y,top],[x+1,y+1,top],[x,y+1,top],panel,tint,SHADE_TOP);
+          if (p.front) mesh.quad([x,y+1,z],[x+1,y+1,z],[x+1,y+1,top],[x,y+1,top],panel,tint,SHADE_Y);
+          if (p.right) mesh.quad([x+1,y+1,z],[x+1,y,z],[x+1,y,top],[x+1,y+1,top],panel,tint,SHADE_X);
+        }
+        continue;
+      }
       // Vertical return lines break at floor seams so exploded/layer views stay accurate.
       if ((boiler || key === 'power_reactor') && p.x === def.w-1 && p.y === 0 && p.right) {
         for (const offset of [.22, .62]) {

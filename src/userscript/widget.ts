@@ -7,7 +7,8 @@ import {
   pxToCell,
   type GtIdleScene,
 } from '../gtidle/importer';
-import { specForGtIdle } from '../gtidle/catalog';
+import { registerStructures, specForGtIdle } from '../gtidle/catalog';
+import { StructureGuide } from './structure-guide';
 import { Renderer, resolveDimBiome, type OverlayMode, type RenderTheme, type RenderVisual, type WeatherKind } from '../render/renderer';
 import { computePaths3D, type Cell, type RouteMetrics } from '../core/routing';
 import type { SceneNode } from '../core/types';
@@ -117,6 +118,7 @@ export class GtIdle3DWidget {
   private diagBadgeEl!: HTMLElement;
   private diagBodyEl!: HTMLElement;
   private workshop!: Workshop;
+  private guide!: StructureGuide;
   private changelogMaskEl!: HTMLElement;
   private confirmMaskEl!: HTMLElement;
   private verBtnEl!: HTMLButtonElement;
@@ -195,7 +197,7 @@ export class GtIdle3DWidget {
   currentDim = 'overworld';
   selectedId: string | null = null;
   private inspection?: Inspection;
-  private hologram: (Hologram & { id: string; type: string; dim: string }) | null = null;
+  private hologram: (Hologram & { id: string; type: string; dim: string; options?: {gauges: number} }) | null = null;
   private readonly holoBar = document.createElement('section');
   private assembly?: { id: string; start: number; height: number };
   /** 多选/编组选中集合（单选时为空或仅含 selectedId，多选时含 ≥2 个节点 ID） */
@@ -244,6 +246,7 @@ export class GtIdle3DWidget {
 
 
   constructor(private bridge: GtIdleLiveBridge) {
+    registerStructures(bridge.STRUCTURES ?? []);
     this.drawerFaces = new DrawerFaceManager(bridge);
     this.fluidColors = new FluidColorCache(bridge);
     this.showNames = localStorage.getItem(SHOW_NAMES_KEY) !== '0';
@@ -403,6 +406,7 @@ export class GtIdle3DWidget {
         </div>
         <div class="gt3d-spacer"></div>
         <button type="button" class="gt3d-btn" id="gt3d-btn-build" title="摆放设备或建造多方块">建造 <kbd>G</kbd></button>
+        <button type="button" class="gt3d-btn" id="gt3d-btn-guide" title="查看全部多方块结构与材料">结构图鉴</button>
         <button class="gt3d-btn" id="gt3d-btn-chk" title="打开/关闭合成面板（快捷键 Shift+C）">合成</button>
         <button class="gt3d-btn" id="gt3d-btn-bag" title="打开/关闭随身背包抽屉（可拖到 3D 机器/箱子投放）">背包 <kbd>B</kbd></button>
         <button class="gt3d-btn" id="gt3d-btn-diag" title="打开工厂诊断面板（异常告警、高扇出枢纽、3D 管网状态）">诊断<span class="gt3d-diag-badge" id="gt3d-diag-badge"></span></button>
@@ -571,7 +575,15 @@ export class GtIdle3DWidget {
       },
       drag: (el, e) => { this.startWindowDrag(el, e); el.style.transform = 'none'; },
       changed: id => this.afterWorkshopAction(id),
-      preview: id => this.previewStructure(id),
+      preview: (id, options) => this.previewStructure(id, options),
+    });
+    this.guide = new StructureGuide(this.bridge, shell, id => {
+      const row = this.bridge.STRUCTURES?.find(s => s.id === id);
+      if (row?.out && this.bridge.ITEMS[row.out]?.rcTank) this.workshop.openTankPicker(id);
+      else this.previewStructure(id);
+    });
+    shell.querySelector('#gt3d-btn-guide')!.addEventListener('click', () => {
+      this.workshop.close(); this.clearHologram(); this.guide.toggle();
     });
   }
 
@@ -756,6 +768,10 @@ export class GtIdle3DWidget {
       if (e.key === 'F9') {
         e.preventDefault();
         void this.toggle();
+        return;
+      }
+      if (this.guide.isOpen) {
+        if (e.key === 'Escape') { e.preventDefault(); this.guide.close(); }
         return;
       }
       if (e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'C' || e.key === 'c')) {
@@ -954,6 +970,7 @@ export class GtIdle3DWidget {
   }
 
   close(preserveWindows = false): void {
+    this.guide.close();
     if (this.changelogOpen) this.toggleChangelog(false);
     if (this.confirmOpen) this.closeConfirmDialog();
     if (!preserveWindows) this.closeAllNodeWindows();
@@ -1246,12 +1263,14 @@ export class GtIdle3DWidget {
     return {
       w: sp.w, d: sp.d, h: sp.h, tier: sp.tier,
       tileKey,
+      gauges: sp.gauges,
+      textureKey: sp.tileKey,
       multiblock: sp.multiblock,
       inspection: this.inspection?.id === m.id && this.selectedId === m.id ? this.inspection : undefined,
       coilKey: sp.coilKey,
       emittingSteam: /产汽/.test(nm.statusText),
       residualHeat: /余热/.test(nm.statusText),
-      liquid: tileKey === 'power_reactor' && meterData?.hasFluid ? {
+      liquid: (tileKey === 'power_reactor' || tileKey.startsWith('rcTank_')) && meterData?.hasFluid ? {
         level: meterData.fluidRatio, color: this.fluidColors.colorOf(meterData.overlayFluidId),
       } : undefined,
       isPowerNode: Boolean(meterData?.hasEnergy || meterData?.primaryKind === 'energy' || sp.category === 'generator'),
@@ -2397,10 +2416,10 @@ export class GtIdle3DWidget {
     this.renderer?.setHologram(null);
   }
 
-  private previewStructure(id: string): void {
+  private previewStructure(id: string, options?: {gauges: number}): void {
     const s = this.bridge.STRUCTURES?.find(row => row.id === id);
     if (!s?.out || !this.renderer || !this.scene || this.getMpAdapter()?.getVisitingBanner?.()) return;
-    const plan = modelFor(specForGtIdle(s.out));
+    const plan = modelFor({...specForGtIdle(s.out), gauges:options?.gauges});
     if (!plan) return;
     this.setMode('select');
     this.setSelection([]);
@@ -2408,7 +2427,7 @@ export class GtIdle3DWidget {
     const [cx, cy] = this.renderer.center;
     const x = Math.round(cx - plan.w / 2), y = Math.round(cy - plan.d / 2);
     const off = this.getMpAdapter()?.getLocalOffset?.(this.currentDim);
-    const h = { id, type: s.out, dim: this.currentDim, plan, x, y, state: 'conflict' as const };
+    const h = { id, type: s.out, dim: this.currentDim, plan, options, x, y, state: 'conflict' as const };
     // Only adjust the initial suggestion. A deliberate click on a blocked cell stays red.
     search: for (let radius = 0; radius <= 4; radius++) {
       for (let dx = -radius; dx <= radius; dx++) {
@@ -2423,7 +2442,7 @@ export class GtIdle3DWidget {
     }
     this.hologram = h;
     this.holoBar.hidden = false;
-    this.holoBar.querySelector('strong')!.textContent = `${s.name || this.itemLabel(s.out)} · ${plan.w}×${plan.d}×${plan.h}`;
+    this.holoBar.querySelector('strong')!.textContent = (s.name || this.itemLabel(s.out)) + (options ? ` · 仪表玻璃 ×${options.gauges}` : ` · ${plan.w}×${plan.d}×${plan.h}`);
     this.refreshHologram(true);
   }
 
@@ -2441,20 +2460,21 @@ export class GtIdle3DWidget {
     if (!h || !this.renderer) return;
     const { Game, STRUCTURES } = this.bridge;
     const row = STRUCTURES?.find(s => s.id === h.id);
-    if (!row || row.blocked || row.retiredStructure || row.out !== h.type || this.currentDim !== h.dim || mp?.getVisitingBanner?.()) {
+    if (!row || row.out !== h.type || this.currentDim !== h.dim || mp?.getVisitingBanner?.()) {
       this.clearHologram(); return;
     }
     const off = mp?.getLocalOffset?.(h.dim);
     const dest = canMoveLiveNode(this.bridge, h.dim, '@new', h.x-(off?.gx ?? 0), h.y-(off?.gy ?? 0), h.type);
     const reason = !this.canDropAt(h.x,h.y,h.type) ? '占地冲突或不在可建区域' : dest.reason;
-    const costs = Game.structureInputs?.(h.id) ?? row.input ?? {};
+    const inactive = row.retiredStructure || row.blocked;
+    const costs = inactive ? {} : Game.structureInputs?.(h.id, h.options) ?? row.input ?? {};
     const sandbox = Game.state.mode === 'sandbox';
     const stock = Game.craftQuantityReader?.(h.dim);
     const lack = sandbox ? [] : shortages(costs, k => stock?.owned(k) ?? Game.count?.(k, h.dim) ?? 0);
-    const ready = !!Game.buildMax?.(h.id);
+    const ready = !inactive && !!Game.buildMax?.(h.id, h.options);
     const state = placementState(!!reason, ready);
     if (moved || h.state !== state) { h.state = state; this.renderer.setHologram(h); }
-    const msg = reason || (ready ? '可建造' : '暂不可建');
+    const msg = inactive ? '旧版或禁用结构 · 仅供查看' : reason || (ready ? '可建造' : lack.length ? '材料不足' : '暂不可建，请检查库存空间');
     const missing = !ready && lack.length ? ' · 缺 ' + lack.map(s => this.itemLabel(s.id) + ' ×' + s.missing).join('、') : '';
     this.holoBar.dataset.state = state;
     setText(this.holoBar.querySelector('output')!, `(${h.x}, ${h.y}) ${msg}${missing}`);
@@ -2468,7 +2488,7 @@ export class GtIdle3DWidget {
     const h = this.hologram;
     if (!h || h.state !== 'ok') return;
     const off = this.getMpAdapter()?.getLocalOffset?.(h.dim);
-    const result = liveBuildStructure(this.bridge, h.dim, h.id, { type: h.type, x: h.x-(off?.gx ?? 0), y: h.y-(off?.gy ?? 0) });
+    const result = liveBuildStructure(this.bridge, h.dim, h.id, { type: h.type, x: h.x-(off?.gx ?? 0), y: h.y-(off?.gy ?? 0) }, h.options);
     if (!result.ok) { this.toast(this.esc(result.msg), 'err'); return; }
     this.afterWorkshopAction(result.id);
     const actual = this.scene?.state.nodes.find(n => n.id === result.id);
@@ -4387,7 +4407,7 @@ export class GtIdle3DWidget {
           </div>
         ` : ''}
         <div class="gt3d-sub">${m.id} · ${nm.gtType} · ${nm.spec.w}×${nm.spec.d}×${nm.spec.h} · ${tierName}</div>
-        ${plan ? `<section class="gt3d-sec gt3d-blueprint"><h4>多方块结构 · ${plan.blocks.length} 块</h4></section>` : ''}
+        ${plan ? `<section class="gt3d-sec gt3d-blueprint"><h4>多方块结构${plan.schematic ? '（示意）' : ''} · ${plan.blocks.length} 块</h4></section>` : ''}
         <div class="gt3d-sec">
           ${nm.customLabel ? `<div class="gt3d-row"><span>自定义名称</span><span style="color:#ffe4a8">${this.esc(nm.customLabel)}</span></div>` : ''}
           ${ownerGroup ? `<div class="gt3d-row"><span>所属编组</span><button type="button" class="gt3d-group-chip" id="gt3d-act-selgroup" style="--zc:${this.esc(ownerGroup.color)}" title="点击选中整个编组"><span class="gt3d-zone-dot"></span>${this.esc(ownerGroup.name)} · ${ownerGroup.members.length}</button></div>` : ''}

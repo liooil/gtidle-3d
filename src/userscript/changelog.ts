@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.16.0';
+export const PLUGIN_VERSION = '0.17.0';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.17.0',
+    date: '2026-12-21',
+    highlights: ['结构图鉴覆盖宿主 144 项多方块，支持搜索、材料清单、四种结构视图与缺料预览。', 'RC 蓄水器统一入口，支持铁、钢、铝、不锈钢与底面、高度、仪表玻璃选择，沿用原版造价。', '下界门和花园门使用连续传送面，罐体加载原版材质。'],
+  },
   {
     version: '0.16.0',
     date: '2026-12-21',

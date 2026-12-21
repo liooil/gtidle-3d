@@ -67,6 +67,8 @@ export class HybridAtlasManager {
       if (loaded && this.verifyLastSlotOpaque(atlas)) {
         this.atlas = atlas;
         this.source = c.tag;
+        this.installPortalTiles();
+        await this.loadTankTiles();
         return;
       }
     }
@@ -77,6 +79,44 @@ export class HybridAtlasManager {
     fb.putTile('platform_tile', (c, T) => { c.fillStyle = '#242a33'; c.fillRect(0, 0, T, T); });
     this.atlas = fb;
     this.source = 'fallback';
+    this.installPortalTiles();
+  }
+
+  private installPortalTiles(): void {
+    // One continuous surface per portal, never a tiled item sprite.
+    for (const garden of [false,true]) {
+      this.atlas.putTile(garden ? 'field:gardenPortal' : 'field:portal', (ctx, size) => {
+        for (let y=0; y<size; y++) for (let x=0; x<size; x++) {
+          const radius = Math.hypot((x-7.5)*1.3,y-7.5);
+          const wave = Math.sin(radius*1.5 + Math.atan2(y-7.5,x-7.5)*2 + Math.sin(x+y));
+          const light = 39 + wave*11 + ((x*21+y*37)%13) + (radius>8 ? 13 : 0);
+          ctx.fillStyle = `hsl(${garden ? 163+wave*12 : 274+wave*10},85%,${light}%)`;
+          ctx.fillRect(x,y,1,1);
+        }
+      });
+    }
+  }
+
+  private async loadTankTiles(): Promise<void> {
+    const { ITEMS, assetURL } = this.bridge;
+    if (!assetURL) return;
+    const textures = new Map<string,string>();
+    for (const item of Object.values(ITEMS)) {
+      const tank = item.rcTank as {material:string; wall:string; gauge:string; valve:string} | undefined;
+      if (!tank) continue;
+      for (const [part,id] of [['w',tank.wall],['q',tank.valve],['j',tank.gauge]]) {
+        const icon = ITEMS[id]?.icon;
+        if (icon) textures.set(`rc:${tank.material}:${part}`,icon);
+      }
+    }
+    await Promise.all([...textures].map(async ([key,icon]) => {
+      const img = await loadHostImg(assetURL(icon));
+      if (!img || !img.naturalWidth || !img.naturalHeight) return;
+      this.atlas.putTile(key,(ctx,t) => {
+        const size = Math.min(img.naturalWidth,img.naturalHeight);
+        ctx.drawImage(img,0,0,size,size,0,0,t,t);
+      });
+    }));
   }
 
   /** 自检图集最后一个槽位（pipe:power）是否不透明，防止旧版缓存图集导致管道透明/箱子错位 */

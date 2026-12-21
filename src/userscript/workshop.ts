@@ -1,10 +1,9 @@
-import { modelFor } from '../core/multiblock';
-import { specForGtIdle } from '../gtidle/catalog';
-import { liveBuildStructure, liveDeployEntity, type GtIdleLiveBridge } from './bridge';
+import { liveDeployEntity, type GtIdleLiveBridge } from './bridge';
+import { TankPicker, previewHint, readyTank, tankChoices } from './tank-picker';
 import { matchesItemQuery } from './transfer';
 
 interface WorkshopHost {
-  preview(structureId: string): void;
+  preview(id: string, options?: { gauges: number }): void;
   dim(): string;
   visiting(): boolean;
   notify(message: string, kind: 'ok' | 'err'): void;
@@ -17,6 +16,7 @@ const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').re
 const PAGE = 24;
 
 export class Workshop {
+  private readonly picker: TankPicker;
   private readonly panel = document.createElement('aside');
   private readonly body: HTMLElement;
   private readonly query: HTMLInputElement;
@@ -42,6 +42,10 @@ export class Workshop {
       </div>
       <div id="gt3d-build-body" class="gt3d-diag-body"></div>`;
     stage.append(this.panel);
+    this.picker = new TankPicker(bridge, stage, input => this.inventory().materials(input), (id, options) => {
+      if (!this.valid()) return;
+      this.close(); this.host.preview(id, options);
+    });
     this.body = this.panel.querySelector('.gt3d-diag-body')!;
     this.query = this.panel.querySelector('input[type=search]')!;
     this.ready = this.panel.querySelector('input[type=checkbox]')!;
@@ -65,13 +69,14 @@ export class Workshop {
     this.body.onclick = e => {
       const btn = (e.target as Element).closest('button');
       if (!btn || btn.disabled || !this.valid()) return;
-      const { page, deploy, build } = btn.dataset;
+      const { page, deploy, tank } = btn.dataset;
+      if (tank) { this.openTankPicker(tank); return; }
       if (page) { this.page += Number(page); this.render(); this.body.scrollTop = 0; return; }
       if (btn.dataset.preview) {
         this.close(); this.host.preview(btn.dataset.preview); return;
       }
-      if (deploy || build) {
-        const result = deploy ? liveDeployEntity(this.bridge, this.dim, deploy) : liveBuildStructure(this.bridge, this.dim, build!);
+      if (deploy) {
+        const result = liveDeployEntity(this.bridge, this.dim, deploy);
         if (!result.ok) { this.host.notify(result.msg || '摆放失败', 'err'); this.render(); return; }
         this.close();
         this.host.changed(result.id);
@@ -84,11 +89,23 @@ export class Workshop {
   close(): void {
     window.clearTimeout(this.searchTimer);
     this.searchTimer = 0;
+    this.picker.dialog.close();
     this.panel.classList.remove('open'); this.button.classList.remove('active');
   }
   toggleBuild(): void {
     if (this.isOpen) this.close();
     else this.show();
+  }
+  public openTankPicker(id?: string): void {
+    if (!this.isOpen || this.tab !== 'multiblock') {
+      this.tab = 'multiblock'; this.show();
+    }
+    if (!this.isOpen || !this.valid()) return;
+    const tanks = tankChoices(this.bridge);
+    const requested = id ? tanks.filter(t => t.row.id === id || t.out === id) : tanks;
+    if (!requested.length) { this.host.notify('未找到对应的蓄水器规格', 'err'); return; }
+    const ready = readyTank(this.bridge.Game, requested, this.inventory().owned);
+    this.picker.open(tanks, ready?.tank ?? requested[0], ready?.gauges ?? 0);
   }
   deployable(type: string): boolean {
     const def = this.bridge.ITEMS[type];
@@ -123,20 +140,28 @@ export class Workshop {
   refresh(now: number): void {
     if (this.isOpen && !this.searchTimer && now - this.lastRefresh >= 1000 && !this.body.matches(':active')) this.render();
   }
+  private inventory() {
+    const { Game, ITEMS } = this.bridge;
+    const stock = Game.craftQuantityReader?.(this.dim);
+    const owned = (id: string) => stock?.owned(id) ?? Game.count?.(id, this.dim) ?? 0;
+    const sandbox = Game.state.mode === 'sandbox';
+    const materials = (input: Record<string, number>) => Object.entries(input).map(([id, need]) => {
+      const have = owned(id);
+      const lack = !sandbox && have < need;
+      const quantity = sandbox ? `×${need}` : `${have}/${need}${lack ? `（缺 ${need - have}）` : ''}`;
+      return `<span class="gt3d-ing-chip ${lack ? 'lack' : 'ok'}" data-gt3d-item="${esc(id)}">${this.bridge.itemImage?.(id) || ''}${esc(ITEMS[id]?.name || id)} ${quantity}</span>`;
+    }).join('');
+    return { owned, materials };
+  }
   private render(): void {
     if (!this.valid()) return;
     this.lastRefresh = performance.now();
+    if (this.picker.dialog.open) { this.picker.refresh(); return; }
     const { Game, ITEMS, STRUCTURES } = this.bridge;
     const q = this.query.value.trim().toLowerCase();
     const label = (id: string) => ITEMS[id]?.name || id;
     const icon = (id: string) => this.bridge.itemImage?.(id) || '';
     const matches = (item: string, extra: string) => !q || extra.toLowerCase().includes(q) || matchesItemQuery(this.bridge, item, q);
-    const stock = this.tab === 'multiblock' ? Game.craftQuantityReader?.(this.dim) : undefined;
-    const owned = (id: string) => stock?.owned(id) ?? Game.count?.(id, this.dim) ?? 0;
-    const materials = (input: Record<string, number>) => Object.entries(input).map(([id, need]) => {
-      const have = owned(id);
-      return `<span class="gt3d-ing-chip ${have >= need ? 'ok' : 'lack'}" data-gt3d-item="${esc(id)}">${icon(id)}${esc(label(id))} ${have}/${need}</span>`;
-    }).join('');
     const rows: { ready: boolean; html: () => string }[] = [];
     const card = (item: string, title: string, note: string, buttons: string, ingredients = '') => `
       <div class="gt3d-build-card">
@@ -156,16 +181,26 @@ export class Workshop {
           `<button type="button" class="gt3d-btn active" data-deploy="${esc(e.id)}">摆放</button>`) });
       }
     } else {
+      const { owned, materials } = this.inventory();
+      const tanks = tankChoices(this.bridge);
+      const hits = tanks.filter(t => matches(t.out, `RC 蓄水器 储罐 ${t.row.id} ${t.row.name || ''} ${t.material} ${t.width}x${t.width}x${t.height}`));
+      if (hits.length) {
+        const ready = readyTank(Game, hits, owned);
+        const choice = ready?.tank ?? hits[0];
+        if (ready || !this.ready.checked) rows.push({ ready: !!ready, html: () => card(choice.out, 'RC 蓄水器',
+          `${ready ? '有可建规格' : '暂不可建'} · ${new Set(tanks.map(t => t.material)).size} 种材质 · ${tanks.length} 种规格`,
+          `<button type="button" class="gt3d-btn" data-tank="${esc(choice.row.id)}">选择规格</button>`) });
+      }
       for (const s of STRUCTURES ?? []) {
-        if (!s.out || s.blocked || s.retiredStructure || !matches(s.out, `${s.id} ${s.name || ''}`)) continue;
-        const max = Game.buildMax?.(s.id) || 0;
+        if (!s.out || ITEMS[s.out]?.rcTank || !matches(s.out, `${s.id} ${s.name || ''}`)) continue;
+        const inactive = s.blocked || s.retiredStructure;
+        const max = inactive ? 0 : Game.buildMax?.(s.id) ?? 0;
         if (!max && this.ready.checked) continue;
-        const preview = !!modelFor(specForGtIdle(s.out));
+        const status = inactive ? '已停用 · 仅供预览' : max ? `可建 ${max}` : '暂不可建';
         rows.push({ ready: max > 0, html: () => card(s.out!, s.name || label(s.out!),
-          `${max ? '可建 ' + max : '暂不可建'} · ${s.note || s.id}`,
-          preview ? `<button type="button" class="gt3d-btn" data-preview="${esc(s.id)}">预览</button>`
-            : `<button type="button" class="gt3d-btn" data-build="${esc(s.id)}" ${max ? '' : 'disabled'}>建造</button>`,
-          materials(Game.structureInputs?.(s.id) ?? s.input ?? {})) });
+          `${status} · ${s.note || s.id}`,
+          `<button type="button" class="gt3d-btn" data-preview="${esc(s.id)}">预览/选址</button>`,
+          materials((inactive ? undefined : Game.structureInputs?.(s.id)) ?? s.input ?? {})) });
       }
     }
     rows.sort((a,b) => Number(b.ready) - Number(a.ready));
@@ -179,7 +214,8 @@ export class Workshop {
       <button type="button" class="gt3d-btn" data-page="-1" ${this.page ? '' : 'disabled'}>上一页</button>
       <span>${this.page + 1}/${pages}</span>
       <button type="button" class="gt3d-btn" data-page="1" ${this.page + 1 < pages ? '' : 'disabled'}>下一页</button></div>`;
-    const html = pager + (rows.map(row => row.html()).join('') ||
+    const hint = this.tab === 'multiblock' ? `<div class="gt3d-build-card-sub">${previewHint}</div>` : '';
+    const html = pager + hint + (rows.map(row => row.html()).join('') ||
       (this.tab === 'deploy' ? '没有匹配的待部署设备。可先打开「合成」制作工作台。' : '暂无匹配结果，试试其他关键词或取消筛选。'));
     if (html !== this.previous) { this.body.innerHTML = html; this.previous = html; }
   }

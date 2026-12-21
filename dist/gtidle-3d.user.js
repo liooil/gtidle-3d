@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.16.0
+// @version      0.17.0
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -43,6 +43,31 @@
   function createNode(id, type, x, y, rot = 0) {
     return { id, type, x, y, rot, status: "idle", progress: 0 };
   }
+  const patterns = {
+    steamGrinder: [["ccc", "ccc", "ccc"], ["csc", "c.c", "ccc"], ["ccc", "ccc", "ccc"]],
+    steamSquasher: [["ccc", "ccc", "ccc", "ccc"], ["csc", "c.c", "c.c", "ccc"], ["ccc", "ccc", "ccc", "ccc"]],
+    steamSeparator: [[".ccc.", "ccccc", "ccccc", "ccccc", ".ccc."], [".....", ".ccc.", ".ccc.", ".ccc.", "....."], ["..c..", ".ccc.", "ccccc", ".ccc.", "..c.."], [".csc.", "ccccc", "ccccc", "ccccc", ".ccc."], [".ccc.", "ccccc", "ccccc", "ccccc", ".ccc."]],
+    steamPurifier: [[".........", ".........", ".cccccc..", ".........", "........."], [".........", ".........", ".c....c..", ".........", "........."], [".....ccc.", "....c...c", ".c..c.c.c", "....c...c", ".....ccc."], ["....clllc", "ccc.l...l", "ccc.l.c.l", "ccc.l...l", "....clllc"], ["....clllc", "csc.l...l", "ccc.l.c.l", "ccc.l...l", "....clllc"], ["....ccccc", "ccc.ccccc", "ccc.ccccc", "ccc.ccccc", "....ccccc"]],
+    steamPresser: [[".....", ".....", "..c..", ".....", "....."], [".....", "..c..", "ccccc", "..c..", "....."], [".....", ".....", "c.c.c", ".....", "....."], [".....", ".....", "c.c.c", ".....", "....."], [".....", ".....", "c...c", ".....", "....."], [".....", ".csc.", "cc.cc", ".ccc.", "....."], [".ccc.", "ccccc", "ccccc", "ccccc", ".ccc."]],
+    steamFuser: [["ccc", "ccc", "ccc", "ccc"], ["csc", "lPl", "lPl", "ccc"], ["ccc", "ccc", "ccc", "ccc"]],
+    steamPump: [[".P.", ".P.", "PPP", ".P."], [".P.", "...", "P.P", ".P."], ["csc", "ccc", "ccc", "ccc"]],
+    steamBlender: [[".......", "...c...", "...c...", ".ccccc.", "...c...", "...c...", "......."], ["...c...", "...c...", ".......", "cc.c.cc", ".......", "...c...", "...c..."], ["...c...", ".......", ".......", "c..c..c", ".......", ".......", "...c..."], [".ccccc.", "c.....c", "c.....c", "c..c..c", "c.....c", "c.....c", ".ccccc."], [".ccscc.", "cc...cc", "c.c.c.c", "c..c..c", "c.c.c.c", "cc...cc", ".ccccc."], [".ccccc.", "ccccccc", "ccccccc", "ccccccc", "ccccccc", "ccccccc", ".ccccc."]],
+    vacuumFreezer: [["ccc", "ccc", "ccc"], ["csc", "c.c", "ccc"], ["ccc", "ccc", "ccc"]],
+    oilCracker: [["chchc", "chchc", "chchc"], ["chshc", "c...c", "chchc"], ["chchc", "chchc", "chchc"]],
+    distillationTower: [["cgc", "ccc", "ccc"], ...Array.from({ length: 10 }, () => ["cgc", "c.c", "ccc"]), ["fsi", "cec", "ocr"]],
+    smeltery: [["ccc", "c.c", "ccc"], ["csc", "c.c", "ccc"], [".c.", "ccc", ".c."]],
+    cleanroom: [["ccccc", "clllc", "clslc", "clllc", "ccccc"], ...Array.from({ length: 2 }, () => ["ccccc", "c...c", "c...c", "c...c", "ccccc"]), Array(5).fill("ccccc")],
+    collector: [["cc", "cc"], ["sc", "cc"]],
+    autoFurnace: [["s"]]
+  };
+  patterns.implosionCompressor = patterns.vacuumFreezer;
+  patterns.steamOven = patterns.collector;
+  for (const size of [3, 4, 5]) {
+    const floor = () => Array.from({ length: size }, () => "c".repeat(size));
+    const shape = Array.from({ length: 4 }, floor);
+    shape[2][0] = "s" + "c".repeat(size - 1);
+    patterns[["forestry_farm_small", "forestry_farm_medium", "forestry_farm_large"][size - 3]] = shape;
+  }
   const S = (name, tileKey, tier, category, w = 1, d = 1, h = 1, extra) => ({ name, tileKey, tier, category, w, d, h, ...extra });
   const GTIDLE_SPECS = {
     // ── 石器 / 匠魂 / 基础（使用 MC 原版 & 非 GT 模组材质）──
@@ -53,8 +78,8 @@
     toolStation: S("工具装配台", "mc_tool_station", 0, "misc"),
     cauldron: S("炼药锅", "mc_cauldron", 0, "misc"),
     smeltery: S("匠魂冶炼炉", "mc_smeltery", 1, "multiblock", 3, 3, 3, { multiblock: true }),
-    portal: S("下界传送门", "mc_nether_portal", 1, "misc", 2, 1, 3),
-    gardenPortal: S("花园传送门", "mc_garden_portal", 2, "misc", 2, 1, 3),
+    portal: S("下界传送门", "mc_nether_portal", 1, "misc", 4, 1, 5, { modelKey: "portal" }),
+    gardenPortal: S("花园传送门", "mc_garden_portal", 2, "misc", 4, 1, 5, { modelKey: "gardenPortal" }),
     trashItem: S("物品垃圾桶", "mc_trash_item", 1, "container"),
     trashFluid: S("流体垃圾桶", "mc_trash_fluid", 1, "container"),
     trashGas: S("气体排放口", "mc_trash_fluid", 2, "container"),
@@ -133,7 +158,6 @@
     oakCompDrawer: S("橡木压缩抽屉", "mc_drawer_2", 2, "container"),
     glassTank: S("玻璃储罐", "mc_glass_tank", 1, "container"),
     mod_IronTanks_goldTank_0: S("金质储罐", "mc_gold_tank", 2, "container"),
-    rcTank_iron_3x4: S("RC 铁质蓄水器", "gt_rc_tank", 2, "multiblock", 3, 3, 4, { multiblock: true }),
     // Optional machine IDs: these visual specs do not add recipes or unlock devices.
     largeSteamTurbine: S("大型蒸汽涡轮", "gt_steam_grinder", 4, "multiblock", 3, 3, 3, { multiblock: true, modelKey: "power_turbine" }),
     hvSteamTurbine: S("HV 蒸汽轮机", "gt_steam_turbine_mv", 4, "generator"),
@@ -158,6 +182,48 @@
       );
     }
   }
+  const tankNames = { iron: "铁质", steel: "钢制", aluminium: "铝制", stainless: "不锈钢" };
+  for (const [material, name] of Object.entries(tankNames)) {
+    for (const w of [3, 5, 7, 9]) for (const h of [4, 5, 6, 7, 8]) {
+      const key = `rcTank_${material}_${w}x${h}`;
+      GTIDLE_SPECS[key] = S(`${name}蓄水器 ${w}×${w}×${h}`, "gt_rc_tank", 2, "multiblock", w, w, h, { multiblock: true, modelKey: key });
+    }
+  }
+  for (const key of ["electricBlastFurnace", "mvBlastFurnace", "hvBlastFurnace", "hvKanthalBlastFurnace"]) {
+    GTIDLE_SPECS[key] = { ...GTIDLE_SPECS.mvKanthalBlastFurnace, name: "工业高炉", tier: key.startsWith("hv") ? 4 : key.startsWith("mv") ? 3 : 2 };
+  }
+  for (const [type, rows2] of Object.entries(patterns)) {
+    const types = type.startsWith("steam") ? [type, "hpS" + type.slice(1)] : [type];
+    for (const id of types) {
+      const old = GTIDLE_SPECS[id];
+      GTIDLE_SPECS[id] = S(
+        old?.name ?? id,
+        old?.tileKey ?? (type.startsWith("steam") ? "gt_steam_grinder" : "gt_cleanroom"),
+        old?.tier ?? (type.startsWith("steam") ? 1 : 3),
+        "multiblock",
+        rows2[0][0].length,
+        rows2[0].length,
+        rows2.length,
+        { multiblock: true, modelKey: `shape:${type}` }
+      );
+    }
+  }
+  function registerStructures(rows2) {
+    for (const { out, name } of rows2) {
+      if (!out || Object.prototype.hasOwnProperty.call(GTIDLE_SPECS, out) && GTIDLE_SPECS[out].multiblock) continue;
+      const existing = GTIDLE_SPECS[out];
+      GTIDLE_SPECS[out] = S(
+        name || out,
+        "gt_cleanroom",
+        existing?.tier ?? 1,
+        "multiblock",
+        existing?.w ?? 3,
+        existing?.d ?? 3,
+        existing?.h ?? 3,
+        { multiblock: true, modelKey: "schematic" }
+      );
+    }
+  }
   function specForGtIdle(type, origin) {
     const hit = GTIDLE_SPECS[type];
     if (hit) return hit;
@@ -165,7 +231,7 @@
     const tier = low.startsWith("hv") ? 4 : low.startsWith("mv") ? 3 : low.startsWith("lv") ? 2 : 1;
     const tileKey = tier >= 4 ? "gt_assembler_hv" : tier === 3 ? "gt_assembler_mv" : tier === 2 ? "lv_assembler" : "steam_furnace";
     return {
-      name: type,
+      name: origin?.replace(/^制造 · |^工厂建造 · /, "") || type,
       w: 1,
       d: 1,
       h: 1,
@@ -327,7 +393,8 @@
     const rawDevMap = /* @__PURE__ */ new Map();
     const rawContMap = /* @__PURE__ */ new Map();
     const registerEntity = (id, gtType, entityKind, rawEntity) => {
-      const spec = specForGtIdle(gtType);
+      const baseSpec = specForGtIdle(gtType);
+      const spec = "rcGaugeCount" in rawEntity ? { ...baseSpec, gauges: rawEntity.rcGaugeCount } : baseSpec;
       const pos = positions[`connection:${dim}:${id}`];
       const items = {};
       const fluids = {};
@@ -909,7 +976,7 @@
       bridge.ui.dim = dim;
       if (preview) return { ok: true, value: action() };
       let result = { ok: false, msg: "操作未执行" };
-      const status = bridge.attempt(() => {
+      const status2 = bridge.attempt(() => {
         try {
           result = { ok: true, value: action() };
         } catch (e) {
@@ -917,7 +984,7 @@
           throw e;
         }
       });
-      if (status === false && result.ok) return { ok: false, msg: "操作失败，请检查存档状态" };
+      if (status2 === false && result.ok) return { ok: false, msg: "操作失败，请检查存档状态" };
       return result;
     } catch (e) {
       return { ok: false, msg: e instanceof Error ? e.message : String(e) };
@@ -944,15 +1011,15 @@
     });
     return result.ok ? { ok: true, id: result.value } : result;
   }
-  function liveBuildStructure(bridge, dim, id, target) {
+  function liveBuildStructure(bridge, dim, id, target, options) {
     let relocated = true;
     const result = runAction(bridge, dim, () => {
       if (!bridge.Game.placeFactoryEntity) throw Error("当前版本不支持多方块建造");
-      if (!target) return bridge.Game.placeFactoryEntity("build", id).id;
+      if (!target) return bridge.Game.placeFactoryEntity("build", id, void 0, options).id;
       if (!bridge.Game.moveNode) throw Error("当前版本不支持指定建造位置");
       const dest = canMoveLiveNode(bridge, dim, "@new", target.x, target.y, target.type);
       if (!dest.ok) throw Error(dest.reason);
-      const built = bridge.Game.placeFactoryEntity("build", id);
+      const built = bridge.Game.placeFactoryEntity("build", id, void 0, options);
       try {
         bridge.Game.moveNode(built.id, dest.px, dest.py);
       } catch {
@@ -992,6 +1059,13 @@
     t: "转子",
     a: "锅筒",
     b: "燃烧室",
+    w: "罐壁",
+    j: "仪表玻璃",
+    q: "阀门",
+    F: "门框",
+    N: "下界传送面",
+    G: "花园传送面",
+    l: "玻璃",
     i: "输入总线",
     o: "输出总线",
     f: "流体输入",
@@ -1056,20 +1130,64 @@
     const names = floors.map((_, z) => z === 0 ? "燃烧室" : z === height - 1 ? "蒸汽出口" : "锅筒与管束");
     registry.set(`power_boiler_${size}`, blueprint(floors.reverse(), names.reverse(), `${size} 块锅筒 · RC 锅炉示意`));
   }
+  for (const [type, rows2] of Object.entries(patterns)) {
+    const approximate = /^(smeltery|cleanroom|forestry|collector|steamOven|autoFurnace)/.test(type);
+    const captions = rows2.map((floor, i) => floor.some((row) => row.includes("s")) ? "主控层" : i === 0 ? "顶层" : i === rows2.length - 1 ? "底座" : "中间层");
+    const plan = blueprint(rows2, captions, approximate ? "结构示意 · 非逐块施工图" : "按结构层形展示 · 仓位示意");
+    plan.schematic = approximate;
+    registry.set(`shape:${type}`, plan);
+  }
+  function tankPlan$1(w, h, gauges) {
+    const blocks = [], panels = [];
+    for (let z = 0; z < h; z++) for (let y = w - 1; y >= 0; y--) for (let x = 0; x < w; x++) {
+      const edges = Number(!x || x === w - 1) + Number(!y || y === w - 1) + Number(!z || z === h - 1);
+      if (!edges) continue;
+      const valve = !z && x === Math.floor(w / 2) && y === x;
+      const p = { x, y, z, part: valve ? "q" : "w" };
+      blocks.push(p);
+      if (edges === 1 && !valve) panels.push(p);
+    }
+    const priority = (b) => (b.y === w - 1 ? 0 : b.x === w - 1 ? 1 : b.z === h - 1 ? 2 : 3) * 100 + Math.abs((b.y === w - 1 ? b.x : b.y) - Math.floor(w / 2)) * 10 + b.z;
+    panels.sort((a, b) => priority(a) - priority(b));
+    const count = Math.min(panels.length, Math.max(0, Math.trunc(gauges)));
+    for (let i = 0; i < count; i++) panels[i].part = "j";
+    return { w, d: w, h, blocks, layers: Array.from({ length: h }, (_, i) => i === 0 ? "底部阀门" : i === h - 1 ? "罐顶" : "罐壁"), note: `罐壁 ${blocks.length - count - 1} · 仪表玻璃 ${count} · 底阀 1（位置示意）` };
+  }
+  function gatePlan(garden) {
+    const blocks = [];
+    for (let z = 0; z < 5; z++) for (let x = 0; x < 4; x++) blocks.push({ x, y: 0, z, part: !x || x === 3 || !z || z === 4 ? "F" : garden ? "G" : "N" });
+    return { w: 4, d: 1, h: 5, blocks, layers: ["门槛", "传送面", "传送面", "传送面", "门楣"], note: "门框与连续传送面 · 等比示意", schematic: true };
+  }
+  registry.set("portal", gatePlan(false));
+  registry.set("gardenPortal", gatePlan(true));
   function modelFor(spec) {
-    const b = registry.get(spec.modelKey ?? spec.tileKey);
-    return b && b.w === spec.w && b.d === spec.d && b.h === spec.h ? b : void 0;
+    const { w, d, h } = spec;
+    let key = spec.modelKey ?? spec.tileKey;
+    if (key.startsWith("rcTank_")) {
+      const count = spec.gauges ?? 0;
+      key = `tank:${w}:${h}:${count}`;
+      if (!registry.has(key)) registry.set(key, tankPlan$1(w, h, count));
+    } else if (key === "schematic") {
+      key = `fallback:${w}:${d}:${h}`;
+      if (!registry.has(key)) {
+        const rows2 = Array.from({ length: h }, () => Array.from({ length: d }, () => "c".repeat(w)));
+        rows2[h - 1][0] = "s" + "c".repeat(w - 1);
+        registry.set(key, { ...blueprint(rows2, rows2.map(() => "示意层"), "通用示意模型 · 不代表实际配方"), schematic: true });
+      }
+    }
+    const b = registry.get(key);
+    return b && b.w === w && b.d === d && b.h === h ? b : void 0;
   }
   const layerPitch = 1.95;
   const cache = /* @__PURE__ */ new WeakMap();
   function visibleBlocks(b, rot, mode = "full", layer = 0) {
-    const facing = rot === 1 ? 1 : 0;
+    const facing = rot === 1 && b.w === b.d ? 1 : 0;
     const key = `${mode}:${mode === "layer" ? layer : 0}:${facing}`;
     let views = cache.get(b);
     if (!views) cache.set(b, views = /* @__PURE__ */ new Map());
     const known = views.get(key);
     if (known) return known;
-    const blocks = b.blocks.filter((p) => mode !== "layer" || p.z === layer).map((p) => facing ? { ...p, x: p.y, y: b.w - 1 - p.x } : p).filter((p) => mode !== "section" || p.z === 0 || p.x < b.w - 1 && p.y < b.d - 1);
+    const blocks = b.blocks.filter((p) => mode !== "layer" || p.z === layer).map((p) => facing ? { ...p, x: p.y, y: b.w - 1 - p.x } : p).filter((p) => mode !== "section" || b.d === 1 || p.z === 0 || p.x < b.w - 1 && p.y < b.d - 1);
     const cells = new Set(blocks.map((p) => `${p.x},${p.y},${p.z}`));
     const result = [];
     for (const { x, y, z, part } of blocks) {
@@ -1662,6 +1780,452 @@
       if (btn.dataset.gt3dDiscardFluid !== fid) btn.dataset.gt3dDiscardFluid = fid;
       text(btn, `丢弃${label}`);
     });
+  }
+  const colors = {
+    s: "#f0b550",
+    h: "#f27a43",
+    m: "#8f8ba1",
+    e: "#ffe273",
+    P: "#59aeac",
+    v: "#78d8eb",
+    t: "#94cd9e",
+    a: "#a2b3c0",
+    b: "#bf6952",
+    i: "#80ce90",
+    o: "#e697b4",
+    f: "#659cec",
+    g: "#a98bef",
+    r: "#caaf97",
+    j: "#89dbe7",
+    q: "#eea355",
+    N: "#a865e7",
+    G: "#63d8a3",
+    l: "#a3ecfa"
+  };
+  function blockColor(part, type) {
+    const key = part;
+    if (key === "w") {
+      if (type.includes("steel")) return "#72869d";
+      if (type.includes("stainless")) return "#92b9cd";
+      if (type.includes("aluminium")) return "#d0def5";
+      return "#c4cbd0";
+    }
+    if (key === "F") return type === "gardenPortal" ? "#73664c" : "#53476b";
+    if (key === "c" && /brick|coke|smeltery/i.test(type)) return "#ad7663";
+    return colors[key] ?? "#94a9bb";
+  }
+  function tile(ctx, part, color, shade) {
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, 1, 1);
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, 1, 1);
+    if (part === "N" || part === "G") return;
+    ctx.strokeStyle = "#101b2b99";
+    ctx.lineWidth = 0.035;
+    ctx.strokeRect(0, 0, 1, 1);
+    ctx.fillStyle = "#ffffff55";
+    ctx.fillRect(0.07, 0.06, 0.86, 0.04);
+    if ("ljv".includes(part)) {
+      ctx.fillRect(0.18, 0.2, 0.1, 0.36);
+      ctx.fillRect(0.33, 0.2, 0.12, 0.12);
+    } else if ("sqiogefrt".includes(part)) {
+      ctx.fillStyle = "#263342";
+      ctx.fillRect(0.15, 0.18, 0.7, 0.64);
+      ctx.fillStyle = part === "s" ? "#8df7df" : color;
+      ctx.fillRect(0.27, 0.3, 0.46, part === "s" ? 0.22 : 0.4);
+    } else if ("hPmb".includes(part)) {
+      ctx.fillStyle = "#00162788";
+      for (let i = 0; i < 3; i++) ctx.fillRect(0.12, 0.2 + 0.25 * i, 0.76, 0.1);
+    } else {
+      ctx.fillStyle = "#09192755";
+      ctx.fillRect(0.11, 0.14, 0.08, 0.08);
+      ctx.fillRect(0.81, 0.79, 0.08, 0.08);
+    }
+  }
+  const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+  const initialPitch = Math.atan(Math.SQRT1_2);
+  class GuideCanvas {
+    constructor(canvas) {
+      this.canvas = canvas;
+      new ResizeObserver(() => this.requestDraw()).observe(canvas);
+      canvas.onwheel = (e) => {
+        e.preventDefault();
+        this.scale(Math.exp(-e.deltaY * 15e-4));
+      };
+      canvas.onpointerdown = (e) => {
+        if (e.button !== 0 || this.pointers.size >= 2) return;
+        canvas.setPointerCapture(e.pointerId);
+        this.pointers.set(e.pointerId, e);
+      };
+      canvas.onlostpointercapture = canvas.onpointercancel = canvas.onpointerup = (e) => {
+        this.pointers.delete(e.pointerId);
+      };
+      canvas.onpointermove = (e) => {
+        const prev = this.pointers.get(e.pointerId);
+        if (!prev) return;
+        const other = [...this.pointers.values()].find((p) => p !== prev);
+        this.pointers.set(e.pointerId, e);
+        if (other) {
+          const distance = (p) => Math.max(1, Math.hypot(p.clientX - other.clientX, p.clientY - other.clientY));
+          this.scale(distance(e) / distance(prev));
+        } else {
+          this.yaw -= (e.clientX - prev.clientX) * 0.012;
+          this.pitch = clamp(this.pitch + (e.clientY - prev.clientY) * 8e-3, 0.08, 1.49);
+          this.requestDraw();
+        }
+      };
+    }
+    yaw = Math.PI / 4;
+    pitch = initialPitch;
+    zoom = 1;
+    frame = 0;
+    pointers = /* @__PURE__ */ new Map();
+    model;
+    type = "";
+    mode = "full";
+    layer = 0;
+    show(type, model, mode, layer) {
+      this.type = type;
+      this.model = model;
+      this.mode = mode;
+      this.layer = layer;
+      this.requestDraw();
+    }
+    reset() {
+      this.yaw = Math.PI / 4;
+      this.pitch = initialPitch;
+      this.zoom = 1;
+      this.requestDraw();
+    }
+    turn(step) {
+      this.yaw += step * Math.PI / 2;
+      this.requestDraw();
+    }
+    scale(factor) {
+      this.zoom = clamp(this.zoom * factor, 0.45, 3);
+      this.requestDraw();
+    }
+    requestDraw() {
+      if (!this.frame) this.frame = requestAnimationFrame(() => {
+        this.frame = 0;
+        this.draw();
+      });
+    }
+    draw() {
+      const { canvas, model: b, mode, layer } = this;
+      const ctx = canvas.getContext("2d");
+      if (!ctx || !canvas.clientWidth || !canvas.clientHeight) return;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const width = Math.round(canvas.clientWidth * dpr), height = Math.round(canvas.clientHeight * dpr);
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+      ctx.resetTransform();
+      ctx.clearRect(0, 0, width, height);
+      if (!b) return;
+      const u = Math.cos(this.yaw), v = Math.sin(this.yaw);
+      const s = Math.sin(this.pitch), c = Math.cos(this.pitch);
+      const dx = Math.sign(u), dy = Math.sign(v);
+      const gap = mode === "explode" ? layerPitch : 1;
+      const h = mode === "layer" ? 1 : 1 + (b.h - 1) * gap;
+      const scale = 0.89 * this.zoom * Math.min(
+        width / (Math.abs(v) * b.w + Math.abs(u) * b.d),
+        height / (s * (Math.abs(u) * b.w + Math.abs(v) * b.d) + c * h)
+      );
+      const visible = b.blocks.filter((p) => {
+        if (mode === "layer") return p.z === layer;
+        if (mode !== "section" || !p.z) return true;
+        return dx * (p.x + 0.5 - b.w / 2) < 0 || dy * (p.y + 0.5 - b.d / 2) < 0;
+      });
+      const depth = (x, y, z) => (x * u + y * v) * c + z * gap * s;
+      visible.sort((a, b2) => depth(a.x, a.y, a.z) - depth(b2.x, b2.y, b2.z));
+      const occupied = new Set(visible.map((p) => `${p.x},${p.y},${p.z}`));
+      const has = (x, y, z) => occupied.has(`${x},${y},${z}`);
+      for (const p of visible) {
+        const x = p.x - b.w / 2, y = p.y - b.d / 2, z = (mode === "layer" ? 0 : p.z * gap) - h / 2;
+        const color = blockColor(p.part, this.type);
+        const face = (x2, y2, ax, ay, bx, by, shade) => {
+          ctx.setTransform(
+            scale * ax,
+            scale * ay,
+            scale * bx,
+            scale * by,
+            width / 2 + scale * (v * x2 - u * y2),
+            height / 2 + scale * ((u * x2 + v * y2) * s - (z + 1) * c)
+          );
+          tile(ctx, p.part, color, shade);
+        };
+        if (Math.abs(u) > 1e-3 && !has(p.x + dx, p.y, p.z))
+          face(x + Number(u > 0), y, -u, v * s, 0, c, "#06152755");
+        if (Math.abs(v) > 1e-3 && !has(p.x, p.y + dy, p.z))
+          face(x, y + Number(v > 0), v, u * s, 0, c, "#06152724");
+        if (gap > 1 || !has(p.x, p.y, p.z + 1)) face(x, y, v, u * s, -u, v * s, "#ffffff24");
+      }
+    }
+  }
+  const guideStyle = `
+.gt3d-guide {
+  --bg:#121b25; --panel:#1b2937; --line:#394b5f; --fg:#eff6ff; --muted:#adc0d3;
+  --accent:#73e1ce; --ink:#112c30; --lack:#ffc46c; --radius:6px;
+  position:absolute; inset:0; z-index:10000; background:#070b12ba; display:grid; place-items:center;
+  color:var(--fg); font:13px/1.5 system-ui,'Microsoft YaHei',sans-serif; font-variant-numeric:tabular-nums;
+}
+html[data-ui-theme=ae] .gt3d-guide {
+  --bg:#e5e7f1; --panel:#cbd0e1; --line:#878da6; --fg:#21243a; --muted:#424966;
+  --accent:#45589c; --ink:#fff; --lack:#982f24; --radius:1px;
+}
+html[data-ui-theme=endfield] .gt3d-guide {
+  --bg:#f2f2ed; --panel:#e0e0db; --line:#a4a49f; --fg:#161616; --muted:#51514f;
+  --accent:#202020; --ink:#fffa00; --lack:#a13218; --radius:0px;
+}
+.gt3d-guide[hidden], .gt3d-guide [hidden] { display:none !important; }
+.gt3d-guide .sg-box {
+  display:grid; grid-template-rows:auto minmax(0,1fr); width:min(96vw,1150px); height:min(92%,770px);
+  background:var(--bg); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; box-shadow:0 18px 60px #0006;
+}
+.gt3d-guide :is(button,input,select) {
+  font:inherit; color:var(--fg); background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
+  padding:6px 10px; min-height:34px; min-width:34px; box-shadow:none; cursor:pointer; letter-spacing:normal;
+}
+.gt3d-guide button:hover { border-color:var(--accent); }
+.gt3d-guide button:is([aria-pressed=true],.sg-go) { background:var(--accent); color:var(--ink); border-color:var(--accent); font-weight:700; }
+.gt3d-guide .sg-head, .gt3d-guide .sg-row { display:flex; align-items:center; gap:8px; justify-content:space-between; }
+.gt3d-guide .sg-head { padding:10px 14px; border-bottom:1px solid var(--line); }
+.gt3d-guide .sg-head strong { font-size:16px; white-space:nowrap; }
+.gt3d-guide .sg-head input { cursor:text; flex:1; max-width:420px; user-select:text; }
+.gt3d-guide input::placeholder,.gt3d-guide .sg-sub { color:var(--muted); font-size:12px; }
+.gt3d-guide .sg-body { display:grid; grid-template-columns:22% minmax(0,1fr); min-height:0; }
+.gt3d-guide .sg-list,.gt3d-guide .sg-info,.gt3d-guide .sg-content { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.gt3d-guide .sg-list { padding:8px; border-right:1px solid var(--line); }
+.gt3d-guide .sg-list button { display:block; text-align:left; width:100%; margin-bottom:5px; overflow-wrap:anywhere; }
+.gt3d-guide .sg-list small { opacity:.82; display:block; font-size:11px; font-weight:400; }
+.gt3d-guide .sg-content { display:grid; grid-template-columns:minmax(0,1fr) 36%; grid-template-rows:auto minmax(0,1fr); }
+.gt3d-guide .sg-title { grid-column:1/-1; padding:12px; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.gt3d-guide .sg-title strong { font-size:16px; }
+.gt3d-guide .sg-title button { flex:none; }
+.gt3d-guide .sg-view { min-height:0; min-width:0; display:flex; flex-direction:column; padding:12px; gap:8px;
+  background:radial-gradient(circle, color-mix(in srgb,var(--line) 58%,transparent) 1px,transparent 1.25px) center/20px 20px; }
+.gt3d-guide .sg-view canvas { display:block; flex:1; min-height:0; height:0; width:100%; cursor:grab; touch-action:none; }
+.gt3d-guide .sg-view canvas:active { cursor:grabbing; }
+.gt3d-guide .sg-view .sg-row { justify-content:center; gap:5px; flex-wrap:wrap; }
+.gt3d-guide .sg-view select { width:100%; }
+.gt3d-guide .sg-view .sg-sub { text-align:center; }
+.gt3d-guide .sg-info { padding:14px; border-left:1px solid var(--line); overflow-wrap:anywhere; }
+.gt3d-guide .sg-info .sg-row { padding:5px 0; }
+.gt3d-guide .sg-info .sg-row b { flex:none; }
+.gt3d-guide .sg-info .sg-sub { margin:6px 0; }
+.gt3d-guide .sg-info .sg-lack { color:var(--lack); }
+.gt3d-guide .sg-rule { border-top:1px solid var(--line); margin:12px 0 6px; padding-top:10px; font-weight:bold; }
+.gt3d-guide .sg-key { display:inline-flex; align-items:center; margin:2px 10px 2px 0; gap:5px; }
+.gt3d-guide .sg-key i { width:12px; height:12px; border:1px solid #0003; }
+.gt3d-guide .sg-layer { margin:4px 0; text-align:left; width:100%; }
+@media (max-width:900px), (max-height:450px) {
+  .gt3d-guide .sg-box { width:100%; height:100%; }
+  .gt3d-guide .sg-body { grid-template-columns:27% minmax(0,1fr); }
+  .gt3d-guide .sg-content { display:block; }
+  .gt3d-guide .sg-view { height:clamp(350px,56dvh,500px); }
+  .gt3d-guide .sg-info { border-left:0; border-top:1px solid var(--line); }
+}
+@media (max-width:620px) {
+  .gt3d-guide .sg-head { padding:7px; gap:6px; }
+  .gt3d-guide .sg-head strong { font-size:14px; }
+  .gt3d-guide .sg-head input { font-size:16px; }
+  .gt3d-guide .sg-body { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
+  .gt3d-guide .sg-list { display:flex; gap:5px; padding:5px; border-right:0; border-bottom:1px solid var(--line); }
+  .gt3d-guide .sg-list button { width:auto; margin:0; flex:none; }
+  .gt3d-guide .sg-view,.gt3d-guide .sg-title { padding:8px; }
+  .gt3d-guide .sg-view button { min-height:38px; min-width:40px; }
+}
+`;
+  const portals = ["portal", "gardenPortal"];
+  const modes = { full: "完整", section: "剖视", layer: "分层", explode: "展开" };
+  const typeOf = (s) => s.out || s.id;
+  const isTank = (s) => typeOf(s).startsWith("rcTank_");
+  const status = (s) => s.retiredStructure ? "已退役" : s.blocked || s.disabled ? "已禁用" : !s.out || portals.includes(typeOf(s)) ? "仅展示" : "";
+  const esc$3 = (text2) => text2.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const normalize$1 = (text2) => text2.toLowerCase().replaceAll("×", "x");
+  class StructureGuide {
+    constructor(bridge, host, onPreview) {
+      this.bridge = bridge;
+      this.onPreview = onPreview;
+      const root = this.root;
+      root.className = "gt3d-guide";
+      root.hidden = true;
+      root.innerHTML = `<style>${guideStyle}</style>
+      <div class="sg-box" role="dialog" aria-modal="true" aria-label="结构图鉴">
+        <div class="sg-head"><strong>结构图鉴</strong>
+          <input type="search" placeholder="搜索结构、材料或 ID" aria-label="搜索结构、材料或 ID">
+          <button type="button" data-close>关闭</button></div>
+        <div class="sg-body"><div class="sg-list"></div>
+          <div class="sg-content">
+            <div class="sg-title sg-row"></div>
+            <div class="sg-view">
+              <div class="sg-row">${Object.entries(modes).map(([key, name]) => `<button type="button" data-mode="${key}">${name}</button>`).join("")}</div>
+              <select aria-label="查看层数"></select>
+              <canvas aria-label="结构等距模型"></canvas>
+              <div class="sg-row">
+                <button type="button" data-turn="-1" aria-label="左转">↶</button>
+                <button type="button" data-turn="1" aria-label="右转">↷</button>
+                <button type="button" data-reset>复位</button>
+                <button type="button" data-scale="0.8" aria-label="缩小">−</button>
+                <button type="button" data-scale="1.25" aria-label="放大">＋</button>
+              </div><div class="sg-sub">拖动旋转 · 滚轮或双指缩放</div>
+            </div>
+            <div class="sg-info"></div>
+          </div>
+        </div>
+      </div>`;
+      host.append(root);
+      this.search = root.querySelector("input");
+      this.list = root.querySelector(".sg-list");
+      this.info = root.querySelector(".sg-info");
+      this.content = root.querySelector(".sg-content");
+      this.layers = root.querySelector("select");
+      this.canvas = new GuideCanvas(root.querySelector("canvas"));
+      this.search.oninput = () => this.filter();
+      this.layers.onchange = () => this.view("layer", this.layers.selectedIndex);
+      root.onkeydown = (e) => {
+        if (e.key !== "Escape" && e.key !== "F9") e.stopPropagation();
+        if (e.key !== "Tab") return;
+        const controls = [...root.querySelectorAll("button,input,select")].filter((el) => el.getClientRects().length);
+        const end = controls.at(-1);
+        if (e.shiftKey && e.target === controls[0]) {
+          e.preventDefault();
+          end?.focus();
+        }
+        if (!e.shiftKey && e.target === end) {
+          e.preventDefault();
+          controls[0]?.focus();
+        }
+      };
+      root.onclick = (e) => {
+        if (e.target === root) return this.close();
+        const btn = e.target.closest("button");
+        if (!btn) return;
+        const d = btn.dataset;
+        if ("close" in d) this.close();
+        else if (d.row) this.select(this.rows[Number(d.row)]);
+        else if (d.mode) this.view(d.mode);
+        else if (d.turn) this.canvas.turn(Number(d.turn));
+        else if (d.scale) this.canvas.scale(Number(d.scale));
+        else if ("reset" in d) this.canvas.reset();
+        else if (d.layer) {
+          this.view("layer", Number(d.layer));
+          this.content.scrollTop = 0;
+        } else if ("preview" in d && this.current && !status(this.current)) {
+          const id = this.current.id;
+          this.close();
+          this.onPreview(id);
+        }
+      };
+    }
+    root = document.createElement("div");
+    search;
+    list;
+    content;
+    info;
+    layers;
+    canvas;
+    rows = [];
+    current;
+    model;
+    mode = "full";
+    layer = 0;
+    returnFocus;
+    get isOpen() {
+      return !this.root.hidden;
+    }
+    toggle() {
+      if (this.isOpen) return this.close();
+      if (document.activeElement instanceof HTMLElement) this.returnFocus = document.activeElement;
+      this.root.hidden = false;
+      this.search.value = "";
+      this.filter();
+      if (window.matchMedia("(pointer:fine)").matches) this.search.focus();
+      else this.root.querySelector("[data-close]").focus();
+    }
+    close() {
+      if (!this.isOpen) return;
+      this.root.hidden = true;
+      this.returnFocus?.focus({ preventScroll: true });
+      this.returnFocus = void 0;
+    }
+    name(s) {
+      return s.name || this.bridge.ITEMS[typeOf(s)]?.name || specForGtIdle(typeOf(s)).name || s.id;
+    }
+    filter() {
+      const all = [...this.bridge.STRUCTURES ?? []];
+      for (const id of portals) if (!all.some((s) => typeOf(s) === id)) all.push({ id });
+      const terms = normalize$1(this.search.value.trim()).split(/\s+/);
+      const tanks = all.filter(isTank);
+      let tankShown = false;
+      this.rows = all.filter((s) => {
+        if (tankShown && isTank(s)) return false;
+        const materials = Object.keys(s.input ?? {}).map((id) => `${id} ${this.bridge.ITEMS[id]?.name ?? ""}`);
+        const text2 = normalize$1([s.id, s.out, this.name(s), status(s), isTank(s) ? "RC 储罐 蓄水器" : "", ...materials].join(" "));
+        if (!terms.every((t) => text2.includes(t))) return false;
+        if (isTank(s)) tankShown = true;
+        return true;
+      });
+      this.list.innerHTML = this.rows.map((s, i) => {
+        const spec = specForGtIdle(typeOf(s));
+        const title = isTank(s) ? "RC 储罐" : this.name(s);
+        const detail = isTank(s) ? `${tanks.length} 种规格` : `${spec.w} × ${spec.d} × ${spec.h}`;
+        return `<button type="button" data-row="${i}">${esc$3(title)}<small>${detail} ${status(s)}</small></button>`;
+      }).join("") || "未找到匹配的结构";
+      this.list.scrollTo(0, 0);
+      this.content.hidden = !this.rows.length;
+      if (this.rows.length) this.select(this.rows[0]);
+    }
+    select(s) {
+      this.current = s;
+      this.list.querySelectorAll("button").forEach((btn, i) => btn.setAttribute("aria-pressed", String(this.rows[i] === s)));
+      const type = typeOf(s), spec = specForGtIdle(type);
+      const b = this.model = modelFor(spec);
+      const label = status(s);
+      const detail = b ? `${b.w} × ${b.d} × ${b.h} · ${b.blocks.length} 方块${"schematic" in b && b.schematic ? " · 示意模型" : ""}` : "未提供模型";
+      const action = label ? `<strong>${label}</strong>` : `<button class="sg-go" type="button" data-preview>${isTank(s) ? "选择规格" : "预览选址"}</button>`;
+      this.root.querySelector(".sg-title").innerHTML = `<div><strong>${esc$3(this.name(s))}</strong>
+      <div class="sg-sub">${detail}</div></div>${action}`;
+      const { Game, ITEMS, ui } = this.bridge;
+      const input = !label && Game.structureInputs?.(s.id) || s.input || {};
+      const stock = Game.craftQuantityReader?.(ui.dim);
+      const materials = Object.entries(input).map(([id, need]) => {
+        const have = stock?.owned(id) ?? Game.count?.(id, ui.dim);
+        const lack = have !== void 0 && have < need;
+        return `<div class="sg-row"><span>${esc$3(ITEMS[id]?.name || id)}</span>
+        <b class="${lack ? "sg-lack" : ""}">${have ?? "—"} / ${need}</b></div>`;
+      }).join("");
+      const levels = b?.layers.map((name, z) => `第 ${z + 1} 层 · ${esc$3(name)} · ${b.blocks.filter((p) => p.z === z).length} 块`) ?? [];
+      this.layers.innerHTML = levels.map((name) => `<option>${name}</option>`).join("");
+      this.info.innerHTML = `<strong>建造材料</strong> <span class="sg-sub">库存 / 需要</span>
+      ${materials || '<div class="sg-sub">无建造配方</div>'}
+      <div class="sg-sub">${label ? `${label} · 不可建造` : "缺料也可预览选址，不消耗材料"}</div>
+      <div>${esc$3(s.note ?? "")}</div>
+      ${b ? `<div class="sg-rule">模型部件</div><div class="sg-legend"></div>
+      <div class="sg-sub">${esc$3(b.note)}</div><div class="sg-rule">分层查看 · 共 ${b.h} 层</div>
+      ${levels.map((name, z) => `<button type="button" class="sg-layer" data-layer="${z}">${name}</button>`).join("")}` : ""}`;
+      this.info.scrollTop = this.content.scrollTop = 0;
+      this.canvas.reset();
+      this.view("full", 0);
+    }
+    view(mode, layer = this.layer) {
+      this.mode = mode;
+      this.layer = layer;
+      this.layers.hidden = mode !== "layer" || !this.model;
+      this.layers.selectedIndex = layer;
+      this.root.querySelectorAll("[data-mode],[data-layer]").forEach((btn) => {
+        const active = btn.dataset.mode === mode || mode === "layer" && Number(btn.dataset.layer) === layer;
+        btn.setAttribute("aria-pressed", String(active));
+      });
+      const type = typeOf(this.current);
+      this.canvas.show(type, this.model, this.mode, layer);
+      if (!this.model) return;
+      const counts = /* @__PURE__ */ new Map();
+      for (const { part, z } of this.model.blocks) {
+        if (mode !== "layer" || z === layer) counts.set(part, (counts.get(part) ?? 0) + 1);
+      }
+      this.info.querySelector(".sg-legend").innerHTML = [...counts].map(([part, n]) => `<span class="sg-key"><i style="background:${blockColor(part, type)}"></i>${parts[part]} ×${n}</span>`).join("");
+    }
   }
   const TILE = 16;
   const COLS = 32;
@@ -2776,8 +3340,8 @@ void main() {
         const active = m.status === "running";
         const key = def.tileKey;
         const tiles = this.tilesFor(key, active, this.animFrame, def.tier);
-        const isMulti = !!def.multiblock;
-        const plan = isMulti && (key.startsWith("power_") || this.atlas.has(`mb:${key}:body`)) ? modelFor(def) : void 0;
+        const isMulti = !!def.multiblock || key === "portal" || key === "gardenPortal";
+        const plan = isMulti ? modelFor(def) : void 0;
         const rot = isMulti ? 0 : m.rot;
         if (ghostIds.has(m.id)) {
           ghostB.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, [0.16, 0.2, 0.26], 0, rot);
@@ -3375,15 +3939,45 @@ void main() {
       if (running) this.effects.push({ kind: "rotor", x, y, z, side, level: 0 });
       else this.rotor(b, x, y, z, side, 0);
     }
+    drawPortal(mesh, plan, garden, x, y, tint, view) {
+      const frame = this.atlas.uvOf(garden ? "casing:mc_garden_portal:side" : "casing:mc_obsidian:side");
+      const surface = this.atlas.uvOf(garden ? "field:gardenPortal" : "field:portal");
+      for (const b of visibleBlocks(plan, 0, view?.mode, view?.layer)) {
+        if (b.part === "F") mesh.prism(x + b.x, y, b.z, x + b.x + 1, y + 1, b.z + 1, frame, tint);
+      }
+      const [u, v, u1, v1] = surface;
+      const sheet = (z, height, lower) => {
+        const left = x + 1, right = x + plan.w - 1, mid = y + 0.5;
+        mesh.quad(
+          [left, mid, z],
+          [right, mid, z],
+          [right, mid, z + height],
+          [left, mid, z + height],
+          [u, v1 - (v1 - v) * (lower + height) / 3, u1, v1 - (v1 - v) * lower / 3],
+          tint,
+          1
+        );
+      };
+      if (view?.mode === "layer") {
+        if (view.layer > 0 && view.layer < 4) sheet(view.layer, 1, view.layer - 1);
+      } else if (view?.mode === "explode") {
+        for (let z = 1; z <= 3; z++) sheet(z * layerPitch, 1, z - 1);
+      } else sheet(1, 3, 0);
+    }
     drawBlueprint(mesh, plan, def, m, ox, oy, tint, view, preview = false) {
       const key = def.tileKey, active = m.status === "running";
+      if (key === "portal" || key === "gardenPortal") {
+        this.drawPortal(mesh, plan, key === "gardenPortal", ox, oy, tint, view);
+        return;
+      }
       const atlas = this.atlas, white = atlas.uvOf("__white");
       const boiler = key.startsWith("power_boiler_");
       const live = active && !preview;
       const casing = boiler && def.tier < 3 ? "bronze" : key === "power_reactor" ? "plascrete" : "solid_steel";
-      const body = atlas.uvOf(atlas.has(`mb:${key}:body`) ? `mb:${key}:body` : `casing:${casing}:side`);
+      const texture = key.startsWith("shape:") || key === "schematic" ? def.textureKey ?? key : key;
+      const body = atlas.uvOf(atlas.has(`mb:${texture}:body`) ? `mb:${texture}:body` : `casing:${casing}:side`);
       const control = boiler ? "steam_boiler" : key === "power_reactor" ? "gt_chemical_reactor_mv" : "steam_turbine";
-      const face = `mb:${key}:ctrl`;
+      const face = `mb:${texture}:ctrl`;
       const ctrl = atlas.uvOf(atlas.has(face) ? face + (active && atlas.has(face + ":active") ? ":active" : "") : this.tilesFor(control, active && !def.residualHeat, this.animFrame).front);
       const coil = atlas.uvOf(def.coilKey ?? "mb:gt_ebf:coil");
       const heat = active ? [tint[0] * 1.65, tint[1] * 0.83, tint[2] * 0.5] : tint;
@@ -3391,6 +3985,27 @@ void main() {
       for (const p of visibleBlocks(plan, m.rot, view?.mode, view?.layer)) {
         if (!preview && this.assembly?.id === m.id && p.z >= this.assembly.layers) continue;
         const x = ox + p.x, y = oy + p.y, z = p.z, top = z + 1;
+        if (p.part === "w" || p.part === "j" || p.part === "q") {
+          const mat = key.split("_")[1];
+          const tile2 = `rc:${mat}:${p.part}`;
+          const panel = atlas.uvOf(atlas.has(tile2) ? tile2 : "casing:solid_steel:side");
+          if (p.part === "j") {
+            const ratio = def.liquid?.level ?? 0;
+            const fill = Math.max(0, Math.min(1, ratio * plan.h - Math.round(z / (view?.mode === "explode" ? layerPitch : 1))));
+            mesh.prism(x + 0.03, y + 0.03, z + 0.02, x + 0.97, y + 0.97, z + 0.98, white, [0.13, 0.21, 0.26]);
+            if (fill > 0 && def.liquid) mesh.prism(x + 0.02, y + 0.02, z + 0.01, x + 0.98, y + 0.98, z + fill, white, def.liquid.color);
+            for (const dz of [0, 0.9]) mesh.prism(x, y, z + dz, x + 1, y + 1, z + dz + 0.1, white, [0.65, 0.74, 0.78]);
+            for (const dx of [0, 0.9]) {
+              mesh.prism(x + dx, y + 0.91, z, x + dx + 0.1, y + 1, top, white, [0.6, 0.72, 0.76]);
+              mesh.prism(x + 0.91, y + dx, z, x + 1, y + dx + 0.1, top, white, [0.6, 0.72, 0.76]);
+            }
+          } else {
+            if (p.top) mesh.quad([x, y, top], [x + 1, y, top], [x + 1, y + 1, top], [x, y + 1, top], panel, tint, SHADE_TOP);
+            if (p.front) mesh.quad([x, y + 1, z], [x + 1, y + 1, z], [x + 1, y + 1, top], [x, y + 1, top], panel, tint, SHADE_Y);
+            if (p.right) mesh.quad([x + 1, y + 1, z], [x + 1, y, z], [x + 1, y, top], [x + 1, y + 1, top], panel, tint, SHADE_X);
+          }
+          continue;
+        }
         if ((boiler || key === "power_reactor") && p.x === def.w - 1 && p.y === 0 && p.right) {
           for (const offset of [0.22, 0.62]) {
             const u = x + 1.01, v = y + offset;
@@ -4449,8 +5064,13 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.16.0";
+  const PLUGIN_VERSION = "0.17.0";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.17.0",
+      date: "2026-12-21",
+      highlights: ["结构图鉴覆盖宿主 144 项多方块，支持搜索、材料清单、四种结构视图与缺料预览。", "RC 蓄水器统一入口，支持铁、钢、铝、不锈钢与底面、高度、仪表玻璃选择，沿用原版造价。", "下界门和花园门使用连续传送面，罐体加载原版材质。"]
+    },
     {
       version: "0.16.0",
       date: "2026-12-21",
@@ -5182,7 +5802,7 @@ void main() {
       const craftMax = manual && typeof bridge.Game.craftMax === "function" ? Math.max(0, bridge.Game.craftMax(r.id, dim) || 0) : manual && inputsAllMet ? entry.batches : 0;
       const canCraftNow = manual && craftMax >= 1;
       const manualChecked = checkedSet.has(r.id);
-      const status = manualChecked ? "done" : canCraftNow ? "ready" : !manual ? "machine" : "blocked";
+      const status2 = manualChecked ? "done" : canCraftNow ? "ready" : !manual ? "machine" : "blocked";
       const machineLabel = manual ? "工作台 / 手工" : typeof bridge.Game.recipeMachineLabel === "function" ? bridge.Game.recipeMachineLabel(r) : r.machine ? bridge.ITEMS[r.machine]?.name || r.machine : "设备加工";
       return {
         recipeId: r.id,
@@ -5191,7 +5811,7 @@ void main() {
         batches: entry.batches,
         outputQty: outQty,
         ownedOutput: ownedOut,
-        status,
+        status: status2,
         isManual: manual,
         canCraftNow,
         craftableBatches: Math.min(entry.batches, craftMax),
@@ -5422,7 +6042,7 @@ void main() {
       const max = manual ? this.max(r) : 0;
       const machines = manual ? 0 : findDeployedMachinesForRecipe(this.bridge, dim, r).length;
       const reason = manual ? Game.craftError?.(r, n, dim) || (max < n ? "当前材料或空间不足" : "") : "";
-      const status = manual ? [max ? `可合成 ${max} 批` : "", reason].filter(Boolean).join(" · ") : machines ? `${machines} 台设备可用` : "暂无可用设备";
+      const status2 = manual ? [max ? `可合成 ${max} 批` : "", reason].filter(Boolean).join(" · ") : machines ? `${machines} 台设备可用` : "暂无可用设备";
       const meta = [manual ? "手工合成" : Game.recipeMachineLabel?.(r) || r.machine || "机器加工", r.seconds && `${r.seconds} 秒/批`, r.eut && `${r.eut} EU/t`, r.heat && `≥ ${r.heat} K`, r.circuit && `电路 ${r.circuit}`].filter(Boolean).join(" · ");
       const tools = Object.entries(recipeToolsMap(r)).map(([id, wear]) => `${Catalog?.toolLabel?.(id) || id} · 耐久 ${wear * n}`);
       const inputs = Object.entries(recipeInputsMap(r, manual)).map(([id, count]) => this.slot(id, count * n, false));
@@ -5435,7 +6055,7 @@ void main() {
       ${tools.length ? `<div class="ca-tools">${esc$2(tools.join("、"))}</div>` : ""}${catalysts.length ? `<div>催化剂 ${catalysts.join("")}</div>` : ""}
       <div class="ca-row ca-controls"><label>批次 <input type="number" min="1" max="999" value="${n}" data-batch="${rid}"></label>
         <button data-n="1">1</button><button data-n="10">10</button>${manual ? `<button data-n="${max}" ${max ? "" : "disabled"}>最大</button>` : ""}
-        <span class="${reason ? "ca-lack" : ""}">${esc$2(status)}</span></div>
+        <span class="${reason ? "ca-lack" : ""}">${esc$2(status2)}</span></div>
       <div class="ca-row ca-actions"><button data-plan>＋ 加入清单</button>
         ${manual ? `<button class="ca-primary" data-make ${reason ? "disabled" : ""}>合成 ${n} 批</button>` : machines ? `<button data-machine="locate">定位机器</button><button class="ca-primary" data-machine="order">下单 ${n} 批</button>` : ""}</div>
     </article>`;
@@ -6380,6 +7000,136 @@ void main() {
       return this.lastSolved;
     }
   }
+  function tankChoices({ Game, ITEMS, STRUCTURES }) {
+    const tanks = [];
+    for (const row of STRUCTURES ?? []) {
+      const out = row.out;
+      if (!out) continue;
+      const item = ITEMS[out];
+      const r = item?.rcTank;
+      if (!r) continue;
+      const side = r.width - 2;
+      const limit = !r.gauge || row.blocked || row.retiredStructure ? 0 : Game.tankGaugeLimit?.(out) ?? 2 * side ** 2 + 4 * side * (r.height - 2) - 1;
+      const label = (row.name || item.name)?.split("蓄水器")[0] || r.material;
+      tanks.push({ ...r, row, out, label, limit, volume: item.volume });
+    }
+    return tanks;
+  }
+  function tankPlan(game, tank, count) {
+    const { row, limit, wall, gauge } = tank;
+    const gauges = Number.isFinite(count) ? Math.max(0, Math.min(limit, Math.floor(count))) : 0;
+    if (row.retiredStructure || row.blocked) return { gauges, input: row.input ?? {}, max: 0 };
+    const input = game.structureInputs?.(row.id, { gauges }) ?? { ...row.input };
+    if (!game.structureInputs && gauges && gauge) {
+      input[wall] -= gauges;
+      input[gauge] = gauges;
+    }
+    return { gauges, input, max: game.buildMax?.(row.id, { gauges }) ?? 0 };
+  }
+  function readyTank(game, tanks, owned) {
+    for (const tank of tanks) {
+      const need = tank.row.input?.[tank.wall] ?? 0;
+      const gauges = game.state.mode === "sandbox" ? 0 : Math.max(0, need - owned(tank.wall));
+      if (gauges > tank.limit || gauges && (!tank.gauge || gauges > owned(tank.gauge))) continue;
+      if (tankPlan(game, tank, gauges).max > 0) return { tank, gauges };
+    }
+  }
+  const previewHint = "预览/选址不扣料，确认建造时才扣料。";
+  class TankPicker {
+    constructor(bridge, stage, materials, preview) {
+      this.bridge = bridge;
+      this.materials = materials;
+      const el = this.dialog;
+      el.id = "gt3d-tank-picker";
+      el.setAttribute("aria-label", "RC 蓄水器规格");
+      el.innerHTML = `
+      <style>
+        #gt3d-tank-picker { margin:auto; padding:0; width:min(390px,92vw); max-height:90dvh; overflow:auto;
+          border:1px solid #435366; border-radius:8px; background:#141921; color:#eef4fc; font-size:13px; }
+        #gt3d-tank-picker::backdrop { background:rgba(0,0,0,.56); }
+        #gt3d-tank-picker section { display:grid; gap:10px; padding:12px; }
+        #gt3d-tank-picker .tank-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+        #gt3d-tank-picker label { display:grid; gap:4px; color:#b6c8db; }
+        #gt3d-tank-picker :is(input,select) { box-sizing:border-box; min-width:0; width:100%; background:#10151c;
+          color:#eef4fc; padding:5px; border:1px solid #435366; border-radius:4px; font-size:16px; }
+        #gt3d-tank-picker :is(input,select,button) { min-height:36px; }
+        #gt3d-tank-picker .gt3d-ing-chip { font-size:12px; padding:4px; overflow-wrap:anywhere; }
+        #gt3d-tank-picker .gt3d-build-card { gap:8px; }
+      </style>
+      <div class="gt3d-diag-head"><strong>RC 蓄水器 · 选择规格</strong><button type="button" class="gt3d-btn" aria-label="关闭规格选择">×</button></div>
+      <section>
+        <div class="tank-fields">
+          <label>材质<select name="material"></select></label>
+          <label>底面<select name="width"></select></label>
+          <label>高度<select name="height"></select></label>
+          <label>仪表玻璃（块）<input type="number" min="0" step="1" inputmode="numeric" name="gauges" /></label>
+        </div>
+        <div aria-live="polite" class="gt3d-build-card"></div>
+        <small>${previewHint}</small>
+        <button type="button" class="gt3d-btn active">预览/选址</button>
+      </section>`;
+      stage.append(el);
+      this.material = el.querySelector("[name=material]");
+      this.width = el.querySelector("[name=width]");
+      this.height = el.querySelector("[name=height]");
+      this.gauge = el.querySelector("input");
+      this.summary = el.querySelector(".gt3d-build-card");
+      el.querySelector("button").onclick = () => el.close();
+      el.onkeydown = (e) => e.stopPropagation();
+      this.gauge.oninput = () => this.refresh();
+      this.gauge.onblur = () => {
+        if (!this.gauge.value) this.gauge.value = "0";
+      };
+      el.querySelector("section button").onclick = () => {
+        const gauges = this.refresh(true);
+        preview(this.selected.row.id, { gauges });
+      };
+    }
+    dialog = document.createElement("dialog");
+    material;
+    width;
+    height;
+    gauge;
+    summary;
+    selected;
+    open(tanks, tank, gauges) {
+      const options = (el, values, value) => {
+        el.replaceChildren(...Array.from(values, ([id, name]) => new Option(name, id)));
+        if (values.has(value)) el.value = value;
+      };
+      options(this.material, new Map(tanks.map((t) => [t.material, t.label])), tank.material);
+      this.width.value = this.height.value = "";
+      this.gauge.value = String(gauges);
+      const select = () => {
+        const family = tanks.filter((t) => t.material === this.material.value);
+        options(this.width, new Map(family.map((t) => [String(t.width), `${t.width} × ${t.width}`])), this.width.value || String(tank.width));
+        const sizes = family.filter((t) => t.width === Number(this.width.value));
+        options(this.height, new Map(sizes.map((t) => [String(t.height), `${t.height} 格`])), this.height.value || String(tank.height));
+        this.selected = sizes.find((t) => t.height === Number(this.height.value));
+        this.gauge.max = String(this.selected.limit);
+        this.gauge.disabled = !this.selected.limit;
+        this.refresh(true);
+      };
+      this.material.onchange = this.width.onchange = this.height.onchange = select;
+      select();
+      this.dialog.showModal();
+      this.dialog.scrollTop = 0;
+    }
+    refresh(normalize2 = false) {
+      const tank = this.selected;
+      const { gauges, input, max } = tankPlan(this.bridge.Game, tank, this.gauge.valueAsNumber);
+      if (normalize2 || this.gauge.value && this.gauge.valueAsNumber !== gauges) this.gauge.value = String(gauges);
+      const capacity = tank.volume ? ` · ${tank.volume.toLocaleString()} mB` : "";
+      const status2 = max ? `可建 ${max} 座` : "暂不可建 · 仍可预览";
+      this.summary.classList.toggle("ready", max > 0);
+      this.summary.innerHTML = `
+      <strong>${tank.width} × ${tank.width} × ${tank.height}${capacity}</strong>
+      <div>仪表玻璃可替换 0–${tank.limit} 块非框架壁板，保留底部阀门。</div>
+      <div>${status2} · 材料（可用/需要）</div>
+      <div class="gt3d-build-ings">${this.materials(input)}</div>`;
+      return gauges;
+    }
+  }
   const esc = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   const PAGE = 24;
   class Workshop {
@@ -6400,6 +7150,11 @@ void main() {
       </div>
       <div id="gt3d-build-body" class="gt3d-diag-body"></div>`;
       stage.append(this.panel);
+      this.picker = new TankPicker(bridge, stage, (input) => this.inventory().materials(input), (id, options) => {
+        if (!this.valid()) return;
+        this.close();
+        this.host.preview(id, options);
+      });
       this.body = this.panel.querySelector(".gt3d-diag-body");
       this.query = this.panel.querySelector("input[type=search]");
       this.ready = this.panel.querySelector("input[type=checkbox]");
@@ -6423,7 +7178,11 @@ void main() {
       this.body.onclick = (e) => {
         const btn = e.target.closest("button");
         if (!btn || btn.disabled || !this.valid()) return;
-        const { page, deploy, build } = btn.dataset;
+        const { page, deploy, tank } = btn.dataset;
+        if (tank) {
+          this.openTankPicker(tank);
+          return;
+        }
         if (page) {
           this.page += Number(page);
           this.render();
@@ -6435,8 +7194,8 @@ void main() {
           this.host.preview(btn.dataset.preview);
           return;
         }
-        if (deploy || build) {
-          const result = deploy ? liveDeployEntity(this.bridge, this.dim, deploy) : liveBuildStructure(this.bridge, this.dim, build);
+        if (deploy) {
+          const result = liveDeployEntity(this.bridge, this.dim, deploy);
           if (!result.ok) {
             this.host.notify(result.msg || "摆放失败", "err");
             this.render();
@@ -6448,6 +7207,7 @@ void main() {
         }
       };
     }
+    picker;
     panel = document.createElement("aside");
     body;
     query;
@@ -6464,12 +7224,28 @@ void main() {
     close() {
       window.clearTimeout(this.searchTimer);
       this.searchTimer = 0;
+      this.picker.dialog.close();
       this.panel.classList.remove("open");
       this.button.classList.remove("active");
     }
     toggleBuild() {
       if (this.isOpen) this.close();
       else this.show();
+    }
+    openTankPicker(id) {
+      if (!this.isOpen || this.tab !== "multiblock") {
+        this.tab = "multiblock";
+        this.show();
+      }
+      if (!this.isOpen || !this.valid()) return;
+      const tanks = tankChoices(this.bridge);
+      const requested = id ? tanks.filter((t) => t.row.id === id || t.out === id) : tanks;
+      if (!requested.length) {
+        this.host.notify("未找到对应的蓄水器规格", "err");
+        return;
+      }
+      const ready = readyTank(this.bridge.Game, requested, this.inventory().owned);
+      this.picker.open(tanks, ready?.tank ?? requested[0], ready?.gauges ?? 0);
     }
     deployable(type) {
       const def = this.bridge.ITEMS[type];
@@ -6506,20 +7282,31 @@ void main() {
     refresh(now) {
       if (this.isOpen && !this.searchTimer && now - this.lastRefresh >= 1e3 && !this.body.matches(":active")) this.render();
     }
+    inventory() {
+      const { Game, ITEMS } = this.bridge;
+      const stock = Game.craftQuantityReader?.(this.dim);
+      const owned = (id) => stock?.owned(id) ?? Game.count?.(id, this.dim) ?? 0;
+      const sandbox = Game.state.mode === "sandbox";
+      const materials = (input) => Object.entries(input).map(([id, need]) => {
+        const have = owned(id);
+        const lack = !sandbox && have < need;
+        const quantity = sandbox ? `×${need}` : `${have}/${need}${lack ? `（缺 ${need - have}）` : ""}`;
+        return `<span class="gt3d-ing-chip ${lack ? "lack" : "ok"}" data-gt3d-item="${esc(id)}">${this.bridge.itemImage?.(id) || ""}${esc(ITEMS[id]?.name || id)} ${quantity}</span>`;
+      }).join("");
+      return { owned, materials };
+    }
     render() {
       if (!this.valid()) return;
       this.lastRefresh = performance.now();
+      if (this.picker.dialog.open) {
+        this.picker.refresh();
+        return;
+      }
       const { Game, ITEMS, STRUCTURES } = this.bridge;
       const q = this.query.value.trim().toLowerCase();
       const label = (id) => ITEMS[id]?.name || id;
       const icon = (id) => this.bridge.itemImage?.(id) || "";
       const matches = (item, extra) => !q || extra.toLowerCase().includes(q) || matchesItemQuery(this.bridge, item, q);
-      const stock = this.tab === "multiblock" ? Game.craftQuantityReader?.(this.dim) : void 0;
-      const owned = (id) => stock?.owned(id) ?? Game.count?.(id, this.dim) ?? 0;
-      const materials = (input) => Object.entries(input).map(([id, need]) => {
-        const have = owned(id);
-        return `<span class="gt3d-ing-chip ${have >= need ? "ok" : "lack"}" data-gt3d-item="${esc(id)}">${icon(id)}${esc(label(id))} ${have}/${need}</span>`;
-      }).join("");
       const rows2 = [];
       const card = (item, title, note, buttons, ingredients = "") => `
       <div class="gt3d-build-card">
@@ -6543,17 +7330,31 @@ void main() {
           ) });
         }
       } else {
+        const { owned, materials } = this.inventory();
+        const tanks = tankChoices(this.bridge);
+        const hits = tanks.filter((t) => matches(t.out, `RC 蓄水器 储罐 ${t.row.id} ${t.row.name || ""} ${t.material} ${t.width}x${t.width}x${t.height}`));
+        if (hits.length) {
+          const ready = readyTank(Game, hits, owned);
+          const choice = ready?.tank ?? hits[0];
+          if (ready || !this.ready.checked) rows2.push({ ready: !!ready, html: () => card(
+            choice.out,
+            "RC 蓄水器",
+            `${ready ? "有可建规格" : "暂不可建"} · ${new Set(tanks.map((t) => t.material)).size} 种材质 · ${tanks.length} 种规格`,
+            `<button type="button" class="gt3d-btn" data-tank="${esc(choice.row.id)}">选择规格</button>`
+          ) });
+        }
         for (const s of STRUCTURES ?? []) {
-          if (!s.out || s.blocked || s.retiredStructure || !matches(s.out, `${s.id} ${s.name || ""}`)) continue;
-          const max = Game.buildMax?.(s.id) || 0;
+          if (!s.out || ITEMS[s.out]?.rcTank || !matches(s.out, `${s.id} ${s.name || ""}`)) continue;
+          const inactive = s.blocked || s.retiredStructure;
+          const max = inactive ? 0 : Game.buildMax?.(s.id) ?? 0;
           if (!max && this.ready.checked) continue;
-          const preview = !!modelFor(specForGtIdle(s.out));
+          const status2 = inactive ? "已停用 · 仅供预览" : max ? `可建 ${max}` : "暂不可建";
           rows2.push({ ready: max > 0, html: () => card(
             s.out,
             s.name || label(s.out),
-            `${max ? "可建 " + max : "暂不可建"} · ${s.note || s.id}`,
-            preview ? `<button type="button" class="gt3d-btn" data-preview="${esc(s.id)}">预览</button>` : `<button type="button" class="gt3d-btn" data-build="${esc(s.id)}" ${max ? "" : "disabled"}>建造</button>`,
-            materials(Game.structureInputs?.(s.id) ?? s.input ?? {})
+            `${status2} · ${s.note || s.id}`,
+            `<button type="button" class="gt3d-btn" data-preview="${esc(s.id)}">预览/选址</button>`,
+            materials((inactive ? void 0 : Game.structureInputs?.(s.id)) ?? s.input ?? {})
           ) });
         }
       }
@@ -6567,7 +7368,8 @@ void main() {
       <button type="button" class="gt3d-btn" data-page="-1" ${this.page ? "" : "disabled"}>上一页</button>
       <span>${this.page + 1}/${pages}</span>
       <button type="button" class="gt3d-btn" data-page="1" ${this.page + 1 < pages ? "" : "disabled"}>下一页</button></div>`;
-      const html = pager + (rows2.map((row) => row.html()).join("") || (this.tab === "deploy" ? "没有匹配的待部署设备。可先打开「合成」制作工作台。" : "暂无匹配结果，试试其他关键词或取消筛选。"));
+      const hint = this.tab === "multiblock" ? `<div class="gt3d-build-card-sub">${previewHint}</div>` : "";
+      const html = pager + hint + (rows2.map((row) => row.html()).join("") || (this.tab === "deploy" ? "没有匹配的待部署设备。可先打开「合成」制作工作台。" : "暂无匹配结果，试试其他关键词或取消筛选。"));
       if (html !== this.previous) {
         this.body.innerHTML = html;
         this.previous = html;
@@ -7002,11 +7804,11 @@ void main() {
       itemRatio
     };
   }
-  function resolveTopMeter(data, status, overlay, fluidColorOf) {
+  function resolveTopMeter(data, status2, overlay, fluidColorOf) {
     if (!data) return null;
     if (overlay === "power") {
       if (data.hasEnergy) {
-        const col = status === "no-power" || data.energyRatio < 0.12 ? ENERGY_LOW_COLOR : ENERGY_BAR_COLOR;
+        const col = status2 === "no-power" || data.energyRatio < 0.12 ? ENERGY_LOW_COLOR : ENERGY_BAR_COLOR;
         return { ratio: data.energyRatio, color: col };
       }
       if (data.primaryKind === "energy") {
@@ -7031,7 +7833,7 @@ void main() {
       case "none":
         return null;
       case "energy": {
-        const col = status === "no-power" || data.energyRatio < 0.12 ? ENERGY_LOW_COLOR : ENERGY_BAR_COLOR;
+        const col = status2 === "no-power" || data.energyRatio < 0.12 ? ENERGY_LOW_COLOR : ENERGY_BAR_COLOR;
         return { ratio: data.primaryRatio, color: col };
       }
       case "storage": {
@@ -7043,12 +7845,12 @@ void main() {
         return { ratio: data.primaryRatio, color: col };
       }
       case "progress": {
-        const col = PROGRESS_COLOR[status] ?? PROGRESS_COLOR.idle;
-        const isAlert = status === "no-power" || status === "no-input" || status === "output-full" || status === "depleted";
+        const col = PROGRESS_COLOR[status2] ?? PROGRESS_COLOR.idle;
+        const isAlert = status2 === "no-power" || status2 === "no-input" || status2 === "output-full" || status2 === "depleted";
         if (isAlert && data.primaryRatio <= 0.02) {
           return { ratio: 1, color: col };
         }
-        const ratio = status === "running" ? Math.max(0.12, data.primaryRatio) : data.primaryRatio;
+        const ratio = status2 === "running" ? Math.max(0.12, data.primaryRatio) : data.primaryRatio;
         return { ratio, color: col };
       }
     }
@@ -7253,6 +8055,8 @@ void main() {
         if (loaded && this.verifyLastSlotOpaque(atlas)) {
           this.atlas = atlas;
           this.source = c.tag;
+          this.installPortalTiles();
+          await this.loadTankTiles();
           return;
         }
       }
@@ -7267,6 +8071,41 @@ void main() {
       });
       this.atlas = fb;
       this.source = "fallback";
+      this.installPortalTiles();
+    }
+    installPortalTiles() {
+      for (const garden of [false, true]) {
+        this.atlas.putTile(garden ? "field:gardenPortal" : "field:portal", (ctx, size) => {
+          for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+            const radius = Math.hypot((x - 7.5) * 1.3, y - 7.5);
+            const wave = Math.sin(radius * 1.5 + Math.atan2(y - 7.5, x - 7.5) * 2 + Math.sin(x + y));
+            const light = 39 + wave * 11 + (x * 21 + y * 37) % 13 + (radius > 8 ? 13 : 0);
+            ctx.fillStyle = `hsl(${garden ? 163 + wave * 12 : 274 + wave * 10},85%,${light}%)`;
+            ctx.fillRect(x, y, 1, 1);
+          }
+        });
+      }
+    }
+    async loadTankTiles() {
+      const { ITEMS, assetURL } = this.bridge;
+      if (!assetURL) return;
+      const textures = /* @__PURE__ */ new Map();
+      for (const item of Object.values(ITEMS)) {
+        const tank = item.rcTank;
+        if (!tank) continue;
+        for (const [part, id] of [["w", tank.wall], ["q", tank.valve], ["j", tank.gauge]]) {
+          const icon = ITEMS[id]?.icon;
+          if (icon) textures.set(`rc:${tank.material}:${part}`, icon);
+        }
+      }
+      await Promise.all([...textures].map(async ([key, icon]) => {
+        const img = await loadHostImg(assetURL(icon));
+        if (!img || !img.naturalWidth || !img.naturalHeight) return;
+        this.atlas.putTile(key, (ctx, t) => {
+          const size = Math.min(img.naturalWidth, img.naturalHeight);
+          ctx.drawImage(img, 0, 0, size, size, 0, 0, t, t);
+        });
+      }));
     }
     /** 自检图集最后一个槽位（pipe:power）是否不透明，防止旧版缓存图集导致管道透明/箱子错位 */
     verifyLastSlotOpaque(atlas) {
@@ -9769,6 +10608,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
   class GtIdle3DWidget {
     constructor(bridge) {
       this.bridge = bridge;
+      registerStructures(bridge.STRUCTURES ?? []);
       this.drawerFaces = new DrawerFaceManager(bridge);
       this.fluidColors = new FluidColorCache(bridge);
       this.showNames = localStorage.getItem(SHOW_NAMES_KEY) !== "0";
@@ -9872,6 +10712,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
     diagBadgeEl;
     diagBodyEl;
     workshop;
+    guide;
     changelogMaskEl;
     confirmMaskEl;
     verBtnEl;
@@ -10054,6 +10895,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
         </div>
         <div class="gt3d-spacer"></div>
         <button type="button" class="gt3d-btn" id="gt3d-btn-build" title="摆放设备或建造多方块">建造 <kbd>G</kbd></button>
+        <button type="button" class="gt3d-btn" id="gt3d-btn-guide" title="查看全部多方块结构与材料">结构图鉴</button>
         <button class="gt3d-btn" id="gt3d-btn-chk" title="打开/关闭合成面板（快捷键 Shift+C）">合成</button>
         <button class="gt3d-btn" id="gt3d-btn-bag" title="打开/关闭随身背包抽屉（可拖到 3D 机器/箱子投放）">背包 <kbd>B</kbd></button>
         <button class="gt3d-btn" id="gt3d-btn-diag" title="打开工厂诊断面板（异常告警、高扇出枢纽、3D 管网状态）">诊断<span class="gt3d-diag-badge" id="gt3d-diag-badge"></span></button>
@@ -10227,7 +11069,17 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
           el.style.transform = "none";
         },
         changed: (id) => this.afterWorkshopAction(id),
-        preview: (id) => this.previewStructure(id)
+        preview: (id, options) => this.previewStructure(id, options)
+      });
+      this.guide = new StructureGuide(this.bridge, shell, (id) => {
+        const row = this.bridge.STRUCTURES?.find((s) => s.id === id);
+        if (row?.out && this.bridge.ITEMS[row.out]?.rcTank) this.workshop.openTankPicker(id);
+        else this.previewStructure(id);
+      });
+      shell.querySelector("#gt3d-btn-guide").addEventListener("click", () => {
+        this.workshop.close();
+        this.clearHologram();
+        this.guide.toggle();
       });
     }
     bindEvents() {
@@ -10423,6 +11275,13 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
           void this.toggle();
           return;
         }
+        if (this.guide.isOpen) {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            this.guide.close();
+          }
+          return;
+        }
         if (e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && (e.key === "C" || e.key === "c")) {
           if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement)) {
             e.preventDefault();
@@ -10616,6 +11475,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       this.startLoop();
     }
     close(preserveWindows = false) {
+      this.guide.close();
       if (this.changelogOpen) this.toggleChangelog(false);
       if (this.confirmOpen) this.closeConfirmDialog();
       if (!preserveWindows) this.closeAllNodeWindows();
@@ -10888,12 +11748,14 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
         h: sp.h,
         tier: sp.tier,
         tileKey,
+        gauges: sp.gauges,
+        textureKey: sp.tileKey,
         multiblock: sp.multiblock,
         inspection: this.inspection?.id === m.id && this.selectedId === m.id ? this.inspection : void 0,
         coilKey: sp.coilKey,
         emittingSteam: /产汽/.test(nm.statusText),
         residualHeat: /余热/.test(nm.statusText),
-        liquid: tileKey === "power_reactor" && meterData?.hasFluid ? {
+        liquid: (tileKey === "power_reactor" || tileKey.startsWith("rcTank_")) && meterData?.hasFluid ? {
           level: meterData.fluidRatio,
           color: this.fluidColors.colorOf(meterData.overlayFluidId)
         } : void 0,
@@ -11968,10 +12830,10 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       this.holoBar.hidden = true;
       this.renderer?.setHologram(null);
     }
-    previewStructure(id) {
+    previewStructure(id, options) {
       const s = this.bridge.STRUCTURES?.find((row) => row.id === id);
       if (!s?.out || !this.renderer || !this.scene || this.getMpAdapter()?.getVisitingBanner?.()) return;
-      const plan = modelFor(specForGtIdle(s.out));
+      const plan = modelFor({ ...specForGtIdle(s.out), gauges: options?.gauges });
       if (!plan) return;
       this.setMode("select");
       this.setSelection([]);
@@ -11979,7 +12841,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       const [cx, cy] = this.renderer.center;
       const x = Math.round(cx - plan.w / 2), y = Math.round(cy - plan.d / 2);
       const off = this.getMpAdapter()?.getLocalOffset?.(this.currentDim);
-      const h = { id, type: s.out, dim: this.currentDim, plan, x, y, state: "conflict" };
+      const h = { id, type: s.out, dim: this.currentDim, plan, options, x, y, state: "conflict" };
       search: for (let radius = 0; radius <= 4; radius++) {
         for (let dx = -radius; dx <= radius; dx++) {
           const dy = radius - Math.abs(dx);
@@ -11995,7 +12857,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       }
       this.hologram = h;
       this.holoBar.hidden = false;
-      this.holoBar.querySelector("strong").textContent = `${s.name || this.itemLabel(s.out)} · ${plan.w}×${plan.d}×${plan.h}`;
+      this.holoBar.querySelector("strong").textContent = (s.name || this.itemLabel(s.out)) + (options ? ` · 仪表玻璃 ×${options.gauges}` : ` · ${plan.w}×${plan.d}×${plan.h}`);
       this.refreshHologram(true);
     }
     positionHologram(px, py) {
@@ -12012,24 +12874,25 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       if (!h || !this.renderer) return;
       const { Game, STRUCTURES } = this.bridge;
       const row = STRUCTURES?.find((s) => s.id === h.id);
-      if (!row || row.blocked || row.retiredStructure || row.out !== h.type || this.currentDim !== h.dim || mp?.getVisitingBanner?.()) {
+      if (!row || row.out !== h.type || this.currentDim !== h.dim || mp?.getVisitingBanner?.()) {
         this.clearHologram();
         return;
       }
       const off = mp?.getLocalOffset?.(h.dim);
       const dest = canMoveLiveNode(this.bridge, h.dim, "@new", h.x - (off?.gx ?? 0), h.y - (off?.gy ?? 0), h.type);
       const reason = !this.canDropAt(h.x, h.y, h.type) ? "占地冲突或不在可建区域" : dest.reason;
-      const costs = Game.structureInputs?.(h.id) ?? row.input ?? {};
+      const inactive = row.retiredStructure || row.blocked;
+      const costs = inactive ? {} : Game.structureInputs?.(h.id, h.options) ?? row.input ?? {};
       const sandbox = Game.state.mode === "sandbox";
       const stock = Game.craftQuantityReader?.(h.dim);
       const lack = sandbox ? [] : shortages(costs, (k) => stock?.owned(k) ?? Game.count?.(k, h.dim) ?? 0);
-      const ready = !!Game.buildMax?.(h.id);
+      const ready = !inactive && !!Game.buildMax?.(h.id, h.options);
       const state = placementState(!!reason, ready);
       if (moved || h.state !== state) {
         h.state = state;
         this.renderer.setHologram(h);
       }
-      const msg = reason || (ready ? "可建造" : "暂不可建");
+      const msg = inactive ? "旧版或禁用结构 · 仅供查看" : reason || (ready ? "可建造" : lack.length ? "材料不足" : "暂不可建，请检查库存空间");
       const missing = !ready && lack.length ? " · 缺 " + lack.map((s) => this.itemLabel(s.id) + " ×" + s.missing).join("、") : "";
       this.holoBar.dataset.state = state;
       text(this.holoBar.querySelector("output"), `(${h.x}, ${h.y}) ${msg}${missing}`);
@@ -12042,7 +12905,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       const h = this.hologram;
       if (!h || h.state !== "ok") return;
       const off = this.getMpAdapter()?.getLocalOffset?.(h.dim);
-      const result = liveBuildStructure(this.bridge, h.dim, h.id, { type: h.type, x: h.x - (off?.gx ?? 0), y: h.y - (off?.gy ?? 0) });
+      const result = liveBuildStructure(this.bridge, h.dim, h.id, { type: h.type, x: h.x - (off?.gx ?? 0), y: h.y - (off?.gy ?? 0) }, h.options);
       if (!result.ok) {
         this.toast(this.esc(result.msg), "err");
         return;
@@ -12908,12 +13771,12 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       win.lastItemsSig = contentSig;
       const fSec = q("fluids-sec");
       const fEl = q("fluids");
-      const isTank = !isDevice && !!itemDef.volume;
-      const tankCap = isTank && rawNode && this.bridge.Game.fluidStorageInfo ? this.bridge.Game.fluidStorageInfo(rawNode).capacity : itemDef.volume || 16e3;
+      const isTank2 = !isDevice && !!itemDef.volume;
+      const tankCap = isTank2 && rawNode && this.bridge.Game.fluidStorageInfo ? this.bridge.Game.fluidStorageInfo(rawNode).capacity : itemDef.volume || 16e3;
       if (fSec && fEl) {
-        const fluids = mFluidSlots.length ? mFluidSlots.map((s, slot) => ({ ...s, slot })) : isTank && !fluidRows.length ? [{ fluid: "", n: 0, capacity: tankCap }] : fluidRows.map(([fluid, n]) => ({ fluid, n, capacity: tankCap }));
+        const fluids = mFluidSlots.length ? mFluidSlots.map((s, slot) => ({ ...s, slot })) : isTank2 && !fluidRows.length ? [{ fluid: "", n: 0, capacity: tankCap }] : fluidRows.map(([fluid, n]) => ({ fluid, n, capacity: tankCap }));
         fSec.style.display = fluids.length ? "" : "none";
-        syncFluids(fEl, this.bridge, id, fluids, false, isTank);
+        syncFluids(fEl, this.bridge, id, fluids, false, isTank2);
       }
       if (isItemContainer) {
         const iTitle = q("items-title");
@@ -13633,8 +14496,8 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       this.inspectorEl.insertAdjacentHTML("beforeend", markup);
       this.lastInspectorSig = signature;
     }
-    updateInspectorReadings(status, energy, recipe) {
-      text(this.inspectorEl.querySelector("[data-reading=status]"), status);
+    updateInspectorReadings(status2, energy, recipe) {
+      text(this.inspectorEl.querySelector("[data-reading=status]"), status2);
       const eu = this.inspectorEl.querySelector("[data-reading=eu]");
       eu.style.display = energy > 0 ? "" : "none";
       text(eu.lastElementChild, `${Math.round(energy)} EU`);
@@ -13670,7 +14533,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
     }
     bindBlueprint(id, plan) {
       const panel = this.inspectorEl.querySelector(".gt3d-blueprint");
-      const modes = [["full", "完整"], ["section", "剖视"], ["layer", "分层"], ["explode", "展开"]];
+      const modes2 = [["full", "完整"], ["section", "剖视"], ["layer", "分层"], ["explode", "展开"]];
       const view = this.inspection ?? { id, mode: "full", layer: 0 };
       const buttons = document.createElement("div");
       buttons.className = "gt3d-cuts";
@@ -13703,7 +14566,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
         this.needsRebuild = true;
         refresh();
       };
-      for (const [mode, label] of modes) {
+      for (const [mode, label] of modes2) {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "gt3d-btn";
@@ -13937,7 +14800,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
           </div>
         ` : ""}
         <div class="gt3d-sub">${m.id} · ${nm.gtType} · ${nm.spec.w}×${nm.spec.d}×${nm.spec.h} · ${tierName}</div>
-        ${plan ? `<section class="gt3d-sec gt3d-blueprint"><h4>多方块结构 · ${plan.blocks.length} 块</h4></section>` : ""}
+        ${plan ? `<section class="gt3d-sec gt3d-blueprint"><h4>多方块结构${plan.schematic ? "（示意）" : ""} · ${plan.blocks.length} 块</h4></section>` : ""}
         <div class="gt3d-sec">
           ${nm.customLabel ? `<div class="gt3d-row"><span>自定义名称</span><span style="color:#ffe4a8">${this.esc(nm.customLabel)}</span></div>` : ""}
           ${ownerGroup ? `<div class="gt3d-row"><span>所属编组</span><button type="button" class="gt3d-group-chip" id="gt3d-act-selgroup" style="--zc:${this.esc(ownerGroup.color)}" title="点击选中整个编组"><span class="gt3d-zone-dot"></span>${this.esc(ownerGroup.name)} · ${ownerGroup.members.length}</button></div>` : ""}
@@ -14193,8 +15056,8 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
         issues.style.color = issueCount ? "#f0a642" : "#7ee2a8";
         text(issues, `${issueCount} 台`);
         for (const row of this.inspectorEl.querySelectorAll("[data-mnode]")) {
-          const status = nodes.find((n) => n.id === row.dataset.mnode)?.status;
-          row.classList.toggle("warn", status === "no-power" || status === "output-full" || status === "no-input");
+          const status2 = nodes.find((n) => n.id === row.dataset.mnode)?.status;
+          row.classList.toggle("warn", status2 === "no-power" || status2 === "output-full" || status2 === "no-input");
         }
         text(this.inspectorEl.querySelector("[data-wires]"), `${internalWires} / ${externalWires} 条`);
       };

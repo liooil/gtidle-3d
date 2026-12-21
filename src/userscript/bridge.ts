@@ -850,15 +850,15 @@ export function liveDeployEntity(bridge: GtIdleLiveBridge, dim: string, id: stri
   return result.ok ? {ok: true as const, id: result.value} : result;
 }
 
-export function liveBuildStructure(bridge: GtIdleLiveBridge, dim: string, id: string, target?: {x: number; y: number; type: string}) {
+export function liveBuildStructure(bridge: GtIdleLiveBridge, dim: string, id: string, target?: {x: number; y: number; type: string}, options?: {gauges: number}) {
   let relocated = true;
   const result = runAction(bridge, dim, () => {
     if (!bridge.Game.placeFactoryEntity) throw Error('当前版本不支持多方块建造');
-    if (!target) return bridge.Game.placeFactoryEntity('build', id).id;
+    if (!target) return bridge.Game.placeFactoryEntity('build', id, undefined, options).id;
     if (!bridge.Game.moveNode) throw Error('当前版本不支持指定建造位置');
     const dest = canMoveLiveNode(bridge, dim, '@new', target.x, target.y, target.type);
     if (!dest.ok) throw Error(dest.reason);
-    const built = bridge.Game.placeFactoryEntity('build', id);
+    const built = bridge.Game.placeFactoryEntity('build', id, undefined, options);
     // The host commits placement before moving the new card. Never retry the build if a host rejects only the move.
     try { bridge.Game.moveNode(built.id, dest.px, dest.py); } catch { relocated = false; }
     return built.id;

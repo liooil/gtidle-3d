@@ -1,14 +1,16 @@
 import { boilerSizes, boilerShape } from './industrial';
+import { patterns } from './structures';
 
 /** StructureLib order: top to bottom, front row first. Local +Y faces the player. */
 export const parts = { c: '机壳', s: '主控', h: '加热线圈', m: '消声仓', e: '能源仓',
   P: '管束', v: '观察窗', t: '转子', a: '锅筒', b: '燃烧室',
+  w: '罐壁', j: '仪表玻璃', q: '阀门', F: '门框', N: '下界传送面', G: '花园传送面', l: '玻璃',
   i: '输入总线', o: '输出总线', f: '流体输入', g: '流体输出', r: '维护仓' } as const;
 export type Part = keyof typeof parts;
 export type Cut = 'full' | 'section' | 'layer' | 'explode';
 export interface Inspection { id: string; mode: Cut; layer: number }
 export interface Block { x: number; y: number; z: number; part: Part }
-export interface Blueprint { w: number; d: number; h: number; blocks: Block[]; layers: string[]; note: string }
+export interface Blueprint { w: number; d: number; h: number; blocks: Block[]; layers: string[]; note: string; schematic?: boolean }
 
 export function blueprint(rows: string[][], captions: string[], note: string): Blueprint {
   const h = rows.length, d = rows[0]?.length, w = rows[0]?.[0]?.length;
@@ -62,9 +64,57 @@ for (const size of boilerSizes) {
   registry.set(`power_boiler_${size}`, blueprint(floors.reverse(), names.reverse(), `${size} 块锅筒 · RC 锅炉示意`));
 }
 
-export function modelFor(spec: {tileKey: string; modelKey?: string; w: number; d: number; h: number}) {
-  const b = registry.get(spec.modelKey ?? spec.tileKey);
-  return b && b.w === spec.w && b.d === spec.d && b.h === spec.h ? b : undefined;
+for (const [type, rows] of Object.entries(patterns)) {
+  const approximate = /^(smeltery|cleanroom|forestry|collector|steamOven|autoFurnace)/.test(type);
+  const captions = rows.map((floor, i) => floor.some(row => row.includes('s')) ? '主控层' : i === 0 ? '顶层' : i === rows.length - 1 ? '底座' : '中间层');
+  const plan = blueprint(rows, captions, approximate ? '结构示意 · 非逐块施工图' : '按结构层形展示 · 仓位示意');
+  plan.schematic = approximate;
+  registry.set(`shape:${type}`, plan);
+}
+
+// Gauge panels replace only non-edge walls. Leave one bottom valve, then fill visible faces first.
+function tankPlan(w: number, h: number, gauges: number): Blueprint {
+  const blocks: Block[] = [], panels: Block[] = [];
+  for (let z=0; z<h; z++) for (let y=w-1; y>=0; y--) for (let x=0; x<w; x++) {
+    const edges = Number(!x || x===w-1) + Number(!y || y===w-1) + Number(!z || z===h-1);
+    if (!edges) continue;
+    const valve = !z && x===Math.floor(w/2) && y===x;
+    const p: Block = { x,y,z,part:valve ? 'q' : 'w' };
+    blocks.push(p);
+    if (edges === 1 && !valve) panels.push(p);
+  }
+  const priority = (b: Block) => (b.y===w-1 ? 0 : b.x===w-1 ? 1 : b.z===h-1 ? 2 : 3)*100 + Math.abs((b.y===w-1 ? b.x : b.y)-Math.floor(w/2))*10 + b.z;
+  panels.sort((a,b)=>priority(a)-priority(b));
+  const count = Math.min(panels.length, Math.max(0, Math.trunc(gauges)));
+  for (let i=0; i<count; i++) panels[i].part='j';
+  return { w,d:w,h,blocks,layers:Array.from({length:h},(_,i)=>i===0?'底部阀门':i===h-1?'罐顶':'罐壁'), note:`罐壁 ${blocks.length-count-1} · 仪表玻璃 ${count} · 底阀 1（位置示意）` };
+}
+
+function gatePlan(garden: boolean): Blueprint {
+  const blocks: Block[] = [];
+  for(let z=0;z<5;z++) for(let x=0;x<4;x++) blocks.push({x,y:0,z,part:!x||x===3||!z||z===4?'F':garden?'G':'N'});
+  return {w:4,d:1,h:5,blocks,layers:['门槛','传送面','传送面','传送面','门楣'],note:'门框与连续传送面 · 等比示意',schematic:true};
+}
+registry.set('portal', gatePlan(false));
+registry.set('gardenPortal', gatePlan(true));
+
+export function modelFor(spec: {tileKey: string; modelKey?: string; w: number; d: number; h: number; gauges?: number}) {
+  const { w,d,h } = spec;
+  let key = spec.modelKey ?? spec.tileKey;
+  if (key.startsWith('rcTank_')) {
+    const count = spec.gauges ?? 0;
+    key = `tank:${w}:${h}:${count}`;
+    if (!registry.has(key)) registry.set(key, tankPlan(w,h,count));
+  } else if (key === 'schematic') {
+    key = `fallback:${w}:${d}:${h}`;
+    if (!registry.has(key)) {
+      const rows = Array.from({length:h}, () => Array.from({length:d}, () => 'c'.repeat(w)));
+      rows[h-1][0] = 's' + 'c'.repeat(w-1);
+      registry.set(key, {...blueprint(rows, rows.map(()=> '示意层'), '通用示意模型 · 不代表实际配方'), schematic:true});
+    }
+  }
+  const b = registry.get(key);
+  return b && b.w === w && b.d === d && b.h === h ? b : undefined;
 }
 
 export const layerPitch = 1.95;
@@ -72,7 +122,7 @@ export const layerPitch = 1.95;
 export interface VisibleBlock extends Block { top: boolean; right: boolean; front: boolean }
 const cache = new WeakMap<Blueprint, Map<string, VisibleBlock[]>>();
 export function visibleBlocks(b: Blueprint, rot: number, mode: Cut = 'full', layer = 0): VisibleBlock[] {
-  const facing = rot === 1 ? 1 : 0; // same two visible faces as the original multiblock controls
+  const facing = rot === 1 && b.w === b.d ? 1 : 0;
   const key = `${mode}:${mode === 'layer' ? layer : 0}:${facing}`;
   let views = cache.get(b);
   if (!views) cache.set(b, views = new Map());
@@ -80,7 +130,7 @@ export function visibleBlocks(b: Blueprint, rot: number, mode: Cut = 'full', lay
   if (known) return known;
   const blocks = b.blocks.filter(p => mode !== 'layer' || p.z === layer).map(p => facing
     ? { ...p, x: p.y, y: b.w - 1 - p.x } : p).filter(p =>
-    mode !== 'section' || p.z === 0 || (p.x < b.w - 1 && p.y < b.d - 1));
+    mode !== 'section' || b.d === 1 || p.z === 0 || (p.x < b.w - 1 && p.y < b.d - 1));
   const cells = new Set(blocks.map(p => `${p.x},${p.y},${p.z}`));
   const result: VisibleBlock[] = [];
   for (const {x,y,z,part} of blocks) {

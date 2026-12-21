@@ -1,4 +1,5 @@
 import { boilerSizes, boilerShape } from '../core/industrial';
+import { patterns } from '../core/structures';
 
 export interface GtIdleVisualSpec {
   name: string;
@@ -10,6 +11,7 @@ export interface GtIdleVisualSpec {
   /** 对应的图集机器键（m:<key>:*）或多方块键（mb:<key>:*） */
   tileKey: string;
   modelKey?: string;
+  gauges?: number;
   multiblock?: boolean;
   /** EBF 中间层线圈贴图键 */
   coilKey?: string;
@@ -40,8 +42,8 @@ export const GTIDLE_SPECS: Record<string, GtIdleVisualSpec> = {
   toolStation: S('工具装配台', 'mc_tool_station', 0, 'misc'),
   cauldron: S('炼药锅', 'mc_cauldron', 0, 'misc'),
   smeltery: S('匠魂冶炼炉', 'mc_smeltery', 1, 'multiblock', 3, 3, 3, { multiblock: true }),
-  portal: S('下界传送门', 'mc_nether_portal', 1, 'misc', 2, 1, 3),
-  gardenPortal: S('花园传送门', 'mc_garden_portal', 2, 'misc', 2, 1, 3),
+  portal: S('下界传送门', 'mc_nether_portal', 1, 'misc', 4, 1, 5, {modelKey:'portal'}),
+  gardenPortal: S('花园传送门', 'mc_garden_portal', 2, 'misc', 4, 1, 5, {modelKey:'gardenPortal'}),
   trashItem: S('物品垃圾桶', 'mc_trash_item', 1, 'container'),
   trashFluid: S('流体垃圾桶', 'mc_trash_fluid', 1, 'container'),
   trashGas: S('气体排放口', 'mc_trash_fluid', 2, 'container'),
@@ -125,7 +127,6 @@ export const GTIDLE_SPECS: Record<string, GtIdleVisualSpec> = {
   oakCompDrawer: S('橡木压缩抽屉', 'mc_drawer_2', 2, 'container'),
   glassTank: S('玻璃储罐', 'mc_glass_tank', 1, 'container'),
   mod_IronTanks_goldTank_0: S('金质储罐', 'mc_gold_tank', 2, 'container'),
-  rcTank_iron_3x4: S('RC 铁质蓄水器', 'gt_rc_tank', 2, 'multiblock', 3, 3, 4, { multiblock: true }),
   // Optional machine IDs: these visual specs do not add recipes or unlock devices.
   largeSteamTurbine: S('大型蒸汽涡轮', 'gt_steam_grinder', 4, 'multiblock', 3, 3, 3, { multiblock: true, modelKey: 'power_turbine' }),
   hvSteamTurbine: S('HV 蒸汽轮机', 'gt_steam_turbine_mv', 4, 'generator'),
@@ -141,6 +142,38 @@ for (const size of boilerSizes) {
     const name = `RC ${pressure === 'HP' ? '高压' : '低压'}${fuel === 'Solid' ? '固体' : '液体'}锅炉 · ${size}块`;
     GTIDLE_SPECS[`rcBoiler${pressure}${fuel}${size}`] = S(name, 'gt_rc_tank', pressure === 'HP' ? 3 : 2,
       'multiblock', width, width, height, { multiblock: true, modelKey: `power_boiler_${size}` });
+  }
+}
+
+const tankNames = { iron:'铁质', steel:'钢制', aluminium:'铝制', stainless:'不锈钢' };
+for (const [material, name] of Object.entries(tankNames)) {
+  for (const w of [3,5,7,9]) for (const h of [4,5,6,7,8]) {
+    const key = `rcTank_${material}_${w}x${h}`;
+    GTIDLE_SPECS[key] = S(`${name}蓄水器 ${w}×${w}×${h}`, 'gt_rc_tank', 2, 'multiblock', w,w,h, {multiblock:true, modelKey:key});
+  }
+}
+
+for (const key of ['electricBlastFurnace','mvBlastFurnace','hvBlastFurnace','hvKanthalBlastFurnace']) {
+  GTIDLE_SPECS[key] = { ...GTIDLE_SPECS.mvKanthalBlastFurnace, name:'工业高炉', tier:key.startsWith('hv') ? 4 : key.startsWith('mv') ? 3 : 2 };
+}
+
+// Preserve existing textures, but resolve geometry by structure type instead of sharing a texture's model.
+for (const [type, rows] of Object.entries(patterns)) {
+  const types = type.startsWith('steam') ? [type, 'hpS'+type.slice(1)] : [type];
+  for (const id of types) {
+    const old = GTIDLE_SPECS[id];
+    GTIDLE_SPECS[id] = S(old?.name ?? id, old?.tileKey ?? (type.startsWith('steam') ? 'gt_steam_grinder' : 'gt_cleanroom'),
+      old?.tier ?? (type.startsWith('steam') ? 1 : 3), 'multiblock', rows[0][0].length, rows[0].length, rows.length,
+      {multiblock:true, modelKey:`shape:${type}`});
+  }
+}
+
+export function registerStructures(rows: ReadonlyArray<{out?:string; name?:string}>) {
+  for (const {out, name} of rows) {
+    if (!out || Object.prototype.hasOwnProperty.call(GTIDLE_SPECS,out) && GTIDLE_SPECS[out].multiblock) continue;
+    const existing = GTIDLE_SPECS[out];
+    GTIDLE_SPECS[out] = S(name || out, 'gt_cleanroom', existing?.tier ?? 1, 'multiblock',
+      existing?.w ?? 3, existing?.d ?? 3, existing?.h ?? 3, {multiblock:true,modelKey:'schematic'});
   }
 }
 
