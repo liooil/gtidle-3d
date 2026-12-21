@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.17.0
+// @version      0.18.1
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -5064,8 +5064,13 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.17.0";
+  const PLUGIN_VERSION = "0.18.1";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.18.1",
+      date: "2026-12-21",
+      highlights: ["普通与高压蒸汽设备各自独立列出，直接预览选址。RC 锅炉、工业高炉、多方块农场和 RC 蓄水器保留规格选择。"]
+    },
     {
       version: "0.17.0",
       date: "2026-12-21",
@@ -6040,9 +6045,9 @@ void main() {
       const rid = esc$2(r.id), n = this.drafts.get(r.id) ?? 1;
       const manual = isManualCraftRecipe(this.bridge, r) && !r.castingOnly;
       const max = manual ? this.max(r) : 0;
-      const machines2 = manual ? 0 : findDeployedMachinesForRecipe(this.bridge, dim, r).length;
+      const machines = manual ? 0 : findDeployedMachinesForRecipe(this.bridge, dim, r).length;
       const reason = manual ? Game.craftError?.(r, n, dim) || (max < n ? "当前材料或空间不足" : "") : "";
-      const status2 = manual ? [max ? `可合成 ${max} 批` : "", reason].filter(Boolean).join(" · ") : machines2 ? `${machines2} 台设备可用` : "暂无可用设备";
+      const status2 = manual ? [max ? `可合成 ${max} 批` : "", reason].filter(Boolean).join(" · ") : machines ? `${machines} 台设备可用` : "暂无可用设备";
       const meta = [manual ? "手工合成" : Game.recipeMachineLabel?.(r) || r.machine || "机器加工", r.seconds && `${r.seconds} 秒/批`, r.eut && `${r.eut} EU/t`, r.heat && `≥ ${r.heat} K`, r.circuit && `电路 ${r.circuit}`].filter(Boolean).join(" · ");
       const tools = Object.entries(recipeToolsMap(r)).map(([id, wear]) => `${Catalog?.toolLabel?.(id) || id} · 耐久 ${wear * n}`);
       const inputs = Object.entries(recipeInputsMap(r, manual)).map(([id, count]) => this.slot(id, count * n, false));
@@ -6057,7 +6062,7 @@ void main() {
         <button data-n="1">1</button><button data-n="10">10</button>${manual ? `<button data-n="${max}" ${max ? "" : "disabled"}>最大</button>` : ""}
         <span class="${reason ? "ca-lack" : ""}">${esc$2(status2)}</span></div>
       <div class="ca-row ca-actions"><button data-plan>＋ 加入清单</button>
-        ${manual ? `<button class="ca-primary" data-make ${reason ? "disabled" : ""}>合成 ${n} 批</button>` : machines2 ? `<button data-machine="locate">定位机器</button><button class="ca-primary" data-machine="order">下单 ${n} 批</button>` : ""}</div>
+        ${manual ? `<button class="ca-primary" data-make ${reason ? "disabled" : ""}>合成 ${n} 批</button>` : machines ? `<button data-machine="locate">定位机器</button><button class="ca-primary" data-machine="order">下单 ${n} 批</button>` : ""}</div>
     </article>`;
     }
     click(e) {
@@ -7001,16 +7006,6 @@ void main() {
     }
   }
   const inactive = (s) => !!(s.blocked || s.retiredStructure || s.disabled);
-  const machines = {
-    Grinder: "大型蒸汽研磨机",
-    Squasher: "大型蒸汽压缩机",
-    Separator: "大型蒸汽离心机",
-    Purifier: "大型蒸汽洗矿机",
-    Presser: "大型蒸汽锻造锤",
-    Blender: "大型蒸汽搅拌机",
-    Fuser: "大型蒸汽合金炉",
-    Pump: "蒸汽水泵"
-  };
   const furnaces = /* @__PURE__ */ new Map([
     ["electricBlastFurnace", ["LV", "白铜"]],
     ["mvBlastFurnace", ["MV", "白铜"]],
@@ -7026,13 +7021,6 @@ void main() {
       title: "RC 锅炉",
       axes: ["压力", "燃料", "锅筒数量"],
       choices: [boiler[1] === "HP" ? "高压" : "低压", boiler[2] === "Liquid" ? "液体" : "固体", `${boiler[3]} 块`]
-    };
-    const steam = /^(steam|hpSteam)([A-Za-z]+)$/.exec(type);
-    if (steam && Object.hasOwn(machines, steam[2])) return {
-      key: `steam${steam[2]}`,
-      title: machines[steam[2]],
-      axes: ["压力"],
-      choices: [steam[1] === "steam" ? "普通" : "高压"]
     };
     const furnace = furnaces.get(type);
     if (furnace) return { key: "industrialBlast", title: "工业高炉", axes: ["能源仓", "线圈"], choices: furnace };
@@ -7234,7 +7222,7 @@ void main() {
       </section>`;
       stage.append(el);
       this.summary = el.querySelector(".gt3d-build-card");
-      this.action = el.querySelector("section button");
+      this.action = el.querySelector("section > button");
       el.querySelector("button").onclick = () => el.close();
       el.onkeydown = (e) => e.stopPropagation();
       this.action.onclick = () => {

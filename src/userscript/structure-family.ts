@@ -4,11 +4,6 @@ export type Structure = NonNullable<GtIdleLiveBridge['STRUCTURES']>[number];
 export const inactive = (s: Structure) => !!(s.blocked || s.retiredStructure || s.disabled);
 export interface Family { key: string; title: string; axes: string[]; choices: string[] }
 
-const machines: Record<string, string> = {
-  Grinder: '大型蒸汽研磨机', Squasher: '大型蒸汽压缩机', Separator: '大型蒸汽离心机',
-  Purifier: '大型蒸汽洗矿机', Presser: '大型蒸汽锻造锤', Blender: '大型蒸汽搅拌机',
-  Fuser: '大型蒸汽合金炉', Pump: '蒸汽水泵',
-};
 const furnaces = new Map([
   ['electricBlastFurnace', ['LV','白铜']], ['mvBlastFurnace',['MV','白铜']],
   ['mvKanthalBlastFurnace',['MV','坎塔尔']], ['hvBlastFurnace',['HV','镍铬']],
@@ -21,9 +16,6 @@ export function familyOf(s: Structure): Family | undefined {
   const boiler = /^rcBoiler(LP|HP)(Solid|Liquid)([0-9]+)$/.exec(type);
   if (boiler) return { key:'boiler', title:'RC 锅炉', axes:['压力','燃料','锅筒数量'],
     choices:[boiler[1] === 'HP' ? '高压' : '低压', boiler[2] === 'Liquid' ? '液体' : '固体', `${boiler[3]} 块`] };
-  const steam = /^(steam|hpSteam)([A-Za-z]+)$/.exec(type);
-  if (steam && Object.hasOwn(machines,steam[2])) return { key:`steam${steam[2]}`, title:machines[steam[2]],
-    axes:['压力'], choices:[steam[1] === 'steam' ? '普通' : '高压'] };
   const furnace = furnaces.get(type);
   if (furnace) return {key:'industrialBlast', title:'工业高炉', axes:['能源仓','线圈'], choices:furnace};
   const farm = /^forestry_farm_(small|medium|large)$/.exec(type);

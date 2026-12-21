@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.17.0';
+export const PLUGIN_VERSION = '0.18.1';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.18.1',
+    date: '2026-12-21',
+    highlights: ['普通与高压蒸汽设备各自独立列出，直接预览选址。RC 锅炉、工业高炉、多方块农场和 RC 蓄水器保留规格选择。'],
+  },
   {
     version: '0.17.0',
     date: '2026-12-21',
