@@ -196,7 +196,7 @@ export class CraftAtlas {
     const have = this.owned(id);
     const missing = !output && have < count && this.bridge.Game.state.mode !== 'sandbox';
     return `<button class="ca-slot ${missing ? 'ca-lack' : ''}" data-gt3d-item="${esc(id)}">${this.icon(id)}<span>${esc(this.label(id))}
-      <small>${output ? '× ' : formatCount(have) + ' / '}${formatCount(count)}${this.unit(id)}${missing ? ` · 缺 ${formatCount(count - have)}` : ''}</small></span></button>`;
+      <small>${output ? '× ' : formatCount(have) + '/'}${formatCount(count)}${this.unit(id)}</small></span></button>`;
   }
 
   private card(r: GtIdleRecipe) {

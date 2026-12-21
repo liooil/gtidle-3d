@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.18.2';
+export const PLUGIN_VERSION = '0.18.3';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.18.3',
+    date: '2026-12-21',
+    highlights: ['建造和合成中心的材料统一显示已有量/需求量，保留缺料颜色，不再重复标注差额。'],
+  },
   {
     version: '0.18.2',
     date: '2026-12-21',

@@ -163,7 +163,7 @@ export class Workshop {
     const materials = (input: Record<string, number>) => Object.entries(input).map(([id, need]) => {
       const have = owned(id);
       const lack = !sandbox && have < need;
-      const quantity = sandbox ? `×${need}` : `${have}/${need}${lack ? `（缺 ${need - have}）` : ''}`;
+      const quantity = sandbox ? `×${need}` : `${have}/${need}`;
       return `<span class="gt3d-ing-chip ${lack ? 'lack' : 'ok'}" data-gt3d-item="${esc(id)}">${this.bridge.itemImage?.(id) || ''}${esc(ITEMS[id]?.name || id)} ${quantity}</span>`;
     }).join('');
     return { owned, materials };

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.18.2
+// @version      0.18.3
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -5120,8 +5120,13 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.18.2";
+  const PLUGIN_VERSION = "0.18.3";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.18.3",
+      date: "2026-12-21",
+      highlights: ["建造和合成中心的材料统一显示已有量/需求量，保留缺料颜色，不再重复标注差额。"]
+    },
     {
       version: "0.18.2",
       date: "2026-12-21",
@@ -6099,7 +6104,7 @@ void main() {
       const have = this.owned(id);
       const missing = !output && have < count && this.bridge.Game.state.mode !== "sandbox";
       return `<button class="ca-slot ${missing ? "ca-lack" : ""}" data-gt3d-item="${esc$2(id)}">${this.icon(id)}<span>${esc$2(this.label(id))}
-      <small>${output ? "× " : formatCount(have) + " / "}${formatCount(count)}${this.unit(id)}${missing ? ` · 缺 ${formatCount(count - have)}` : ""}</small></span></button>`;
+      <small>${output ? "× " : formatCount(have) + "/"}${formatCount(count)}${this.unit(id)}</small></span></button>`;
     }
     card(r) {
       const { Game, Catalog } = this.bridge, dim = this.host.dim();
@@ -6712,7 +6717,7 @@ void main() {
         <div class="gt3d-chk-mat-info">
           <div class="nm">${esc$1(label)}</div>
           <div class="qty">
-            ${m.missing > 0 ? `<b class="miss-txt">缺 ${formatCount(m.missing)}${unit}</b> <span>(${formatCount(m.owned)}/${formatCount(m.needed)})</span>${machTag}` : `<b class="ok-txt">齐</b> <span>${formatCount(m.owned)} / ${formatCount(m.needed)}${unit}</span>${machTag}`}
+            <b class="${stateCls}-txt">${formatCount(m.owned)}/${formatCount(m.needed)}${unit}</b>${machTag}
           </div>
         </div>
       </div>
@@ -7498,7 +7503,7 @@ void main() {
       const materials = (input) => Object.entries(input).map(([id, need]) => {
         const have = owned(id);
         const lack = !sandbox && have < need;
-        const quantity = sandbox ? `×${need}` : `${have}/${need}${lack ? `（缺 ${need - have}）` : ""}`;
+        const quantity = sandbox ? `×${need}` : `${have}/${need}`;
         return `<span class="gt3d-ing-chip ${lack ? "lack" : "ok"}" data-gt3d-item="${esc(id)}">${this.bridge.itemImage?.(id) || ""}${esc(ITEMS[id]?.name || id)} ${quantity}</span>`;
       }).join("");
       return { owned, materials };

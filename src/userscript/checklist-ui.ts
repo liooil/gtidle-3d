@@ -610,9 +610,7 @@ export class CraftingChecklistUI {
         <div class="gt3d-chk-mat-info">
           <div class="nm">${esc(label)}</div>
           <div class="qty">
-            ${m.missing > 0
-              ? `<b class="miss-txt">缺 ${formatCount(m.missing)}${unit}</b> <span>(${formatCount(m.owned)}/${formatCount(m.needed)})</span>${machTag}`
-              : `<b class="ok-txt">齐</b> <span>${formatCount(m.owned)} / ${formatCount(m.needed)}${unit}</span>${machTag}`}
+            <b class="${stateCls}-txt">${formatCount(m.owned)}/${formatCount(m.needed)}${unit}</b>${machTag}
           </div>
         </div>
       </div>
