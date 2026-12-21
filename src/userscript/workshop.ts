@@ -1,3 +1,5 @@
+import { FamilyPicker } from './family-picker';
+import { familyOf, groupStructures, inactive, variantText } from './structure-family';
 import { liveDeployEntity, type GtIdleLiveBridge } from './bridge';
 import { TankPicker, previewHint, readyTank, tankChoices } from './tank-picker';
 import { matchesItemQuery } from './transfer';
@@ -16,6 +18,7 @@ const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').re
 const PAGE = 24;
 
 export class Workshop {
+  private readonly variants: FamilyPicker;
   private readonly picker: TankPicker;
   private readonly panel = document.createElement('aside');
   private readonly body: HTMLElement;
@@ -42,6 +45,10 @@ export class Workshop {
       </div>
       <div id="gt3d-build-body" class="gt3d-diag-body"></div>`;
     stage.append(this.panel);
+    this.variants = new FamilyPicker(bridge, stage, input => this.inventory().materials(input), id => {
+      if (!this.valid()) return;
+      this.close(); this.host.preview(id);
+    });
     this.picker = new TankPicker(bridge, stage, input => this.inventory().materials(input), (id, options) => {
       if (!this.valid()) return;
       this.close(); this.host.preview(id, options);
@@ -70,6 +77,13 @@ export class Workshop {
       const btn = (e.target as Element).closest('button');
       if (!btn || btn.disabled || !this.valid()) return;
       const { page, deploy, tank } = btn.dataset;
+      if (btn.dataset.family) {
+        const all = this.bridge.STRUCTURES ?? [];
+        const initial = all.find(s => s.id === btn.dataset.family);
+        const family = initial && familyOf(initial);
+        if (initial && family) this.variants.open(all.filter(s => familyOf(s)?.key === family.key), initial);
+        return;
+      }
       if (tank) { this.openTankPicker(tank); return; }
       if (page) { this.page += Number(page); this.render(); this.body.scrollTop = 0; return; }
       if (btn.dataset.preview) {
@@ -90,6 +104,7 @@ export class Workshop {
     window.clearTimeout(this.searchTimer);
     this.searchTimer = 0;
     this.picker.dialog.close();
+    this.variants.dialog.close();
     this.panel.classList.remove('open'); this.button.classList.remove('active');
   }
   toggleBuild(): void {
@@ -156,6 +171,7 @@ export class Workshop {
   private render(): void {
     if (!this.valid()) return;
     this.lastRefresh = performance.now();
+    if (this.variants.dialog.open) { this.variants.refresh(); return; }
     if (this.picker.dialog.open) { this.picker.refresh(); return; }
     const { Game, ITEMS, STRUCTURES } = this.bridge;
     const q = this.query.value.trim().toLowerCase();
@@ -191,16 +207,27 @@ export class Workshop {
           `${ready ? '有可建规格' : '暂不可建'} · ${new Set(tanks.map(t => t.material)).size} 种材质 · ${tanks.length} 种规格`,
           `<button type="button" class="gt3d-btn" data-tank="${esc(choice.row.id)}">选择规格</button>`) });
       }
-      for (const s of STRUCTURES ?? []) {
-        if (!s.out || ITEMS[s.out]?.rcTank || !matches(s.out, `${s.id} ${s.name || ''}`)) continue;
-        const inactive = s.blocked || s.retiredStructure;
-        const max = inactive ? 0 : Game.buildMax?.(s.id) ?? 0;
-        if (!max && this.ready.checked) continue;
-        const status = inactive ? '已停用 · 仅供预览' : max ? `可建 ${max}` : '暂不可建';
+      const candidates = (STRUCTURES ?? []).filter(s => s.out && !ITEMS[s.out]?.rcTank);
+      const groups = groupStructures(candidates, s => matches(s.out!, variantText(s)) ||
+        q.split(/\s+/).every(term => variantText(s).toLowerCase().includes(term)));
+      for (const group of groups) {
+        const ready = group.hits.find(s => !inactive(s) && (Game.buildMax?.(s.id) ?? 0) > 0);
+        if (!ready && this.ready.checked) continue;
+        const s = ready ?? group.hits.find(row => !inactive(row)) ?? group.hits[0];
+        if (group.family) {
+          const count = group.rows.filter(row => !inactive(row)).length;
+          const detail = q ? (s.name ?? s.id) : `${group.family.axes.join(' / ')} · ${count} 种现行规格`;
+          const state = inactive(s) ? '已停用 · 仅供预览' : ready ? '有可建规格' : '暂不可建';
+          rows.push({ ready: !!ready, html: () => card(s.out!, group.family!.title, `${state} · ${detail}`,
+            `<button type="button" class="gt3d-btn" data-family="${esc(s.id)}">选择规格</button>`) });
+          continue;
+        }
+        const max = ready ? Game.buildMax?.(s.id) ?? 0 : 0;
+        const status = inactive(s) ? '已停用 · 仅供预览' : max ? `可建 ${max}` : '暂不可建';
         rows.push({ ready: max > 0, html: () => card(s.out!, s.name || label(s.out!),
           `${status} · ${s.note || s.id}`,
           `<button type="button" class="gt3d-btn" data-preview="${esc(s.id)}">预览/选址</button>`,
-          materials((inactive ? undefined : Game.structureInputs?.(s.id)) ?? s.input ?? {})) });
+          materials((inactive(s) ? undefined : Game.structureInputs?.(s.id)) ?? s.input ?? {})) });
       }
     }
     rows.sort((a,b) => Number(b.ready) - Number(a.ready));

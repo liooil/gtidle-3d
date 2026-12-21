@@ -6040,9 +6040,9 @@ void main() {
       const rid = esc$2(r.id), n = this.drafts.get(r.id) ?? 1;
       const manual = isManualCraftRecipe(this.bridge, r) && !r.castingOnly;
       const max = manual ? this.max(r) : 0;
-      const machines = manual ? 0 : findDeployedMachinesForRecipe(this.bridge, dim, r).length;
+      const machines2 = manual ? 0 : findDeployedMachinesForRecipe(this.bridge, dim, r).length;
       const reason = manual ? Game.craftError?.(r, n, dim) || (max < n ? "当前材料或空间不足" : "") : "";
-      const status2 = manual ? [max ? `可合成 ${max} 批` : "", reason].filter(Boolean).join(" · ") : machines ? `${machines} 台设备可用` : "暂无可用设备";
+      const status2 = manual ? [max ? `可合成 ${max} 批` : "", reason].filter(Boolean).join(" · ") : machines2 ? `${machines2} 台设备可用` : "暂无可用设备";
       const meta = [manual ? "手工合成" : Game.recipeMachineLabel?.(r) || r.machine || "机器加工", r.seconds && `${r.seconds} 秒/批`, r.eut && `${r.eut} EU/t`, r.heat && `≥ ${r.heat} K`, r.circuit && `电路 ${r.circuit}`].filter(Boolean).join(" · ");
       const tools = Object.entries(recipeToolsMap(r)).map(([id, wear]) => `${Catalog?.toolLabel?.(id) || id} · 耐久 ${wear * n}`);
       const inputs = Object.entries(recipeInputsMap(r, manual)).map(([id, count]) => this.slot(id, count * n, false));
@@ -6057,7 +6057,7 @@ void main() {
         <button data-n="1">1</button><button data-n="10">10</button>${manual ? `<button data-n="${max}" ${max ? "" : "disabled"}>最大</button>` : ""}
         <span class="${reason ? "ca-lack" : ""}">${esc$2(status2)}</span></div>
       <div class="ca-row ca-actions"><button data-plan>＋ 加入清单</button>
-        ${manual ? `<button class="ca-primary" data-make ${reason ? "disabled" : ""}>合成 ${n} 批</button>` : machines ? `<button data-machine="locate">定位机器</button><button class="ca-primary" data-machine="order">下单 ${n} 批</button>` : ""}</div>
+        ${manual ? `<button class="ca-primary" data-make ${reason ? "disabled" : ""}>合成 ${n} 批</button>` : machines2 ? `<button data-machine="locate">定位机器</button><button class="ca-primary" data-machine="order">下单 ${n} 批</button>` : ""}</div>
     </article>`;
     }
     click(e) {
@@ -7000,6 +7000,95 @@ void main() {
       return this.lastSolved;
     }
   }
+  const inactive = (s) => !!(s.blocked || s.retiredStructure || s.disabled);
+  const machines = {
+    Grinder: "大型蒸汽研磨机",
+    Squasher: "大型蒸汽压缩机",
+    Separator: "大型蒸汽离心机",
+    Purifier: "大型蒸汽洗矿机",
+    Presser: "大型蒸汽锻造锤",
+    Blender: "大型蒸汽搅拌机",
+    Fuser: "大型蒸汽合金炉",
+    Pump: "蒸汽水泵"
+  };
+  const furnaces = /* @__PURE__ */ new Map([
+    ["electricBlastFurnace", ["LV", "白铜"]],
+    ["mvBlastFurnace", ["MV", "白铜"]],
+    ["mvKanthalBlastFurnace", ["MV", "坎塔尔"]],
+    ["hvBlastFurnace", ["HV", "镍铬"]],
+    ["hvKanthalBlastFurnace", ["HV", "坎塔尔"]]
+  ]);
+  function familyOf(s) {
+    const type = s.out ?? "";
+    const boiler = /^rcBoiler(LP|HP)(Solid|Liquid)([0-9]+)$/.exec(type);
+    if (boiler) return {
+      key: "boiler",
+      title: "RC 锅炉",
+      axes: ["压力", "燃料", "锅筒数量"],
+      choices: [boiler[1] === "HP" ? "高压" : "低压", boiler[2] === "Liquid" ? "液体" : "固体", `${boiler[3]} 块`]
+    };
+    const steam = /^(steam|hpSteam)([A-Za-z]+)$/.exec(type);
+    if (steam && Object.hasOwn(machines, steam[2])) return {
+      key: `steam${steam[2]}`,
+      title: machines[steam[2]],
+      axes: ["压力"],
+      choices: [steam[1] === "steam" ? "普通" : "高压"]
+    };
+    const furnace = furnaces.get(type);
+    if (furnace) return { key: "industrialBlast", title: "工业高炉", axes: ["能源仓", "线圈"], choices: furnace };
+    const farm = /^forestry_farm_(small|medium|large)$/.exec(type);
+    if (farm) return {
+      key: "farm",
+      title: "多方块农场",
+      axes: ["规模"],
+      choices: [farm[1] === "small" ? "小型" : farm[1] === "medium" ? "中型" : "大型"]
+    };
+  }
+  function variantText(row) {
+    const f = familyOf(row);
+    return [row.id, row.out, row.name, f?.title, ...f?.choices ?? [], inactive(row) ? "停用 退役" : ""].join(" ");
+  }
+  function groupStructures(rows2, matches) {
+    const groups = /* @__PURE__ */ new Map();
+    for (const row of rows2) {
+      const family = familyOf(row);
+      const key = family?.key ?? `single:${row.id}`;
+      let group = groups.get(key);
+      if (!group) groups.set(key, group = { family, rows: [], hits: [] });
+      group.rows.push(row);
+      if (matches(row)) group.hits.push(row);
+    }
+    return [...groups.values()].filter((g) => g.hits.length);
+  }
+  function selectVariant(rows2, preferred) {
+    let remaining = rows2;
+    const axes = familyOf(rows2[0]).axes.map((label, i) => {
+      const values = [...new Set(remaining.map((row) => familyOf(row).choices[i]))];
+      const value = values.includes(preferred[i]) ? preferred[i] : values[0];
+      remaining = remaining.filter((row) => familyOf(row).choices[i] === value);
+      return { label, values, value };
+    });
+    return { axes, row: remaining[0] };
+  }
+  function mountOptions(host, rows2, initial, changed) {
+    const fields = familyOf(initial).axes.map((name) => {
+      const label = document.createElement("label");
+      const field = document.createElement("select");
+      label.append(name, field);
+      host.append(label);
+      return field;
+    });
+    const sync = (choices) => {
+      const { axes, row } = selectVariant(rows2, choices);
+      axes.forEach(({ values, value }, i) => {
+        fields[i].replaceChildren(...values.map((v) => new Option(v, v)));
+        fields[i].value = value;
+      });
+      return row;
+    };
+    sync(familyOf(initial).choices);
+    for (const field of fields) field.onchange = () => changed(sync(fields.map((f) => f.value)));
+  }
   function tankChoices({ Game, ITEMS, STRUCTURES }) {
     const tanks = [];
     for (const row of STRUCTURES ?? []) {
@@ -7130,6 +7219,62 @@ void main() {
       return gauges;
     }
   }
+  class FamilyPicker {
+    constructor(bridge, stage, materials, preview) {
+      this.bridge = bridge;
+      this.materials = materials;
+      const el = this.dialog;
+      el.id = "gt3d-family-picker";
+      el.setAttribute("aria-labelledby", "gt3d-family-title");
+      el.innerHTML = `
+      <div class="gt3d-diag-head"><strong id="gt3d-family-title"></strong><button type="button" class="gt3d-btn" aria-label="关闭规格选择">×</button></div>
+      <section><div class="gt3d-variant-fields"></div>
+        <div class="gt3d-build-card" aria-live="polite"><strong></strong><div></div><div></div><div class="gt3d-build-ings"></div></div>
+        <small>${previewHint}</small><button type="button" class="gt3d-btn active">预览/选址</button>
+      </section>`;
+      stage.append(el);
+      this.summary = el.querySelector(".gt3d-build-card");
+      this.action = el.querySelector("section button");
+      el.querySelector("button").onclick = () => el.close();
+      el.onkeydown = (e) => e.stopPropagation();
+      this.action.onclick = () => {
+        if (this.selected) preview(this.selected.id);
+      };
+    }
+    dialog = document.createElement("dialog");
+    selected;
+    summary;
+    action;
+    open(rows2, initial) {
+      this.dialog.querySelector("#gt3d-family-title").textContent = `${familyOf(initial).title} · 选择规格`;
+      const fields = this.dialog.querySelector(".gt3d-variant-fields");
+      fields.replaceChildren();
+      mountOptions(fields, rows2, initial, (row) => {
+        this.selected = row;
+        this.refresh();
+      });
+      this.selected = initial;
+      this.refresh();
+      this.dialog.showModal();
+      this.dialog.scrollTop = 0;
+    }
+    refresh() {
+      const row = this.selected;
+      if (!row) return;
+      const { Game, ITEMS } = this.bridge;
+      const retired = inactive(row);
+      const max = retired ? 0 : Game.buildMax?.(row.id) ?? 0;
+      const cost = (retired ? void 0 : Game.structureInputs?.(row.id)) ?? row.input ?? {};
+      const [title, note, status2, chips] = this.summary.children;
+      title.textContent = row.name || ITEMS[row.out]?.name || row.id;
+      note.textContent = row.note || "";
+      status2.textContent = (retired ? "旧版已停用 · 仅供预览" : max ? `可建 ${max} 座` : "暂不可建 · 仍可预览") + " · 材料（可用/需要）";
+      this.summary.classList.toggle("ready", max > 0);
+      const html = this.materials(cost);
+      if (chips.innerHTML !== html) chips.innerHTML = html;
+      this.action.textContent = retired ? "仅预览" : "预览/选址";
+    }
+  }
   const esc = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   const PAGE = 24;
   class Workshop {
@@ -7150,6 +7295,11 @@ void main() {
       </div>
       <div id="gt3d-build-body" class="gt3d-diag-body"></div>`;
       stage.append(this.panel);
+      this.variants = new FamilyPicker(bridge, stage, (input) => this.inventory().materials(input), (id) => {
+        if (!this.valid()) return;
+        this.close();
+        this.host.preview(id);
+      });
       this.picker = new TankPicker(bridge, stage, (input) => this.inventory().materials(input), (id, options) => {
         if (!this.valid()) return;
         this.close();
@@ -7179,6 +7329,13 @@ void main() {
         const btn = e.target.closest("button");
         if (!btn || btn.disabled || !this.valid()) return;
         const { page, deploy, tank } = btn.dataset;
+        if (btn.dataset.family) {
+          const all = this.bridge.STRUCTURES ?? [];
+          const initial = all.find((s) => s.id === btn.dataset.family);
+          const family = initial && familyOf(initial);
+          if (initial && family) this.variants.open(all.filter((s) => familyOf(s)?.key === family.key), initial);
+          return;
+        }
         if (tank) {
           this.openTankPicker(tank);
           return;
@@ -7207,6 +7364,7 @@ void main() {
         }
       };
     }
+    variants;
     picker;
     panel = document.createElement("aside");
     body;
@@ -7225,6 +7383,7 @@ void main() {
       window.clearTimeout(this.searchTimer);
       this.searchTimer = 0;
       this.picker.dialog.close();
+      this.variants.dialog.close();
       this.panel.classList.remove("open");
       this.button.classList.remove("active");
     }
@@ -7298,6 +7457,10 @@ void main() {
     render() {
       if (!this.valid()) return;
       this.lastRefresh = performance.now();
+      if (this.variants.dialog.open) {
+        this.variants.refresh();
+        return;
+      }
       if (this.picker.dialog.open) {
         this.picker.refresh();
         return;
@@ -7343,18 +7506,32 @@ void main() {
             `<button type="button" class="gt3d-btn" data-tank="${esc(choice.row.id)}">选择规格</button>`
           ) });
         }
-        for (const s of STRUCTURES ?? []) {
-          if (!s.out || ITEMS[s.out]?.rcTank || !matches(s.out, `${s.id} ${s.name || ""}`)) continue;
-          const inactive = s.blocked || s.retiredStructure;
-          const max = inactive ? 0 : Game.buildMax?.(s.id) ?? 0;
-          if (!max && this.ready.checked) continue;
-          const status2 = inactive ? "已停用 · 仅供预览" : max ? `可建 ${max}` : "暂不可建";
+        const candidates = (STRUCTURES ?? []).filter((s) => s.out && !ITEMS[s.out]?.rcTank);
+        const groups = groupStructures(candidates, (s) => matches(s.out, variantText(s)) || q.split(/\s+/).every((term) => variantText(s).toLowerCase().includes(term)));
+        for (const group of groups) {
+          const ready = group.hits.find((s2) => !inactive(s2) && (Game.buildMax?.(s2.id) ?? 0) > 0);
+          if (!ready && this.ready.checked) continue;
+          const s = ready ?? group.hits.find((row) => !inactive(row)) ?? group.hits[0];
+          if (group.family) {
+            const count = group.rows.filter((row) => !inactive(row)).length;
+            const detail = q ? s.name ?? s.id : `${group.family.axes.join(" / ")} · ${count} 种现行规格`;
+            const state = inactive(s) ? "已停用 · 仅供预览" : ready ? "有可建规格" : "暂不可建";
+            rows2.push({ ready: !!ready, html: () => card(
+              s.out,
+              group.family.title,
+              `${state} · ${detail}`,
+              `<button type="button" class="gt3d-btn" data-family="${esc(s.id)}">选择规格</button>`
+            ) });
+            continue;
+          }
+          const max = ready ? Game.buildMax?.(s.id) ?? 0 : 0;
+          const status2 = inactive(s) ? "已停用 · 仅供预览" : max ? `可建 ${max}` : "暂不可建";
           rows2.push({ ready: max > 0, html: () => card(
             s.out,
             s.name || label(s.out),
             `${status2} · ${s.note || s.id}`,
             `<button type="button" class="gt3d-btn" data-preview="${esc(s.id)}">预览/选址</button>`,
-            materials((inactive ? void 0 : Game.structureInputs?.(s.id)) ?? s.input ?? {})
+            materials((inactive(s) ? void 0 : Game.structureInputs?.(s.id)) ?? s.input ?? {})
           ) });
         }
       }
@@ -12881,18 +13058,18 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       const off = mp?.getLocalOffset?.(h.dim);
       const dest = canMoveLiveNode(this.bridge, h.dim, "@new", h.x - (off?.gx ?? 0), h.y - (off?.gy ?? 0), h.type);
       const reason = !this.canDropAt(h.x, h.y, h.type) ? "占地冲突或不在可建区域" : dest.reason;
-      const inactive = row.retiredStructure || row.blocked;
-      const costs = inactive ? {} : Game.structureInputs?.(h.id, h.options) ?? row.input ?? {};
+      const inactive2 = row.retiredStructure || row.blocked;
+      const costs = inactive2 ? {} : Game.structureInputs?.(h.id, h.options) ?? row.input ?? {};
       const sandbox = Game.state.mode === "sandbox";
       const stock = Game.craftQuantityReader?.(h.dim);
       const lack = sandbox ? [] : shortages(costs, (k) => stock?.owned(k) ?? Game.count?.(k, h.dim) ?? 0);
-      const ready = !inactive && !!Game.buildMax?.(h.id, h.options);
+      const ready = !inactive2 && !!Game.buildMax?.(h.id, h.options);
       const state = placementState(!!reason, ready);
       if (moved || h.state !== state) {
         h.state = state;
         this.renderer.setHologram(h);
       }
-      const msg = inactive ? "旧版或禁用结构 · 仅供查看" : reason || (ready ? "可建造" : lack.length ? "材料不足" : "暂不可建，请检查库存空间");
+      const msg = inactive2 ? "旧版或禁用结构 · 仅供查看" : reason || (ready ? "可建造" : lack.length ? "材料不足" : "暂不可建，请检查库存空间");
       const missing = !ready && lack.length ? " · 缺 " + lack.map((s) => this.itemLabel(s.id) + " ×" + s.missing).join("、") : "";
       this.holoBar.dataset.state = state;
       text(this.holoBar.querySelector("output"), `(${h.x}, ${h.y}) ${msg}${missing}`);
