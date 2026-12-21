@@ -1,6 +1,7 @@
 import { collectorSurface, rimWidth, layerPitch, type Blueprint, type Cut, type Part } from '../core/multiblock';
 
 const colors: Record<string, string> = {
+  V: '#94bdcc', D: '#73899c', d: '#617687', u: '#df702b', H: '#b4e5f0', k: '#b38450', I: '#d0d4d8', A: '#b59862',
   s: '#f0b550', h: '#f27a43', m: '#8f8ba1', e: '#ffe273', P: '#59aeac', v: '#78d8eb',
   t: '#94cd9e', a: '#a2b3c0', b: '#bf6952', i: '#80ce90', o: '#e697b4', f: '#659cec',
   g: '#a98bef', r: '#caaf97', j: '#89dbe7', q: '#eea355', N: '#a865e7', G: '#63d8a3', l: '#a3ecfa',
@@ -34,12 +35,12 @@ function tile(ctx: CanvasRenderingContext2D, part: string, color: string, shade:
   if ('ljv'.includes(part)) {
     ctx.fillRect(.18, .2, .1, .36);
     ctx.fillRect(.33, .2, .12, .12);
-  } else if ('sqiogefrt'.includes(part)) {
+  } else if ('sqiogefrtHkduD'.includes(part)) {
     ctx.fillStyle = '#263342';
     ctx.fillRect(.15, .18, .7, .64);
     ctx.fillStyle = part === 's' ? '#8df7df' : color;
     ctx.fillRect(.27, .3, .46, part === 's' ? .22 : .4);
-  } else if ('hPmb'.includes(part)) {
+  } else if ('hPmbVA'.includes(part)) {
     ctx.fillStyle = '#00162788';
     for (let i = 0; i < 3; i++) ctx.fillRect(.12, .2 + .25 * i, .76, .1);
   } else {

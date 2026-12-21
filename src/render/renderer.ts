@@ -13,6 +13,7 @@ type RGB = [number, number, number];
 const PORT_TINT: Partial<Record<Part, RGB>> = {
   i: [.32,.91,.67], o: [1,.60,.26], e: [1,.88,.26],
   f: [.3,.72,1], g: [.63,.51,.97], r: [.67,.73,.78],
+  H: [.76,.90,.96], d: [.35,.43,.48], u: [1,.47,.16], k: [.85,.58,.32], q: [.82,.64,.23],
 };
 const EYE_DIR: [number, number, number] = [Math.sqrt(0.375), Math.sqrt(0.375), 0.5];
 // 标准等距主光来自左上：顶面最亮，左下正面 (+Y) 次亮，右下侧面 (+X) 偏暗
@@ -1636,7 +1637,7 @@ export class Renderer {
         mesh.quad([left,back,depth],[right,back,depth],[right,front,depth],[left,front,depth],white,water,1);
         continue;
       }
-      if (p.part === 'w' || p.part === 'j' || p.part === 'q') {
+      if (p.part === 'w' || p.part === 'j' || (p.part === 'q' && key.startsWith('rcTank_'))) {
         const mat = key.split('_')[1];
         const tile = `rc:${mat}:${p.part}`;
         const panel = atlas.uvOf(atlas.has(tile) ? tile : 'casing:solid_steel:side');
@@ -1669,6 +1670,17 @@ export class Renderer {
       if (p.part === 'b' && p.front) {
         for (const dz of [.25,.45,.65]) mesh.prism(x+.13,y+1,z+dz,x+.87,y+1.035,z+dz+.085,white,[.14,.16,.18]);
       }
+      if (p.part === 'A' || p.part === 'l') {
+        const frame: RGB = p.part === 'l' ? [.65,.85,.9] : def.tier >= 2 ? [.48,.53,.58] : [.73,.48,.24];
+        for (const dz of [0,.91]) {
+          for (const dv of [0,.91]) {
+            mesh.prism(x,y+dv,z+dz,x+1,y+dv+.09,z+dz+.09,white,frame);
+            mesh.prism(x+dv,y,z+dz,x+dv+.09,y+1,z+dz+.09,white,frame);
+          }
+        }
+        for (const u of [0,.91]) for (const v of [0,.91]) mesh.prism(x+u,y+v,z+.09,x+u+.09,y+v+.09,top-.09,white,frame);
+        continue;
+      }
       if (p.part === 'P') {
         // Exposed copper pipe bundle and two collars in section / layer views.
         for (const u of [.25,.65]) for (const v of [.25,.65]) {
@@ -1697,11 +1709,32 @@ export class Renderer {
       if (p.part === 's' && (boiler || key === 'coke_oven') && (facingX ? p.right : p.front)) {
         if (live && !def.residualHeat) this.effects.push({kind:'fire',x,y,z,side:facingX,level:0});
       }
-      const uv = p.part === 'h' ? coil : body;
+      const uv = p.part === 'h' ? coil : p.part === 'I' ? atlas.uvOf('casing:steel:side') : body;
       const tone = p.part === 'h' ? heat : tint;
       if (p.top) mesh.quad([x,y,top], [x+1,y,top], [x+1,y+1,top], [x,y+1,top], uv, tone, SHADE_TOP);
       if (p.front) mesh.quad([x,y+1,z], [x+1,y+1,z], [x+1,y+1,top], [x,y+1,top], uv, tone, SHADE_Y);
       if (p.right) mesh.quad([x+1,y+1,z], [x+1,y,z], [x+1,y,top], [x+1,y+1,top], uv, tone, SHADE_X);
+      if (p.part === 'V' && p.top) {
+        mesh.prism(x+.07,y+.07,top,x+.93,y+.93,top+.018,white,[.18,.25,.29]);
+        for (let j=0; j<5; j++) {
+          const v = y+.13+j*.16;
+          mesh.prism(x+.13,v,top+.018,x+.87,v+.078,top+.045,white,[.69,.84,.88]);
+        }
+      }
+      if (p.part === 'D') {
+        const upper = p.z > 2 || (p.z === 2 && view?.mode !== 'explode');
+        const panel = (a: number,b: number,c: number,d: number,color: RGB) => {
+          if (facingX) mesh.prism(x+1,y+a,z+b,x+1.02,y+c,z+d,white,color);
+          else mesh.prism(x+a,y+1,z+b,x+c,y+1.02,z+d,white,color);
+        };
+        panel(.05,0,.95,1,[.41,.49,.54]);
+        const inset: RGB = upper ? [.20,.39,.46] : [.68,.74,.78];
+        if (facingX) mesh.prism(x+1.02,y+.16,z+.13,x+1.04,y+.84,z+.84,white,inset);
+        else mesh.prism(x+.16,y+1.02,z+.13,x+.84,y+1.04,z+.84,white,inset);
+      }
+      if (p.part === 's' && key === 'shape:cleanroom' && p.top) {
+        mesh.quad([x,y,top+.01],[x+1,y,top+.01],[x+1,y+1,top+.01],[x,y+1,top+.01],ctrl,tint,1);
+      }
       if (p.part === 'm' && p.top) {
         mesh.prism(x+.1,y+.1,top,x+.9,y+.9,top+.07,white,[.17,.19,.22]);
         for (let i = 0; i < 4; i++) {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.18.3
+// @version      0.18.4
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -44,28 +44,62 @@
     return { id, type, x, y, rot, status: "idle", progress: 0 };
   }
   const patterns = {
-    steamGrinder: [["ccc", "ccc", "ccc"], ["csc", "c.c", "ccc"], ["ccc", "ccc", "ccc"]],
-    steamSquasher: [["ccc", "ccc", "ccc", "ccc"], ["csc", "c.c", "c.c", "ccc"], ["ccc", "ccc", "ccc", "ccc"]],
-    steamSeparator: [[".ccc.", "ccccc", "ccccc", "ccccc", ".ccc."], [".....", ".ccc.", ".ccc.", ".ccc.", "....."], ["..c..", ".ccc.", "ccccc", ".ccc.", "..c.."], [".csc.", "ccccc", "ccccc", "ccccc", ".ccc."], [".ccc.", "ccccc", "ccccc", "ccccc", ".ccc."]],
-    steamPurifier: [[".........", ".........", ".cccccc..", ".........", "........."], [".........", ".........", ".c....c..", ".........", "........."], [".....ccc.", "....c...c", ".c..c.c.c", "....c...c", ".....ccc."], ["....clllc", "ccc.l...l", "ccc.l.c.l", "ccc.l...l", "....clllc"], ["....clllc", "csc.l...l", "ccc.l.c.l", "ccc.l...l", "....clllc"], ["....ccccc", "ccc.ccccc", "ccc.ccccc", "ccc.ccccc", "....ccccc"]],
-    steamPresser: [[".....", ".....", "..c..", ".....", "....."], [".....", "..c..", "ccccc", "..c..", "....."], [".....", ".....", "c.c.c", ".....", "....."], [".....", ".....", "c.c.c", ".....", "....."], [".....", ".....", "c...c", ".....", "....."], [".....", ".csc.", "cc.cc", ".ccc.", "....."], [".ccc.", "ccccc", "ccccc", "ccccc", ".ccc."]],
-    steamFuser: [["ccc", "ccc", "ccc", "ccc"], ["csc", "lPl", "lPl", "ccc"], ["ccc", "ccc", "ccc", "ccc"]],
-    steamPump: [[".P.", ".P.", "PPP", ".P."], [".P.", "...", "P.P", ".P."], ["csc", "ccc", "ccc", "ccc"]],
-    steamBlender: [[".......", "...c...", "...c...", ".ccccc.", "...c...", "...c...", "......."], ["...c...", "...c...", ".......", "cc.c.cc", ".......", "...c...", "...c..."], ["...c...", ".......", ".......", "c..c..c", ".......", ".......", "...c..."], [".ccccc.", "c.....c", "c.....c", "c..c..c", "c.....c", "c.....c", ".ccccc."], [".ccscc.", "cc...cc", "c.c.c.c", "c..c..c", "c.c.c.c", "cc...cc", ".ccccc."], [".ccccc.", "ccccccc", "ccccccc", "ccccccc", "ccccccc", "ccccccc", ".ccccc."]],
-    vacuumFreezer: [["ccc", "ccc", "ccc"], ["csc", "c.c", "ccc"], ["ccc", "ccc", "ccc"]],
-    oilCracker: [["chchc", "chchc", "chchc"], ["chshc", "c...c", "chchc"], ["chchc", "chchc", "chchc"]],
-    distillationTower: [["cgc", "ccc", "ccc"], ...Array.from({ length: 10 }, () => ["cgc", "c.c", "ccc"]), ["fsi", "cec", "ocr"]],
-    smeltery: [["ccc", "c.c", "ccc"], ["csc", "c.c", "ccc"], [".c.", "ccc", ".c."]],
-    cleanroom: [["ccccc", "clllc", "clslc", "clllc", "ccccc"], ...Array.from({ length: 2 }, () => ["ccccc", "c...c", "c...c", "c...c", "ccccc"]), Array(5).fill("ccccc")],
+    steamGrinder: [["ccc", "ccc", "ccc"], ["iso", "c.H", "ccc"], ["ccc", "ccc", "ccc"]],
+    steamSquasher: [["ccc", "ccc", "ccc", "ccc"], ["iso", "c.H", "c.c", "ccc"], ["ccc", "ccc", "ccc", "ccc"]],
+    steamSeparator: [
+      [".ccc.", "ccccc", "ccccc", "ccccc", ".ccc."],
+      [".....", ".ckc.", ".kbk.", ".ckc.", "....."],
+      ["..c..", ".cPc.", "cPbPc", ".cPc.", "..c.."],
+      [".iso.", "cckcc", "ckbkc", "cckcc", ".ccc."],
+      [".cHc.", "ccccg", "ccccc", "ccccc", ".ccc."]
+    ],
+    steamPurifier: [
+      [".........", ".........", ".PPPPPP..", ".........", "........."],
+      [".........", ".........", ".P....P..", ".........", "........."],
+      [".....ccc.", "....c...c", ".P..c.P.c", "....c...c", ".....ccc."],
+      ["....clllc", "ccc.l...l", "ccc.l.P.l", "ccc.l...l", "....clllc"],
+      ["....clllc", "iso.l...l", "ccc.l.P.l", "ccc.l...l", "....clllc"],
+      ["....ccccc", "cHc.ckkkc", "ccf.ckckc", "ccc.ckkkc", "....ccccc"]
+    ],
+    steamPresser: [
+      [".....", ".....", "..P..", ".....", "....."],
+      [".....", "..c..", "ccPcc", "..c..", "....."],
+      ...Array.from({ length: 2 }, () => [".....", ".....", "c.I.c", ".....", "....."]),
+      [".....", ".....", "c...c", ".....", "....."],
+      [".....", ".iso.", "cc.cc", ".ccc.", "....."],
+      [".cHc.", "ccccc", "ccccc", "ccccc", ".ccc."]
+    ],
+    steamFuser: [["ccc", "ccc", "ccc", "ccc"], ["iso", "lPl", "lPl", "cHc"], ["ccc", "ccc", "ccc", "ccc"]],
+    steamPump: [[".A.", ".A.", "AAA", ".A."], [".A.", "...", "A.A", ".A."], ["Hsg", "ccc", "ccc", "ccc"]],
+    steamBlender: [
+      [".......", "...c...", "...c...", ".ccccc.", "...c...", "...c...", "......."],
+      ["...c...", "...c...", ".......", "cc.k.cc", ".......", "...c...", "...c..."],
+      ["...c...", ".......", ".......", "c..P..c", ".......", ".......", "...c..."],
+      [".ccccc.", "c.....c", "c.....c", "c..P..c", "c.....c", "c.....c", ".ccccc."],
+      [".cisoc.", "cI...Ic", "c.I.I.c", "c..k..c", "c.I.I.c", "cI...Ic", ".ccccc."],
+      [".fHcgc.", "ccccccc", "ccccccc", "ccccccc", "ccccccc", "ccccccc", ".ccccc."]
+    ],
+    vacuumFreezer: [["ccc", "ccc", "ccc"], ["iso", "c.e", "ccc"], ["ccc", "ccr", "ccc"]],
+    implosionCompressor: [["ccc", "cmc", "ccc"], ["iso", "c.e", "ccc"], ["ccc", "ccr", "ccc"]],
+    oilCracker: [["chfhc", "chchc", "chchc"], ["fhshg", "c...c", "chihc"], ["ehchr", "chchc", "chchc"]],
+    distillationTower: [["cgc", "ccc", "ccc"], ...Array.from({ length: 10 }, () => ["cgc", "c.c", "ccc"]), ["fsi", "cce", "ocr"]],
+    // GTIdle's open Tinkers preset: nine floor blocks, twelve walls, no corners.
+    smeltery: [[".dsu.", "c...c", "c...c", "c...c", ".ccc."], [".....", ".ccc.", ".ccc.", ".ccc.", "....."]],
+    cleanroom: [
+      ["ccccc", "cVVVc", "cVsVc", "cVVVc", "ccccc"],
+      ["ccDcc", "c...c", "c...c", "c...c", "ccccc"],
+      ["ceDrc", "c...c", "c...c", "c...c", "ccccc"],
+      Array(5).fill("ccccc")
+    ],
     collector: [["cc", "cc"], ["sc", "cc"]],
     autoFurnace: [["s"]]
   };
-  patterns.implosionCompressor = patterns.vacuumFreezer;
   patterns.steamOven = patterns.collector;
   for (const size of [3, 4, 5]) {
     const floor = () => Array.from({ length: size }, () => "c".repeat(size));
     const shape = Array.from({ length: 4 }, floor);
-    shape[2][0] = "s" + "c".repeat(size - 1);
+    shape[2][0] = "ksi" + "c".repeat(size - 3);
+    shape[2][1] = "c".repeat(size - 1) + "q";
     patterns[["forestry_farm_small", "forestry_farm_medium", "forestry_farm_large"][size - 3]] = shape;
   }
   const S = (name, tileKey, tier, category, w = 1, d = 1, h = 1, extra) => ({ name, tileKey, tier, category, w, d, h, ...extra });
@@ -199,7 +233,7 @@
       GTIDLE_SPECS[id] = S(
         old?.name ?? id,
         old?.tileKey ?? (type.startsWith("steam") ? "gt_steam_grinder" : "gt_cleanroom"),
-        old?.tier ?? (type.startsWith("steam") ? 1 : 3),
+        old?.tier ?? (id.startsWith("hpSteam") ? 2 : type.startsWith("steam") ? 1 : 3),
         "multiblock",
         rows2[0][0].length,
         rows2[0].length,
@@ -1059,6 +1093,14 @@
     t: "转子",
     a: "锅筒",
     b: "燃烧室",
+    k: "齿轮箱",
+    I: "金属块",
+    H: "蒸汽仓",
+    A: "框架",
+    V: "过滤器",
+    D: "门体",
+    d: "排液口",
+    u: "焦黑储罐",
     w: "罐壁",
     j: "仪表玻璃",
     q: "阀门",
@@ -1106,7 +1148,7 @@
       ["cgc", "cmc", "ccc"],
       ["hhh", "h.h", "hhh"],
       ["hhh", "h.h", "hhh"],
-      ["iso", "fce", "rgc"]
+      ["iso", "fce", "rec"]
     ], ["消声仓与排气口", "上层线圈 ×8", "下层线圈 ×8", "主控与总线"], "16 块线圈 · 仓位为示意，不改变接线")],
     ["brick_blast_furnace", blueprint([
       ["ccc", "c.c", "ccc"],
@@ -1123,7 +1165,7 @@
       ["cgc", "chc", "ccc"],
       ["csc", "vPv", "crc"],
       ["ioc", "fec", "ccc"]
-    ], ["加热线圈与输出", "中央管道与观察窗", "能源与物料总线"], "观察窗显示代表流体槽液位 · 仓位示意")],
+    ], ["加热线圈与输出", "中央管道与观察窗", "能源与物料总线"], "中央 PTFE 管道与相邻线圈；观察窗为 2 块机壳上的液位示意，不另耗玻璃")],
     ["power_turbine", blueprint([
       ["ccc", "cmc", "ccc"],
       ["ctc", "ctv", "ctc"],
@@ -1146,6 +1188,14 @@
     const captions = rows2.map((floor, i) => floor.some((row) => row.includes("s")) ? "主控层" : i === 0 ? "顶层" : i === rows2.length - 1 ? "底座" : "中间层");
     const plan = blueprint(rows2, captions, approximate ? "结构示意 · 非逐块施工图" : "按结构层形展示 · 仓位示意");
     plan.schematic = approximate;
+    if (type === "cleanroom") {
+      plan.layers = ["地板", "门下半与能源、维护仓", "门上半", "顶置主控和 8 块过滤器"];
+      plan.note = "内部 3×3×2 · 一扇门占两格，实际仅消耗一扇；仓位示意";
+    }
+    if (type === "smeltery") {
+      plan.layers = ["3×3 焦黑内底", "敞口炉墙、主控、排液口和储罐"];
+      plan.note = "外轮廓 5×5，内底 3×3；四角留空，浇铸台和浇注口另计";
+    }
     if (type === "collector") {
       plan.openBasin = true;
       plan.layers = ["集水器底座", "敞口槽沿"];
@@ -1798,6 +1848,14 @@
     });
   }
   const colors = {
+    V: "#94bdcc",
+    D: "#73899c",
+    d: "#617687",
+    u: "#df702b",
+    H: "#b4e5f0",
+    k: "#b38450",
+    I: "#d0d4d8",
+    A: "#b59862",
     s: "#f0b550",
     h: "#f27a43",
     m: "#8f8ba1",
@@ -1844,12 +1902,12 @@
     if ("ljv".includes(part)) {
       ctx.fillRect(0.18, 0.2, 0.1, 0.36);
       ctx.fillRect(0.33, 0.2, 0.12, 0.12);
-    } else if ("sqiogefrt".includes(part)) {
+    } else if ("sqiogefrtHkduD".includes(part)) {
       ctx.fillStyle = "#263342";
       ctx.fillRect(0.15, 0.18, 0.7, 0.64);
       ctx.fillStyle = part === "s" ? "#8df7df" : color;
       ctx.fillRect(0.27, 0.3, 0.46, part === "s" ? 0.22 : 0.4);
-    } else if ("hPmb".includes(part)) {
+    } else if ("hPmbVA".includes(part)) {
       ctx.fillStyle = "#00162788";
       for (let i = 0; i < 3; i++) ctx.fillRect(0.12, 0.2 + 0.25 * i, 0.76, 0.1);
     } else {
@@ -2530,7 +2588,12 @@ html[data-ui-theme=endfield] .gt3d-guide {
     e: [1, 0.88, 0.26],
     f: [0.3, 0.72, 1],
     g: [0.63, 0.51, 0.97],
-    r: [0.67, 0.73, 0.78]
+    r: [0.67, 0.73, 0.78],
+    H: [0.76, 0.9, 0.96],
+    d: [0.35, 0.43, 0.48],
+    u: [1, 0.47, 0.16],
+    k: [0.85, 0.58, 0.32],
+    q: [0.82, 0.64, 0.23]
   };
   const EYE_DIR = [Math.sqrt(0.375), Math.sqrt(0.375), 0.5];
   const SHADE_TOP = 1, SHADE_Y = 0.82, SHADE_X = 0.62;
@@ -4037,7 +4100,7 @@ void main() {
           mesh.quad([left, back, depth], [right, back, depth], [right, front, depth], [left, front, depth], white, water, 1);
           continue;
         }
-        if (p.part === "w" || p.part === "j" || p.part === "q") {
+        if (p.part === "w" || p.part === "j" || p.part === "q" && key.startsWith("rcTank_")) {
           const mat = key.split("_")[1];
           const tile2 = `rc:${mat}:${p.part}`;
           const panel = atlas.uvOf(atlas.has(tile2) ? tile2 : "casing:solid_steel:side");
@@ -4069,6 +4132,17 @@ void main() {
         if (p.part === "b" && p.front) {
           for (const dz of [0.25, 0.45, 0.65]) mesh.prism(x + 0.13, y + 1, z + dz, x + 0.87, y + 1.035, z + dz + 0.085, white, [0.14, 0.16, 0.18]);
         }
+        if (p.part === "A" || p.part === "l") {
+          const frame2 = p.part === "l" ? [0.65, 0.85, 0.9] : def.tier >= 2 ? [0.48, 0.53, 0.58] : [0.73, 0.48, 0.24];
+          for (const dz of [0, 0.91]) {
+            for (const dv of [0, 0.91]) {
+              mesh.prism(x, y + dv, z + dz, x + 1, y + dv + 0.09, z + dz + 0.09, white, frame2);
+              mesh.prism(x + dv, y, z + dz, x + dv + 0.09, y + 1, z + dz + 0.09, white, frame2);
+            }
+          }
+          for (const u of [0, 0.91]) for (const v of [0, 0.91]) mesh.prism(x + u, y + v, z + 0.09, x + u + 0.09, y + v + 0.09, top - 0.09, white, frame2);
+          continue;
+        }
         if (p.part === "P") {
           for (const u of [0.25, 0.65]) for (const v of [0.25, 0.65]) {
             mesh.prism(x + u - 0.09, y + v - 0.09, z, x + u + 0.09, y + v + 0.09, top, white, [0.91, 0.53, 0.26]);
@@ -4095,11 +4169,32 @@ void main() {
         if (p.part === "s" && (boiler || key === "coke_oven") && (facingX ? p.right : p.front)) {
           if (live && !def.residualHeat) this.effects.push({ kind: "fire", x, y, z, side: facingX, level: 0 });
         }
-        const uv = p.part === "h" ? coil : body;
+        const uv = p.part === "h" ? coil : p.part === "I" ? atlas.uvOf("casing:steel:side") : body;
         const tone = p.part === "h" ? heat : tint;
         if (p.top) mesh.quad([x, y, top], [x + 1, y, top], [x + 1, y + 1, top], [x, y + 1, top], uv, tone, SHADE_TOP);
         if (p.front) mesh.quad([x, y + 1, z], [x + 1, y + 1, z], [x + 1, y + 1, top], [x, y + 1, top], uv, tone, SHADE_Y);
         if (p.right) mesh.quad([x + 1, y + 1, z], [x + 1, y, z], [x + 1, y, top], [x + 1, y + 1, top], uv, tone, SHADE_X);
+        if (p.part === "V" && p.top) {
+          mesh.prism(x + 0.07, y + 0.07, top, x + 0.93, y + 0.93, top + 0.018, white, [0.18, 0.25, 0.29]);
+          for (let j = 0; j < 5; j++) {
+            const v = y + 0.13 + j * 0.16;
+            mesh.prism(x + 0.13, v, top + 0.018, x + 0.87, v + 0.078, top + 0.045, white, [0.69, 0.84, 0.88]);
+          }
+        }
+        if (p.part === "D") {
+          const upper = p.z > 2 || p.z === 2 && view?.mode !== "explode";
+          const panel = (a, b, c, d, color) => {
+            if (facingX) mesh.prism(x + 1, y + a, z + b, x + 1.02, y + c, z + d, white, color);
+            else mesh.prism(x + a, y + 1, z + b, x + c, y + 1.02, z + d, white, color);
+          };
+          panel(0.05, 0, 0.95, 1, [0.41, 0.49, 0.54]);
+          const inset = upper ? [0.2, 0.39, 0.46] : [0.68, 0.74, 0.78];
+          if (facingX) mesh.prism(x + 1.02, y + 0.16, z + 0.13, x + 1.04, y + 0.84, z + 0.84, white, inset);
+          else mesh.prism(x + 0.16, y + 1.02, z + 0.13, x + 0.84, y + 1.04, z + 0.84, white, inset);
+        }
+        if (p.part === "s" && key === "shape:cleanroom" && p.top) {
+          mesh.quad([x, y, top + 0.01], [x + 1, y, top + 0.01], [x + 1, y + 1, top + 0.01], [x, y + 1, top + 0.01], ctrl, tint, 1);
+        }
         if (p.part === "m" && p.top) {
           mesh.prism(x + 0.1, y + 0.1, top, x + 0.9, y + 0.9, top + 0.07, white, [0.17, 0.19, 0.22]);
           for (let i = 0; i < 4; i++) {
@@ -5120,8 +5215,16 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.18.3";
+  const PLUGIN_VERSION = "0.18.4";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.18.4",
+      date: "2026-12-21",
+      highlights: [
+        "校正匠魂冶炼炉的敞口和内底、洁净室顶置过滤器及双格门，补齐工业高炉双能源仓。",
+        "校正蒸汽设备、真空冷冻机、内爆压缩机、石油裂化装置、蒸馏塔和农场的部件示意。"
+      ]
+    },
     {
       version: "0.18.3",
       date: "2026-12-21",

@@ -5,9 +5,15 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.18.3';
+export const PLUGIN_VERSION = '0.18.4';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.18.4',
+    date: '2026-12-21',
+    highlights: ['校正匠魂冶炼炉的敞口和内底、洁净室顶置过滤器及双格门，补齐工业高炉双能源仓。',
+      '校正蒸汽设备、真空冷冻机、内爆压缩机、石油裂化装置、蒸馏塔和农场的部件示意。'],
+  },
   {
     version: '0.18.3',
     date: '2026-12-21',

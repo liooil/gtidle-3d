@@ -4,6 +4,7 @@ import { patterns } from './structures';
 /** StructureLib order: top to bottom, front row first. Local +Y faces the player. */
 export const parts = { c: '机壳', s: '主控', h: '加热线圈', m: '消声仓', e: '能源仓',
   P: '管束', v: '观察窗', t: '转子', a: '锅筒', b: '燃烧室',
+  k: '齿轮箱', I: '金属块', H: '蒸汽仓', A: '框架', V: '过滤器', D: '门体', d: '排液口', u: '焦黑储罐',
   w: '罐壁', j: '仪表玻璃', q: '阀门', F: '门框', N: '下界传送面', G: '花园传送面', l: '玻璃',
   i: '输入总线', o: '输出总线', f: '流体输入', g: '流体输出', r: '维护仓' } as const;
 export type Part = keyof typeof parts;
@@ -49,7 +50,7 @@ export function blueprint(rows: string[][], captions: string[], note: string): B
 // are one illustrative assignment, not game state. Air and lava slots stay open.
 const registry = new Map<string, Blueprint>([
   ['gt_ebf', blueprint([
-    ['cgc', 'cmc', 'ccc'], ['hhh', 'h.h', 'hhh'], ['hhh', 'h.h', 'hhh'], ['iso', 'fce', 'rgc'],
+    ['cgc', 'cmc', 'ccc'], ['hhh', 'h.h', 'hhh'], ['hhh', 'h.h', 'hhh'], ['iso', 'fce', 'rec'],
   ], ['消声仓与排气口', '上层线圈 ×8', '下层线圈 ×8', '主控与总线'], '16 块线圈 · 仓位为示意，不改变接线')],
   ['brick_blast_furnace', blueprint([
     ['ccc', 'c.c', 'ccc'], ['ccc', 'c.c', 'ccc'], ['csc', 'c.c', 'ccc'], ['ccc', 'ccc', 'ccc'],
@@ -59,7 +60,7 @@ const registry = new Map<string, Blueprint>([
   ], ['炉顶', '炉门与炭化室', '炉底'], '空心炭化室 · 结构示意')],
   ['power_reactor', blueprint([
     ['cgc', 'chc', 'ccc'], ['csc', 'vPv', 'crc'], ['ioc', 'fec', 'ccc'],
-  ], ['加热线圈与输出', '中央管道与观察窗', '能源与物料总线'], '观察窗显示代表流体槽液位 · 仓位示意')],
+  ], ['加热线圈与输出', '中央管道与观察窗', '能源与物料总线'], '中央 PTFE 管道与相邻线圈；观察窗为 2 块机壳上的液位示意，不另耗玻璃')],
   ['power_turbine', blueprint([
     ['ccc', 'cmc', 'ccc'], ['ctc', 'ctv', 'ctc'], ['fsg', 'cec', 'crc'],
   ], ['排汽口', '转子与轴承', '主控与蒸汽仓'], '大型蒸汽涡轮 · 示意结构')],
@@ -83,6 +84,14 @@ for (const [type, rows] of Object.entries(patterns)) {
   const captions = rows.map((floor, i) => floor.some(row => row.includes('s')) ? '主控层' : i === 0 ? '顶层' : i === rows.length - 1 ? '底座' : '中间层');
   const plan = blueprint(rows, captions, approximate ? '结构示意 · 非逐块施工图' : '按结构层形展示 · 仓位示意');
   plan.schematic = approximate;
+  if (type === 'cleanroom') {
+    plan.layers = ['地板', '门下半与能源、维护仓', '门上半', '顶置主控和 8 块过滤器'];
+    plan.note = '内部 3×3×2 · 一扇门占两格，实际仅消耗一扇；仓位示意';
+  }
+  if (type === 'smeltery') {
+    plan.layers = ['3×3 焦黑内底', '敞口炉墙、主控、排液口和储罐'];
+    plan.note = '外轮廓 5×5，内底 3×3；四角留空，浇铸台和浇注口另计';
+  }
   if (type === 'collector') {
     plan.openBasin = true;
     plan.layers = ['集水器底座', '敞口槽沿'];

@@ -163,7 +163,7 @@ for (const [type, rows] of Object.entries(patterns)) {
   for (const id of types) {
     const old = GTIDLE_SPECS[id];
     GTIDLE_SPECS[id] = S(old?.name ?? id, old?.tileKey ?? (type.startsWith('steam') ? 'gt_steam_grinder' : 'gt_cleanroom'),
-      old?.tier ?? (type.startsWith('steam') ? 1 : 3), 'multiblock', rows[0][0].length, rows[0].length, rows.length,
+      old?.tier ?? (id.startsWith('hpSteam') ? 2 : type.startsWith('steam') ? 1 : 3), 'multiblock', rows[0][0].length, rows[0].length, rows.length,
       {multiblock:true, modelKey:`shape:${type}`});
   }
 }
