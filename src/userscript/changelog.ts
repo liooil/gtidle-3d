@@ -5,9 +5,15 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.18.5';
+export const PLUGIN_VERSION = '0.19.0';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.19.0',
+    date: '2026-12-22',
+    highlights: ['新增机器全家福图鉴：已拥有的机器显示彩色模型，未拥有的显示黑色剪影。',
+      '可按名称、ID、类型和拥有状态筛选。点击多方块看结构，点击单方块或配套设备查配方。'],
+  },
   {
     version: '0.18.5',
     date: '2026-12-22',

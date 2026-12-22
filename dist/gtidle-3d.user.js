@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.18.5
+// @version      0.19.0
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -2140,6 +2140,363 @@ html[data-ui-theme=endfield] .gt3d-guide {
   .gt3d-guide .sg-view button { min-height:38px; min-width:40px; }
 }
 `;
+  const inactive = (s) => !!(s.blocked || s.retiredStructure || s.disabled);
+  const furnaces = /* @__PURE__ */ new Map([
+    ["electricBlastFurnace", ["LV", "白铜"]],
+    ["mvBlastFurnace", ["MV", "白铜"]],
+    ["mvKanthalBlastFurnace", ["MV", "坎塔尔"]],
+    ["hvBlastFurnace", ["HV", "镍铬"]],
+    ["hvKanthalBlastFurnace", ["HV", "坎塔尔"]]
+  ]);
+  function familyOf(s) {
+    const type = s.out ?? "";
+    const boiler = /^rcBoiler(LP|HP)(Solid|Liquid)([0-9]+)$/.exec(type);
+    if (boiler) return {
+      key: "boiler",
+      title: "RC 锅炉",
+      axes: ["压力", "燃料", "锅筒数量"],
+      choices: [boiler[1] === "HP" ? "高压" : "低压", boiler[2] === "Liquid" ? "液体" : "固体", `${boiler[3]} 块`]
+    };
+    const furnace = furnaces.get(type);
+    if (furnace) return { key: "industrialBlast", title: "工业高炉", axes: ["能源仓", "线圈"], choices: furnace };
+    const farm = /^forestry_farm_(small|medium|large)$/.exec(type);
+    if (farm) return {
+      key: "farm",
+      title: "多方块农场",
+      axes: ["规模"],
+      choices: [farm[1] === "small" ? "小型" : farm[1] === "medium" ? "中型" : "大型"]
+    };
+  }
+  function variantText(row) {
+    const f = familyOf(row);
+    return [row.id, row.out, row.name, f?.title, ...f?.choices ?? [], inactive(row) ? "停用 退役" : ""].join(" ");
+  }
+  function groupStructures(rows2, matches) {
+    const groups2 = /* @__PURE__ */ new Map();
+    for (const row of rows2) {
+      const family = familyOf(row);
+      const key = family?.key ?? `single:${row.id}`;
+      let group = groups2.get(key);
+      if (!group) groups2.set(key, group = { family, rows: [], hits: [] });
+      group.rows.push(row);
+      if (matches(row)) group.hits.push(row);
+    }
+    return [...groups2.values()].filter((g) => g.hits.length);
+  }
+  function selectVariant(rows2, preferred) {
+    let remaining = rows2;
+    const axes = familyOf(rows2[0]).axes.map((label, i) => {
+      const values = [...new Set(remaining.map((row) => familyOf(row).choices[i]))];
+      const value = values.includes(preferred[i]) ? preferred[i] : values[0];
+      remaining = remaining.filter((row) => familyOf(row).choices[i] === value);
+      return { label, values, value };
+    });
+    return { axes, row: remaining[0] };
+  }
+  function mountOptions(host, rows2, initial, changed) {
+    const fields = familyOf(initial).axes.map((name) => {
+      const label = document.createElement("label");
+      const field = document.createElement("select");
+      label.append(name, field);
+      host.append(label);
+      return field;
+    });
+    const sync = (choices) => {
+      const { axes, row } = selectVariant(rows2, choices);
+      axes.forEach(({ values, value }, i) => {
+        fields[i].replaceChildren(...values.map((v) => new Option(v, v)));
+        fields[i].value = value;
+      });
+      return row;
+    };
+    sync(familyOf(initial).choices);
+    for (const field of fields) field.onchange = () => changed(sync(fields.map((f) => f.value)));
+  }
+  const excluded = /* @__PURE__ */ new Set([
+    "bucket",
+    "clayBucket",
+    "cellUniversalFluid",
+    "smallBackpack",
+    "mediumBackpack",
+    "seedBag",
+    "rocket",
+    "endPortal"
+  ]);
+  const portals$1 = /* @__PURE__ */ new Set(["portal", "gardenPortal"]);
+  const passive = /* @__PURE__ */ new Set(["itemJunction", "junction", "fluidJunction", "pipeWater", "pipeSteam"]);
+  function equipment(id, item) {
+    return !excluded.has(id) && (item?.device || item?.container || item?.connector);
+  }
+  function singleBlock(game, id, item) {
+    if (game && "isSingleBlockMachine" in game && typeof game.isSingleBlockMachine === "function") {
+      return game.isSingleBlockMachine({ type: id });
+    }
+    return item.device && !item.container && !item.connector && !passive.has(id);
+  }
+  function machineRoster(bridge) {
+    const structures = /* @__PURE__ */ new Map();
+    for (const row of bridge.STRUCTURES ?? []) if (row.out) structures.set(row.out, row);
+    const groups2 = { 多方块: [], 单方块: [], 配套: [] };
+    for (const [id, item] of Object.entries(bridge.ITEMS ?? {})) {
+      const row = structures.get(id);
+      if (!row && !equipment(id, item)) continue;
+      const group = row || portals$1.has(id) || item.multiblock || item.cleanroom ? "多方块" : singleBlock(bridge.Game, id, item) ? "单方块" : "配套";
+      const name = item.name || row?.name || id;
+      const search = [
+        id,
+        name,
+        group,
+        item.searchAliases,
+        item.group,
+        item.machineType,
+        item.voltage,
+        item.tier,
+        item.container && "容器",
+        item.connector && "连接器",
+        row && variantText(row)
+      ].filter(Boolean).join(" ");
+      groups2[group].push({ id, name, group, search });
+    }
+    return [...groups2.多方块, ...groups2.单方块, ...groups2.配套];
+  }
+  function ownedMachineIds(bridge) {
+    const owned = /* @__PURE__ */ new Set();
+    const state = bridge.Game?.state;
+    if (!state) return owned;
+    const structures = new Set(bridge.STRUCTURES?.map((row) => row.out));
+    const add = (id) => {
+      if (id && (equipment(id, bridge.ITEMS?.[id]) || structures.has(id))) owned.add(id);
+    };
+    const collect = (inventory) => {
+      if (!inventory || typeof inventory !== "object") return;
+      for (const [id, n] of Object.entries(inventory)) {
+        if (Number.isSafeInteger(n) && n > 0) add(id);
+      }
+    };
+    collect(state.inventory);
+    for (const device of state.devices ?? []) add(device.type);
+    for (const container of state.containers ?? []) {
+      add(container.type);
+      collect(container.inventory);
+    }
+    return owned;
+  }
+  const albumStyle = `
+.gt3d-guide .ma-album { display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0; }
+.gt3d-guide .ma-bar,.gt3d-guide .ma-count { display:flex;align-items:center;gap:10px;flex-wrap:wrap; }
+.gt3d-guide .ma-bar { padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line); }
+.gt3d-guide .ma-count { flex:1;white-space:nowrap; }
+.gt3d-guide .ma-count b { font-weight:600;color:var(--accent); }
+.gt3d-guide .ma-count progress { width:100px;height:8px;accent-color:var(--accent); }
+.gt3d-guide .ma-hint { color:var(--muted);font-size:12px; }
+.gt3d-guide .ma-grid { display:grid;grid-template-columns:repeat(auto-fill,minmax(116px,1fr));align-content:start;
+  gap:9px;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:10px 14px 24px;
+  background:linear-gradient(#143851,transparent 230px),#101e2e;color:#f5f9ff; }
+.gt3d-guide .ma-grid h3 { grid-column:1/-1;margin:3px 0 0;font-weight:600;font-size:14px;line-height:1.8;color:#a4e3ed;letter-spacing:1px; }
+.gt3d-guide .ma-grid button { position:relative;display:grid;grid-template-rows:100px 34px 15px;align-items:center;
+  box-sizing:border-box;height:170px;min-height:170px;max-height:none;grid-template-columns:minmax(0,1fr);
+  gap:3px;min-width:0;padding:5px 6px 7px;cursor:pointer;color:#eef6ff;border:1px solid #435b71;
+  background:linear-gradient(180deg,#426075 0,#587485 50%,#253b50 58%,#1b2c40 59%); }
+.gt3d-guide .ma-grid button[data-owned=true] { border-color:#62c8b7;background:linear-gradient(180deg,#326277,#45868a 50%,#235060 58%,#162f3c 59%); }
+.gt3d-guide .ma-grid button[data-owned=true]::after { content:'✓';position:absolute;top:3px;right:6px;color:#9bffe3;font-weight:800; }
+.gt3d-guide .ma-grid button:is(:hover,:focus-visible) { outline:2px solid #ffd287;outline-offset:0; }
+.gt3d-guide .ma-grid canvas { grid-row:1;display:block;margin:auto;width:100%;height:96px;object-fit:contain;image-rendering:pixelated; }
+.gt3d-guide .ma-grid [data-owned=false] canvas { filter:brightness(0); }
+.gt3d-guide .ma-grid button span { grid-row:2;white-space:normal;line-height:1.3;font-size:12px;overflow:hidden;overflow-wrap:anywhere; }
+.gt3d-guide .ma-grid small { grid-row:3;font:10px/1.3 Consolas,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#b0c6da; }
+.gt3d-guide .sg-head input { min-width:0; }
+.gt3d-guide .sg-head { justify-content:flex-start; }
+.gt3d-guide .sg-head input { margin-left:auto; }
+@media(max-width:800px) {
+  .gt3d-guide .ma-count {flex-basis:100%} .gt3d-guide .ma-count progress {flex:1;min-width:40px}
+  .gt3d-guide .ma-bar {padding:6px 9px;gap:6px} .gt3d-guide .ma-hint {flex:1;min-width:90px}
+  .gt3d-guide .ma-grid {grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;padding:6px 8px}
+  .gt3d-guide .sg-head {flex-wrap:wrap} .gt3d-guide .sg-head input {order:4;flex-basis:100%;max-width:none}
+  .gt3d-guide .sg-head [data-close] {margin-left:auto}
+}
+`;
+  const normalize$2 = (s) => s.toLowerCase().replaceAll("×", "x");
+  const groups = ["多方块", "单方块", "配套"];
+  class MachineAlbum {
+    constructor(bridge, hooks, showStructure) {
+      this.bridge = bridge;
+      this.hooks = hooks;
+      this.root.className = "ma-album";
+      this.root.hidden = true;
+      this.root.innerHTML = `<style>${albumStyle}</style>
+      <div class="ma-bar">
+        <div class="ma-count"><strong>工厂全家福</strong><b></b><progress aria-label="持有进度"></progress></div>
+        <span class="ma-hint">黑色为未拥有 · 统计各维度已放置及库存</span>
+        <select aria-label="设备类型"><option value="">全部类型</option>${groups.map((g) => `<option>${g}</option>`).join("")}</select>
+        <select aria-label="拥有状态"><option value="">全部状态</option><option value="owned">已拥有</option><option value="missing">未拥有</option></select>
+      </div>
+      <div class="ma-grid"></div>`;
+      this.grid = this.root.querySelector(".ma-grid");
+      [this.category, this.filter] = this.root.querySelectorAll("select");
+      this.category.onchange = this.filter.onchange = () => this.layout();
+      this.observer = new IntersectionObserver((entries) => {
+        for (const e of entries) {
+          const tile2 = e.target;
+          if (e.isIntersecting && !this.root.hidden && tile2.isConnected) this.queued.add(tile2);
+          else this.queued.delete(tile2);
+        }
+        this.schedule();
+      }, { root: this.grid, rootMargin: "100px" });
+      this.grid.onclick = (e) => {
+        const tile2 = e.target.closest("[data-machine]");
+        if (!tile2) return;
+        const id = tile2.dataset.machine;
+        if (tile2.dataset.group === "多方块") showStructure(id);
+        else this.hooks.recipe(id);
+      };
+    }
+    root = document.createElement("section");
+    grid;
+    filter;
+    category;
+    observer;
+    queued = /* @__PURE__ */ new Set();
+    tiles = /* @__PURE__ */ new Map();
+    rows = [];
+    owned = /* @__PURE__ */ new Set();
+    frame = 0;
+    timer;
+    query = "";
+    show() {
+      this.root.hidden = false;
+      if (!this.rows.length) this.rows = machineRoster(this.bridge);
+      this.refresh(true);
+      this.timer ??= window.setInterval(() => this.refresh(false), 800);
+    }
+    hide() {
+      this.root.hidden = true;
+      clearInterval(this.timer);
+      this.timer = void 0;
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+      this.observer.disconnect();
+      this.queued.clear();
+    }
+    search(text2) {
+      this.query = text2;
+      this.layout();
+    }
+    refresh(force) {
+      const next = ownedMachineIds(this.bridge);
+      if (!force && this.rows.every((r) => this.owned.has(r.id) === next.has(r.id))) return;
+      this.owned = next;
+      const n = this.rows.filter((r) => next.has(r.id)).length;
+      this.root.querySelector("b").textContent = `已拥有 ${n} / ${this.rows.length}`;
+      const meter = this.root.querySelector("progress");
+      meter.max = this.rows.length || 1;
+      meter.value = n;
+      if (force || this.filter.value) this.layout(false);
+      else for (const row of this.rows) {
+        const tile2 = this.tiles.get(row.id);
+        if (tile2) this.mark(tile2, row);
+      }
+    }
+    mark(tile2, row) {
+      const have = this.owned.has(row.id);
+      if (have && tile2.dataset.owned === "false" && !GTIDLE_SPECS[row.id] && !this.prepared.has(row.id)) {
+        tile2.querySelector("canvas")?.remove();
+        this.observer.observe(tile2);
+      }
+      tile2.dataset.owned = String(have);
+      const state = have ? "已拥有" : "未拥有";
+      const action = row.group === "多方块" ? "查看结构" : "查看配方";
+      tile2.title = `${row.name} · ${state} · ${action}
+${row.id}`;
+      tile2.setAttribute("aria-label", `${row.name}，${state}，${action}`);
+    }
+    layout(reset = true) {
+      const scroll = reset ? 0 : this.grid.scrollTop;
+      const terms = normalize$2(this.query.trim()).split(/\s+/);
+      this.observer.disconnect();
+      this.queued.clear();
+      const frag = document.createDocumentFragment();
+      for (const group of groups) {
+        if (this.category.value && this.category.value !== group) continue;
+        const matches = this.rows.filter((row) => row.group === group && (!this.filter.value || this.owned.has(row.id) === (this.filter.value === "owned")) && terms.every((t) => normalize$2(row.search).includes(t)));
+        if (!matches.length) continue;
+        const head = document.createElement("h3");
+        head.textContent = `${group}  ·  ${matches.length}`;
+        frag.append(head);
+        for (const row of matches) {
+          let tile2 = this.tiles.get(row.id);
+          if (!tile2) {
+            tile2 = document.createElement("button");
+            tile2.type = "button";
+            tile2.dataset.machine = row.id;
+            tile2.dataset.group = group;
+            const label = document.createElement("span");
+            label.textContent = row.name;
+            const id = document.createElement("small");
+            id.textContent = row.id;
+            tile2.append(label, id);
+            this.tiles.set(row.id, tile2);
+          }
+          this.mark(tile2, row);
+          frag.append(tile2);
+          if (!tile2.querySelector("canvas")) this.observer.observe(tile2);
+        }
+      }
+      this.grid.replaceChildren(frag);
+      if (!this.grid.childElementCount) this.grid.textContent = "没有符合条件的设备";
+      this.grid.scrollTop = scroll;
+    }
+    prepared = /* @__PURE__ */ new Set();
+    preparing = false;
+    async prepare(atlas, renderer, ids) {
+      this.preparing = true;
+      try {
+        if (await atlas.ensureUnknownTypes(ids)) renderer.syncTexture();
+      } catch (error) {
+        console.warn("[GTIdle 3D] 图鉴贴图不可用，使用默认机壳", error);
+      } finally {
+        for (const id of ids) this.prepared.add(id);
+        this.preparing = false;
+        this.schedule();
+      }
+    }
+    // Only draw visible models; never rebuild the factory scene for a thumbnail.
+    schedule() {
+      if (this.frame || !this.queued.size || this.root.hidden) return;
+      this.frame = requestAnimationFrame(() => {
+        this.frame = 0;
+        const graphics = this.hooks.graphics();
+        if (!graphics) return this.schedule();
+        const { renderer, atlas } = graphics;
+        const pending = [...this.queued].map((tile2) => tile2.dataset.machine).filter((id) => this.owned.has(id) && !GTIDLE_SPECS[id] && !this.prepared.has(id));
+        if (pending.length && !this.preparing) void this.prepare(atlas, renderer, pending);
+        const start = performance.now();
+        for (const tile2 of this.queued) {
+          if (pending.includes(tile2.dataset.machine)) continue;
+          this.queued.delete(tile2);
+          if (!tile2.isConnected || tile2.querySelector("canvas")) continue;
+          const id = tile2.dataset.machine;
+          const sp = specForGtIdle(id);
+          const key = sp.modelKey ?? atlas.tileKeyFor(id, sp.tileKey);
+          const tank = key.startsWith("rcTank_");
+          const def = {
+            ...sp,
+            tileKey: key,
+            textureKey: sp.tileKey,
+            gauges: tank ? (sp.w - 2) * (sp.h - 2) : sp.gauges,
+            liquid: tank || id === "collector" || key === "power_reactor" ? { level: 0.65, color: [0.16, 0.56, 0.91] } : void 0
+          };
+          const canvas = document.createElement("canvas");
+          canvas.width = 224;
+          canvas.height = 184;
+          renderer.drawPortrait(canvas, def);
+          tile2.prepend(canvas);
+          this.observer.unobserve(tile2);
+          if (performance.now() - start > 5) break;
+        }
+        if (!this.preparing) this.schedule();
+      });
+    }
+  }
   const portals = ["portal", "gardenPortal"];
   const modes = { full: "完整", section: "剖视", layer: "分层", explode: "展开" };
   const typeOf = (s) => s.out || s.id;
@@ -2148,15 +2505,17 @@ html[data-ui-theme=endfield] .gt3d-guide {
   const esc$3 = (text2) => text2.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   const normalize$1 = (text2) => text2.toLowerCase().replaceAll("×", "x");
   class StructureGuide {
-    constructor(bridge, host, onPreview) {
+    constructor(bridge, host, onPreview, hooks) {
       this.bridge = bridge;
       this.onPreview = onPreview;
       const root = this.root;
       root.className = "gt3d-guide";
       root.hidden = true;
       root.innerHTML = `<style>${guideStyle}</style>
-      <div class="sg-box" role="dialog" aria-modal="true" aria-label="结构图鉴">
-        <div class="sg-head"><strong>结构图鉴</strong>
+      <div class="sg-box" role="dialog" aria-modal="true" aria-label="机器图鉴">
+        <div class="sg-head">
+          <button type="button" data-page="album">全家福</button>
+          <button type="button" data-page="structure">结构图鉴</button>
           <input type="search" placeholder="搜索结构、材料或 ID" aria-label="搜索结构、材料或 ID">
           <button type="button" data-close>关闭</button></div>
         <div class="sg-body"><div class="sg-list"></div>
@@ -2185,7 +2544,15 @@ html[data-ui-theme=endfield] .gt3d-guide {
       this.content = root.querySelector(".sg-content");
       this.layers = root.querySelector("select");
       this.canvas = new GuideCanvas(root.querySelector("canvas"));
-      this.search.oninput = () => this.filter();
+      this.album = new MachineAlbum(bridge, hooks, (id) => {
+        this.page(false, id);
+        this.list.querySelector("[aria-pressed=true]")?.focus();
+      });
+      root.querySelector(".sg-box").append(this.album.root);
+      this.search.oninput = () => {
+        if (this.album.root.hidden) this.filter();
+        else this.album.search(this.albumQuery = this.search.value);
+      };
       this.layers.onchange = () => this.view("layer", this.layers.selectedIndex);
       root.onkeydown = (e) => {
         if (e.key !== "Escape" && e.key !== "F9") e.stopPropagation();
@@ -2207,6 +2574,7 @@ html[data-ui-theme=endfield] .gt3d-guide {
         if (!btn) return;
         const d = btn.dataset;
         if ("close" in d) this.close();
+        else if (d.page) this.page(d.page === "album");
         else if (d.row) this.select(this.rows[Number(d.row)]);
         else if (d.mode) this.view(d.mode);
         else if (d.turn) this.canvas.turn(Number(d.turn));
@@ -2235,20 +2603,38 @@ html[data-ui-theme=endfield] .gt3d-guide {
     mode = "full";
     layer = 0;
     returnFocus;
+    album;
+    albumQuery = "";
     get isOpen() {
       return !this.root.hidden;
+    }
+    page(album, id) {
+      this.root.querySelector(".sg-body").hidden = album;
+      this.root.querySelectorAll("[data-page]").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.page === "album" === album));
+      });
+      this.search.placeholder = album ? "搜索机器、名称或 ID" : "搜索结构、材料或 ID";
+      this.search.setAttribute("aria-label", this.search.placeholder);
+      if (album) {
+        this.search.value = this.albumQuery;
+        this.album.show();
+      } else {
+        this.album.hide();
+        this.search.value = "";
+        this.filter(id);
+      }
     }
     toggle() {
       if (this.isOpen) return this.close();
       if (document.activeElement instanceof HTMLElement) this.returnFocus = document.activeElement;
       this.root.hidden = false;
-      this.search.value = "";
-      this.filter();
+      this.page(true);
       if (window.matchMedia("(pointer:fine)").matches) this.search.focus();
       else this.root.querySelector("[data-close]").focus();
     }
     close() {
       if (!this.isOpen) return;
+      this.album.hide();
       this.root.hidden = true;
       this.returnFocus?.focus({ preventScroll: true });
       this.returnFocus = void 0;
@@ -2256,13 +2642,14 @@ html[data-ui-theme=endfield] .gt3d-guide {
     name(s) {
       return s.name || this.bridge.ITEMS[typeOf(s)]?.name || specForGtIdle(typeOf(s)).name || s.id;
     }
-    filter() {
+    filter(selectedId) {
       const all = [...this.bridge.STRUCTURES ?? []];
       for (const id of portals) if (!all.some((s) => typeOf(s) === id)) all.push({ id });
       const terms = normalize$1(this.search.value.trim()).split(/\s+/);
       const tanks = all.filter(isTank);
       let tankShown = false;
       this.rows = all.filter((s) => {
+        if (selectedId?.startsWith("rcTank_") && isTank(s) && typeOf(s) !== selectedId) return false;
         if (tankShown && isTank(s)) return false;
         const materials = Object.keys(s.input ?? {}).map((id) => `${id} ${this.bridge.ITEMS[id]?.name ?? ""}`);
         const text2 = normalize$1([s.id, s.out, this.name(s), status(s), isTank(s) ? "RC 储罐 蓄水器" : "", ...materials].join(" "));
@@ -2278,7 +2665,7 @@ html[data-ui-theme=endfield] .gt3d-guide {
       }).join("") || "未找到匹配的结构";
       this.list.scrollTo(0, 0);
       this.content.hidden = !this.rows.length;
-      if (this.rows.length) this.select(this.rows[0]);
+      if (this.rows.length) this.select(this.rows.find((s) => typeOf(s) === selectedId) ?? this.rows[0]);
     }
     select(s) {
       this.current = s;
@@ -3446,12 +3833,8 @@ void main() {
       for (const m of s.nodes) {
         const def = resolveVisual(m);
         if (!def) continue;
-        const active = m.status === "running";
-        const key = def.tileKey;
-        const tiles = this.tilesFor(key, active, this.animFrame, def.tier);
-        const isMulti = !!def.multiblock || key === "portal" || key === "gardenPortal";
-        const plan = isMulti ? modelFor(def) : void 0;
-        const rot = isMulti ? 0 : m.rot;
+        const model = this.machineModel(def, m);
+        const { tiles, isMulti, plan, rot } = model;
         if (ghostIds.has(m.id)) {
           ghostB.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, [0.16, 0.2, 0.26], 0, rot);
           continue;
@@ -3477,66 +3860,7 @@ void main() {
         } else if (this.overlay === "item") {
           tint = def.isChest ? [1.15, 1.12, 0.9] : [0.65, 0.68, 0.72];
         }
-        if (plan) {
-          this.drawBlueprint(sb, plan, def, m, m.x, m.y, tint, def.inspection);
-        } else if (isMulti && def.coilKey && def.h >= 4 && this.atlas.has(def.coilKey)) {
-          sb.box(m.x, m.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, 0);
-          sb.box(m.x, m.y, def.w, def.d, def.h - 2, def.coilKey, def.coilKey, def.coilKey, this.atlas, tint, 1, 0);
-          sb.box(m.x, m.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, tint, def.h - 1, 0);
-        } else if (key === "chest" && def.w === 2 && def.d === 1 && this.atlas.has("vanilla:dchest_front_l")) {
-          sb.box(m.x, m.y, 1, 1, def.h, "vanilla:dchest_top_l", "vanilla:chest_side", "vanilla:dchest_front_l", this.atlas, tint, 0, 0);
-          sb.box(m.x + 1, m.y, 1, 1, def.h, "vanilla:dchest_top_r", "vanilla:chest_side", "vanilla:dchest_front_r", this.atlas, tint, 0, 0);
-        } else {
-          sb.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, rot);
-        }
-        if (!isMulti && steamRotors.has(key) && (rot === 0 || rot === 1)) {
-          this.rotorWindow(sb, m.x, m.y, 0, rot === 1, active && !mpPos);
-        }
-        if (isMulti && !plan) {
-          const activeCtrl = `mb:${key}:ctrl:active`;
-          const ctrl = active && this.atlas.has(activeCtrl) ? activeCtrl : `mb:${key}:ctrl`;
-          if (this.atlas.has(ctrl)) {
-            const cx = m.x + Math.floor(def.w / 2);
-            const cz = def.coilKey ? 0 : Math.max(0, Math.floor(def.h / 2) - 1);
-            if (m.rot === 1) {
-              const fx = m.x + def.w + 0.01;
-              const cy = m.y + Math.floor(def.d / 2);
-              sb.quad(
-                [fx, cy + 1, cz],
-                [fx, cy, cz],
-                [fx, cy, cz + 1],
-                [fx, cy + 1, cz + 1],
-                this.atlas.uvOf(ctrl),
-                [1, 1, 1],
-                0.85
-              );
-            } else {
-              const fy = m.y + def.d + 0.01;
-              sb.quad(
-                [cx, fy, cz],
-                [cx + 1, fy, cz],
-                [cx + 1, fy, cz + 1],
-                [cx, fy, cz + 1],
-                this.atlas.uvOf(ctrl),
-                [1, 1, 1],
-                0.92
-              );
-            }
-          }
-          if (key === "brick_blast_furnace" || key === "brickBlast") {
-            const chimTex = active ? "bbf_chimney_active" : "bbf_chimney";
-            const cx = m.x + 1, cy = m.y + 1, zt = def.h + 0.012;
-            sb.quad(
-              [cx, cy, zt],
-              [cx + 1, cy, zt],
-              [cx + 1, cy + 1, zt],
-              [cx, cy + 1, zt],
-              this.atlas.uvOf(chimTex),
-              [1, 1, 1],
-              1
-            );
-          }
-        }
+        this.drawMachine(sb, def, m, tint, model, mpPos ? "moving" : "scene");
         if (def.frontDecalUV && this.decalTex) {
           const eps = 0.014;
           if (rot === 1) {
@@ -4025,6 +4349,147 @@ void main() {
         }
       }
       this.effectBuf = this.upload(this.effectBuf, b.data, b.count);
+    }
+    /** 用独立的颜色、深度缓冲绘制透明图鉴，不切换游戏相机或重建场景。 */
+    drawPortrait(canvas, def) {
+      const { width, height } = canvas;
+      const ctx = canvas.getContext("2d");
+      const gl = this.gl;
+      if (!ctx || !width || !height || gl.isContextLost()) return;
+      const mesh = new MeshBuilder();
+      const m = { id: "", type: def.tileKey, x: 0, y: 0, rot: 0, status: "running", progress: 0 };
+      this.drawMachine(mesh, def, m, [1, 1, 1], this.machineModel(def, m), "portrait");
+      const { w, d, h } = def;
+      const span = (w + d) * Math.SQRT1_2;
+      const ppu = 0.92 * Math.min(width / span, height / (span / 2 + h * Math.sqrt(0.75)));
+      const halfW = width / (2 * ppu), halfH = height / (2 * ppu);
+      const offset = h * Math.sqrt(0.375);
+      const view = mat4IsoView([w / 2 - offset, d / 2 - offset, 0]);
+      const vp = mat4Multiply(mat4Ortho(-halfW, halfW, halfH, -halfH, 0.1, 1e3), view);
+      const image = ctx.createImageData(width, height);
+      const viewport = gl.getParameter(gl.VIEWPORT);
+      const drawFB = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+      const readFB = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+      const rb = gl.getParameter(gl.RENDERBUFFER_BINDING);
+      const vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
+      const vbo = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
+      const texture = gl.getParameter(gl.TEXTURE_BINDING_2D);
+      const fb = gl.createFramebuffer();
+      const color = gl.createRenderbuffer(), depth = gl.createRenderbuffer();
+      let buf = null;
+      try {
+        if (!fb || !color || !depth) return;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+        gl.bindRenderbuffer(gl.RENDERBUFFER, color);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, width, height);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color);
+        gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, width, height);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return;
+        gl.viewport(0, 0, width, height);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.disable(gl.BLEND);
+        gl.bindTexture(gl.TEXTURE_2D, this.tex);
+        gl.uniformMatrix4fv(this.uVP, false, vp);
+        gl.uniform1f(this.uAlpha, 1);
+        buf = this.upload(null, mesh.data, mesh.count);
+        this.draw(buf);
+        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(image.data.buffer));
+      } finally {
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, drawFB);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, readFB);
+        gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+        gl.bindVertexArray(vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.enable(gl.BLEND);
+        gl.uniformMatrix4fv(this.uVP, false, this.vp);
+        gl.viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+        if (buf) {
+          gl.deleteVertexArray(buf.vao);
+          gl.deleteBuffer(buf.vbo);
+        }
+        gl.deleteFramebuffer(fb);
+        gl.deleteRenderbuffer(color);
+        gl.deleteRenderbuffer(depth);
+      }
+      ctx.putImageData(image, 0, 0);
+    }
+    machineModel(def, m) {
+      const active = m.status === "running";
+      const key = def.tileKey;
+      const tiles = this.tilesFor(key, active, this.animFrame, def.tier);
+      const isMulti = !!def.multiblock || key === "portal" || key === "gardenPortal";
+      const plan = isMulti ? modelFor(def) : void 0;
+      const rot = isMulti ? 0 : m.rot;
+      return { key, active, tiles, isMulti, plan, rot };
+    }
+    /** 只画机器本体；图鉴与实景共用贴图、箱子拼接和控制器，图鉴不加入装配裁切或动态效果。 */
+    drawMachine(sb, def, m, tint, model, mode) {
+      const { key, active, tiles, isMulti, plan, rot } = model;
+      if (plan) {
+        const preview = mode === "portrait";
+        this.drawBlueprint(sb, plan, def, m, m.x, m.y, tint, preview ? void 0 : def.inspection, preview);
+        return;
+      }
+      if (isMulti && def.coilKey && def.h >= 4 && this.atlas.has(def.coilKey)) {
+        sb.box(m.x, m.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, 0);
+        sb.box(m.x, m.y, def.w, def.d, def.h - 2, def.coilKey, def.coilKey, def.coilKey, this.atlas, tint, 1, 0);
+        sb.box(m.x, m.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, tint, def.h - 1, 0);
+      } else if (key === "chest" && def.w === 2 && def.d === 1 && this.atlas.has("vanilla:dchest_front_l")) {
+        sb.box(m.x, m.y, 1, 1, def.h, "vanilla:dchest_top_l", "vanilla:chest_side", "vanilla:dchest_front_l", this.atlas, tint, 0, 0);
+        sb.box(m.x + 1, m.y, 1, 1, def.h, "vanilla:dchest_top_r", "vanilla:chest_side", "vanilla:dchest_front_r", this.atlas, tint, 0, 0);
+      } else {
+        sb.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, rot);
+      }
+      if (!isMulti && steamRotors.has(key) && (rot === 0 || rot === 1)) {
+        this.rotorWindow(sb, m.x, m.y, 0, rot === 1, active && mode === "scene");
+      }
+      if (!isMulti) return;
+      const activeCtrl = `mb:${key}:ctrl:active`;
+      const ctrl = active && this.atlas.has(activeCtrl) ? activeCtrl : `mb:${key}:ctrl`;
+      if (this.atlas.has(ctrl)) {
+        const cx = m.x + Math.floor(def.w / 2);
+        const cz = def.coilKey ? 0 : Math.max(0, Math.floor(def.h / 2) - 1);
+        if (m.rot === 1) {
+          const fx = m.x + def.w + 0.01;
+          const cy = m.y + Math.floor(def.d / 2);
+          sb.quad(
+            [fx, cy + 1, cz],
+            [fx, cy, cz],
+            [fx, cy, cz + 1],
+            [fx, cy + 1, cz + 1],
+            this.atlas.uvOf(ctrl),
+            [1, 1, 1],
+            0.85
+          );
+        } else {
+          const fy = m.y + def.d + 0.01;
+          sb.quad(
+            [cx, fy, cz],
+            [cx + 1, fy, cz],
+            [cx + 1, fy, cz + 1],
+            [cx, fy, cz + 1],
+            this.atlas.uvOf(ctrl),
+            [1, 1, 1],
+            0.92
+          );
+        }
+      }
+      if (key === "brick_blast_furnace" || key === "brickBlast") {
+        const chimTex = active ? "bbf_chimney_active" : "bbf_chimney";
+        const cx = m.x + 1, cy = m.y + 1, zt = def.h + 0.012;
+        sb.quad(
+          [cx, cy, zt],
+          [cx + 1, cy, zt],
+          [cx + 1, cy + 1, zt],
+          [cx, cy + 1, zt],
+          this.atlas.uvOf(chimTex),
+          [1, 1, 1],
+          1
+        );
+      }
     }
     rotor(b, x, y, z, side, angle) {
       const uv = this.atlas.uvOf("__white");
@@ -5222,8 +5687,16 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.18.5";
+  const PLUGIN_VERSION = "0.19.0";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.19.0",
+      date: "2026-12-22",
+      highlights: [
+        "新增机器全家福图鉴：已拥有的机器显示彩色模型，未拥有的显示黑色剪影。",
+        "可按名称、ID、类型和拥有状态筛选。点击多方块看结构，点击单方块或配套设备查配方。"
+      ]
+    },
     {
       version: "0.18.5",
       date: "2026-12-22",
@@ -6098,9 +6571,9 @@ void main() {
     timer = 0;
     initialize() {
       if (this.group.options.length) return;
-      const groups = new Set(Object.values(this.bridge.ITEMS).map((i) => String(i.group || "")).filter(Boolean));
+      const groups2 = new Set(Object.values(this.bridge.ITEMS).map((i) => String(i.group || "")).filter(Boolean));
       this.group.add(new Option("全部分类", ""));
-      for (const group of groups) this.group.add(new Option(group, group));
+      for (const group of groups2) this.group.add(new Option(group, group));
       for (const r of this.bridge.RECIPES ?? Object.values(this.bridge.RECIPE_BY_ID ?? {})) {
         if (!r.out || r.blocked || r.buildingOnly || r.castingOnly || !isManualCraftRecipe(this.bridge, r)) continue;
         if (!this.manual.has(r.out)) this.manual.set(r.out, []);
@@ -7186,78 +7659,6 @@ void main() {
       return this.lastSolved;
     }
   }
-  const inactive = (s) => !!(s.blocked || s.retiredStructure || s.disabled);
-  const furnaces = /* @__PURE__ */ new Map([
-    ["electricBlastFurnace", ["LV", "白铜"]],
-    ["mvBlastFurnace", ["MV", "白铜"]],
-    ["mvKanthalBlastFurnace", ["MV", "坎塔尔"]],
-    ["hvBlastFurnace", ["HV", "镍铬"]],
-    ["hvKanthalBlastFurnace", ["HV", "坎塔尔"]]
-  ]);
-  function familyOf(s) {
-    const type = s.out ?? "";
-    const boiler = /^rcBoiler(LP|HP)(Solid|Liquid)([0-9]+)$/.exec(type);
-    if (boiler) return {
-      key: "boiler",
-      title: "RC 锅炉",
-      axes: ["压力", "燃料", "锅筒数量"],
-      choices: [boiler[1] === "HP" ? "高压" : "低压", boiler[2] === "Liquid" ? "液体" : "固体", `${boiler[3]} 块`]
-    };
-    const furnace = furnaces.get(type);
-    if (furnace) return { key: "industrialBlast", title: "工业高炉", axes: ["能源仓", "线圈"], choices: furnace };
-    const farm = /^forestry_farm_(small|medium|large)$/.exec(type);
-    if (farm) return {
-      key: "farm",
-      title: "多方块农场",
-      axes: ["规模"],
-      choices: [farm[1] === "small" ? "小型" : farm[1] === "medium" ? "中型" : "大型"]
-    };
-  }
-  function variantText(row) {
-    const f = familyOf(row);
-    return [row.id, row.out, row.name, f?.title, ...f?.choices ?? [], inactive(row) ? "停用 退役" : ""].join(" ");
-  }
-  function groupStructures(rows2, matches) {
-    const groups = /* @__PURE__ */ new Map();
-    for (const row of rows2) {
-      const family = familyOf(row);
-      const key = family?.key ?? `single:${row.id}`;
-      let group = groups.get(key);
-      if (!group) groups.set(key, group = { family, rows: [], hits: [] });
-      group.rows.push(row);
-      if (matches(row)) group.hits.push(row);
-    }
-    return [...groups.values()].filter((g) => g.hits.length);
-  }
-  function selectVariant(rows2, preferred) {
-    let remaining = rows2;
-    const axes = familyOf(rows2[0]).axes.map((label, i) => {
-      const values = [...new Set(remaining.map((row) => familyOf(row).choices[i]))];
-      const value = values.includes(preferred[i]) ? preferred[i] : values[0];
-      remaining = remaining.filter((row) => familyOf(row).choices[i] === value);
-      return { label, values, value };
-    });
-    return { axes, row: remaining[0] };
-  }
-  function mountOptions(host, rows2, initial, changed) {
-    const fields = familyOf(initial).axes.map((name) => {
-      const label = document.createElement("label");
-      const field = document.createElement("select");
-      label.append(name, field);
-      host.append(label);
-      return field;
-    });
-    const sync = (choices) => {
-      const { axes, row } = selectVariant(rows2, choices);
-      axes.forEach(({ values, value }, i) => {
-        fields[i].replaceChildren(...values.map((v) => new Option(v, v)));
-        fields[i].value = value;
-      });
-      return row;
-    };
-    sync(familyOf(initial).choices);
-    for (const field of fields) field.onchange = () => changed(sync(fields.map((f) => f.value)));
-  }
   function tankChoices({ Game, ITEMS, STRUCTURES }) {
     const tanks = [];
     for (const row of STRUCTURES ?? []) {
@@ -7676,8 +8077,8 @@ void main() {
           ) });
         }
         const candidates = (STRUCTURES ?? []).filter((s) => s.out && !ITEMS[s.out]?.rcTank);
-        const groups = groupStructures(candidates, (s) => matches(s.out, variantText(s)) || q.split(/\s+/).every((term) => variantText(s).toLowerCase().includes(term)));
-        for (const group of groups) {
+        const groups2 = groupStructures(candidates, (s) => matches(s.out, variantText(s)) || q.split(/\s+/).every((term) => variantText(s).toLowerCase().includes(term)));
+        for (const group of groups2) {
           const ready = group.hits.find((s2) => !inactive(s2) && (Game.buildMax?.(s2.id) ?? 0) > 0);
           if (!ready && this.ready.checked) continue;
           const s = ready ?? group.hits.find((row) => !inactive(row)) ?? group.hits[0];
@@ -8280,10 +8681,10 @@ void main() {
     "#50b5d6",
     "#c87ca8"
   ];
-  function computeGroupBounds3D(scene, groups, previewMap, pad = 0.45) {
+  function computeGroupBounds3D(scene, groups2, previewMap, pad = 0.45) {
     const nodeMap = new Map(scene.state.nodes.map((n) => [n.id, n]));
     const out = [];
-    for (const g of groups) {
+    for (const g of groups2) {
       if (g.dim !== scene.dim) continue;
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       const memberIds = [];
@@ -8338,9 +8739,9 @@ void main() {
       };
     });
   }
-  function findExactGroupForSelection(groups, selectedIds) {
+  function findExactGroupForSelection(groups2, selectedIds) {
     if (selectedIds.size === 0) return null;
-    for (const g of groups) {
+    for (const g of groups2) {
       if (g.members.length === selectedIds.size && g.members.every((id) => selectedIds.has(id))) {
         return g;
       }
@@ -11241,7 +11642,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
         </div>
         <div class="gt3d-spacer"></div>
         <button type="button" class="gt3d-btn" id="gt3d-btn-build" title="摆放设备或建造多方块">建造 <kbd>G</kbd></button>
-        <button type="button" class="gt3d-btn" id="gt3d-btn-guide" title="查看全部多方块结构与材料">结构图鉴</button>
+        <button type="button" class="gt3d-btn" id="gt3d-btn-guide" title="机器全家福与多方块结构图鉴">机器图鉴</button>
         <button class="gt3d-btn" id="gt3d-btn-chk" title="打开/关闭合成面板（快捷键 Shift+C）">合成</button>
         <button class="gt3d-btn" id="gt3d-btn-bag" title="打开/关闭随身背包抽屉（可拖到 3D 机器/箱子投放）">背包 <kbd>B</kbd></button>
         <button class="gt3d-btn" id="gt3d-btn-diag" title="打开工厂诊断面板（异常告警、高扇出枢纽、3D 管网状态）">诊断<span class="gt3d-diag-badge" id="gt3d-diag-badge"></span></button>
@@ -11421,6 +11822,13 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
         const row = this.bridge.STRUCTURES?.find((s) => s.id === id);
         if (row?.out && this.bridge.ITEMS[row.out]?.rcTank) this.workshop.openTankPicker(id);
         else this.previewStructure(id);
+      }, {
+        graphics: () => this.renderer && this.hybridAtlas ? { renderer: this.renderer, atlas: this.hybridAtlas } : void 0,
+        recipe: (id) => {
+          this.guide.close();
+          this.checklist.toggle(true);
+          this.checklist.lookup(id, false);
+        }
       });
       shell.querySelector("#gt3d-btn-guide").addEventListener("click", () => {
         this.workshop.close();
@@ -12288,7 +12696,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       }
       const effectiveDim = this.scene.dim;
       const visiting = this.getMpAdapter()?.getVisitingBanner?.() ?? null;
-      const groups = visiting ? [] : getLiveBoardGroups(this.bridge, effectiveDim);
+      const groups2 = visiting ? [] : getLiveBoardGroups(this.bridge, effectiveDim);
       const previewMap = /* @__PURE__ */ new Map();
       const mp = this.renderer?.movePreview;
       if (mp) {
@@ -12298,7 +12706,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
           previewMap.set(mp.id, { x: mp.x, y: mp.y });
         }
       }
-      this.groupBounds = computeGroupBounds3D(this.scene, groups, previewMap.size ? previewMap : void 0);
+      this.groupBounds = computeGroupBounds3D(this.scene, groups2, previewMap.size ? previewMap : void 0);
       if (this.renderer) {
         const selSet = new Set(this.selectedIds);
         if (this.selectedId) selSet.add(this.selectedId);
@@ -14491,7 +14899,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
         });
         return;
       }
-      const groups = [
+      const groups2 = [
         { title: "缺电 / 过载跳闸", cls: "err", ids: [] },
         { title: "输出满 / 流体槽满", cls: "warn", ids: [] },
         { title: "缺料 / 等待输入", cls: "warn", ids: [] },
@@ -14500,15 +14908,15 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       for (const m of sc.state.nodes) {
         const nm = sc.meta.get(m.id);
         if (nm?.entityKind !== "device") continue;
-        if (m.status === "no-power") groups[0].ids.push(m.id);
-        else if (m.status === "output-full") groups[1].ids.push(m.id);
-        else if (m.status === "no-input") groups[2].ids.push(m.id);
-        else if (m.status === "off") groups[3].ids.push(m.id);
+        if (m.status === "no-power") groups2[0].ids.push(m.id);
+        else if (m.status === "output-full") groups2[1].ids.push(m.id);
+        else if (m.status === "no-input") groups2[2].ids.push(m.id);
+        else if (m.status === "off") groups2[3].ids.push(m.id);
       }
-      const sig = "issues|" + groups.map((g) => g.ids.map((id) => `${id}:${sc.meta.get(id)?.statusText}`).join(",")).join(";");
+      const sig = "issues|" + groups2.map((g) => g.ids.map((id) => `${id}:${sc.meta.get(id)?.statusText}`).join(",")).join(";");
       if (!force && sig === this.lastDiagSig) return;
       this.lastDiagSig = sig;
-      const nonEmpty = groups.filter((g) => g.ids.length > 0);
+      const nonEmpty = groups2.filter((g) => g.ids.length > 0);
       if (!nonEmpty.length) {
         this.diagBodyEl.innerHTML = '<div class="gt3d-hint" style="color:#7ee2a8">本维度所有设备状态正常，无异常告警。</div>';
         return;
@@ -15329,12 +15737,12 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
           return;
         }
       }
-      const groups = getLiveBoardGroups(this.bridge, this.currentDim);
-      const sig = "empty|" + groups.map((g) => `${g.id}:${g.name}:${g.color}:${g.members.length}`).join(",");
+      const groups2 = getLiveBoardGroups(this.bridge, this.currentDim);
+      const sig = "empty|" + groups2.map((g) => `${g.id}:${g.name}:${g.color}:${g.members.length}`).join(",");
       if (sig === this.lastInspectorSig) return;
-      const listHtml = groups.length ? `<div class="gt3d-sec">
-          <h4>本维度产线编组（${groups.length}）</h4>
-          <div class="gt3d-list">${groups.map((g) => `
+      const listHtml = groups2.length ? `<div class="gt3d-sec">
+          <h4>本维度产线编组（${groups2.length}）</h4>
+          <div class="gt3d-list">${groups2.map((g) => `
             <div class="gt3d-item" data-egroup="${this.esc(g.id)}" style="border-left-color:${this.esc(g.color)}">
               <span style="display:inline-flex;align-items:center;gap:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
                 <span class="gt3d-zone-dot" style="--zc:${this.esc(g.color)}"></span>
@@ -15357,8 +15765,8 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       if (!this.scene) return;
       const sc = this.scene;
       const ids = [...this.selectedIds];
-      const groups = getLiveBoardGroups(this.bridge, this.currentDim);
-      const exactGroup = findExactGroupForSelection(groups, this.selectedIds);
+      const groups2 = getLiveBoardGroups(this.bridge, this.currentDim);
+      const exactGroup = findExactGroupForSelection(groups2, this.selectedIds);
       const nodes = ids.map((id) => sc.state.nodes.find((n) => n.id === id)).filter((x) => !!x);
       const devMap = new Map(this.bridge.Game.state.devices.map((d) => [d.id, d]));
       let devCount = 0, runningCount = 0, pausedCount = 0, issueCount = 0, contCount = 0;
@@ -15374,7 +15782,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
           contCount++;
         }
       }
-      const touchedGroups = groups.filter((g) => g.members.some((mid) => this.selectedIds.has(mid)));
+      const touchedGroups = groups2.filter((g) => g.members.some((mid) => this.selectedIds.has(mid)));
       const singleTouched = !exactGroup && touchedGroups.length === 1 ? touchedGroups[0] : null;
       const canExtendSingle = !!singleTouched && singleTouched.members.every((mid) => this.selectedIds.has(mid));
       const canShrinkSingle = !!singleTouched && ids.every((id) => singleTouched.members.includes(id));
@@ -15431,7 +15839,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       </div>
       <div class="gt3d-sub">${exactGroup ? `编组 ${exactGroup.id} · ` : ""}${devCount} 台机器 · ${contCount} 个容器</div>
       ${isEditing && exactGroup ? renderColorForm("gt3d-edit-g", exactGroup.name, exactGroup.color, "保存编组") : ""}
-      ${!exactGroup && this.creatingGroup ? renderColorForm("gt3d-new-g", "新编组", GROUP_COLOR_PRESETS[groups.length % GROUP_COLOR_PRESETS.length], "创建编组") : ""}
+      ${!exactGroup && this.creatingGroup ? renderColorForm("gt3d-new-g", "新编组", GROUP_COLOR_PRESETS[groups2.length % GROUP_COLOR_PRESETS.length], "创建编组") : ""}
       <div class="gt3d-sec">
         <div class="gt3d-row"><span>运行中 / 已暂停</span><span data-running></span></div>
         <div class="gt3d-row"><span>异常告警</span><span data-issues></span></div>

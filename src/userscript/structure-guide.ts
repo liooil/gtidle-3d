@@ -3,6 +3,7 @@ import { specForGtIdle } from '../gtidle/catalog';
 import type { GtIdleLiveBridge } from './bridge';
 import { blockColor, GuideCanvas } from './structure-guide-canvas';
 import { guideStyle } from './structure-guide-style';
+import { MachineAlbum, type AlbumHooks } from './machine-album';
 
 type Structure = NonNullable<GtIdleLiveBridge['STRUCTURES']>[number];
 const portals = ['portal', 'gardenPortal'];
@@ -28,14 +29,18 @@ export class StructureGuide {
   private mode: Cut = 'full';
   private layer = 0;
   private returnFocus?: HTMLElement;
+  private album: MachineAlbum;
+  private albumQuery = '';
 
-  constructor(private bridge: GtIdleLiveBridge, host: HTMLElement, private onPreview: (id: string) => void) {
+  constructor(private bridge: GtIdleLiveBridge, host: HTMLElement, private onPreview: (id: string) => void, hooks: AlbumHooks) {
     const root = this.root;
     root.className = 'gt3d-guide';
     root.hidden = true;
     root.innerHTML = `<style>${guideStyle}</style>
-      <div class="sg-box" role="dialog" aria-modal="true" aria-label="结构图鉴">
-        <div class="sg-head"><strong>结构图鉴</strong>
+      <div class="sg-box" role="dialog" aria-modal="true" aria-label="机器图鉴">
+        <div class="sg-head">
+          <button type="button" data-page="album">全家福</button>
+          <button type="button" data-page="structure">结构图鉴</button>
           <input type="search" placeholder="搜索结构、材料或 ID" aria-label="搜索结构、材料或 ID">
           <button type="button" data-close>关闭</button></div>
         <div class="sg-body"><div class="sg-list"></div>
@@ -65,7 +70,15 @@ export class StructureGuide {
     this.content = root.querySelector('.sg-content')!;
     this.layers = root.querySelector('select')!;
     this.canvas = new GuideCanvas(root.querySelector('canvas')!);
-    this.search.oninput = () => this.filter();
+    this.album = new MachineAlbum(bridge, hooks, id => {
+      this.page(false, id);
+      this.list.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus();
+    });
+    root.querySelector('.sg-box')!.append(this.album.root);
+    this.search.oninput = () => {
+      if (this.album.root.hidden) this.filter();
+      else this.album.search(this.albumQuery = this.search.value);
+    };
     this.layers.onchange = () => this.view('layer', this.layers.selectedIndex);
     root.onkeydown = e => {
       if (e.key !== 'Escape' && e.key !== 'F9') e.stopPropagation();
@@ -81,6 +94,7 @@ export class StructureGuide {
       if (!btn) return;
       const d = btn.dataset;
       if ('close' in d) this.close();
+      else if (d.page) this.page(d.page === 'album');
       else if (d.row) this.select(this.rows[Number(d.row)]);
       else if (d.mode) this.view(d.mode as Cut);
       else if (d.turn) this.canvas.turn(Number(d.turn));
@@ -97,18 +111,35 @@ export class StructureGuide {
 
   get isOpen(): boolean { return !this.root.hidden; }
 
+  private page(album: boolean, id?: string) {
+    this.root.querySelector<HTMLElement>('.sg-body')!.hidden = album;
+    this.root.querySelectorAll<HTMLButtonElement>('[data-page]').forEach(button => {
+      button.setAttribute('aria-pressed', String((button.dataset.page === 'album') === album));
+    });
+    this.search.placeholder = album ? '搜索机器、名称或 ID' : '搜索结构、材料或 ID';
+    this.search.setAttribute('aria-label', this.search.placeholder);
+    if (album) {
+      this.search.value = this.albumQuery;
+      this.album.show();
+    } else {
+      this.album.hide();
+      this.search.value = '';
+      this.filter(id);
+    }
+  }
+
   toggle(): void {
     if (this.isOpen) return this.close();
     if (document.activeElement instanceof HTMLElement) this.returnFocus = document.activeElement;
     this.root.hidden = false;
-    this.search.value = '';
-    this.filter();
+    this.page(true);
     if (window.matchMedia('(pointer:fine)').matches) this.search.focus();
     else this.root.querySelector<HTMLButtonElement>('[data-close]')!.focus();
   }
 
   close(): void {
     if (!this.isOpen) return;
+    this.album.hide();
     this.root.hidden = true;
     this.returnFocus?.focus({ preventScroll: true });
     this.returnFocus = undefined;
@@ -118,13 +149,14 @@ export class StructureGuide {
     return s.name || this.bridge.ITEMS[typeOf(s)]?.name || specForGtIdle(typeOf(s)).name || s.id;
   }
 
-  private filter() {
+  private filter(selectedId?: string) {
     const all = [...this.bridge.STRUCTURES ?? []];
     for (const id of portals) if (!all.some(s => typeOf(s) === id)) all.push({ id });
     const terms = normalize(this.search.value.trim()).split(/\s+/);
     const tanks = all.filter(isTank);
     let tankShown = false;
     this.rows = all.filter(s => {
+      if (selectedId?.startsWith('rcTank_') && isTank(s) && typeOf(s) !== selectedId) return false;
       if (tankShown && isTank(s)) return false;
       const materials = Object.keys(s.input ?? {}).map(id => `${id} ${this.bridge.ITEMS[id]?.name ?? ''}`);
       const text = normalize([s.id, s.out, this.name(s), status(s), isTank(s) ? 'RC 储罐 蓄水器' : '', ...materials].join(' '));
@@ -140,7 +172,7 @@ export class StructureGuide {
     }).join('') || '未找到匹配的结构';
     this.list.scrollTo(0, 0);
     this.content.hidden = !this.rows.length;
-    if (this.rows.length) this.select(this.rows[0]);
+    if (this.rows.length) this.select(this.rows.find(s => typeOf(s) === selectedId) ?? this.rows[0]);
   }
 
   private select(s: Structure) {

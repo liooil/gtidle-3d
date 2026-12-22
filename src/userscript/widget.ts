@@ -406,7 +406,7 @@ export class GtIdle3DWidget {
         </div>
         <div class="gt3d-spacer"></div>
         <button type="button" class="gt3d-btn" id="gt3d-btn-build" title="摆放设备或建造多方块">建造 <kbd>G</kbd></button>
-        <button type="button" class="gt3d-btn" id="gt3d-btn-guide" title="查看全部多方块结构与材料">结构图鉴</button>
+        <button type="button" class="gt3d-btn" id="gt3d-btn-guide" title="机器全家福与多方块结构图鉴">机器图鉴</button>
         <button class="gt3d-btn" id="gt3d-btn-chk" title="打开/关闭合成面板（快捷键 Shift+C）">合成</button>
         <button class="gt3d-btn" id="gt3d-btn-bag" title="打开/关闭随身背包抽屉（可拖到 3D 机器/箱子投放）">背包 <kbd>B</kbd></button>
         <button class="gt3d-btn" id="gt3d-btn-diag" title="打开工厂诊断面板（异常告警、高扇出枢纽、3D 管网状态）">诊断<span class="gt3d-diag-badge" id="gt3d-diag-badge"></span></button>
@@ -581,6 +581,13 @@ export class GtIdle3DWidget {
       const row = this.bridge.STRUCTURES?.find(s => s.id === id);
       if (row?.out && this.bridge.ITEMS[row.out]?.rcTank) this.workshop.openTankPicker(id);
       else this.previewStructure(id);
+    }, {
+      graphics: () => this.renderer && this.hybridAtlas ? { renderer: this.renderer, atlas: this.hybridAtlas } : undefined,
+      recipe: id => {
+        this.guide.close();
+        this.checklist.toggle(true);
+        this.checklist.lookup(id, false);
+      },
     });
     shell.querySelector('#gt3d-btn-guide')!.addEventListener('click', () => {
       this.workshop.close(); this.clearHologram(); this.guide.toggle();

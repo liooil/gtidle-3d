@@ -946,12 +946,8 @@ export class Renderer {
     for (const m of s.nodes) {
       const def = resolveVisual(m);
       if (!def) continue;
-      const active = m.status === 'running';
-      const key = def.tileKey;
-      const tiles = this.tilesFor(key, active, this.animFrame, def.tier);
-      const isMulti = !!def.multiblock || key === 'portal' || key === 'gardenPortal';
-      const plan = isMulti ? modelFor(def) : undefined;
-      const rot = isMulti ? 0 : m.rot;
+      const model = this.machineModel(def, m);
+      const { tiles, isMulti, plan, rot } = model;
       if (ghostIds.has(m.id)) {
         ghostB.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, [0.16, 0.2, 0.26], 0, rot);
         continue;
@@ -987,53 +983,7 @@ export class Renderer {
       } else if (this.overlay === 'item') {
         tint = def.isChest ? [1.15, 1.12, 0.9] : [0.65, 0.68, 0.72];
       }
-      // EBF 等带中间线圈层的多方块：底层底座 + 中间两层线圈 + 顶层外壳
-      if (plan) {
-        this.drawBlueprint(sb, plan, def, m, m.x, m.y, tint, def.inspection);
-      } else if (isMulti && def.coilKey && def.h >= 4 && this.atlas.has(def.coilKey)) {
-        sb.box(m.x, m.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, 0);
-        sb.box(m.x, m.y, def.w, def.d, def.h - 2, def.coilKey, def.coilKey, def.coilKey, this.atlas, tint, 1, 0);
-        sb.box(m.x, m.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, tint, def.h - 1, 0);
-      } else if (key === 'chest' && def.w === 2 && def.d === 1 && this.atlas.has('vanilla:dchest_front_l')) {
-        // MC 原版 2×1 大箱子：左半 + 右半拼出居中的锁扣
-        sb.box(m.x, m.y, 1, 1, def.h, 'vanilla:dchest_top_l', 'vanilla:chest_side', 'vanilla:dchest_front_l', this.atlas, tint, 0, 0);
-        sb.box(m.x + 1, m.y, 1, 1, def.h, 'vanilla:dchest_top_r', 'vanilla:chest_side', 'vanilla:dchest_front_r', this.atlas, tint, 0, 0);
-      } else {
-        sb.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, rot);
-      }
-      if (!isMulti && steamRotors.has(key) && (rot === 0 || rot === 1)) {
-        this.rotorWindow(sb, m.x, m.y, 0, rot === 1, active && !mpPos);
-      }
-      if (isMulti && !plan) {
-        const activeCtrl = `mb:${key}:ctrl:active`;
-        const ctrl = active && this.atlas.has(activeCtrl) ? activeCtrl : `mb:${key}:ctrl`;
-        if (this.atlas.has(ctrl)) {
-          const cx = m.x + Math.floor(def.w / 2);
-          const cz = def.coilKey ? 0 : Math.max(0, Math.floor(def.h / 2) - 1);
-          if (m.rot === 1) {
-            const fx = m.x + def.w + 0.01;
-            const cy = m.y + Math.floor(def.d / 2);
-            sb.quad(
-              [fx, cy + 1, cz], [fx, cy, cz], [fx, cy, cz + 1], [fx, cy + 1, cz + 1],
-              this.atlas.uvOf(ctrl), [1, 1, 1], 0.85,
-            );
-          } else {
-            const fy = m.y + def.d + 0.01;
-            sb.quad(
-              [cx, fy, cz], [cx + 1, fy, cz], [cx + 1, fy, cz + 1], [cx, fy, cz + 1],
-              this.atlas.uvOf(ctrl), [1, 1, 1], 0.92,
-            );
-          }
-        }
-        if (key === 'brick_blast_furnace' || key === 'brickBlast') {
-          const chimTex = active ? 'bbf_chimney_active' : 'bbf_chimney';
-          const cx = m.x + 1, cy = m.y + 1, zt = def.h + 0.012;
-          sb.quad(
-            [cx, cy, zt], [cx + 1, cy, zt], [cx + 1, cy + 1, zt], [cx, cy + 1, zt],
-            this.atlas.uvOf(chimTex), [1, 1, 1], 1.0,
-          );
-        }
-      }
+      this.drawMachine(sb, def, m, tint, model, mpPos ? 'moving' : 'scene');
       // 抽屉正面物品图标与数量贴花（紧贴正面 +Y / +X，完美跟随等距 3D 透视与深度遮挡）
       if (def.frontDecalUV && this.decalTex) {
         const eps = 0.014;
@@ -1557,6 +1507,144 @@ export class Renderer {
       }
     }
     this.effectBuf = this.upload(this.effectBuf, b.data, b.count);
+  }
+
+  /** 用独立的颜色、深度缓冲绘制透明图鉴，不切换游戏相机或重建场景。 */
+  drawPortrait(canvas: HTMLCanvasElement, def: RenderVisual): void {
+    const { width, height } = canvas;
+    const ctx = canvas.getContext('2d');
+    const gl = this.gl;
+    if (!ctx || !width || !height || gl.isContextLost()) return;
+
+    const mesh = new MeshBuilder();
+    const m: SceneNode = { id: '', type: def.tileKey, x: 0, y: 0, rot: 0, status: 'running', progress: 0 };
+    this.drawMachine(mesh, def, m, [1, 1, 1], this.machineModel(def, m), 'portrait');
+
+    // 按等距包围盒缩放，给凸出的转子和管道留边。翻转投影 Y，使 readPixels 顺序与 ImageData 相同。
+    const { w, d, h } = def;
+    const span = (w + d) * Math.SQRT1_2;
+    const ppu = .92 * Math.min(width / span, height / (span / 2 + h * Math.sqrt(.75)));
+    const halfW = width / (2 * ppu), halfH = height / (2 * ppu);
+    const offset = h * Math.sqrt(.375);
+    const view = mat4IsoView([w / 2 - offset, d / 2 - offset, 0]);
+    const vp = mat4Multiply(mat4Ortho(-halfW, halfW, halfH, -halfH, .1, 1000), view);
+    const image = ctx.createImageData(width, height);
+
+    const viewport: Int32Array = gl.getParameter(gl.VIEWPORT);
+    const drawFB = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+    const readFB = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+    const rb = gl.getParameter(gl.RENDERBUFFER_BINDING);
+    const vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
+    const vbo = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
+    const texture = gl.getParameter(gl.TEXTURE_BINDING_2D);
+    const fb = gl.createFramebuffer();
+    const color = gl.createRenderbuffer(), depth = gl.createRenderbuffer();
+    let buf: GLBuf | null = null;
+    try {
+      if (!fb || !color || !depth) return;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, color);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, width, height);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, width, height);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return;
+
+      // 渲染器只使用一个程序和纹理单元 0；直接输出非预乘 RGBA，避免透明贴图被二次混合。
+      gl.viewport(0, 0, width, height);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.disable(gl.BLEND);
+      gl.bindTexture(gl.TEXTURE_2D, this.tex);
+      gl.uniformMatrix4fv(this.uVP, false, vp);
+      gl.uniform1f(this.uAlpha, 1);
+      buf = this.upload(null, mesh.data, mesh.count);
+      this.draw(buf);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(image.data.buffer));
+    } finally {
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, drawFB);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, readFB);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.enable(gl.BLEND);
+      gl.uniformMatrix4fv(this.uVP, false, this.vp);
+      gl.viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+      if (buf) {
+        gl.deleteVertexArray(buf.vao);
+        gl.deleteBuffer(buf.vbo);
+      }
+      gl.deleteFramebuffer(fb);
+      gl.deleteRenderbuffer(color);
+      gl.deleteRenderbuffer(depth);
+    }
+    ctx.putImageData(image, 0, 0);
+  }
+
+  private machineModel(def: RenderVisual, m: SceneNode) {
+    const active = m.status === 'running';
+    const key = def.tileKey;
+    const tiles = this.tilesFor(key, active, this.animFrame, def.tier);
+    const isMulti = !!def.multiblock || key === 'portal' || key === 'gardenPortal';
+    const plan = isMulti ? modelFor(def) : undefined;
+    const rot = isMulti ? 0 : m.rot;
+    return { key, active, tiles, isMulti, plan, rot };
+  }
+
+  /** 只画机器本体；图鉴与实景共用贴图、箱子拼接和控制器，图鉴不加入装配裁切或动态效果。 */
+  private drawMachine(sb: MeshBuilder, def: RenderVisual, m: SceneNode, tint: RGB,
+    model: ReturnType<Renderer['machineModel']>, mode: 'scene' | 'moving' | 'portrait'): void {
+    const { key, active, tiles, isMulti, plan, rot } = model;
+    if (plan) {
+      const preview = mode === 'portrait';
+      this.drawBlueprint(sb, plan, def, m, m.x, m.y, tint, preview ? undefined : def.inspection, preview);
+      return;
+    }
+    // EBF 等带中间线圈层的多方块：底层底座 + 中间两层线圈 + 顶层外壳
+    if (isMulti && def.coilKey && def.h >= 4 && this.atlas.has(def.coilKey)) {
+      sb.box(m.x, m.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, 0);
+      sb.box(m.x, m.y, def.w, def.d, def.h - 2, def.coilKey, def.coilKey, def.coilKey, this.atlas, tint, 1, 0);
+      sb.box(m.x, m.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, tint, def.h - 1, 0);
+    } else if (key === 'chest' && def.w === 2 && def.d === 1 && this.atlas.has('vanilla:dchest_front_l')) {
+      // MC 原版 2×1 大箱子：左半 + 右半拼出居中的锁扣
+      sb.box(m.x, m.y, 1, 1, def.h, 'vanilla:dchest_top_l', 'vanilla:chest_side', 'vanilla:dchest_front_l', this.atlas, tint, 0, 0);
+      sb.box(m.x + 1, m.y, 1, 1, def.h, 'vanilla:dchest_top_r', 'vanilla:chest_side', 'vanilla:dchest_front_r', this.atlas, tint, 0, 0);
+    } else {
+      sb.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, rot);
+    }
+    if (!isMulti && steamRotors.has(key) && (rot === 0 || rot === 1)) {
+      this.rotorWindow(sb, m.x, m.y, 0, rot === 1, active && mode === 'scene');
+    }
+    if (!isMulti) return;
+    const activeCtrl = `mb:${key}:ctrl:active`;
+    const ctrl = active && this.atlas.has(activeCtrl) ? activeCtrl : `mb:${key}:ctrl`;
+    if (this.atlas.has(ctrl)) {
+      const cx = m.x + Math.floor(def.w / 2);
+      const cz = def.coilKey ? 0 : Math.max(0, Math.floor(def.h / 2) - 1);
+      if (m.rot === 1) {
+        const fx = m.x + def.w + 0.01;
+        const cy = m.y + Math.floor(def.d / 2);
+        sb.quad(
+          [fx, cy + 1, cz], [fx, cy, cz], [fx, cy, cz + 1], [fx, cy + 1, cz + 1],
+          this.atlas.uvOf(ctrl), [1, 1, 1], 0.85,
+        );
+      } else {
+        const fy = m.y + def.d + 0.01;
+        sb.quad(
+          [cx, fy, cz], [cx + 1, fy, cz], [cx + 1, fy, cz + 1], [cx, fy, cz + 1],
+          this.atlas.uvOf(ctrl), [1, 1, 1], 0.92,
+        );
+      }
+    }
+    if (key === 'brick_blast_furnace' || key === 'brickBlast') {
+      const chimTex = active ? 'bbf_chimney_active' : 'bbf_chimney';
+      const cx = m.x + 1, cy = m.y + 1, zt = def.h + 0.012;
+      sb.quad(
+        [cx, cy, zt], [cx + 1, cy, zt], [cx + 1, cy + 1, zt], [cx, cy + 1, zt],
+        this.atlas.uvOf(chimTex), [1, 1, 1], 1.0,
+      );
+    }
   }
 
   private rotor(b: MeshBuilder, x: number, y: number, z: number, side: boolean, angle: number): void {
