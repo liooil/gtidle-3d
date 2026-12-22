@@ -582,7 +582,6 @@ export class GtIdle3DWidget {
       if (row?.out && this.bridge.ITEMS[row.out]?.rcTank) this.workshop.openTankPicker(id);
       else this.previewStructure(id);
     }, {
-      graphics: () => this.renderer && this.hybridAtlas ? { renderer: this.renderer, atlas: this.hybridAtlas } : undefined,
       recipe: id => {
         this.guide.close();
         this.checklist.toggle(true);

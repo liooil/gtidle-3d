@@ -83,7 +83,7 @@ export class StructureGuide {
     root.onkeydown = e => {
       if (e.key !== 'Escape' && e.key !== 'F9') e.stopPropagation();
       if (e.key !== 'Tab') return;
-      const controls = [...root.querySelectorAll<HTMLElement>('button,input,select')].filter(el => el.getClientRects().length);
+      const controls = [...root.querySelectorAll<HTMLElement>('button,input,select,canvas[tabindex]')].filter(el => el.getClientRects().length);
       const end = controls.at(-1);
       if (e.shiftKey && e.target === controls[0]) { e.preventDefault(); end?.focus(); }
       if (!e.shiftKey && e.target === end) { e.preventDefault(); controls[0]?.focus(); }

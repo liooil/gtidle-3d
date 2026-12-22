@@ -5,9 +5,15 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.19.0';
+export const PLUGIN_VERSION = '0.19.1';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.19.1',
+    date: '2026-12-22',
+    highlights: ['机器图鉴改为一张可缩放的全家福：26 座结构和 54 个单方块及配套设备。',
+      '同系列任一规格即可点亮，未拥有时原位显示黑色剪影。搜索定位后点击可看结构或配方。'],
+  },
   {
     version: '0.19.0',
     date: '2026-12-22',

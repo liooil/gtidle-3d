@@ -1,47 +1,90 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { GtIdleLiveBridge } from '../src/userscript/bridge';
 import { machineRoster, ownedMachineIds } from '../src/userscript/machine-roster';
+import { positions } from '../src/userscript/portrait-positions';
 
 function host(ITEMS: GtIdleLiveBridge['ITEMS'], state: object = {}, api: object = {}) {
   return { ITEMS, Game: { state, ...api } } as unknown as GtIdleLiveBridge;
 }
 
 describe('machineRoster', () => {
-  it('uses structure outputs, both portals and the host classifier, never merging model variants', () => {
-    const shared = { name: '工业高炉', device: true, machineType: 'electricBlastFurnace' };
-    const isSingleBlockMachine = vi.fn(({ type }: { type: string }) => type === 'furnace');
-    const bridge = host({
-      furnace: { device: true, name: '熔炉', searchAliases: '烧制', tier: 'LV' },
-      helper: { device: true }, chest: { container: true }, pipe: { connector: true },
-      electricBlastFurnace: shared, mvBlastFurnace: shared, portal: { device: true }, gardenPortal: { device: true },
-    }, {}, { isSingleBlockMachine });
-    bridge.STRUCTURES = [
-      { id: 'build_lv', out: 'electricBlastFurnace', name: '两个能源仓' },
-      { id: 'build_mv', out: 'mvBlastFurnace', blocked: true },
-    ];
-    const rows = machineRoster(bridge);
-    expect(rows.map(r => [r.id, r.group])).toEqual([
-      ['electricBlastFurnace', '多方块'], ['mvBlastFurnace', '多方块'], ['portal', '多方块'], ['gardenPortal', '多方块'],
-      ['furnace', '单方块'], ['helper', '配套'], ['chest', '配套'], ['pipe', '配套'],
-    ]);
-    expect(isSingleBlockMachine).toHaveBeenCalledWith({ type: 'furnace' });
-    expect(rows[0].search).toContain('build_lv');
-    expect(rows[0].search).toContain('两个能源仓');
-    for (const field of ['furnace', '熔炉', '单方块', '烧制', 'LV']) expect(rows[4].search).toContain(field);
+  it('fixes all 80 portraits in order regardless of host inventory and classification', () => {
+    const expected = [
+      'portal steamPurifier steamPresser distillationTower rcBoilerLPSolid36 rcTank_aluminium_9x7 gardenPortal',
+      'forestry_farm_large steamSeparator largeChemicalReactor mvKanthalBlastFurnace cleanroom steamBlender largeSteamTurbine steamPump',
+      'brickBlast steamGrinder vacuumFreezer hpSteamFuser smeltery oilCracker implosionCompressor hpSteamSquasher cokeOven collector steamOven',
+      'lvArcFurnace lvRockBreaker lvElectrolyzer lvFermenter lvChemicalBath lvPolarizer lvFormingPress lvLaserEngraver lvCombustionGenerator lvCutter lvSifter lvThermalCentrifuge lvWiremill lvFluidSolidifier lvOven lvRecycler lvBrewery lvScanner',
+      'transformerMVLV batteryBuffer4by4LV forestry_fermenter lvLathe fuseBox assembler lvFluidHeater lvBender lvGasTurbine lvElectromagneticSeparator lvFluidCanner lvFluidExtractor lvCanner lvExtruder lvMatterAmplifier lvUnpackager automationChestBufferLV automationItemDistributorLV',
+      'toolStation partBuilder stencilTable forestry_beehouse forestry_carpenter forestry_fabricator solarBoiler cauldron bench furnace extractor lvMiner lvPrinter trashItem automationFilterLV chest oakDrawer4 bronzeDrum',
+    ].join(' ').split(' ');
+    const rows = machineRoster(host({ chest: { container: true }, pipe: { connector: true } }));
+    expect(rows).toHaveLength(80);
+    expect(rows.map(r => r.id)).toEqual(expected);
+    expect(Object.keys(positions).sort()).toEqual([...expected].sort());
+    for (const [x, y, w, h, sx, sy] of Object.values(positions)) {
+      expect(Math.min(x, y, sx, sy)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(x + w, sx + w)).toBeLessThanOrEqual(2560);
+      expect(y + h).toBeLessThanOrEqual(1440);
+      expect(sy + h).toBeLessThanOrEqual(2400);
+    }
+    expect(rows.slice(0, 26).every(r => r.group === '多方块')).toBe(true);
+    expect(rows.slice(26).every(r => r.group === '单方块')).toBe(true);
   });
 
-  it('falls back to item flags without optional APIs and excludes non-machine items', () => {
-    const excluded = ['bucket', 'clayBucket', 'cellUniversalFluid', 'smallBackpack', 'mediumBackpack',
-      'seedBag', 'rocket', 'endPortal'];
+  it('lights one portrait per family without replacing the raw owned IDs', () => {
+    const pairs = [
+      ['steamPurifier', 'hpSteamPurifier'], ['hpSteamSquasher', 'steamSquasher'],
+      ['rcBoilerLPSolid36', 'rcBoilerHPLiquid18'], ['rcTank_aluminium_9x7', 'rcTank_iron_3x4'],
+      ['forestry_farm_large', 'forestry_farm_small'], ['mvKanthalBlastFurnace', 'electricBlastFurnace'],
+      ['lvArcFurnace', 'hvArcFurnace'], ['lvScanner', 'mvScanner'], ['assembler', 'hvAssembler'],
+      ['transformerMVLV', 'transformerLVULV'], ['batteryBuffer4by4LV', 'batteryBuffer1by1HV'],
+      ['automationFilterLV', 'automationFilterULV'], ['forestry_beehouse', 'forestry_apiary'],
+      ['solarBoiler', 'hpSolarBoiler'], ['extractor', 'hpExtractor'], ['furnace', 'autoFurnace'],
+      ['chest', 'ironChest'], ['oakDrawer4', 'oakDrawer2'], ['bronzeDrum', 'steelDrum'],
+    ];
+    const ids = [...pairs.map(([, id]) => id), 'mvArcFurnace'];
+    const bridge = host(Object.fromEntries(ids.map(id => [id, { device: true }])),
+      { inventory: Object.fromEntries(ids.map(id => [id, 1])) });
+    const owned = ownedMachineIds(bridge);
+    expect(owned).toEqual(new Set(ids));
+    const lit = machineRoster(bridge).filter(r => r.members.some(id => owned.has(id)));
+    expect(lit).toHaveLength(pairs.length);
+    for (const [slot, id] of pairs) expect(lit.find(r => r.id === slot)?.members).toContain(id);
+  });
+
+  it('uses real steam generators for the large turbine and indexes variant names, aliases and structures', () => {
     const bridge = host({
-      ...Object.fromEntries(excluded.map(id => [id, { device: true, container: true }])),
-      iron: { name: '铁' }, cleanroom: { device: true, cleanroom: true }, tank: { container: true, multiblock: true },
-      crusher: { device: true }, pipeSteam: { device: true }, itemJunction: { device: true },
+      largeSteamTurbine: { name: '大型蒸汽涡轮' }, turbine: { device: true }, mvSteamTurbine: { device: true },
+      hvSteamTurbine: { name: 'HV 蒸汽涡轮', device: true, searchAliases: '蒸汽轮机' },
+      hvGasTurbine: { device: true }, mvKanthalBlastFurnace: { name: '工业高炉', device: true },
+    }, { devices: [{ type: 'hvSteamTurbine' }] });
+    bridge.STRUCTURES = [{ id: 'build_lv', out: 'electricBlastFurnace', name: '两个能源仓' }];
+    const rows = machineRoster(bridge);
+    const turbine = rows.find(r => r.id === 'largeSteamTurbine')!;
+    expect(turbine.members).toEqual(['turbine', 'mvSteamTurbine', 'hvSteamTurbine']);
+    expect(turbine.name).toBe('大型蒸汽涡轮');
+    for (const term of ['大型蒸汽涡轮', 'hvSteamTurbine', 'HV 蒸汽涡轮', '蒸汽轮机']) expect(turbine.search).toContain(term);
+    const owned = ownedMachineIds(bridge);
+    expect(rows.filter(r => r.members.some(id => owned.has(id)))).toEqual([turbine]);
+    const blast = rows.find(r => r.id === 'mvKanthalBlastFurnace')!;
+    for (const term of ['build_lv', '两个能源仓', '白铜']) expect(blast.search).toContain(term);
+  });
+
+  it('keeps unrelated functions separate even when the host shares a machineType', () => {
+    const ids = ['mvCanner', 'hvFluidCanner', 'hvFluidExtractor', 'forestry_fermenter', 'mvFermenter',
+      'hvGasTurbine', 'automationTypeFilterLV', 'batteryCharger4by4LV', 'trashGas', 'patternChest',
+      'oakCompDrawer', 'macerator', 'itemJunction', 'lvPlasmaArcFurnace'];
+    const rows = machineRoster(host({
+      ...Object.fromEntries(ids.map(id => [id, { device: true }])),
+      lvOven: { device: true, machineType: 'lvElectricFurnace' },
+      lvElectricFurnace: { device: true, machineType: 'lvElectricFurnace' },
+      automationFilterHV: { name: '高压物品过滤器' },
+    }));
+    expect(Object.fromEntries(rows.filter(r => r.members.length).map(r => [r.id, r.members]))).toEqual({
+      lvCanner: ['mvCanner'], lvFluidCanner: ['hvFluidCanner'], lvFluidExtractor: ['hvFluidExtractor'],
+      forestry_fermenter: ['forestry_fermenter'], lvFermenter: ['mvFermenter'],
+      lvGasTurbine: ['hvGasTurbine'], lvOven: ['lvOven'],
     });
-    expect(machineRoster(bridge).map(r => [r.id, r.group])).toEqual([
-      ['cleanroom', '多方块'], ['tank', '多方块'], ['crusher', '单方块'], ['pipeSteam', '配套'], ['itemJunction', '配套'],
-    ]);
-    expect(ownedMachineIds(bridge)).toEqual(new Set());
   });
 });
 
