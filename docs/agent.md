@@ -2,6 +2,8 @@
 
 为《放置格雷 GTIdle》增加一个内置的 BYOK AI 工程助手。默认使用 DeepSeek 官方 API `deepseek-flash`，支持思考模式、工具调用和图片输入。
 
+生产诊断的通用参考见 [GTIdle 工厂生产模式手册](factory-patterns.md)：先看玩家的生产目标，满仓、堵塞、停机或低负载都可能是正常设计。
+
 ## 安装
 
 Tampermonkey 直接安装：

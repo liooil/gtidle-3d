@@ -5,10 +5,16 @@
 | 点击安装 | 入口和用途 | 单独构建 |
 | --- | --- | --- |
 | [3D 工厂视图 0.19.1](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js) | `F9` 打开等距工厂，布线、编辑、查看结构；`Shift+C` 打开合成清单 | `npm run build:3d` |
-| [AI 助手 0.2.1](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-agent.user.js) | `F8` 打开工程助手，本地检索或使用自己的 DeepSeek API Key | `npm run build:agent` |
+| [AI 助手 0.2.4](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-agent.user.js) | `F8` 打开工程助手，本地检索或使用自己的 DeepSeek API Key | `npm run build:agent` |
 | [GTOS+ 1.0.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtos-plus.user.js) | 原版 **GTOS** 按钮或 `~`，增加 59 条命令，查询进度、采集、生产和登月 | `npm run build:gtos` |
 
 另有 [GTIdle 单档实时模拟器（Windows x64）](player/README.md) · 实验版，默认回写原档，请先自行备份。
+
+## 项目目标
+
+**辅助玩家理解、选择和构建适合当前存档的自动化生产模式，是 gtidle-3d 的核心目标。** 3D 视图、编辑工具、分析和 AI 助手都应服务这些模式的规划、搭建和验证，而不仅止于展示工厂或让机器持续运转。
+
+我们把常见的 17 种组织方式整理为 [GTIdle 工厂生产模式手册](docs/factory-patterns.md)：从超市式备货、连续专线、下游直供，到联产副产物、回流与种子、缓冲、负载均衡、优先溢流等。手册同时说明如何对照玩家意图区分“正常待机”和真正故障：满仓、堵塞、停机或低负载都可能是设计的一部分。
 
 ## GTOS+ 完整命令行
 
@@ -23,6 +29,8 @@
 打开游戏页后按 `F8` 或点顶栏 **「AI 助手」**；在设置中填写自己的 DeepSeek 官方 API Key，或直接点 **「本地查」** 使用无需 Key 的本地查询。支持上下文压缩、材料/产线/电网分析、同源源码混合检索、可选离线 BGE 小模型和个人工程笔记。写入型 GTOS 命令必须审批且会自动快照；联机原型内置版只读。
 
 安装说明、模型文件和隐私详情见 [docs/agent.md](docs/agent.md)。Greasy Fork 发布介绍见 [docs/greasyfork-agent-listing.md](docs/greasyfork-agent-listing.md)。
+
+生产诊断与预设知识的参考见 [GTIdle 工厂生产模式手册](docs/factory-patterns.md)：先看玩家的生产目标，满仓、堵塞、停机或低负载都可能是正常设计。
 
 ## 3D 工厂视图与交互编辑器
 
