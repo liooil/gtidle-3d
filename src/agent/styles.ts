@@ -154,6 +154,7 @@ html[data-ui-theme='endfield'] .gtag-fab-fallback {
 
 /* ---- panel shell ---- */
 .gtag-panel {
+  container-type: inline-size;
   position: fixed;
   top: 0;
   right: 0;
@@ -228,13 +229,16 @@ html[data-ui-theme='endfield'] .gtag-fab-fallback {
 .gtag-brand-mark { display: inline-flex; align-items: center; color: var(--gtag-accent); }
 .gtag-brand-mark svg { width: 15px; height: 15px; display: block; }
 .gtag-brand-sub { color: var(--gtag-accent); font-weight: 600; }
-.gtag-session-sel {
+.gtag-session-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   flex: 1;
   min-width: 0;
   height: 28px;
   margin: 0 4px;
   padding: 0 6px;
-  border: 0;
   border-radius: var(--gtag-radius-sm);
   background: transparent;
   color: var(--gtag-text-2);
@@ -242,14 +246,23 @@ html[data-ui-theme='endfield'] .gtag-fab-fallback {
   font-size: 13px;
   font-weight: 500;
   line-height: 1.2;
-  text-overflow: ellipsis;
-  cursor: pointer;
+  white-space: nowrap;
   transition: background-color 100ms ease, color 100ms ease;
 }
-.gtag-session-sel:hover { background: var(--gtag-bg-hover); color: var(--gtag-text); }
-.gtag-session-sel:focus-visible { outline: 1.5px solid var(--gtag-accent); outline-offset: 1px; }
-.gtag-session-sel:disabled { opacity: 0.5; cursor: default; }
+.gtag-session-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gtag-session-time { color: var(--gtag-text-3); font-size: 12px; }
+.gtag-session-picker svg { flex: none; width: 14px; height: 14px; }
+/* The native control owns focus, arrow keys and the mobile picker. Only the closed label is custom. */
+.gtag-session-sel { position: absolute; inset: 0; width: 100%; min-width: 0; height: 100%; opacity: 0; cursor: pointer; }
+.gtag-session-picker:hover { background: var(--gtag-bg-hover); color: var(--gtag-text); }
+.gtag-session-picker:has(:focus-visible) { outline: 1.5px solid var(--gtag-accent); outline-offset: 1px; }
+.gtag-session-picker:has(:disabled) { opacity: 0.5; }
+.gtag-session-sel:disabled { cursor: default; }
 .gtag-head-actions { display: flex; align-items: center; gap: 1px; flex-shrink: 0; }
+@container (max-width: 390px) {
+  .gtag-head { height: auto; flex-wrap: wrap; justify-content: space-between; padding-block: 6px; }
+  .gtag-session-picker { order: 1; flex: 1 0 100%; width: 100%; margin: 0; }
+}
 .gtag-icon-btn {
   width: 28px;
   height: 28px;
@@ -377,6 +390,33 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
 .gtag-settings-sub { font-family: var(--gtag-mono); font-size: 11.5px; color: var(--gtag-text-3); }
 .gtag-settings-sec { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 0.5px solid var(--gtag-border-soft); }
 .gtag-settings-head + .gtag-settings-sec { padding-top: 0; border-top: none; }
+.gtag-session-manager { font-size: 13px; overflow-wrap: anywhere; }
+.gtag-cleanup:not([hidden]) { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.gtag-cleanup { scroll-margin-block: 16px; }
+.gtag-cleanup-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.gtag-session-list {
+  max-height: min(38vh, 340px);
+  overflow-y: auto;
+  background: var(--gtag-bg);
+  border: 1px solid var(--gtag-border);
+  border-radius: var(--gtag-radius-md);
+}
+.gtag-session-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  padding: 8px 10px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.gtag-session-row + .gtag-session-row { border-top: 1px solid var(--gtag-border-soft); }
+.gtag-session-row:hover { background: var(--gtag-bg-hover); }
+.gtag-session-row:has(:checked) { background: color-mix(in srgb, var(--gtag-accent) 12%, transparent); }
+.gtag-session-row input { grid-row: span 2; accent-color: var(--gtag-accent); margin: 0; }
+.gtag-session-row-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.gtag-cleanup input { width: 16px; height: 16px; cursor: pointer; }
+.gtag-cleanup [data-role=cleanup-summary] { font-variant-numeric: tabular-nums; }
 .gtag-sec-title { font-size: 12px; font-weight: 600; line-height: 1.5; color: var(--gtag-text-3); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .gtag-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: 12px; color: var(--gtag-text-3); line-height: 1.4; }
 .gtag-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -729,7 +769,7 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
 @keyframes gtag-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   .gtag-panel.open, .gtag-msg, .gtag-notice, .gtag-approval-card, .gtag-settings-card, .gtag-settings-overlay.open { animation: none; }
-  .gtag-disc-body, .gtag-disc-chevron, .gtag-btn, .gtag-icon-btn, .gtag-round-btn, .gtag-send-btn, .gtag-session-sel, .gtag-launch-btn, .gtag-msg-meta { transition: none; }
+  .gtag-disc-body, .gtag-disc-chevron, .gtag-btn, .gtag-icon-btn, .gtag-round-btn, .gtag-send-btn, .gtag-session-picker, .gtag-launch-btn, .gtag-msg-meta { transition: none; }
   .gtag-disclosure[data-streaming='true'] .gtag-disc-summary, .gtag-running-text { animation: none; background: none; color: var(--gtag-accent); -webkit-text-fill-color: currentColor; }
   .gtag-running-spinner { animation: none; }
   .gtag-turn-process-wrap, .gtag-turn-head-chevron, .gtag-running-row { transition: none; animation: none; }

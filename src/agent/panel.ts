@@ -4,6 +4,8 @@ import { formatCostCny, requestCostCny, sessionCostCny } from './cost';
 import { LocalEmbeddings } from './embeddings';
 import { recall } from './memory';
 import { searchSource } from './retrieval';
+import { formatSessionUpdatedAt } from './session-format';
+import { SessionManager } from './session-manager';
 import { GtosSnapshotManager } from './gtos';
 import { requestDeepSeekStep, testDeepSeekBalance } from './llm';
 import { escapeHtml, renderAgentMarkdown } from './markdown';
@@ -110,7 +112,12 @@ export class GtIdleAgentWidget {
   private panelEl!: HTMLDivElement;
   private messagesEl!: HTMLDivElement;
   private sessionSelectEl!: HTMLSelectElement;
+  private sessionTitleEl!: HTMLSpanElement;
+  private sessionTimeEl!: HTMLSpanElement;
   private sessionCostEl!: HTMLSpanElement;
+  private sessionManager!: SessionManager;
+  private sessionClock?: number;
+  private usageTimer?: number;
   private thinkingSelectEl!: HTMLSelectElement;
   private liveStripEl!: HTMLDivElement;
   private liveStatusEl!: HTMLSpanElement;
@@ -149,6 +156,9 @@ export class GtIdleAgentWidget {
   }
 
   dispose(): void {
+    window.clearInterval(this.sessionClock);
+    window.clearTimeout(this.usageTimer);
+    this.sessionManager.reset();
     this.lifetime.abort();
     this.abortController?.abort();
     this.model.dispose();
@@ -249,8 +259,11 @@ export class GtIdleAgentWidget {
   open(): void {
     this.isOpen = true;
     this.panelEl.classList.add('open');
+    this.updateSessionTimes();
+    window.clearInterval(this.sessionClock);
+    this.sessionClock = window.setInterval(() => this.updateSessionTimes(), 30_000);
     this.updateStatusBar();
-    if (!this.settings.apiKey) {
+    if (!this.settings.apiKey || this.settingsOverlayEl.classList.contains('open')) {
       this.setSettingsOpen(true);
     }
     setTimeout(() => (this.settingsOverlayEl.classList.contains('open') ? this.panelEl.querySelector<HTMLInputElement>('[data-role="api-key"]')?.focus() : this.textareaEl.focus()), 40);
@@ -258,6 +271,8 @@ export class GtIdleAgentWidget {
 
   close(): void {
     this.isOpen = false;
+    window.clearInterval(this.sessionClock);
+    this.sessionManager.reset();
     this.panelEl.classList.remove('open');
   }
 
@@ -269,6 +284,16 @@ export class GtIdleAgentWidget {
   private setSettingsOpen(open: boolean): void {
     this.settingsOverlayEl.classList.toggle('open', open);
     this.panelEl.querySelector<HTMLElement>('[data-act="settings"]')?.classList.toggle('active', open);
+    if (open) this.refreshSessionUsage();
+    else this.sessionManager.reset();
+  }
+
+  private refreshSessionUsage(): void {
+    window.clearTimeout(this.usageTimer);
+    this.usageTimer = undefined;
+    if (this.active && this.isOpen && this.settingsOverlayEl.classList.contains('open')) {
+      void this.sessionManager.refresh(this.preparing || this.isRunning || !this.currentSession);
+    }
   }
 
   private buildPanel(): void {
@@ -285,7 +310,12 @@ export class GtIdleAgentWidget {
           <div class="gtag-brand" title="GTIdle AI 助手"><span class="gtag-brand-mark">${ICON.sparkle}</span><span>GTIdle</span><span class="gtag-brand-sub">AI</span></div>
           <span class="gtag-session-cost" data-role="session-cost" title="按 DeepSeek 官方峰谷价估算，实际以账单为准">本会话 ¥0.0000</span>
         </div>
-        <select class="gtag-session-sel" data-role="session-select" title="切换历史会话"></select>
+        <div class="gtag-session-picker">
+          <span class="gtag-session-title" aria-hidden="true"></span>
+          <span class="gtag-session-time" aria-hidden="true"></span>
+          ${ICON.chevronDown}
+          <select class="gtag-session-sel" data-role="session-select" aria-label="切换历史会话" title="切换历史会话"></select>
+        </div>
         <div class="gtag-head-actions">
           <button type="button" class="gtag-icon-btn" data-act="new-session" title="新建会话（当前会话自动保留）">${ICON.plus}</button>
           <button type="button" class="gtag-icon-btn" data-act="settings" title="设置 / 工具选项 / 会话管理">${ICON.settings}</button>
@@ -326,6 +356,7 @@ export class GtIdleAgentWidget {
                 <span class="gtag-note" data-role="test-result"></span>
               </div>
             </div>
+            <div class="gtag-settings-sec gtag-session-manager"></div>
             <div class="gtag-settings-sec">
               <div class="gtag-sec-title">审批与安全</div>
               <label class="gtag-check">
@@ -346,15 +377,6 @@ export class GtIdleAgentWidget {
               <input type="file" multiple accept=".js,.mjs,.wasm,.json,.onnx" data-role="model-files" style="display:none">
               <div class="gtag-row"><button type="button" class="gtag-btn outline" data-act="model-on">载入离线包</button><button type="button" class="gtag-btn" data-act="model-off">卸载</button></div>
               <span class="gtag-note" role="status" data-role="model-state">关键词检索</span>
-            </div>
-            <div class="gtag-settings-sec">
-              <div class="gtag-sec-title">会话管理</div>
-              <div class="gtag-row">
-                <button type="button" class="gtag-btn outline" data-act="export-md" title="导出为 Markdown">导出 MD</button>
-                <button type="button" class="gtag-btn outline" data-act="export-json" title="导出为 JSON 完整备份">导出 JSON</button>
-                <button type="button" class="gtag-btn outline" data-act="import-json" title="导入 JSON 会话">导入 JSON</button>
-                <button type="button" class="gtag-btn danger" data-act="del-session" title="删除当前会话">删除当前会话</button>
-              </div>
             </div>
             <div class="gtag-note">
               v${AGENT_VERSION} · ${hasGtos ? 'GTOS 可用' : 'GTOS 不可用'} · 本地 IndexedDB${this.mp ? '（按世界与玩家分开）' : ''}
@@ -386,6 +408,8 @@ export class GtIdleAgentWidget {
     this.panelEl = panel;
     this.messagesEl = panel.querySelector('[data-role="messages"]')!;
     this.sessionSelectEl = panel.querySelector('[data-role="session-select"]')!;
+    this.sessionTitleEl = panel.querySelector('.gtag-session-title')!;
+    this.sessionTimeEl = panel.querySelector('.gtag-session-time')!;
     this.sessionCostEl = panel.querySelector('[data-role="session-cost"]')!;
     this.thinkingSelectEl = panel.querySelector('[data-role="thinking-select"]')!;
     this.thinkingSelectEl.value = this.settings.thinkingMode;
@@ -393,6 +417,8 @@ export class GtIdleAgentWidget {
     this.liveStatusEl = panel.querySelector('[data-role="live-status"]')!;
     this.rollbackBtnEl = panel.querySelector('[data-act="rollback"]')!;
     this.settingsOverlayEl = panel.querySelector('[data-role="settings-overlay"]')!;
+    this.sessionManager = new SessionManager(panel.querySelector('.gtag-session-manager')!, this.storage,
+      () => this.currentSession?.id, selected => this.handleDeleteSessions(selected));
     this.pendingThumbsEl = panel.querySelector('[data-role="pending-thumbs"]')!;
     this.composerEl = panel.querySelector('[data-role="composer"]')!;
     this.toBottomBtnEl = panel.querySelector('[data-act="to-bottom"]')!;
@@ -514,7 +540,6 @@ export class GtIdleAgentWidget {
         case 'save-settings': this.handleSaveSettings(true); break;
         case 'test-key': void this.handleTestKey(); break;
         case 'new-session': void this.createAndSwitchSession(); break;
-        case 'del-session': void this.handleDeleteSession(); break;
         case 'export-md': void this.handleExportMarkdown(); break;
         case 'export-json': void this.handleExportJson(); break;
         case 'import-json': jsonInput.click(); break;
@@ -527,6 +552,7 @@ export class GtIdleAgentWidget {
       }
     });
 
+    this.sessionSelectEl.addEventListener('pointerdown', () => this.updateSessionTimes());
     this.sessionSelectEl.addEventListener('change', () => {
       const id = this.sessionSelectEl.value;
       if (id) void this.switchSession(id);
@@ -706,13 +732,31 @@ export class GtIdleAgentWidget {
   }
 
   private renderSessionSelect(): void {
+    this.currentSession = this.sessions.find(s => s.id === this.currentSession?.id) ?? this.currentSession;
     this.renderSessionCost(sessionCostCny(this.messages));
-    this.sessionSelectEl.innerHTML = this.sessions
-      .map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.title)} (${s.messageCount})</option>`)
-      .join('');
+    this.sessionSelectEl.replaceChildren(...this.sessions.map(s => new Option('', s.id)));
     if (this.currentSession) {
       this.sessionSelectEl.value = this.currentSession.id;
     }
+    this.updateSessionTimes();
+    if (!this.preparing) this.refreshSessionUsage();
+  }
+
+  private updateSessionTimes(): void {
+    const now = Date.now();
+    this.sessions.forEach((session, i) => {
+      const option = this.sessionSelectEl.options[i];
+      if (!option) return;
+      const time = formatSessionUpdatedAt(session.updatedAt, now);
+      const title = session.title || '新对话';
+      const label = time ? `${title} · ${time}` : title;
+      if (option.textContent !== label) option.textContent = label;
+      if (option.selected) {
+        this.sessionSelectEl.title = `切换历史会话 · ${label}`;
+        this.sessionTitleEl.textContent = title;
+        this.sessionTimeEl.textContent = time;
+      }
+    });
   }
 
   private async createAndSwitchSession(): Promise<void> {
@@ -731,16 +775,22 @@ export class GtIdleAgentWidget {
     this.updateStatusBar();
   }
 
-  private async handleDeleteSession(): Promise<void> {
-    if (this.isRunning || !this.currentSession) return;
-    if (!window.confirm(`确定删除会话「${this.currentSession.title}」及其图片记录吗？`)) return;
-    await this.storage.deleteSession(this.currentSession.id);
-    this.sessions = await this.storage.listSessions();
-    if (!this.sessions.length) {
-      const s = await this.storage.createSession('新对话', this.bridge.EDITION?.version);
-      this.sessions = [s];
+  private async handleDeleteSessions(selected: ChatSession[]): Promise<void> {
+    if (!this.active || this.preparing || this.isRunning) throw new Error('请等待本次生成结束。');
+    this.panelEl.inert = true;
+    try {
+      this.sessions = await this.storage.deleteSessions(selected, this.bridge.EDITION?.version);
+      if (!this.active) return;
+      const retained = this.sessions.find(s => s.id === this.currentSession?.id);
+      if (retained) {
+        this.currentSession = retained;
+        this.renderSessionSelect();
+      } else {
+        await this.switchSession(this.sessions[0].id);
+      }
+    } finally {
+      this.panelEl.inert = false;
     }
-    await this.switchSession(this.sessions[0].id);
   }
 
   private async handleExportMarkdown(): Promise<void> {
@@ -1344,11 +1394,14 @@ export class GtIdleAgentWidget {
   }
 
   private async handleSend(): Promise<void> {
-    if (!this.active || this.preparing || this.isRunning) return;
+    if (!this.active || this.preparing || this.isRunning || this.panelEl.inert) return;
     this.preparing = true;
     try { await this.prepareSend(); } catch (err) {
       if (this.active) this.appendSystemNotice(String(err), true);
-    } finally { this.preparing = false; }
+    } finally {
+      this.preparing = false;
+      this.refreshSessionUsage();
+    }
   }
 
   private async prepareSend(): Promise<void> {
@@ -1393,12 +1446,20 @@ export class GtIdleAgentWidget {
     await this.storage.appendMessage(userMsg);
     this.messages.push(userMsg);
     this.sessions = await this.storage.listSessions();
-    this.currentSession = this.sessions.find(s => s.id === this.currentSession?.id) ?? this.currentSession;
     this.renderSessionSelect();
 
     this.followingTail = true;
     await this.renderAllMessages(true);
     await this.runAgentLoop();
+  }
+
+  private async persistReply(message: StoredMessage): Promise<void> {
+    const session = await this.storage.appendMessage(message);
+    this.messages.push(message);
+    if (this.currentSession?.id === session.id) Object.assign(this.currentSession, session);
+    if (this.isOpen && this.settingsOverlayEl.classList.contains('open') && this.usageTimer === undefined) {
+      this.usageTimer = window.setTimeout(() => this.refreshSessionUsage(), 1000);
+    }
   }
 
   private async runAgentLoop(): Promise<void> {
@@ -1520,8 +1581,7 @@ export class GtIdleAgentWidget {
           requestedAt: turn.requestedAt,
           createdAt: Date.now(),
         };
-        await this.storage.appendMessage(assistantMsg);
-        this.messages.push(assistantMsg);
+        await this.persistReply(assistantMsg);
         savedCost += requestCostCny(turn.usage, turn.requestedAt);
         if (!turn.tool_calls.length) break;
         if (turn.reasoning_content) stack.appendChild(this.buildReasoningRow(assistantMsg));
@@ -1562,8 +1622,7 @@ export class GtIdleAgentWidget {
             tool_name: tc.function.name,
             createdAt: Date.now(),
           };
-          await this.storage.appendMessage(toolMsg);
-          this.messages.push(toolMsg);
+          await this.persistReply(toolMsg);
           results.push(toolMsg);
         }
         checkActive();
