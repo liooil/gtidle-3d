@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle AI 助手 (DeepSeek)
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.2.1
+// @version      0.2.2
 // @description  为《放置格雷 GTIdle》提供内置 DeepSeek (deepseek-flash) 工程助手：支持读取同源逻辑源码、分析实时存档与拓扑、审批执行 GTOS 命令并自动快照回滚、图像输入与 IndexedDB 持久会话导出（BYOK）
 // @author       liooil
 // @license      MIT
@@ -334,7 +334,7 @@
   }
   const DEEPSEEK_API_BASE = "https://api.deepseek.com";
   const DEEPSEEK_DEFAULT_MODEL = "deepseek-flash";
-  const AGENT_VERSION = "0.2.1";
+  const AGENT_VERSION = "0.2.2";
   const SETTINGS_KEY = "gtidle_agent_settings_v1";
   const DEFAULT_SETTINGS = {
     apiKey: "",
@@ -392,6 +392,51 @@
     if (!k) return "未配置";
     if (k.length <= 10) return "••••••";
     return `${k.slice(0, 5)}••••${k.slice(-4)}`;
+  }
+  const holidays = /* @__PURE__ */ new Set([
+    "2026-09-25",
+    "2026-09-26",
+    "2026-09-27",
+    "2026-10-01",
+    "2026-10-02",
+    "2026-10-03",
+    "2026-10-04",
+    "2026-10-05",
+    "2026-10-06",
+    "2026-10-07"
+  ]);
+  function isPeakHour(requestedAt) {
+    if (!Number.isFinite(requestedAt)) return false;
+    const beijing = new Date(requestedAt + 8 * 36e5);
+    const hour = beijing.getUTCHours();
+    if (!(hour >= 9 && hour < 12 || hour >= 14 && hour < 18)) return false;
+    const day = beijing.getUTCDay();
+    return day !== 0 && day !== 6 && !holidays.has(beijing.toISOString().slice(0, 10));
+  }
+  function tokens$1(value = 0) {
+    return Number.isSafeInteger(value) && value > 0 ? value : 0;
+  }
+  const UNITS_PER_YUAN = 1e8;
+  function usageUnits(usage, requestedAt) {
+    if (!usage) return 0;
+    const hit = tokens$1(usage.prompt_cache_hit_tokens);
+    const miss = usage.prompt_cache_miss_tokens == null ? Math.max(0, tokens$1(usage.prompt_tokens) - hit) : tokens$1(usage.prompt_cache_miss_tokens);
+    const output = tokens$1(usage.completion_tokens);
+    return (hit * 2 + miss * 100 + output * 400) * (isPeakHour(requestedAt) ? 2 : 1);
+  }
+  function requestCostCny(usage, requestedAt) {
+    return usageUnits(usage, requestedAt) / UNITS_PER_YUAN;
+  }
+  function sessionCostCny(messages) {
+    let units = 0;
+    for (const msg of messages) {
+      if (msg.role === "assistant") units += usageUnits(msg.usage, msg.requestedAt ?? msg.createdAt);
+    }
+    return units / UNITS_PER_YUAN;
+  }
+  function formatCostCny(amount) {
+    const precision = amount > 0 && amount < 1e-4 ? 8 : 4;
+    return `¥${amount.toFixed(precision)}`;
   }
   const ASSETS = [
     ["transformers.min.js", 871803, "489ae9fa3deae4eed28f83b9f94a32342c63cffdabd56ad990f76d28c858a1c2"],
@@ -1219,6 +1264,8 @@ ${m.content}` : m.content;
     return body;
   }
   class SseStreamAccumulator {
+    // Each transport attempt gets its own clock, including context-overflow retries.
+    requestedAt = Date.now();
     buffer = "";
     failure;
     content = "";
@@ -1251,6 +1298,7 @@ ${m.content}` : m.content;
         throw new Error(`DeepSeek 响应未正常结束（${this.finish_reason ?? "流已中断"}），未执行本次工具调用。`);
       }
       return {
+        requestedAt: this.requestedAt,
         content: this.content,
         reasoning_content: this.reasoning_content,
         // Even valid-looking arguments can be a prefix of an interrupted batch.
@@ -1277,6 +1325,7 @@ ${m.content}` : m.content;
       }
       if (json.usage && typeof json.usage === "object") {
         this.usage = json.usage;
+        callbacks?.onUsage?.(this.usage, this.requestedAt);
       }
       const choices = json.choices;
       if (!Array.isArray(choices) || !choices.length) return;
@@ -1436,11 +1485,11 @@ ${m.content}` : m.content;
       });
     }
     return (async () => {
+      const acc = new SseStreamAccumulator();
       const resp = await fetch(url, { method: "POST", headers, body: payload, signal, redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" });
       if (!resp.ok) {
         throw parseApiError(resp.status, await resp.text());
       }
-      const acc = new SseStreamAccumulator();
       const reader = resp.body?.getReader();
       if (!reader) {
         acc.feedChunk(await resp.text(), callbacks);
@@ -2421,6 +2470,8 @@ html[data-ui-theme='endfield'] .gtag-fab-fallback {
   background: var(--gtag-bg);
 }
 .gtag-panel.floating .gtag-head { cursor: move; }
+.gtag-identity { display: flex; flex-direction: column; gap: 2px; line-height: 1.2; }
+.gtag-session-cost { color: var(--gtag-text-2); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .gtag-brand {
   display: inline-flex;
   align-items: center;
@@ -4216,6 +4267,7 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
     panelEl;
     messagesEl;
     sessionSelectEl;
+    sessionCostEl;
     thinkingSelectEl;
     liveStripEl;
     liveStatusEl;
@@ -4357,7 +4409,10 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
       panel.innerHTML = `
       <div class="gtag-resizer" title="拖拽调整宽度"></div>
       <div class="gtag-head">
-        <div class="gtag-brand" title="GTIdle AI 助手"><span class="gtag-brand-mark">${ICON.sparkle}</span><span>GTIdle</span><span class="gtag-brand-sub">AI</span></div>
+        <div class="gtag-identity">
+          <div class="gtag-brand" title="GTIdle AI 助手"><span class="gtag-brand-mark">${ICON.sparkle}</span><span>GTIdle</span><span class="gtag-brand-sub">AI</span></div>
+          <span class="gtag-session-cost" data-role="session-cost" title="按 DeepSeek 官方峰谷价估算，实际以账单为准">本会话 ¥0.0000</span>
+        </div>
         <select class="gtag-session-sel" data-role="session-select" title="切换历史会话"></select>
         <div class="gtag-head-actions">
           <button type="button" class="gtag-icon-btn" data-act="new-session" title="新建会话（当前会话自动保留）">${ICON.plus}</button>
@@ -4458,6 +4513,7 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
       this.panelEl = panel;
       this.messagesEl = panel.querySelector('[data-role="messages"]');
       this.sessionSelectEl = panel.querySelector('[data-role="session-select"]');
+      this.sessionCostEl = panel.querySelector('[data-role="session-cost"]');
       this.thinkingSelectEl = panel.querySelector('[data-role="thinking-select"]');
       this.thinkingSelectEl.value = this.settings.thinkingMode;
       this.liveStripEl = panel.querySelector('[data-role="live-strip"]');
@@ -4795,7 +4851,11 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
         console.error("[GTIdle Agent] IndexedDB init failed:", e);
       }
     }
+    renderSessionCost(amount) {
+      this.sessionCostEl.textContent = `本会话 ${formatCostCny(amount)}`;
+    }
     renderSessionSelect() {
+      this.renderSessionCost(sessionCostCny(this.messages));
       this.sessionSelectEl.innerHTML = this.sessions.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.title)} (${s.messageCount})</option>`).join("");
       if (this.currentSession) {
         this.sessionSelectEl.value = this.currentSession.id;
@@ -5452,6 +5512,7 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
         live.append(group, status);
         this.messagesEl.appendChild(live);
         let requestHistory = this.messages.slice();
+        let savedCost = sessionCostCny(this.messages);
         while (true) {
           checkActive();
           this.setRunningStatus("思考中…");
@@ -5503,6 +5564,10 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
             thinkingMode,
             signal,
             callbacks: {
+              // Usage chunks are snapshots, not deltas. Preview only the current attempt.
+              onUsage: (usage, requestedAt) => {
+                if (this.active && !signal.aborted) this.renderSessionCost(savedCost + requestCostCny(usage, requestedAt));
+              },
               onReasoningDelta(chunk) {
                 liveThinking += chunk;
                 scheduleLiveRender();
@@ -5519,7 +5584,7 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
           checkActive();
           if (turn.finish_reason === "length") {
             notice = { text: "已达到模型输出长度限制，回答可能不完整。本次响应中的工具调用未执行。", isError: true };
-            if (!turn.content && !turn.reasoning_content) break;
+            if (!turn.content && !turn.reasoning_content && !turn.usage) break;
           }
           const assistantMsg = {
             id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -5531,10 +5596,12 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
             reasoning_content: turn.reasoning_content || void 0,
             tool_calls: turn.tool_calls.length ? turn.tool_calls : void 0,
             usage: turn.usage,
+            requestedAt: turn.requestedAt,
             createdAt: Date.now()
           };
           await this.storage.appendMessage(assistantMsg);
           this.messages.push(assistantMsg);
+          savedCost += requestCostCny(turn.usage, turn.requestedAt);
           if (!turn.tool_calls.length) break;
           if (turn.reasoning_content) stack.appendChild(this.buildReasoningRow(assistantMsg));
           if (turn.content) {

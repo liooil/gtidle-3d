@@ -5,13 +5,14 @@ import assert from 'node:assert/strict';
 const read = path => readFileSync(new URL(path, import.meta.url));
 const css = read('../../gtidle-multiplayer/public/style.css');
 const userscript = read('../dist/gtidle-agent.user.js');
-const native = read('../../gtidle-multiplayer/public/gtidle-agent.js');
+const native = read(process.argv.includes('--local-mp') ? '../dist/gtidle-agent.mp.js' : '../../gtidle-multiplayer/public/gtidle-agent.js');
 
 const call = (id, name = 'save_analyze_power', args = {}, index = 0) =>
   ({ index, id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
-function sse(delta, reason = delta.tool_calls ? 'tool_calls' : 'stop') {
+function sse(delta, reason = delta.tool_calls ? 'tool_calls' : 'stop', usage) {
   const chunk = JSON.stringify({ choices: [{ delta, finish_reason: reason }] });
-  return { contentType: 'text/event-stream', body: `data: ${chunk}\n\ndata: [DONE]\n\n` };
+  const events = usage ? [chunk, JSON.stringify({ choices: [], usage })] : [chunk];
+  return { contentType: 'text/event-stream', body: [...events, '[DONE]'].map(data => `data: ${data}\n\n`).join('') };
 }
 
 async function checkLayout(page, width) {
@@ -154,16 +155,43 @@ try {
     await role('api-key').fill('test-only');await action('save-settings').click();
     if (!mp) assert.ok(await page.evaluate(() => !('maxToolRounds' in JSON.parse(window.gtidle_agent_settings_v1))));
     // A provider can reuse the same ID on a later step. Each row must show its own reply.
-    await send('分析花园电网', i => {
-      if (i > 2) return sse({ content: '测试回答' });
+    const total = role('session-cost');
+    const expectCost = value => total.filter({ hasText: `本会话 ¥${value}` }).waitFor();
+    await expectCost('0.0000');
+    // First request starts at peak and finishes off-peak. Two subsequent steps start off-peak.
+    await page.clock.setFixedTime(new Date('2026-12-23T11:59:59+08:00'));
+    const usage = { prompt_tokens: 20000, prompt_cache_hit_tokens: 10000, completion_tokens: 1000 };
+    await send('分析花园电网', async i => {
+      if (i === 1) await page.clock.setFixedTime(new Date('2026-12-23T12:00:00+08:00'));
+      if (i === 2) assert.equal(await total.textContent(), '本会话 ¥0.0284');
+      if (i > 2) return sse({ content: '测试回答' }, 'stop', usage);
       const tool = i === 1 ? call('same') : call('same', 'calc_math', { expressions: ['3+9'] });
-      return sse({ reasoning_content: '检查电网'.repeat(50), tool_calls: [tool] });
+      return sse({ reasoning_content: '检查电网'.repeat(50), tool_calls: [tool] }, 'tool_calls', usage);
     });
     await panel.getByText('测试回答',{exact:true}).waitFor({timeout:5000});
+    await expectCost('0.0568');
+    assert.doesNotMatch(JSON.stringify(requests), /requestedAt|prompt_cache_hit_tokens/);
     assert.equal(requests.length,3); assert.match(requests[0].messages.at(-1).content,/花园只发电/);
     assert.equal(requests[1].messages.at(-1).role,'tool'); assert.doesNotMatch(JSON.stringify(requests),/test-only/);
     await checkLayout(page, 420);
     await checkLayout(page, 1280);
+    await page.setViewportSize({ width: 320, height: 800 });
+    assert.ok(await panel.locator('.gtag-head').evaluate(el => el.scrollWidth <= el.clientWidth));
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const sessions = role('session-select');
+    const original = await sessions.inputValue();
+    await action('new-session').click();
+    await expectCost('0.0000');
+    const empty = await sessions.inputValue();
+    await sessions.selectOption(original);
+    await expectCost('0.0568');
+    await sessions.selectOption(empty);
+    await expectCost('0.0000');
+    await action('settings').click();
+    page.once('dialog', dialog => dialog.accept());
+    await action('del-session').click();
+    await expectCost('0.0568');
+    await action('close-settings').click();
 
     await send('溢出恢复', i => {
       if (i === 1) return sse({ tool_calls: [call('before')] });
@@ -241,6 +269,11 @@ try {
       assert.ok(await action('send').isEnabled());
     }
     assert.equal(await panel.getByText('过期响应').count(), 0);
+    await page.reload();
+    if (mp) await page.evaluate(() => window.setScope('demo:A'));
+    await open();
+    await expectCost('0.0568');
+    console.log('Peak boundary, live session total, switching, deletion and reload OK');
     assert.deepEqual(errors,[]); await page.close(); console.log(mp?'MP scope switch OK':'Userscript OK');
   }
 } finally { await browser.close(); }

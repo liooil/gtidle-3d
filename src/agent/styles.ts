@@ -212,6 +212,8 @@ html[data-ui-theme='endfield'] .gtag-fab-fallback {
   background: var(--gtag-bg);
 }
 .gtag-panel.floating .gtag-head { cursor: move; }
+.gtag-identity { display: flex; flex-direction: column; gap: 2px; line-height: 1.2; }
+.gtag-session-cost { color: var(--gtag-text-2); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .gtag-brand {
   display: inline-flex;
   align-items: center;

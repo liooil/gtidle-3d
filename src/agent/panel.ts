@@ -1,5 +1,6 @@
 import { focusBoard2D, getPageWindow, type GtIdleLiveBridge } from '../userscript/bridge';
 import { AGENT_VERSION, DEFAULT_SETTINGS, DEEPSEEK_DEFAULT_MODEL, loadSettings, maskApiKey, saveSettings } from './config';
+import { formatCostCny, requestCostCny, sessionCostCny } from './cost';
 import { LocalEmbeddings } from './embeddings';
 import { recall } from './memory';
 import { searchSource } from './retrieval';
@@ -109,6 +110,7 @@ export class GtIdleAgentWidget {
   private panelEl!: HTMLDivElement;
   private messagesEl!: HTMLDivElement;
   private sessionSelectEl!: HTMLSelectElement;
+  private sessionCostEl!: HTMLSpanElement;
   private thinkingSelectEl!: HTMLSelectElement;
   private liveStripEl!: HTMLDivElement;
   private liveStatusEl!: HTMLSpanElement;
@@ -279,7 +281,10 @@ export class GtIdleAgentWidget {
     panel.innerHTML = `
       <div class="gtag-resizer" title="拖拽调整宽度"></div>
       <div class="gtag-head">
-        <div class="gtag-brand" title="GTIdle AI 助手"><span class="gtag-brand-mark">${ICON.sparkle}</span><span>GTIdle</span><span class="gtag-brand-sub">AI</span></div>
+        <div class="gtag-identity">
+          <div class="gtag-brand" title="GTIdle AI 助手"><span class="gtag-brand-mark">${ICON.sparkle}</span><span>GTIdle</span><span class="gtag-brand-sub">AI</span></div>
+          <span class="gtag-session-cost" data-role="session-cost" title="按 DeepSeek 官方峰谷价估算，实际以账单为准">本会话 ¥0.0000</span>
+        </div>
         <select class="gtag-session-sel" data-role="session-select" title="切换历史会话"></select>
         <div class="gtag-head-actions">
           <button type="button" class="gtag-icon-btn" data-act="new-session" title="新建会话（当前会话自动保留）">${ICON.plus}</button>
@@ -381,6 +386,7 @@ export class GtIdleAgentWidget {
     this.panelEl = panel;
     this.messagesEl = panel.querySelector('[data-role="messages"]')!;
     this.sessionSelectEl = panel.querySelector('[data-role="session-select"]')!;
+    this.sessionCostEl = panel.querySelector('[data-role="session-cost"]')!;
     this.thinkingSelectEl = panel.querySelector('[data-role="thinking-select"]')!;
     this.thinkingSelectEl.value = this.settings.thinkingMode;
     this.liveStripEl = panel.querySelector('[data-role="live-strip"]')!;
@@ -695,7 +701,12 @@ export class GtIdleAgentWidget {
     }
   }
 
+  private renderSessionCost(amount: number): void {
+    this.sessionCostEl.textContent = `本会话 ${formatCostCny(amount)}`;
+  }
+
   private renderSessionSelect(): void {
+    this.renderSessionCost(sessionCostCny(this.messages));
     this.sessionSelectEl.innerHTML = this.sessions
       .map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.title)} (${s.messageCount})</option>`)
       .join('');
@@ -1417,6 +1428,7 @@ export class GtIdleAgentWidget {
       this.messagesEl.appendChild(live);
       // Keep overflow recovery for the rest of this task without rewriting stored messages.
       let requestHistory = this.messages.slice();
+      let savedCost = sessionCostCny(this.messages);
       while (true) {
         checkActive();
         this.setRunningStatus('思考中…');
@@ -1471,6 +1483,10 @@ export class GtIdleAgentWidget {
           thinkingMode,
           signal,
           callbacks: {
+            // Usage chunks are snapshots, not deltas. Preview only the current attempt.
+            onUsage: (usage, requestedAt) => {
+              if (this.active && !signal.aborted) this.renderSessionCost(savedCost + requestCostCny(usage, requestedAt));
+            },
             onReasoningDelta(chunk) {
               liveThinking += chunk;
               scheduleLiveRender();
@@ -1488,7 +1504,7 @@ export class GtIdleAgentWidget {
         checkActive();
         if (turn.finish_reason === 'length') {
           notice = { text: '已达到模型输出长度限制，回答可能不完整。本次响应中的工具调用未执行。', isError: true };
-          if (!turn.content && !turn.reasoning_content) break;
+          if (!turn.content && !turn.reasoning_content && !turn.usage) break;
         }
 
         const assistantMsg: StoredMessage = {
@@ -1501,10 +1517,12 @@ export class GtIdleAgentWidget {
           reasoning_content: turn.reasoning_content || undefined,
           tool_calls: turn.tool_calls.length ? turn.tool_calls : undefined,
           usage: turn.usage,
+          requestedAt: turn.requestedAt,
           createdAt: Date.now(),
         };
         await this.storage.appendMessage(assistantMsg);
         this.messages.push(assistantMsg);
+        savedCost += requestCostCny(turn.usage, turn.requestedAt);
         if (!turn.tool_calls.length) break;
         if (turn.reasoning_content) stack.appendChild(this.buildReasoningRow(assistantMsg));
         if (turn.content) {

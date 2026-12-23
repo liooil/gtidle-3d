@@ -24,12 +24,14 @@ export interface DeepSeekWireMessage {
 }
 
 export interface DeepSeekStreamCallbacks {
+  onUsage?: (usage: TokenUsage, requestedAt: number) => void;
   onReasoningDelta?: (chunk: string) => void;
   onContentDelta?: (chunk: string) => void;
   onToolCallDelta?: (toolCalls: ToolCallItem[]) => void;
 }
 
 export interface DeepSeekTurnResult {
+  requestedAt: number;
   content: string;
   reasoning_content: string;
   tool_calls: ToolCallItem[];
@@ -140,6 +142,8 @@ export function buildDeepSeekRequestBody(
 }
 
 export class SseStreamAccumulator {
+  // Each transport attempt gets its own clock, including context-overflow retries.
+  private readonly requestedAt = Date.now();
   private buffer = '';
   private failure?: Error;
   content = '';
@@ -178,6 +182,7 @@ export class SseStreamAccumulator {
       throw new Error(`DeepSeek 响应未正常结束（${this.finish_reason ?? '流已中断'}），未执行本次工具调用。`);
     }
     return {
+      requestedAt: this.requestedAt,
       content: this.content,
       reasoning_content: this.reasoning_content,
       // Even valid-looking arguments can be a prefix of an interrupted batch.
@@ -206,6 +211,7 @@ export class SseStreamAccumulator {
 
     if (json.usage && typeof json.usage === 'object') {
       this.usage = json.usage as TokenUsage;
+      callbacks?.onUsage?.(this.usage, this.requestedAt);
     }
 
     const choices = json.choices;
@@ -384,11 +390,11 @@ export function streamDeepSeekChat(params: ChatParams): Promise<DeepSeekTurnResu
 
   // Fallback to native fetch (for local dev/tests outside Tampermonkey)
   return (async () => {
+    const acc = new SseStreamAccumulator();
     const resp = await fetch(url, { method: 'POST', headers, body: payload, signal, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer' });
     if (!resp.ok) {
       throw parseApiError(resp.status, await resp.text());
     }
-    const acc = new SseStreamAccumulator();
     const reader = resp.body?.getReader();
     if (!reader) {
       acc.feedChunk(await resp.text(), callbacks);
