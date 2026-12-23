@@ -1023,18 +1023,19 @@ export class GtIdleAgentWidget {
     return wrap;
   }
 
-  private buildReasoningRow(msg: StoredMessage): HTMLElement {
-    const text = msg.reasoning_content ?? '';
+  private buildReasoningRow(streaming: boolean) {
     const body = document.createElement('div');
     body.className = 'gtag-think-body';
-    body.textContent = text;
-    return this.buildDisclosure({
+    const row = this.buildDisclosure({
       title: '思考',
-      summary: firstLineSnippet(text),
+      summary: '',
+      streaming,
       icon: ICON.sparkle,
       body,
       className: 'gtag-process',
     });
+    const summary = row.querySelector('.gtag-disc-summary')!;
+    return { row, body, summary };
   }
 
   private buildToolCallsRow(calls: ToolCallItem[], results: Array<StoredMessage | undefined>, pending = false): HTMLElement {
@@ -1101,10 +1102,10 @@ export class GtIdleAgentWidget {
     });
   }
 
-  private describeProcess(reasoningCount: number, toolNames: string[]): string {
-    const names = [...new Set(toolNames)];
+  private describeProcess(hasReasoning: boolean, toolNames: Set<string>): string {
+    const names = [...toolNames];
     const parts: string[] = [];
-    if (reasoningCount > 0) parts.push('思考了问题');
+    if (hasReasoning) parts.push('思考了问题');
     if (names.some(n => n.startsWith('save_'))) parts.push('读取了存档');
     if (names.some(n => n.startsWith('source_'))) parts.push('读取了源码');
     if (names.some(n => n.startsWith('game_'))) parts.push('查询了配方');
@@ -1115,47 +1116,98 @@ export class GtIdleAgentWidget {
     return parts.slice(0, 3).join('、') + (parts.length > 3 ? '等' : '');
   }
 
-  private buildProcessRows(items: StoredMessage[]): { rows: HTMLElement[]; description: string } {
-    const rows: HTMLElement[] = [];
-    const toolNames: string[] = [];
-    let reasoningCount = 0;
-    for (let i = 0; i < items.length; i++) {
-      const it = items[i];
-      if (it.role === 'assistant') {
-        if (it.reasoning_content?.trim()) {
-          rows.push(this.buildReasoningRow(it));
-          reasoningCount++;
-        }
-        if (it.tool_calls?.length) {
-          // Call IDs can repeat across requests. Match only adjacent replies, as in repairTurn.
-          const replies = new Map<string, StoredMessage>();
-          while (items[i + 1]?.role === 'tool') {
-            const reply = items[++i];
-            replies.set(reply.tool_call_id ?? reply.id, reply);
-          }
-          rows.push(this.buildToolCallsRow(it.tool_calls, it.tool_calls.map(tc => replies.get(tc.id))));
-          for (const tc of it.tool_calls) replies.delete(tc.id);
-          for (const reply of replies.values()) rows.push(this.buildStandaloneToolResultRow(reply));
-          for (const tc of it.tool_calls) toolNames.push(tc.function.name);
-        }
-      } else if (it.role === 'tool') {
-        rows.push(this.buildStandaloneToolResultRow(it));
-      }
-    }
-    return { rows, description: this.describeProcess(reasoningCount, toolNames) };
-  }
-
-  private buildProcessGroup(rows: HTMLElement[], description: string): HTMLElement {
+  private buildProcessGroup() {
     const stack = document.createElement('div');
     stack.className = 'gtag-disc-stack';
-    for (const row of rows) stack.appendChild(row);
-    return this.buildDisclosure({
-      title: description,
+    const group = this.buildDisclosure({
+      title: '',
       icon: ICON.tool,
       body: stack,
       open: true,
       className: 'gtag-process-group',
     });
+    const wrap = document.createElement('div');
+    wrap.className = 'gtag-turn-process-wrap';
+    const inner = document.createElement('div');
+    inner.className = 'gtag-turn-process-inner';
+    inner.appendChild(group);
+    wrap.appendChild(inner);
+    const title = group.querySelector('.gtag-disc-title')!;
+    return { wrap, stack, title, hasReasoning: false, tools: new Set<string>() };
+  }
+
+  private buildAnswerMeta(item: StoredMessage): HTMLElement {
+    const usageText = item.usage?.total_tokens
+      ? ` · ${item.usage.total_tokens} tok${item.usage.prompt_cache_hit_tokens ? ` · 缓存命中 ${item.usage.prompt_cache_hit_tokens}` : ''}`
+      : '';
+    const meta = document.createElement('div');
+    meta.className = 'gtag-msg-meta';
+    meta.textContent = `${formatTime(item.createdAt)}${usageText}`;
+    return meta;
+  }
+
+  // History and streaming share the same append order. Only consecutive process
+  // rows share a disclosure. An answer or approval card ends the current group.
+  private createTimeline(parent: HTMLElement, status: HTMLElement | null = null) {
+    let group: ReturnType<typeof this.buildProcessGroup> | undefined;
+    const addProcess = (row: HTMLElement, kind: 'thinking' | 'result' | ToolCallItem[], before = status) => {
+      if (!group || group.wrap.nextElementSibling !== before) {
+        group = this.buildProcessGroup();
+        parent.insertBefore(group.wrap, before);
+      }
+      group.stack.appendChild(row);
+      if (kind === 'thinking') group.hasReasoning = true;
+      if (Array.isArray(kind)) for (const call of kind) group.tools.add(call.function.name);
+      group.title.textContent = this.describeProcess(group.hasReasoning, group.tools);
+      return row;
+    };
+
+    const startStep = (nodes: Set<string>, items: Set<string>) => {
+      let thinking: ReturnType<typeof this.buildReasoningRow> | undefined;
+      let answer: HTMLElement | undefined;
+      let markdown: HTMLElement | undefined;
+      let renderedContent = '';
+      // Keep both nodes in place across frames, including the last (possibly
+      // unpainted) delta. Late reasoning still belongs before this step's text.
+      return (message: StoredMessage | Pick<StoredMessage, 'reasoning_content' | 'content'>) => {
+        const settled = 'createdAt' in message;
+        const { reasoning_content: reasoning, content } = message;
+        if (reasoning?.trim()) {
+          if (!thinking) {
+            thinking = this.buildReasoningRow(!settled);
+            addProcess(thinking.row, 'thinking', answer ?? status);
+          }
+          if (settled) delete thinking.row.dataset.streaming;
+          if (thinking.body.textContent !== reasoning) {
+            thinking.summary.textContent = firstLineSnippet(reasoning);
+            thinking.body.textContent = reasoning;
+            if (!settled) thinking.body.scrollTop = thinking.body.scrollHeight;
+          }
+        }
+        if (!content?.trim()) return;
+        if (!answer || !markdown) {
+          answer = document.createElement('div');
+          answer.className = 'gtag-answer';
+          markdown = document.createElement('div');
+          markdown.className = 'gtag-md';
+          answer.appendChild(markdown);
+          parent.insertBefore(answer, status);
+        }
+        if (content !== renderedContent) {
+          markdown.innerHTML = renderAgentMarkdown(content, nodes, items);
+          renderedContent = content;
+        }
+        if (settled && !message.tool_calls?.length) answer.appendChild(this.buildAnswerMeta(message));
+      };
+    };
+
+    return {
+      startStep,
+      addCalls: (calls: ToolCallItem[], results?: Array<StoredMessage | undefined>) =>
+        addProcess(this.buildToolCallsRow(calls, results ?? [], !results), calls),
+      addResult: (msg: StoredMessage) => addProcess(this.buildStandaloneToolResultRow(msg), 'result'),
+      get hasProcess() { return !!group; },
+    };
   }
 
   private buildRunningRow(text: string): HTMLElement {
@@ -1194,18 +1246,39 @@ export class GtIdleAgentWidget {
     if (turn.user) el.appendChild(await this.buildUserMessage(turn.user));
     if (!turn.items.length) return el;
 
-    const { rows, description } = this.buildProcessRows(turn.items);
+    const header = document.createElement('div');
+    header.className = 'gtag-turn-header';
+    el.appendChild(header);
+    const timeline = this.createTimeline(el);
+    for (let i = 0; i < turn.items.length; i++) {
+      const item = turn.items[i];
+      if (item.role === 'tool') {
+        timeline.addResult(item);
+        continue;
+      }
+      if (item.role !== 'assistant') continue;
+      const renderStep = timeline.startStep(nodes, knownItems);
+      renderStep(item);
+      if (!item.tool_calls?.length) continue;
+      // Call IDs can repeat across requests. Match only adjacent replies, as in repairTurn.
+      const replies = new Map<string, StoredMessage>();
+      while (turn.items[i + 1]?.role === 'tool') {
+        const reply = turn.items[++i];
+        replies.set(reply.tool_call_id ?? reply.id, reply);
+      }
+      timeline.addCalls(item.tool_calls, item.tool_calls.map(tc => replies.get(tc.id)));
+      for (const tc of item.tool_calls) replies.delete(tc.id);
+      for (const reply of replies.values()) timeline.addResult(reply);
+    }
 
     const duration = formatRunDuration(Math.max(1000, turn.endTime - turn.startTime));
     const last = turn.items.at(-1)!;
     const outcome = last.truncated ? '输出已截断'
       : last.role === 'assistant' && !last.tool_calls?.length ? '已完成' : '已中断';
     const label = `${outcome}，用时 ${duration}`;
-    const header = document.createElement('div');
-    header.className = 'gtag-turn-header';
     const hr = document.createElement('div');
     hr.className = 'gtag-turn-hairline';
-    if (rows.length) {
+    if (timeline.hasProcess) {
       const open = this.openTurnKeys.has(turn.key);
       if (open) el.classList.add('open');
       const btn = document.createElement('button');
@@ -1215,36 +1288,12 @@ export class GtIdleAgentWidget {
       btn.dataset.turnKey = turn.key;
       btn.setAttribute('aria-expanded', String(open));
       btn.innerHTML = `<span class="gtag-turn-head-label">${escapeHtml(label)}</span><span class="gtag-turn-head-chevron">${ICON.chevronDown}</span>`;
-      const wrap = document.createElement('div');
-      wrap.className = 'gtag-turn-process-wrap';
-      const inner = document.createElement('div');
-      inner.className = 'gtag-turn-process-inner';
-      inner.appendChild(this.buildProcessGroup(rows, description));
-      wrap.appendChild(inner);
-      header.append(btn, hr, wrap);
+      header.append(btn, hr);
     } else {
       const text = document.createElement('div');
       text.className = 'gtag-turn-head gtag-turn-head-static';
       text.textContent = label;
       header.append(text, hr);
-    }
-    el.appendChild(header);
-
-    for (const item of turn.items) {
-      if (item.role !== 'assistant' || !item.content?.trim()) continue;
-      const answer = document.createElement('div');
-      answer.className = 'gtag-answer';
-      const body = document.createElement('div');
-      body.className = 'gtag-md';
-      body.innerHTML = renderAgentMarkdown(item.content, nodes, knownItems);
-      const usageText = item.usage?.total_tokens
-        ? ` · ${item.usage.total_tokens} tok${item.usage.prompt_cache_hit_tokens ? ` · 缓存命中 ${item.usage.prompt_cache_hit_tokens}` : ''}`
-        : '';
-      const meta = document.createElement('div');
-      meta.className = 'gtag-msg-meta';
-      meta.textContent = `${formatTime(item.createdAt)}${usageText}`;
-      answer.append(body, meta);
-      el.appendChild(answer);
     }
     return el;
   }
@@ -1252,7 +1301,6 @@ export class GtIdleAgentWidget {
   private async renderAllMessages(forceScroll = false): Promise<void> {
     const prevTop = this.messagesEl.scrollTop;
     const wasFollowing = this.followingTail;
-    this.messagesEl.innerHTML = '';
     if (!this.messages.length) {
       const empty = document.createElement('div');
       empty.className = 'gtag-empty';
@@ -1263,17 +1311,20 @@ export class GtIdleAgentWidget {
           ${QUICK_PROMPTS.map(q => `<button type="button" class="gtag-btn" data-quick-prompt="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join('')}
         </div>
       `;
-      this.messagesEl.appendChild(empty);
+      this.messagesEl.replaceChildren(empty);
       this.updateToBottomButton();
       return;
     }
 
+    // Keep the live timeline visible while saved image attachments load.
+    const transcript = document.createDocumentFragment();
     const turns = this.buildTurns();
     const { nodes, items } = this.getKnownEntitySets();
     for (const turn of turns) {
       const el = await this.renderTurn(turn, nodes, items);
-      this.messagesEl.appendChild(el);
+      transcript.appendChild(el);
     }
+    this.messagesEl.replaceChildren(transcript);
     if (forceScroll || wasFollowing) {
       this.followingTail = true;
       this.scrollToBottom(true);
@@ -1482,10 +1533,9 @@ export class GtIdleAgentWidget {
       // Append only the current step while running. Rebuild the transcript once on settlement.
       const live = document.createElement('div');
       live.className = 'gtag-live';
-      const group = this.buildProcessGroup([], '处理过程');
-      const stack = group.querySelector<HTMLElement>('.gtag-disc-stack')!;
       const status = this.buildRunningRow('思考中…');
-      live.append(group, status);
+      live.appendChild(status);
+      const timeline = this.createTimeline(live, status);
       this.messagesEl.appendChild(live);
       // Keep overflow recovery for the rest of this task without rewriting stored messages.
       let requestHistory = this.messages.slice();
@@ -1494,40 +1544,17 @@ export class GtIdleAgentWidget {
         checkActive();
         this.setRunningStatus('思考中…');
 
-        const contentDiv = document.createElement('div');
-        contentDiv.className = 'gtag-md';
-        const thinkBody = document.createElement('div');
-        thinkBody.className = 'gtag-think-body';
-        const stepRow = this.buildDisclosure({
-          title: '思考',
-          summary: '思考中…',
-          icon: ICON.sparkle,
-          body: thinkBody,
-          streaming: true,
-          className: 'gtag-process',
-        });
-        const stepSummary = stepRow.querySelector('.gtag-disc-summary') as HTMLElement | null;
-        status.before(contentDiv);
         this.scrollToBottom();
-
-        let liveThinking = '';
-        let liveContent = '';
+        const draft = { reasoning_content: '', content: '' };
         let renderFrame: number | undefined;
         const { nodes, items } = this.getKnownEntitySets();
+        const renderStep = timeline.startStep(nodes, items);
         const scheduleLiveRender = () => {
           if (renderFrame !== undefined) return;
           renderFrame = requestAnimationFrame(() => {
             renderFrame = undefined;
-            if (!contentDiv.isConnected || signal.aborted) return;
-            if (liveThinking) {
-              if (!stepRow.isConnected) stack.appendChild(stepRow);
-              if (stepSummary) stepSummary.textContent = firstLineSnippet(liveThinking) || '思考中…';
-              thinkBody.textContent = liveThinking;
-              thinkBody.scrollTop = thinkBody.scrollHeight;
-            }
-            if (liveContent) {
-              contentDiv.innerHTML = renderAgentMarkdown(liveContent, nodes, items);
-            }
+            if (!live.isConnected || signal.aborted) return;
+            renderStep(draft);
             this.scrollToBottom();
           });
         };
@@ -1549,19 +1576,17 @@ export class GtIdleAgentWidget {
               if (this.active && !signal.aborted) this.renderSessionCost(savedCost + requestCostCny(usage, requestedAt));
             },
             onReasoningDelta(chunk) {
-              liveThinking += chunk;
+              draft.reasoning_content += chunk;
               scheduleLiveRender();
             },
             onContentDelta(chunk) {
-              liveContent += chunk;
+              draft.content += chunk;
               scheduleLiveRender();
             },
           },
         });
 
         if (renderFrame !== undefined) cancelAnimationFrame(renderFrame);
-        contentDiv.remove();
-        stepRow.remove();
         checkActive();
         if (turn.finish_reason === 'length') {
           notice = { text: '已达到模型输出长度限制，回答可能不完整。本次响应中的工具调用未执行。', isError: true };
@@ -1581,17 +1606,12 @@ export class GtIdleAgentWidget {
           requestedAt: turn.requestedAt,
           createdAt: Date.now(),
         };
+        renderStep(assistantMsg);
         await this.persistReply(assistantMsg);
         savedCost += requestCostCny(turn.usage, turn.requestedAt);
         if (!turn.tool_calls.length) break;
-        if (turn.reasoning_content) stack.appendChild(this.buildReasoningRow(assistantMsg));
-        if (turn.content) {
-          contentDiv.innerHTML = renderAgentMarkdown(turn.content, nodes, items);
-          status.before(contentDiv);
-        }
         const results: StoredMessage[] = [];
-        const pending = this.buildToolCallsRow(turn.tool_calls, [], true);
-        stack.appendChild(pending);
+        const pending = timeline.addCalls(turn.tool_calls);
         this.scrollToBottom();
 
         // Execute each requested tool call sequentially; results pair into call rows

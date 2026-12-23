@@ -3,7 +3,10 @@ import { readFileSync, existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 const read = path => readFileSync(new URL(path, import.meta.url));
-const css = read('../../gtidle-multiplayer/public/style.css');
+// Opt in only for isolated workspaces without access to the sibling game's CSS.
+const mockCss = process.argv.includes('--local-mp') && process.env.GTIDLE_AGENT_MOCK_CSS === '1';
+if (mockCss) console.log('Using mock host CSS (43px minimum for controls)');
+const css = mockCss ? 'button, select, input { min-height: 43px; }' : read('../../gtidle-multiplayer/public/style.css');
 const userscript = read('../dist/gtidle-agent.user.js');
 const native = read(process.argv.includes('--local-mp') ? '../dist/gtidle-agent.mp.js' : '../../gtidle-multiplayer/public/gtidle-agent.js');
 
@@ -12,7 +15,102 @@ const call = (id, name = 'save_analyze_power', args = {}, index = 0) =>
 function sse(delta, reason = delta.tool_calls ? 'tool_calls' : 'stop', usage) {
   const chunk = JSON.stringify({ choices: [{ delta, finish_reason: reason }] });
   const events = usage ? [chunk, JSON.stringify({ choices: [], usage })] : [chunk];
-  return { contentType: 'text/event-stream', body: [...events, '[DONE]'].map(data => `data: ${data}\n\n`).join('') };
+  if (reason !== null) events.push('[DONE]');
+  return { contentType: 'text/event-stream', body: events.map(data => `data: ${data}\n\n`).join('') };
+}
+
+const commentary = '我先查看一下基地现在的实时状态，再给出建议。';
+const timelineOrder = ['检查基地', commentary, 'save_summary', '分析电源', 'save_analyze_power', 'calc_math', '整理建议', '建议先补足发电。'];
+const readTimeline = root => root.locator('.gtag-think-body, .gtag-md, .gtag-tool-call-name').allTextContents();
+const timelineTurn = panel => panel.locator('.gtag-turn').filter({ hasText: '接下来应该做什么' });
+
+async function checkTimeline(page, panel, send, mp) {
+  // route.fulfill delivers the whole body at once. Hold the first response open
+  // so we can check actual animation frames between deltas on both transports.
+  await page.evaluate(mp => {
+    if (mp) {
+      const fetch = window.fetch;
+      window.fetch = (url, init) => {
+        if (url !== 'https://api.deepseek.com/chat/completions') return fetch(url, init);
+        window.fetch = fetch;
+        return Promise.resolve(new Response(new ReadableStream({
+          start(controller) {
+            window.pushChunk = (data, done) => {
+              controller.enqueue(new TextEncoder().encode(data));
+              if (done) controller.close();
+            };
+          },
+        })));
+      };
+    } else {
+      const xhr = window.GM_xmlhttpRequest;
+      window.GM_xmlhttpRequest = opts => {
+        window.GM_xmlhttpRequest = xhr;
+        let responseText = '';
+        window.pushChunk = (data, done) => {
+          responseText += data;
+          (done ? opts.onload : opts.onprogress)({ status: 200, responseText });
+        };
+        return {};
+      };
+    }
+  }, mp);
+  const finish = Promise.withResolvers();
+  await send('接下来应该做什么', i => i === 1 ? sse({
+    reasoning_content: '分析电源',
+    tool_calls: [call('again'), call('math', 'calc_math', { expressions: ['3+9'] }, 1)],
+  }) : finish.promise);
+  const live = panel.locator('.gtag-live');
+  await page.waitForFunction(() => !!window.pushChunk);
+  const push = (delta, done = false) => page.evaluate(({ data, done }) => window.pushChunk(data, done), {
+    data: sse(delta, done ? 'tool_calls' : null).body, done,
+  });
+  await push({ reasoning_content: '检查基地' });
+  const first = live.locator('.gtag-process').first();
+  await first.locator('.gtag-disc-summary').filter({ hasText: '检查基地' }).waitFor();
+  assert.deepEqual(await readTimeline(live), timelineOrder.slice(0, 1));
+  await first.locator('.gtag-disc-head').click();
+  await push({ content: commentary.slice(0, 5) });
+  const text = live.locator('.gtag-md');
+  await text.filter({ hasText: commentary.slice(0, 5) }).waitFor();
+  const node = await text.elementHandle();
+  await push({ content: commentary.slice(5) });
+  await text.filter({ hasText: commentary }).waitFor();
+  assert.deepEqual(await readTimeline(live), timelineOrder.slice(0, 2));
+  await push({ tool_calls: [call('again', 'save_summary')] }, true);
+  await live.locator('.gtag-tool-call-status').nth(2).filter({ hasText: '字符返回' }).waitFor({ state: 'attached' });
+  const replies = root => root.locator('.gtag-tool-call .gtag-tool-pre:last-child').allTextContents();
+  const results = await replies(live);
+  assert.equal(results.length, 3);
+  assert.notEqual(results[0], results[1], 'reused ID has two distinct results');
+  assert.match(results[2], /3\+9/);
+  assert.deepEqual(await readTimeline(live), timelineOrder.slice(0, 6));
+  assert.ok(await node.evaluate(el => el.isConnected), 'commentary survives the step transition');
+  assert.equal(await first.locator('.gtag-disc-head').getAttribute('aria-expanded'), 'true');
+  assert.equal(await live.locator('[data-streaming]').count(), 0);
+  assert.equal(await live.locator('.gtag-process-group').count(), 2);
+  assert.ok(await live.evaluate(el => el.lastElementChild.matches('.gtag-running-row')));
+  finish.resolve(sse({ reasoning_content: '整理建议', content: '建议先补足发电。' }));
+  const turn = timelineTurn(panel);
+  const toggle = turn.locator('.gtag-turn-head');
+  await toggle.waitFor();
+  assert.match(await toggle.textContent(), /已完成，用时/);
+  assert.deepEqual(await readTimeline(turn), timelineOrder);
+  assert.deepEqual(await replies(turn), results);
+  const visible = () => turn.locator('.gtag-md, .gtag-process > .gtag-disc-head').evaluateAll(rows =>
+    rows.filter(row => getComputedStyle(row).visibility === 'visible')
+      .map(row => row.querySelector('.gtag-disc-title')?.textContent ?? row.textContent));
+  const answers = [commentary, timelineOrder.at(-1)];
+  assert.deepEqual(await visible(), answers);
+  await toggle.click();
+  assert.deepEqual(await visible(), ['思考', commentary, '工具调用', '思考', '工具调用 ×2', '思考', answers[1]]);
+  const groups = turn.locator('.gtag-process-group');
+  assert.equal(await groups.count(), 2);
+  await groups.last().locator(':scope > .gtag-disc-head').click();
+  assert.deepEqual(await visible(), ['思考', ...answers]);
+  await toggle.click();
+  assert.deepEqual(await visible(), answers);
+  console.log('Streaming reasoning, commentary, two tool batches, final answer and independent folding OK');
 }
 
 async function checkLayout(page, width) {
@@ -328,7 +426,7 @@ try {
       const tool = i === 1 ? call('same') : call('same', 'calc_math', { expressions: ['3+9'] });
       return sse({ reasoning_content: '检查电网'.repeat(50), tool_calls: [tool] }, 'tool_calls', usage);
     });
-    await panel.getByText('测试回答',{exact:true}).waitFor({timeout:5000});
+    await panel.locator('.gtag-turn').getByText('测试回答', { exact: true }).waitFor();
     await expectCost('0.0568');
     assert.doesNotMatch(JSON.stringify(requests), /requestedAt|prompt_cache_hit_tokens/);
     assert.equal(requests.length,3); assert.match(requests[0].messages.at(-1).content,/花园只发电/);
@@ -365,10 +463,12 @@ try {
       if (i === 3) return sse({ tool_calls: [call('after')] });
       return sse({ content: '恢复完成' });
     });
-    await panel.getByText('恢复完成', { exact: true }).waitFor();
+    await panel.locator('.gtag-turn').getByText('恢复完成', { exact: true }).waitFor();
     assert.equal(requests.length, 4);
     const ids = req => req.messages.filter(m => m.role === 'tool').map(m => m.tool_call_id);
     assert.deepEqual(requests.slice(1).map(ids), [['same', 'same', 'before'], ['before'], ['before', 'after']]);
+
+    await checkTimeline(page, panel, send, mp);
 
     // Cross both the former default and the largest legacy setting within one user task.
     const final = Promise.withResolvers();
@@ -387,7 +487,7 @@ try {
       return [last.height, status.top - last.bottom, status.height];
     }), [24, 4, 24]);
     final.resolve(sse({ content: '长任务完成' }));
-    await panel.getByText('长任务完成', { exact: true }).waitFor();
+    await panel.locator('.gtag-turn').getByText('长任务完成', { exact: true }).waitFor();
     assert.equal(requests.length, 82);
     const last = requests.at(-1).messages;
     assert.ok(last.some(m => m.role === 'user' && m.content.includes('本轮检查点') && m.content.includes('长任务')));
@@ -409,10 +509,20 @@ try {
     await action('settings').click();
     await role('auto-ro').uncheck();
     await action('save-settings').click();
-    await send('审批中停止', () => sse({ tool_calls: [find, { ...find, id: 'find2', index: 1 }] }));
+    // No reasoning in this step. The first visible row must be commentary,
+    // followed by the pending batch and its approval, even when stopped.
+    const beforeApproval = '先确认一下要执行的查询。';
+    await send('审批中停止', () => sse({ content: beforeApproval, tool_calls: [find, { ...find, id: 'find2', index: 1 }] }));
     await panel.locator('.gtag-approval-card').waitFor();
+    const interruptedOrder = [beforeApproval, 'gtos_execute', 'gtos_execute'];
+    assert.deepEqual(await readTimeline(live), interruptedOrder);
+    assert.ok(await live.locator('.gtag-answer + .gtag-turn-process-wrap + .gtag-approval-card').isVisible());
     await action('stop').click();
     await panel.getByText('已停止本次生成。', { exact: true }).waitFor();
+    const interrupted = panel.locator('.gtag-turn').last();
+    assert.deepEqual(await readTimeline(interrupted), interruptedOrder);
+    assert.ok(await interrupted.getByText(beforeApproval, { exact: true }).isVisible());
+    assert.match(await interrupted.locator('.gtag-turn-head').textContent(), /已中断/);
     assert.equal(requests.length, 1);
     assert.equal(await page.evaluate(() => window.executions), 0);
 
@@ -439,6 +549,7 @@ try {
     if (mp) await page.evaluate(() => window.setScope('demo:A'));
     await open();
     await expectCost('0.0568');
+    assert.deepEqual(await readTimeline(timelineTurn(panel)), timelineOrder, 'saved timeline after reload');
     console.log('Peak boundary, live session total, switching, deletion and reload OK');
     await checkCleanup(page, mp, original, open, action, role);
     assert.deepEqual(errors,[]); await page.close(); console.log(mp?'MP scope switch OK':'Userscript OK');

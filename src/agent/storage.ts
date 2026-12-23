@@ -411,15 +411,15 @@ export function formatSessionAsMarkdown(
       if (includeThinking && m.reasoning_content?.trim()) {
         lines.push('<details><summary>思考过程</summary>', '', m.reasoning_content.trim(), '', '</details>', '');
       }
+      if (m.content?.trim()) {
+        lines.push(m.content.trim(), '');
+      }
       if (m.tool_calls?.length) {
         lines.push('**调用工具：**');
         for (const tc of m.tool_calls) {
           lines.push(`- \`${tc.function.name}\` \`${tc.function.arguments.slice(0, 180)}\``);
         }
         lines.push('');
-      }
-      if (m.content?.trim()) {
-        lines.push(m.content.trim(), '');
       }
     } else if (m.role === 'tool' && includeToolResults) {
       const snippet = m.content.length > 1200 ? `${m.content.slice(0, 1200)}\n...(已截断)` : m.content;

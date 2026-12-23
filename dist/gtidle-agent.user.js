@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle AI 助手 (DeepSeek)
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.2.3
+// @version      0.2.4
 // @description  为《放置格雷 GTIdle》提供内置 DeepSeek (deepseek-flash) 工程助手：支持读取同源逻辑源码、分析实时存档与拓扑、审批执行 GTOS 命令并自动快照回滚、图像输入与 IndexedDB 持久会话导出（BYOK）
 // @author       liooil
 // @license      MIT
@@ -334,7 +334,7 @@
   }
   const DEEPSEEK_API_BASE = "https://api.deepseek.com";
   const DEEPSEEK_DEFAULT_MODEL = "deepseek-flash";
-  const AGENT_VERSION = "0.2.3";
+  const AGENT_VERSION = "0.2.4";
   const SETTINGS_KEY = "gtidle_agent_settings_v1";
   const DEFAULT_SETTINGS = {
     apiKey: "",
@@ -2477,15 +2477,15 @@ ${m.content}` : m.content;
         if (m.reasoning_content?.trim()) {
           lines.push("<details><summary>思考过程</summary>", "", m.reasoning_content.trim(), "", "</details>", "");
         }
+        if (m.content?.trim()) {
+          lines.push(m.content.trim(), "");
+        }
         if (m.tool_calls?.length) {
           lines.push("**调用工具：**");
           for (const tc of m.tool_calls) {
             lines.push(`- \`${tc.function.name}\` \`${tc.function.arguments.slice(0, 180)}\``);
           }
           lines.push("");
-        }
-        if (m.content?.trim()) {
-          lines.push(m.content.trim(), "");
         }
       } else if (m.role === "tool" && includeToolResults) {
         const snippet = m.content.length > 1200 ? `${m.content.slice(0, 1200)}
@@ -2513,9 +2513,7 @@ ${m.content}` : m.content;
     chevronDown: wrap('<path d="M4.8 7.6l5.2 5.2 5.2-5.2"/>'),
     copy: wrap('<rect x="7" y="7" width="9" height="10" rx="2"/><path d="M13 7V5.8A1.8 1.8 0 0 0 11.2 4H5.8A1.8 1.8 0 0 0 4 5.8v7.4A1.8 1.8 0 0 0 5.8 15H7"/>'),
     check: wrap('<path d="M4.5 10.4l3.6 3.6 7.4-8"/>'),
-    alert: wrap('<path d="M10 3.4l7.4 13H2.6L10 3.4z"/><path d="M10 8v3.5"/><circle cx="10" cy="14.1" r=".55" fill="currentColor" stroke="none"/>'),
-    rollback: wrap('<path d="M4.2 5.5v4h4"/><path d="M4.8 9.4A6.2 6.2 0 1 1 6.2 14.5"/>'),
-    xSmall: wrap('<path d="M6 6l8 8M14 6l-8 8"/>')
+    rollback: wrap('<path d="M4.2 5.5v4h4"/><path d="M4.8 9.4A6.2 6.2 0 1 1 6.2 14.5"/>')
   };
   const AGENT_CSS = `
 /* ============================================================
@@ -2822,7 +2820,8 @@ html[data-ui-theme='endfield'] .gtag-fab-fallback {
 .gtag-live-strip.show { display: flex; }
 .gtag-live-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gtag-live { display: flex; flex-direction: column; gap: 4px; flex: none; min-width: 0; }
-.gtag-live > .gtag-md:empty, .gtag-live > .gtag-process-group:has(.gtag-disc-stack:empty) { display: none; }
+.gtag-live > .gtag-answer:not(:first-child) { margin-top: 8px; }
+.gtag-live > .gtag-answer + .gtag-turn-process-wrap { margin-top: 8px; }
 .gtag-running-row {
   display: flex;
   align-items: center;
@@ -3128,7 +3127,7 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
   grid-template-rows: 0fr;
   transition: grid-template-rows 180ms cubic-bezier(0.4, 0, 0.2, 1);
 }
-.gtag-disclosure.open > .gtag-disc-body, .gtag-turn.open .gtag-turn-process-wrap { grid-template-rows: 1fr; }
+.gtag-disclosure.open > .gtag-disc-body, .gtag-turn.open .gtag-turn-process-wrap, .gtag-live .gtag-turn-process-wrap { grid-template-rows: 1fr; }
 .gtag-disclosure:not(.open) > .gtag-disc-body, .gtag-turn:not(.open) .gtag-turn-process-wrap { visibility: hidden; }
 .gtag-disc-inner, .gtag-turn-process-inner { min-height: 0; min-width: 0; overflow: hidden; }
 /* Child icons and details align with the parent title (16px icon + 6px gap). */
@@ -3252,7 +3251,9 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
 .gtag-send-btn svg { width: 18px; height: 18px; display: block; }
 
 /* ---- turn-level DSH grouping ---- */
-.gtag-turn { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.gtag-turn { display: flex; flex-direction: column; min-width: 0; }
+/* Collapsed process segments take no space between the visible messages. */
+.gtag-turn > .gtag-turn-header:not(:first-child), .gtag-turn > .gtag-answer { margin-top: 12px; }
 .gtag-turn-header { display: flex; flex-direction: column; min-width: 0; }
 .gtag-turn-head { display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; height: 24px; margin: 0; padding: 0 4px; border: 0; border-radius: var(--gtag-radius-sm); background: transparent; color: var(--gtag-text-3); font-family: inherit; font-size: 13px; line-height: 24px; text-align: left; cursor: pointer; transition: color 100ms ease; }
 .gtag-turn-head:hover { color: var(--gtag-text-2); }
@@ -3263,14 +3264,15 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
 .gtag-turn-head-chevron svg { width: 13px; height: 13px; display: block; }
 .gtag-turn.open .gtag-turn-head-chevron { transform: rotate(180deg); }
 .gtag-turn-hairline { width: 100%; height: 0.5px; margin-top: 4px; background: var(--gtag-border); }
-.gtag-turn-process-inner > .gtag-process-group { margin-top: 4px; }
+.gtag-turn .gtag-turn-process-inner > .gtag-process-group { margin-top: 4px; }
+.gtag-turn > .gtag-answer + .gtag-turn-process-wrap .gtag-process-group { margin-top: 12px; }
 .gtag-process-group > .gtag-disc-head { height: 24px; color: var(--gtag-text-2); font-size: 14px; }
 .gtag-process-group > .gtag-disc-head .gtag-disc-chevron { opacity: 1; }
 .gtag-answer { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .gtag-turn, .gtag-running-row, .gtag-msg { flex-shrink: 0; }
 .gtag-answer > .gtag-md > :last-child { margin-bottom: 0; }
 .gtag-answer > .gtag-md > :first-child { margin-top: 0; }
-.gtag-answer:has(+ .gtag-answer) > .gtag-msg-meta { display: none; }
+.gtag-answer:has(~ .gtag-answer) > .gtag-msg-meta { display: none; }
 .gtag-tool-calls-detail { display: flex; flex-direction: column; }
 .gtag-tool-call { padding: 4px 0 2px; }
 .gtag-tool-call + .gtag-tool-call { border-top: 0.5px solid var(--gtag-border-soft); }
@@ -5442,18 +5444,19 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
       wrap2.appendChild(actions);
       return wrap2;
     }
-    buildReasoningRow(msg) {
-      const text = msg.reasoning_content ?? "";
+    buildReasoningRow(streaming) {
       const body = document.createElement("div");
       body.className = "gtag-think-body";
-      body.textContent = text;
-      return this.buildDisclosure({
+      const row = this.buildDisclosure({
         title: "思考",
-        summary: firstLineSnippet(text),
+        summary: "",
+        streaming,
         icon: ICON.sparkle,
         body,
         className: "gtag-process"
       });
+      const summary = row.querySelector(".gtag-disc-summary");
+      return { row, body, summary };
     }
     buildToolCallsRow(calls, results, pending = false) {
       const body = document.createElement("div");
@@ -5517,10 +5520,10 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
         className: "gtag-process"
       });
     }
-    describeProcess(reasoningCount, toolNames) {
-      const names = [...new Set(toolNames)];
+    describeProcess(hasReasoning, toolNames) {
+      const names = [...toolNames];
       const parts = [];
-      if (reasoningCount > 0) parts.push("思考了问题");
+      if (hasReasoning) parts.push("思考了问题");
       if (names.some((n) => n.startsWith("save_"))) parts.push("读取了存档");
       if (names.some((n) => n.startsWith("source_"))) parts.push("读取了源码");
       if (names.some((n) => n.startsWith("game_"))) parts.push("查询了配方");
@@ -5530,45 +5533,91 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
       if (!parts.length) parts.push("处理了任务");
       return parts.slice(0, 3).join("、") + (parts.length > 3 ? "等" : "");
     }
-    buildProcessRows(items) {
-      const rows = [];
-      const toolNames = [];
-      let reasoningCount = 0;
-      for (let i = 0; i < items.length; i++) {
-        const it = items[i];
-        if (it.role === "assistant") {
-          if (it.reasoning_content?.trim()) {
-            rows.push(this.buildReasoningRow(it));
-            reasoningCount++;
-          }
-          if (it.tool_calls?.length) {
-            const replies = /* @__PURE__ */ new Map();
-            while (items[i + 1]?.role === "tool") {
-              const reply = items[++i];
-              replies.set(reply.tool_call_id ?? reply.id, reply);
-            }
-            rows.push(this.buildToolCallsRow(it.tool_calls, it.tool_calls.map((tc) => replies.get(tc.id))));
-            for (const tc of it.tool_calls) replies.delete(tc.id);
-            for (const reply of replies.values()) rows.push(this.buildStandaloneToolResultRow(reply));
-            for (const tc of it.tool_calls) toolNames.push(tc.function.name);
-          }
-        } else if (it.role === "tool") {
-          rows.push(this.buildStandaloneToolResultRow(it));
-        }
-      }
-      return { rows, description: this.describeProcess(reasoningCount, toolNames) };
-    }
-    buildProcessGroup(rows, description) {
+    buildProcessGroup() {
       const stack = document.createElement("div");
       stack.className = "gtag-disc-stack";
-      for (const row of rows) stack.appendChild(row);
-      return this.buildDisclosure({
-        title: description,
+      const group = this.buildDisclosure({
+        title: "",
         icon: ICON.tool,
         body: stack,
         open: true,
         className: "gtag-process-group"
       });
+      const wrap2 = document.createElement("div");
+      wrap2.className = "gtag-turn-process-wrap";
+      const inner = document.createElement("div");
+      inner.className = "gtag-turn-process-inner";
+      inner.appendChild(group);
+      wrap2.appendChild(inner);
+      const title = group.querySelector(".gtag-disc-title");
+      return { wrap: wrap2, stack, title, hasReasoning: false, tools: /* @__PURE__ */ new Set() };
+    }
+    buildAnswerMeta(item) {
+      const usageText = item.usage?.total_tokens ? ` · ${item.usage.total_tokens} tok${item.usage.prompt_cache_hit_tokens ? ` · 缓存命中 ${item.usage.prompt_cache_hit_tokens}` : ""}` : "";
+      const meta = document.createElement("div");
+      meta.className = "gtag-msg-meta";
+      meta.textContent = `${formatTime(item.createdAt)}${usageText}`;
+      return meta;
+    }
+    // History and streaming share the same append order. Only consecutive process
+    // rows share a disclosure. An answer or approval card ends the current group.
+    createTimeline(parent, status = null) {
+      let group;
+      const addProcess = (row, kind, before = status) => {
+        if (!group || group.wrap.nextElementSibling !== before) {
+          group = this.buildProcessGroup();
+          parent.insertBefore(group.wrap, before);
+        }
+        group.stack.appendChild(row);
+        if (kind === "thinking") group.hasReasoning = true;
+        if (Array.isArray(kind)) for (const call of kind) group.tools.add(call.function.name);
+        group.title.textContent = this.describeProcess(group.hasReasoning, group.tools);
+        return row;
+      };
+      const startStep = (nodes, items) => {
+        let thinking;
+        let answer;
+        let markdown;
+        let renderedContent = "";
+        return (message) => {
+          const settled = "createdAt" in message;
+          const { reasoning_content: reasoning, content } = message;
+          if (reasoning?.trim()) {
+            if (!thinking) {
+              thinking = this.buildReasoningRow(!settled);
+              addProcess(thinking.row, "thinking", answer ?? status);
+            }
+            if (settled) delete thinking.row.dataset.streaming;
+            if (thinking.body.textContent !== reasoning) {
+              thinking.summary.textContent = firstLineSnippet(reasoning);
+              thinking.body.textContent = reasoning;
+              if (!settled) thinking.body.scrollTop = thinking.body.scrollHeight;
+            }
+          }
+          if (!content?.trim()) return;
+          if (!answer || !markdown) {
+            answer = document.createElement("div");
+            answer.className = "gtag-answer";
+            markdown = document.createElement("div");
+            markdown.className = "gtag-md";
+            answer.appendChild(markdown);
+            parent.insertBefore(answer, status);
+          }
+          if (content !== renderedContent) {
+            markdown.innerHTML = renderAgentMarkdown(content, nodes, items);
+            renderedContent = content;
+          }
+          if (settled && !message.tool_calls?.length) answer.appendChild(this.buildAnswerMeta(message));
+        };
+      };
+      return {
+        startStep,
+        addCalls: (calls, results) => addProcess(this.buildToolCallsRow(calls, results ?? [], !results), calls),
+        addResult: (msg) => addProcess(this.buildStandaloneToolResultRow(msg), "result"),
+        get hasProcess() {
+          return !!group;
+        }
+      };
     }
     buildRunningRow(text) {
       const row = document.createElement("div");
@@ -5597,16 +5646,36 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
       el.dataset.turnKey = turn.key;
       if (turn.user) el.appendChild(await this.buildUserMessage(turn.user));
       if (!turn.items.length) return el;
-      const { rows, description } = this.buildProcessRows(turn.items);
+      const header = document.createElement("div");
+      header.className = "gtag-turn-header";
+      el.appendChild(header);
+      const timeline = this.createTimeline(el);
+      for (let i = 0; i < turn.items.length; i++) {
+        const item = turn.items[i];
+        if (item.role === "tool") {
+          timeline.addResult(item);
+          continue;
+        }
+        if (item.role !== "assistant") continue;
+        const renderStep = timeline.startStep(nodes, knownItems);
+        renderStep(item);
+        if (!item.tool_calls?.length) continue;
+        const replies = /* @__PURE__ */ new Map();
+        while (turn.items[i + 1]?.role === "tool") {
+          const reply = turn.items[++i];
+          replies.set(reply.tool_call_id ?? reply.id, reply);
+        }
+        timeline.addCalls(item.tool_calls, item.tool_calls.map((tc) => replies.get(tc.id)));
+        for (const tc of item.tool_calls) replies.delete(tc.id);
+        for (const reply of replies.values()) timeline.addResult(reply);
+      }
       const duration = formatRunDuration(Math.max(1e3, turn.endTime - turn.startTime));
       const last = turn.items.at(-1);
       const outcome = last.truncated ? "输出已截断" : last.role === "assistant" && !last.tool_calls?.length ? "已完成" : "已中断";
       const label = `${outcome}，用时 ${duration}`;
-      const header = document.createElement("div");
-      header.className = "gtag-turn-header";
       const hr = document.createElement("div");
       hr.className = "gtag-turn-hairline";
-      if (rows.length) {
+      if (timeline.hasProcess) {
         const open = this.openTurnKeys.has(turn.key);
         if (open) el.classList.add("open");
         const btn = document.createElement("button");
@@ -5616,40 +5685,18 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
         btn.dataset.turnKey = turn.key;
         btn.setAttribute("aria-expanded", String(open));
         btn.innerHTML = `<span class="gtag-turn-head-label">${escapeHtml(label)}</span><span class="gtag-turn-head-chevron">${ICON.chevronDown}</span>`;
-        const wrap2 = document.createElement("div");
-        wrap2.className = "gtag-turn-process-wrap";
-        const inner = document.createElement("div");
-        inner.className = "gtag-turn-process-inner";
-        inner.appendChild(this.buildProcessGroup(rows, description));
-        wrap2.appendChild(inner);
-        header.append(btn, hr, wrap2);
+        header.append(btn, hr);
       } else {
         const text = document.createElement("div");
         text.className = "gtag-turn-head gtag-turn-head-static";
         text.textContent = label;
         header.append(text, hr);
       }
-      el.appendChild(header);
-      for (const item of turn.items) {
-        if (item.role !== "assistant" || !item.content?.trim()) continue;
-        const answer = document.createElement("div");
-        answer.className = "gtag-answer";
-        const body = document.createElement("div");
-        body.className = "gtag-md";
-        body.innerHTML = renderAgentMarkdown(item.content, nodes, knownItems);
-        const usageText = item.usage?.total_tokens ? ` · ${item.usage.total_tokens} tok${item.usage.prompt_cache_hit_tokens ? ` · 缓存命中 ${item.usage.prompt_cache_hit_tokens}` : ""}` : "";
-        const meta = document.createElement("div");
-        meta.className = "gtag-msg-meta";
-        meta.textContent = `${formatTime(item.createdAt)}${usageText}`;
-        answer.append(body, meta);
-        el.appendChild(answer);
-      }
       return el;
     }
     async renderAllMessages(forceScroll = false) {
       const prevTop = this.messagesEl.scrollTop;
       const wasFollowing = this.followingTail;
-      this.messagesEl.innerHTML = "";
       if (!this.messages.length) {
         const empty = document.createElement("div");
         empty.className = "gtag-empty";
@@ -5660,16 +5707,18 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
           ${QUICK_PROMPTS.map((q) => `<button type="button" class="gtag-btn" data-quick-prompt="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join("")}
         </div>
       `;
-        this.messagesEl.appendChild(empty);
+        this.messagesEl.replaceChildren(empty);
         this.updateToBottomButton();
         return;
       }
+      const transcript = document.createDocumentFragment();
       const turns = this.buildTurns();
       const { nodes, items } = this.getKnownEntitySets();
       for (const turn of turns) {
         const el = await this.renderTurn(turn, nodes, items);
-        this.messagesEl.appendChild(el);
+        transcript.appendChild(el);
       }
+      this.messagesEl.replaceChildren(transcript);
       if (forceScroll || wasFollowing) {
         this.followingTail = true;
         this.scrollToBottom(true);
@@ -5865,49 +5914,26 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
       try {
         const live = document.createElement("div");
         live.className = "gtag-live";
-        const group = this.buildProcessGroup([], "处理过程");
-        const stack = group.querySelector(".gtag-disc-stack");
         const status = this.buildRunningRow("思考中…");
-        live.append(group, status);
+        live.appendChild(status);
+        const timeline = this.createTimeline(live, status);
         this.messagesEl.appendChild(live);
         let requestHistory = this.messages.slice();
         let savedCost = sessionCostCny(this.messages);
         while (true) {
           checkActive();
           this.setRunningStatus("思考中…");
-          const contentDiv = document.createElement("div");
-          contentDiv.className = "gtag-md";
-          const thinkBody = document.createElement("div");
-          thinkBody.className = "gtag-think-body";
-          const stepRow = this.buildDisclosure({
-            title: "思考",
-            summary: "思考中…",
-            icon: ICON.sparkle,
-            body: thinkBody,
-            streaming: true,
-            className: "gtag-process"
-          });
-          const stepSummary = stepRow.querySelector(".gtag-disc-summary");
-          status.before(contentDiv);
           this.scrollToBottom();
-          let liveThinking = "";
-          let liveContent = "";
+          const draft = { reasoning_content: "", content: "" };
           let renderFrame;
           const { nodes, items } = this.getKnownEntitySets();
+          const renderStep = timeline.startStep(nodes, items);
           const scheduleLiveRender = () => {
             if (renderFrame !== void 0) return;
             renderFrame = requestAnimationFrame(() => {
               renderFrame = void 0;
-              if (!contentDiv.isConnected || signal.aborted) return;
-              if (liveThinking) {
-                if (!stepRow.isConnected) stack.appendChild(stepRow);
-                if (stepSummary) stepSummary.textContent = firstLineSnippet(liveThinking) || "思考中…";
-                thinkBody.textContent = liveThinking;
-                thinkBody.scrollTop = thinkBody.scrollHeight;
-              }
-              if (liveContent) {
-                contentDiv.innerHTML = renderAgentMarkdown(liveContent, nodes, items);
-              }
+              if (!live.isConnected || signal.aborted) return;
+              renderStep(draft);
               this.scrollToBottom();
             });
           };
@@ -5928,18 +5954,16 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
                 if (this.active && !signal.aborted) this.renderSessionCost(savedCost + requestCostCny(usage, requestedAt));
               },
               onReasoningDelta(chunk) {
-                liveThinking += chunk;
+                draft.reasoning_content += chunk;
                 scheduleLiveRender();
               },
               onContentDelta(chunk) {
-                liveContent += chunk;
+                draft.content += chunk;
                 scheduleLiveRender();
               }
             }
           });
           if (renderFrame !== void 0) cancelAnimationFrame(renderFrame);
-          contentDiv.remove();
-          stepRow.remove();
           checkActive();
           if (turn.finish_reason === "length") {
             notice = { text: "已达到模型输出长度限制，回答可能不完整。本次响应中的工具调用未执行。", isError: true };
@@ -5958,17 +5982,12 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
             requestedAt: turn.requestedAt,
             createdAt: Date.now()
           };
+          renderStep(assistantMsg);
           await this.persistReply(assistantMsg);
           savedCost += requestCostCny(turn.usage, turn.requestedAt);
           if (!turn.tool_calls.length) break;
-          if (turn.reasoning_content) stack.appendChild(this.buildReasoningRow(assistantMsg));
-          if (turn.content) {
-            contentDiv.innerHTML = renderAgentMarkdown(turn.content, nodes, items);
-            status.before(contentDiv);
-          }
           const results = [];
-          const pending = this.buildToolCallsRow(turn.tool_calls, [], true);
-          stack.appendChild(pending);
+          const pending = timeline.addCalls(turn.tool_calls);
           this.scrollToBottom();
           for (const tc of turn.tool_calls) {
             checkActive();
