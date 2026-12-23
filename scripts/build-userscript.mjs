@@ -3,61 +3,70 @@ import path from 'node:path';
 import { build } from 'vite';
 
 const isLocal = process.argv.includes('--local');
-const uvSrc = fs.readFileSync(path.resolve('src/userscript/atlas-uv.ts'), 'utf8');
-const atlasHash = uvSrc.match(/hash:\s*"([a-f0-9]+)"/)?.[1] ?? 'dev';
-const clSrc = fs.readFileSync(path.resolve('src/userscript/changelog.ts'), 'utf8');
-const pluginVersion = clSrc.match(/PLUGIN_VERSION\s*=\s*'([^']+)'/)?.[1] ?? '0.0.0';
-
-const HEADER = `// ==UserScript==
-// @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器${isLocal ? ' [本地测试版]' : ''}
-// @namespace    https://github.com/liooil/gtidle-3d
-// @version      ${pluginVersion}${isLocal ? '-local' : ''}
-// @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
+if (process.argv.includes('--gtos') && process.argv.includes('--3d')) throw Error('Use one target or neither');
+const read = file => fs.readFileSync(file, 'utf8');
+const localMatches = isLocal ? ['// @match        http://127.0.0.1/*', '// @match        http://localhost/*'] : [];
+function header({ title, id, version, description, grants }) {
+  return `// ==UserScript==
+// @name         放置格雷 GTIdle ${title}${isLocal ? ' [本地测试版]' : ''}
+// @namespace    https://github.com/liooil/gtidle-3d${id === 'gtos-plus' ? '/gtos-plus' : ''}
+// @version      ${version}${isLocal ? '-local' : ''}
+// @description  ${description}
 // @author       liooil
 // @license      MIT
 // @homepageURL  https://github.com/liooil/gtidle-3d
 // @supportURL   https://github.com/liooil/gtidle-3d/issues
 // @match        https://www.bilibili.com/toy/GTIdle/*
 // @match        https://*.bilibilitoy.com/toy/GTIdle/*
-${isLocal ? ['// @match        http://127.0.0.1:*/*', '// @match        http://localhost:*/*', ''].join('\n') : ''}// @resource     atlas https://cdn.jsdelivr.net/gh/liooil/gtidle-3d@master/public/assets/gt5u/atlas.${atlasHash}.png
-// @grant        GM_getResourceURL
-// @grant        unsafeWindow
+${[...localMatches, ...grants].join('\n')}
 // @run-at       document-idle
 // ==/UserScript==
 
 `;
-
-const outDir = path.resolve('dist/userscript');
-await build({
-  configFile: false,
-  build: {
-    outDir,
-    emptyOutDir: true,
-    target: 'es2022',
-    minify: false,
-    sourcemap: false,
-    lib: {
-      entry: path.resolve('src/userscript/entry.ts'),
-      name: 'GTIdle3DUserscript',
-      formats: ['iife'],
-      fileName: () => 'gtidle-3d.raw.js',
-    },
-  },
-});
-
-const rawPath = path.join(outDir, 'gtidle-3d.raw.js');
-const finalPath = path.resolve(isLocal ? 'dist/gtidle-3d.local.user.js' : 'dist/gtidle-3d.user.js');
-const body = fs.readFileSync(rawPath, 'utf8');
-
-let localAtlasInject = '';
-if (isLocal) {
-  const pngB64 = fs.readFileSync(path.resolve('public/assets/gt5u/atlas.png')).toString('base64');
-  localAtlasInject = `(typeof unsafeWindow !== "undefined" ? unsafeWindow : window).__GTIDLE_3D_ATLAS_URL__ = "data:image/png;base64,${pngB64}";
-`;
 }
 
-fs.writeFileSync(finalPath, HEADER + localAtlasInject + body, 'utf8');
-fs.rmSync(outDir, { recursive: true, force: true });
+async function bundle(options) {
+  const { id, entry, version, prefix = '' } = options;
+  if (!version) throw Error('Missing version for ' + id);
+  const result = await build({
+    configFile: false,
+    build: {
+      write: false, target: 'es2022', minify: false, sourcemap: false,
+      lib: { entry: path.resolve(entry), name: options.name, formats: ['iife'], fileName: () => id + '.js' },
+    },
+  });
+  const chunks = [result].flat().flatMap(r => r.output);
+  if (chunks.length !== 1 || chunks[0].type !== 'chunk') throw Error('Expected one standalone script for ' + id);
+  const forbidden = id === 'gtos-plus' ? /\/src\/(userscript|render|agent)\// : /\/src\/gtos\//;
+  if (Object.keys(chunks[0].modules).some(file => forbidden.test(file.replaceAll('\\', '/'))))
+    throw Error('Unexpected cross-plugin import in ' + id);
+  const file = path.resolve('dist', id + (isLocal ? '.local' : '') + '.user.js');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, header(options) + prefix + chunks[0].code, 'utf8');
+  console.log(`Built ${id} v${version} at ${file} (${fs.statSync(file).size} bytes)`);
+}
 
-const kb = (fs.statSync(finalPath).size / 1024).toFixed(1);
-console.log(`Built ${isLocal ? 'LOCAL TEST' : 'Greasy-Fork'} userscript: ${finalPath} (${kb} KB)`);
+if (!process.argv.includes('--gtos')) {
+  const atlasHash = read('src/userscript/atlas-uv.ts').match(/hash:\s*"([a-f0-9]+)"/)?.[1];
+  if (!atlasHash) throw Error('Missing atlas hash');
+  await bundle({
+    id: 'gtidle-3d', name: 'GTIdle3DUserscript', entry: 'src/userscript/entry.ts',
+    title: '3D 工厂视图 & 交互编辑器',
+    version: read('src/userscript/changelog.ts').match(/PLUGIN_VERSION\s*=\s*'([^']+)'/)?.[1],
+    description: '为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）',
+    grants: [
+      '// @resource     atlas https://cdn.jsdelivr.net/gh/liooil/gtidle-3d@master/public/assets/gt5u/atlas.' + atlasHash + '.png',
+      '// @grant        GM_getResourceURL', '// @grant        unsafeWindow',
+    ],
+    prefix: isLocal ? `(typeof unsafeWindow !== "undefined" ? unsafeWindow : window).__GTIDLE_3D_ATLAS_URL__ = "data:image/png;base64,${fs.readFileSync('public/assets/gt5u/atlas.png').toString('base64')}";\n` : '',
+  });
+}
+if (!process.argv.includes('--3d')) {
+  await bundle({
+    id: 'gtos-plus', name: 'GtIdleGtosPlus', entry: 'src/gtos/entry.ts',
+    title: 'GTOS+ 完整命令行',
+    version: read('src/gtos/changelog.ts').match(/VERSION\s*=\s*'([^']+)'/)?.[1],
+    description: '为《放置格雷 GTIdle》原版 GTOS 增加进度、采集、制造、工厂、航天、凋灵与时间之瓶命令，独立运行。',
+    grants: ['// @grant        none', '// @sandbox      raw'],
+  });
+}

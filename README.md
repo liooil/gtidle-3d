@@ -1,26 +1,33 @@
-# GTIdle 3D 工厂视图 & 交互编辑器
+# GTIdle 插件：3D 工厂视图、AI 助手与 GTOS+
+
+先安装 Tampermonkey，再按需点击下表中的插件名。三个脚本可单独使用，也可同时安装。安装后刷新[放置格雷 GTIdle](https://www.bilibili.com/toy/GTIdle/) 游戏页。
+
+| 点击安装 | 入口和用途 | 单独构建 |
+| --- | --- | --- |
+| [3D 工厂视图 0.19.1](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js) | `F9` 打开等距工厂，布线、编辑、查看结构；`Shift+C` 打开合成清单 | `npm run build:3d` |
+| [AI 助手 0.2.1](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-agent.user.js) | `F8` 打开工程助手，本地检索或使用自己的 DeepSeek API Key | `npm run build:agent` |
+| [GTOS+ 1.0.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtos-plus.user.js) | 原版 **GTOS** 按钮或 `~`，增加 59 条命令，查询进度、采集、生产和登月 | `npm run build:gtos` |
 
 另有 [GTIdle 单档实时模拟器（Windows x64）](player/README.md) · 实验版，默认回写原档，请先自行备份。
 
-> 为《放置格雷 GTIdle》打造的 **WebGL2 3D 等距工厂渲染组件** 与 **Tampermonkey 油猴插件**。
+## GTOS+ 完整命令行
+
+适配 GTIdle 0.13.11 / 0.13.12。打开原版 GTOS，标题显示 **GTOS+** 即已启用。输入 `help` 看命令列表、`progress` 看主线和可选进度、`fees` 看采集等操作的费用。无需安装 3D 或 AI 助手。
+
+**`speed on` 会全速消耗时间之瓶，不预留余额。** 每额外推进 1 游戏秒消耗 1 瓶秒，可用 `speed off`、关闭弹窗或切到后台停止。使用写入命令前请先备份。
+
+[使用说明、命令清单和截图](docs/gtos-plus.md) · [Greasy Fork 介绍文案](docs/greasyfork-gtos-plus-listing.md)
 
 ## GTIdle AI 助手（DeepSeek）
-
-独立的 [GTIdle AI 助手：本地搜索、工程分析、离线语义包与双端发布](docs/agent.md) 已一并构建。
-
-**直接安装（Tampermonkey）**：
-`https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-agent.user.js`
 
 打开游戏页后按 `F8` 或点顶栏 **「AI 助手」**；在设置中填写自己的 DeepSeek 官方 API Key，或直接点 **「本地查」** 使用无需 Key 的本地查询。支持上下文压缩、材料/产线/电网分析、同源源码混合检索、可选离线 BGE 小模型和个人工程笔记。写入型 GTOS 命令必须审批且会自动快照；联机原型内置版只读。
 
 安装说明、模型文件和隐私详情见 [docs/agent.md](docs/agent.md)。Greasy Fork 发布介绍见 [docs/greasyfork-agent-listing.md](docs/greasyfork-agent-listing.md)。
 
+## 3D 工厂视图与交互编辑器
+
 ![GTIdle 3D 工厂实机截图（花园 1 · 拓扑重排 + 关联连线透视高亮）](docs/assets/userscript-3d-live.png)
 
-## 一键安装（Tampermonkey）
-
-- **直接安装 / Greasy Fork 同步直链**：
-  `https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js`
 - 在 GTOS 左侧点击 **「3D 视图」**（`F9`）或 **「合成清单」**（`Shift+C`）。没有 GTOS 的旧版游戏仍使用右下角悬浮入口。
 - 在 3D 视图中按 **`G`** 部署设备或建造多方块，双击工作台打开手工合成面板。联机状态与区块管理仅在接入联机客户端时显示。
 - **结构图鉴**：点击 3D 顶栏「结构图鉴」，无需建造即可搜索、旋转、缩放和分层查看。未知机型使用标注的示意模型，仓位仅供参考。退役结构可查看，不能确认建造。
@@ -80,6 +87,9 @@ src/
   gtidle/
     catalog.ts         GTIdle 设备/容器 → 3D 尺寸与三面材质映射表
     importer.ts        GTIdle 存档解析与双布局引擎（保形映射 / 拓扑重排）
+    live-types.ts      GTOS+ 使用的宿主类型（构建时擦除）
+  gtos/                GTOS+ 用户脚本入口、命令、计费和分批推进
+  agent/               AI 助手、本地检索和 GTOS 审批
   userscript/
     atlas-uv.ts        atlas.png 的纯 UV 坐标表（不含 Base64）
     hybrid-atlas.ts    @resource 本地缓存 + jsDelivr 回退 + 宿主同源新机兜底
@@ -89,17 +99,22 @@ src/
     entry.ts           油猴脚本入口
 public/assets/gt5u/    GT5U + MC 原版贴图源及预烘焙 atlas.png
 dist/gtidle-3d.user.js 构建产出的单文件油猴脚本（未压缩可读，供 Greasy Fork 同步）
+dist/gtidle-agent.user.js  AI 助手独立脚本
+dist/gtos-plus.user.js     GTOS+ 独立脚本
 scripts/               图集打包与油猴构建/实机验证脚本
-tests/                 3D 碰撞布线与 GTIdle 拓扑布局单元测试
+tests/                 三个插件的回归测试
 ```
 
 ## 本地开发与构建
 
 ```bash
-npm install
-npm test              # 运行 3D 布线与拓扑布局单元测试
-npm run build         # 类型检查并产出正式版 dist/gtidle-3d.user.js
-npm run build:local   # 产出内联最新 atlas.png 的本地免缓存测试版 dist/gtidle-3d.local.user.js
+npm ci
+npm test              # 三个插件的单元测试和 GTOS+ 发布产物回归
+npx tsc --noEmit      # TypeScript 类型检查
+npm run build:all     # 检查类型并构建三个插件；单独构建命令见页首
+npm run build         # 仅检查类型并构建 3D 和 GTOS+
+npm run build:local   # 3D（内联图集）和 GTOS+ 的 .local.user.js 版本
+npm run build:agent:local  # AI 助手本地版
 npm run build:atlas   # 如更新了 public/assets/gt5u 贴图，重新合成 atlas.png 与带哈希的 atlas-uv.ts
 ```
 
