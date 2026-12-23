@@ -1,14 +1,10 @@
 import { getPageWindow, type GtIdleLiveBridge } from '../userscript/bridge';
 import type { GtosApprovalCommand, SaveSnapshot } from './types';
 
-declare global {
-  interface Window {
-    __GTIDLE_GTOS_PLUS__?: {
-      Game: GtIdleLiveBridge['Game'];
-      runGTOS: (cmd: string) => { text: string; changed?: boolean; open?: () => void };
-    };
-  }
-}
+type GtosPlusHost = {
+  Game: GtIdleLiveBridge['Game'];
+  runGTOS: (cmd: string) => { text: string; changed?: boolean; open?: () => void };
+};
 
 const GTOS_ALIASES: Record<string, string> = {
   帮助: 'help',
@@ -214,7 +210,7 @@ export function executeGtosBatch(
 
   // Resolve at execution time, after the usual approval and snapshot checks.
   // The optional console commits each write itself. Leave the native bridge intact.
-  const plus = typeof window === 'undefined' ? undefined : getPageWindow().__GTIDLE_GTOS_PLUS__;
+  const plus = typeof window === 'undefined' ? undefined : (getPageWindow() as Window & { __GTIDLE_GTOS_PLUS__?: GtosPlusHost }).__GTIDLE_GTOS_PLUS__;
   const enhanced = plus?.Game === bridge.Game ? plus.runGTOS : undefined;
   const results: GtosExecItemResult[] = [];
   let anyChanged = false;
