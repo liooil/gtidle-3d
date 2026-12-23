@@ -4,6 +4,17 @@
 
 > 为《放置格雷 GTIdle》打造的 **WebGL2 3D 等距工厂渲染组件** 与 **Tampermonkey 油猴插件**。
 
+## GTIdle AI 助手（DeepSeek）
+
+独立的 [GTIdle AI 助手：本地搜索、工程分析、离线语义包与双端发布](docs/agent.md) 已一并构建。
+
+**直接安装（Tampermonkey）**：
+`https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-agent.user.js`
+
+打开游戏页后按 `F8` 或点顶栏 **「AI 助手」**；在设置中填写自己的 DeepSeek 官方 API Key，或直接点 **「本地查」** 使用无需 Key 的本地查询。支持上下文压缩、材料/产线/电网分析、同源源码混合检索、可选离线 BGE 小模型和个人工程笔记。写入型 GTOS 命令必须审批且会自动快照；联机原型内置版只读。
+
+安装说明、模型文件和隐私详情见 [docs/agent.md](docs/agent.md)。Greasy Fork 发布介绍见 [docs/greasyfork-agent-listing.md](docs/greasyfork-agent-listing.md)。
+
 ![GTIdle 3D 工厂实机截图（花园 1 · 拓扑重排 + 关联连线透视高亮）](docs/assets/userscript-3d-live.png)
 
 ## 一键安装（Tampermonkey）
