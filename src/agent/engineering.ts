@@ -21,7 +21,7 @@ export const engineeringTools: OpenAIToolDef[] = [
   } },
   { type: 'function', function: {
     name: 'save_analyze_power',
-    description: '分析维度或节点所在电线连通区域的实时发电、用电、线损、储能和缺电/过载告警。',
+    description: '分析维度或节点所在电线连通区域的发电、用电、线损、储能和缺电/过载状态。无采样时实测值未知，不能当作零。瞬时净值不代表峰值余量。',
     parameters: { type: 'object', properties: {
       dim: dimParam, nodeId: { type: 'string', description: '可选已部署设备 ID，默认取该设备的维度' },
     } },

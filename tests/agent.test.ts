@@ -18,7 +18,7 @@ import {
   readSourceModule,
 } from '../src/agent/source-index';
 import { formatSessionAsMarkdown } from '../src/agent/storage';
-import { executeAgentTool, safeEvalMath } from '../src/agent/tools';
+import { buildCompactTurnContext, executeAgentTool, safeEvalMath } from '../src/agent/tools';
 import type { StoredMessage } from '../src/agent/types';
 import type { GtIdleLiveBridge } from '../src/userscript/bridge';
 
@@ -314,6 +314,15 @@ describe('Agent tools & safe math evaluator', () => {
       autoApproveReadOnlyGtos: true,
       requestGtosApproval: approvalSpy,
     };
+
+    bridge.Game.state.devices![0].status = '储能已满';
+    const context = buildCompactTurnContext(bridge);
+    expect(context).toContain('状态线索（可能含正常待机）');
+    expect(context).toContain('含“满/堵”:1');
+    expect(context).not.toContain('输出满');
+    const summary = JSON.parse(await executeAgentTool('save_summary', '{}', ctx));
+    expect(summary.alertsCount).toBe(2);
+    expect(summary.alerts.map((a: { status: string }) => a.status)).toEqual(['储能已满', '缺电']);
 
     const inv = JSON.parse(await executeAgentTool('save_search_inventory', '{"query":"盐粉"}', ctx));
     expect(inv.results.saltDust.total).toBe(126);

@@ -160,7 +160,8 @@ describe('DeepSeek request recovery', () => {
     const fetch = vi.fn().mockResolvedValueOnce(new Response(overflow, { status: 400 }))
       .mockResolvedValueOnce(new Response('data: {"choices":[{"delta":{"content":"OK"},"finish_reason":"stop"}]}\n'));
     vi.stubGlobal('fetch', fetch);
-    const result = await requestDeepSeekStep(params);
+    const question = msg(1, 'user', '查询超市式备货', { injectedContext: '快照与笔记' });
+    const result = await requestDeepSeekStep({ ...params, history: [question, ...history.slice(1)] });
     expect(result.content).toBe('OK');
     expect(result.recoveredHistory?.slice(-2)).toEqual(history.slice(-2));
     expect(fetch).toHaveBeenCalledTimes(2);
@@ -168,6 +169,12 @@ describe('DeepSeek request recovery', () => {
     expect(retry).toHaveLength(4);
     expect(retry.slice(-2)).toEqual(first.slice(-2));
     expect(retry[1].content).toContain('查询');
+    for (const messages of [first, retry]) {
+      expect(messages[1].content).toContain('快照与笔记');
+      expect(messages[1].content.match(/通用模式参考/g)).toHaveLength(1);
+    }
+    expect(JSON.stringify(result.recoveredHistory)).not.toContain('通用模式参考');
+    expect(question.injectedContext).toBe('快照与笔记');
   });
 
   it('bounds userscript retries and propagates unchanged, unrelated and cancelled failures', async () => {

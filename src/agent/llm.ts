@@ -1,4 +1,5 @@
-import { compactHistory } from './context';
+import { compactHistory, remainingHistoryBudget } from './context';
+import { factoryPatternContext } from './factory-patterns';
 import { DEEPSEEK_API_BASE, DEEPSEEK_DEFAULT_MODEL } from './config';
 import type { StoredMessage, ThinkingMode, TokenUsage, ToolCallItem } from './types';
 
@@ -75,11 +76,18 @@ export async function buildDeepSeekMessages(
 ): Promise<DeepSeekWireMessage[]> {
   const out: DeepSeekWireMessage[] = [{ role: 'system', content: systemPrompt }];
 
-  for (const m of compactHistory(history)) {
+  // Select from raw player text only. Add whole cards to the wire copy after
+  // compaction, so neither storage nor overflow recovery can carry them forward.
+  const latest = history.filter(m => m.role === 'user').at(-1);
+  const cards = latest ? factoryPatternContext(latest.content) : '';
+  const projected = compactHistory(history);
+  const target = cards && cards.length + 2 <= remainingHistoryBudget(projected)
+    ? projected.filter(m => m.role === 'user').at(-1) : undefined;
+
+  for (const m of projected) {
     if (m.role === 'user') {
-      const fullText = m.injectedContext
-        ? `${m.injectedContext}\n\n${m.content}`
-        : m.content;
+      const context = [m.injectedContext, m === target ? cards : ''].filter(Boolean).join('\n');
+      const fullText = context ? `${context}\n\n${m.content}` : m.content;
       if (m.attachmentIds && m.attachmentIds.length > 0) {
         const parts: DeepSeekContentPart[] = [];
         if (fullText.trim()) {
