@@ -1,4 +1,5 @@
 import type { SourceIndexBundle } from './source-index';
+import { exclusivelySelected, SessionUsage, trackAttachments, type AttachmentOwners } from './session-usage';
 import type {
   AttachmentMeta,
   AttachmentRecord,
@@ -24,6 +25,26 @@ function txDone(tx: IDBTransaction): Promise<void> {
     tx.onerror = () => reject(tx.error ?? new Error('IndexedDB transaction failed'));
     tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
   });
+}
+
+// Limit peak memory for long histories. Continue by primary key within the same transaction.
+async function scanRecords<T extends { id: string }>(store: IDBObjectStore, visit: (record: T) => void): Promise<void> {
+  let range: IDBKeyRange | undefined;
+  const limit = 128;
+  for (;;) {
+    const page = await idbReq<T[]>(store.getAll(range, limit));
+    for (const record of page) visit(record);
+    if (page.length < limit) return;
+    range = IDBKeyRange.lowerBound(page[page.length - 1].id, true);
+  }
+}
+
+function newSession(title: string, gameVersion?: string): ChatSession {
+  const now = Date.now();
+  return {
+    id: `sess_${now}_${Math.random().toString(36).slice(2, 8)}`,
+    title, gameVersion, createdAt: now, updatedAt: now, messageCount: 0,
+  };
 }
 
 export function blobToDataUrl(blob: Blob): Promise<string> {
@@ -152,15 +173,7 @@ export class AgentStorage {
   }
 
   async createSession(title = '新对话', gameVersion?: string): Promise<ChatSession> {
-    const now = Date.now();
-    const session: ChatSession = {
-      id: `sess_${now}_${Math.random().toString(36).slice(2, 8)}`,
-      title,
-      gameVersion,
-      createdAt: now,
-      updatedAt: now,
-      messageCount: 0,
-    };
+    const session = newSession(title, gameVersion);
     const db = await this.openDb();
     const tx = db.transaction('sessions', 'readwrite');
     tx.objectStore('sessions').put(session);
@@ -175,20 +188,51 @@ export class AgentStorage {
     await txDone(tx);
   }
 
-  async deleteSession(sessionId: string): Promise<void> {
-    const msgs = await this.getMessages(sessionId);
-    const attIds = new Set<string>();
-    for (const m of msgs) {
-      for (const id of m.attachmentIds ?? []) attIds.add(id);
-    }
+  async sessionUsage(): Promise<SessionUsage> {
+    const db = await this.openDb();
+    const tx = db.transaction(['sessions', 'messages', 'attachments']);
+    const usage = new SessionUsage(await idbReq(tx.objectStore('sessions').getAll()));
+    await scanRecords<StoredMessage>(tx.objectStore('messages'), m => usage.addMessage(m));
+    await scanRecords<AttachmentRecord>(tx.objectStore('attachments'), a => usage.addAttachment(a));
+    return usage;
+  }
+
+  async deleteSessions(selected: ChatSession[], gameVersion?: string): Promise<ChatSession[]> {
     const db = await this.openDb();
     const tx = db.transaction(['sessions', 'messages', 'attachments'], 'readwrite');
-    tx.objectStore('sessions').delete(sessionId);
-    const msgStore = tx.objectStore('messages');
-    for (const m of msgs) msgStore.delete(m.id);
-    const attStore = tx.objectStore('attachments');
-    for (const aid of attIds) attStore.delete(aid);
+    const sessions = tx.objectStore('sessions');
+    const remaining = new Map((await idbReq<ChatSession[]>(sessions.getAll())).map(s => [s.id, s]));
+    const ids = new Set(selected.map(s => s.id));
+    for (const s of selected) {
+      const latest = remaining.get(s.id);
+      if (!latest || latest.updatedAt !== s.updatedAt || latest.messageCount !== s.messageCount) {
+        throw new Error('会话已发生变化，请重新选择。');
+      }
+      remaining.delete(s.id);
+    }
+    const messages = tx.objectStore('messages');
+    const owners: AttachmentOwners = new Map();
+    const remove: string[] = [];
+    await scanRecords<StoredMessage>(messages, m => {
+      trackAttachments(owners, m);
+      if (ids.has(m.sessionId)) remove.push(m.id);
+    });
+    const attachments = tx.objectStore('attachments');
+    try {
+      for (const id of ids) sessions.delete(id);
+      for (const id of remove) messages.delete(id);
+      for (const [id, refs] of owners) if (exclusivelySelected(refs, ids)) attachments.delete(id);
+      if (!remaining.size) {
+        const next = newSession('新对话', gameVersion);
+        sessions.add(next);
+        remaining.set(next.id, next);
+      }
+    } catch (error) {
+      tx.abort();
+      throw error;
+    }
     await txDone(tx);
+    return [...remaining.values()].sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
   async getMessages(sessionId: string): Promise<StoredMessage[]> {
@@ -199,22 +243,23 @@ export class AgentStorage {
     return list.sort((a, b) => a.seq - b.seq || a.createdAt - b.createdAt);
   }
 
-  async appendMessage(msg: StoredMessage): Promise<void> {
+  async appendMessage(msg: StoredMessage): Promise<ChatSession> {
     const db = await this.openDb();
     const tx = db.transaction(['messages', 'sessions'], 'readwrite');
-    tx.objectStore('messages').put(msg);
     const sStore = tx.objectStore('sessions');
     const existing = await idbReq<ChatSession | undefined>(sStore.get(msg.sessionId));
-    if (existing) {
-      existing.updatedAt = Math.max(existing.updatedAt, msg.createdAt);
-      existing.messageCount = (existing.messageCount || 0) + 1;
-      if (msg.role === 'user' && (existing.title === '新对话' || !existing.title.trim())) {
-        const firstLine = msg.content.trim().split(/\r?\n/)[0] ?? '';
-        if (firstLine) existing.title = firstLine.slice(0, 28);
-      }
-      sStore.put(existing);
+    // Another tab may have removed this session while a reply was streaming.
+    if (!existing) throw new Error('会话已被删除，请切换会话或新建对话。');
+    existing.updatedAt = Math.max(existing.updatedAt, msg.createdAt);
+    existing.messageCount = (existing.messageCount || 0) + 1;
+    if (msg.role === 'user' && (existing.title === '新对话' || !existing.title.trim())) {
+      const firstLine = msg.content.trim().split(/\r?\n/)[0] ?? '';
+      if (firstLine) existing.title = firstLine.slice(0, 28);
     }
+    tx.objectStore('messages').put(msg);
+    sStore.put(existing);
     await txDone(tx);
+    return existing;
   }
 
   async putAttachment(record: AttachmentRecord): Promise<void> {
@@ -366,15 +411,15 @@ export function formatSessionAsMarkdown(
       if (includeThinking && m.reasoning_content?.trim()) {
         lines.push('<details><summary>思考过程</summary>', '', m.reasoning_content.trim(), '', '</details>', '');
       }
+      if (m.content?.trim()) {
+        lines.push(m.content.trim(), '');
+      }
       if (m.tool_calls?.length) {
         lines.push('**调用工具：**');
         for (const tc of m.tool_calls) {
           lines.push(`- \`${tc.function.name}\` \`${tc.function.arguments.slice(0, 180)}\``);
         }
         lines.push('');
-      }
-      if (m.content?.trim()) {
-        lines.push(m.content.trim(), '');
       }
     } else if (m.role === 'tool' && includeToolResults) {
       const snippet = m.content.length > 1200 ? `${m.content.slice(0, 1200)}\n...(已截断)` : m.content;

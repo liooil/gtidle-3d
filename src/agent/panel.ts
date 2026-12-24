@@ -1,8 +1,11 @@
 import { focusBoard2D, getPageWindow, type GtIdleLiveBridge } from '../userscript/bridge';
 import { AGENT_VERSION, DEFAULT_SETTINGS, DEEPSEEK_DEFAULT_MODEL, loadSettings, maskApiKey, saveSettings } from './config';
+import { formatCostCny, requestCostCny, sessionCostCny } from './cost';
 import { LocalEmbeddings } from './embeddings';
 import { recall } from './memory';
 import { searchSource } from './retrieval';
+import { formatSessionUpdatedAt } from './session-format';
+import { SessionManager } from './session-manager';
 import { GtosSnapshotManager } from './gtos';
 import { requestDeepSeekStep, testDeepSeekBalance } from './llm';
 import { escapeHtml, renderAgentMarkdown } from './markdown';
@@ -109,6 +112,12 @@ export class GtIdleAgentWidget {
   private panelEl!: HTMLDivElement;
   private messagesEl!: HTMLDivElement;
   private sessionSelectEl!: HTMLSelectElement;
+  private sessionTitleEl!: HTMLSpanElement;
+  private sessionTimeEl!: HTMLSpanElement;
+  private sessionCostEl!: HTMLSpanElement;
+  private sessionManager!: SessionManager;
+  private sessionClock?: number;
+  private usageTimer?: number;
   private thinkingSelectEl!: HTMLSelectElement;
   private liveStripEl!: HTMLDivElement;
   private liveStatusEl!: HTMLSpanElement;
@@ -147,6 +156,9 @@ export class GtIdleAgentWidget {
   }
 
   dispose(): void {
+    window.clearInterval(this.sessionClock);
+    window.clearTimeout(this.usageTimer);
+    this.sessionManager.reset();
     this.lifetime.abort();
     this.abortController?.abort();
     this.model.dispose();
@@ -247,8 +259,11 @@ export class GtIdleAgentWidget {
   open(): void {
     this.isOpen = true;
     this.panelEl.classList.add('open');
+    this.updateSessionTimes();
+    window.clearInterval(this.sessionClock);
+    this.sessionClock = window.setInterval(() => this.updateSessionTimes(), 30_000);
     this.updateStatusBar();
-    if (!this.settings.apiKey) {
+    if (!this.settings.apiKey || this.settingsOverlayEl.classList.contains('open')) {
       this.setSettingsOpen(true);
     }
     setTimeout(() => (this.settingsOverlayEl.classList.contains('open') ? this.panelEl.querySelector<HTMLInputElement>('[data-role="api-key"]')?.focus() : this.textareaEl.focus()), 40);
@@ -256,6 +271,8 @@ export class GtIdleAgentWidget {
 
   close(): void {
     this.isOpen = false;
+    window.clearInterval(this.sessionClock);
+    this.sessionManager.reset();
     this.panelEl.classList.remove('open');
   }
 
@@ -267,6 +284,16 @@ export class GtIdleAgentWidget {
   private setSettingsOpen(open: boolean): void {
     this.settingsOverlayEl.classList.toggle('open', open);
     this.panelEl.querySelector<HTMLElement>('[data-act="settings"]')?.classList.toggle('active', open);
+    if (open) this.refreshSessionUsage();
+    else this.sessionManager.reset();
+  }
+
+  private refreshSessionUsage(): void {
+    window.clearTimeout(this.usageTimer);
+    this.usageTimer = undefined;
+    if (this.active && this.isOpen && this.settingsOverlayEl.classList.contains('open')) {
+      void this.sessionManager.refresh(this.preparing || this.isRunning || !this.currentSession);
+    }
   }
 
   private buildPanel(): void {
@@ -279,8 +306,16 @@ export class GtIdleAgentWidget {
     panel.innerHTML = `
       <div class="gtag-resizer" title="拖拽调整宽度"></div>
       <div class="gtag-head">
-        <div class="gtag-brand" title="GTIdle AI 助手"><span class="gtag-brand-mark">${ICON.sparkle}</span><span>GTIdle</span><span class="gtag-brand-sub">AI</span></div>
-        <select class="gtag-session-sel" data-role="session-select" title="切换历史会话"></select>
+        <div class="gtag-identity">
+          <div class="gtag-brand" title="GTIdle AI 助手"><span class="gtag-brand-mark">${ICON.sparkle}</span><span>GTIdle</span><span class="gtag-brand-sub">AI</span></div>
+          <span class="gtag-session-cost" data-role="session-cost" title="按 DeepSeek 官方峰谷价估算，实际以账单为准">本会话 ¥0.0000</span>
+        </div>
+        <div class="gtag-session-picker">
+          <span class="gtag-session-title" aria-hidden="true"></span>
+          <span class="gtag-session-time" aria-hidden="true"></span>
+          ${ICON.chevronDown}
+          <select class="gtag-session-sel" data-role="session-select" aria-label="切换历史会话" title="切换历史会话"></select>
+        </div>
         <div class="gtag-head-actions">
           <button type="button" class="gtag-icon-btn" data-act="new-session" title="新建会话（当前会话自动保留）">${ICON.plus}</button>
           <button type="button" class="gtag-icon-btn" data-act="settings" title="设置 / 工具选项 / 会话管理">${ICON.settings}</button>
@@ -321,6 +356,7 @@ export class GtIdleAgentWidget {
                 <span class="gtag-note" data-role="test-result"></span>
               </div>
             </div>
+            <div class="gtag-settings-sec gtag-session-manager"></div>
             <div class="gtag-settings-sec">
               <div class="gtag-sec-title">审批与安全</div>
               <label class="gtag-check">
@@ -341,15 +377,6 @@ export class GtIdleAgentWidget {
               <input type="file" multiple accept=".js,.mjs,.wasm,.json,.onnx" data-role="model-files" style="display:none">
               <div class="gtag-row"><button type="button" class="gtag-btn outline" data-act="model-on">载入离线包</button><button type="button" class="gtag-btn" data-act="model-off">卸载</button></div>
               <span class="gtag-note" role="status" data-role="model-state">关键词检索</span>
-            </div>
-            <div class="gtag-settings-sec">
-              <div class="gtag-sec-title">会话管理</div>
-              <div class="gtag-row">
-                <button type="button" class="gtag-btn outline" data-act="export-md" title="导出为 Markdown">导出 MD</button>
-                <button type="button" class="gtag-btn outline" data-act="export-json" title="导出为 JSON 完整备份">导出 JSON</button>
-                <button type="button" class="gtag-btn outline" data-act="import-json" title="导入 JSON 会话">导入 JSON</button>
-                <button type="button" class="gtag-btn danger" data-act="del-session" title="删除当前会话">删除当前会话</button>
-              </div>
             </div>
             <div class="gtag-note">
               v${AGENT_VERSION} · ${hasGtos ? 'GTOS 可用' : 'GTOS 不可用'} · 本地 IndexedDB${this.mp ? '（按世界与玩家分开）' : ''}
@@ -381,12 +408,17 @@ export class GtIdleAgentWidget {
     this.panelEl = panel;
     this.messagesEl = panel.querySelector('[data-role="messages"]')!;
     this.sessionSelectEl = panel.querySelector('[data-role="session-select"]')!;
+    this.sessionTitleEl = panel.querySelector('.gtag-session-title')!;
+    this.sessionTimeEl = panel.querySelector('.gtag-session-time')!;
+    this.sessionCostEl = panel.querySelector('[data-role="session-cost"]')!;
     this.thinkingSelectEl = panel.querySelector('[data-role="thinking-select"]')!;
     this.thinkingSelectEl.value = this.settings.thinkingMode;
     this.liveStripEl = panel.querySelector('[data-role="live-strip"]')!;
     this.liveStatusEl = panel.querySelector('[data-role="live-status"]')!;
     this.rollbackBtnEl = panel.querySelector('[data-act="rollback"]')!;
     this.settingsOverlayEl = panel.querySelector('[data-role="settings-overlay"]')!;
+    this.sessionManager = new SessionManager(panel.querySelector('.gtag-session-manager')!, this.storage,
+      () => this.currentSession?.id, selected => this.handleDeleteSessions(selected));
     this.pendingThumbsEl = panel.querySelector('[data-role="pending-thumbs"]')!;
     this.composerEl = panel.querySelector('[data-role="composer"]')!;
     this.toBottomBtnEl = panel.querySelector('[data-act="to-bottom"]')!;
@@ -508,7 +540,6 @@ export class GtIdleAgentWidget {
         case 'save-settings': this.handleSaveSettings(true); break;
         case 'test-key': void this.handleTestKey(); break;
         case 'new-session': void this.createAndSwitchSession(); break;
-        case 'del-session': void this.handleDeleteSession(); break;
         case 'export-md': void this.handleExportMarkdown(); break;
         case 'export-json': void this.handleExportJson(); break;
         case 'import-json': jsonInput.click(); break;
@@ -521,6 +552,7 @@ export class GtIdleAgentWidget {
       }
     });
 
+    this.sessionSelectEl.addEventListener('pointerdown', () => this.updateSessionTimes());
     this.sessionSelectEl.addEventListener('change', () => {
       const id = this.sessionSelectEl.value;
       if (id) void this.switchSession(id);
@@ -695,13 +727,36 @@ export class GtIdleAgentWidget {
     }
   }
 
+  private renderSessionCost(amount: number): void {
+    this.sessionCostEl.textContent = `本会话 ${formatCostCny(amount)}`;
+  }
+
   private renderSessionSelect(): void {
-    this.sessionSelectEl.innerHTML = this.sessions
-      .map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.title)} (${s.messageCount})</option>`)
-      .join('');
+    this.currentSession = this.sessions.find(s => s.id === this.currentSession?.id) ?? this.currentSession;
+    this.renderSessionCost(sessionCostCny(this.messages));
+    this.sessionSelectEl.replaceChildren(...this.sessions.map(s => new Option('', s.id)));
     if (this.currentSession) {
       this.sessionSelectEl.value = this.currentSession.id;
     }
+    this.updateSessionTimes();
+    if (!this.preparing) this.refreshSessionUsage();
+  }
+
+  private updateSessionTimes(): void {
+    const now = Date.now();
+    this.sessions.forEach((session, i) => {
+      const option = this.sessionSelectEl.options[i];
+      if (!option) return;
+      const time = formatSessionUpdatedAt(session.updatedAt, now);
+      const title = session.title || '新对话';
+      const label = time ? `${title} · ${time}` : title;
+      if (option.textContent !== label) option.textContent = label;
+      if (option.selected) {
+        this.sessionSelectEl.title = `切换历史会话 · ${label}`;
+        this.sessionTitleEl.textContent = title;
+        this.sessionTimeEl.textContent = time;
+      }
+    });
   }
 
   private async createAndSwitchSession(): Promise<void> {
@@ -720,16 +775,22 @@ export class GtIdleAgentWidget {
     this.updateStatusBar();
   }
 
-  private async handleDeleteSession(): Promise<void> {
-    if (this.isRunning || !this.currentSession) return;
-    if (!window.confirm(`确定删除会话「${this.currentSession.title}」及其图片记录吗？`)) return;
-    await this.storage.deleteSession(this.currentSession.id);
-    this.sessions = await this.storage.listSessions();
-    if (!this.sessions.length) {
-      const s = await this.storage.createSession('新对话', this.bridge.EDITION?.version);
-      this.sessions = [s];
+  private async handleDeleteSessions(selected: ChatSession[]): Promise<void> {
+    if (!this.active || this.preparing || this.isRunning) throw new Error('请等待本次生成结束。');
+    this.panelEl.inert = true;
+    try {
+      this.sessions = await this.storage.deleteSessions(selected, this.bridge.EDITION?.version);
+      if (!this.active) return;
+      const retained = this.sessions.find(s => s.id === this.currentSession?.id);
+      if (retained) {
+        this.currentSession = retained;
+        this.renderSessionSelect();
+      } else {
+        await this.switchSession(this.sessions[0].id);
+      }
+    } finally {
+      this.panelEl.inert = false;
     }
-    await this.switchSession(this.sessions[0].id);
   }
 
   private async handleExportMarkdown(): Promise<void> {
@@ -962,18 +1023,19 @@ export class GtIdleAgentWidget {
     return wrap;
   }
 
-  private buildReasoningRow(msg: StoredMessage): HTMLElement {
-    const text = msg.reasoning_content ?? '';
+  private buildReasoningRow(streaming: boolean) {
     const body = document.createElement('div');
     body.className = 'gtag-think-body';
-    body.textContent = text;
-    return this.buildDisclosure({
+    const row = this.buildDisclosure({
       title: '思考',
-      summary: firstLineSnippet(text),
+      summary: '',
+      streaming,
       icon: ICON.sparkle,
       body,
       className: 'gtag-process',
     });
+    const summary = row.querySelector('.gtag-disc-summary')!;
+    return { row, body, summary };
   }
 
   private buildToolCallsRow(calls: ToolCallItem[], results: Array<StoredMessage | undefined>, pending = false): HTMLElement {
@@ -1040,10 +1102,10 @@ export class GtIdleAgentWidget {
     });
   }
 
-  private describeProcess(reasoningCount: number, toolNames: string[]): string {
-    const names = [...new Set(toolNames)];
+  private describeProcess(hasReasoning: boolean, toolNames: Set<string>): string {
+    const names = [...toolNames];
     const parts: string[] = [];
-    if (reasoningCount > 0) parts.push('思考了问题');
+    if (hasReasoning) parts.push('思考了问题');
     if (names.some(n => n.startsWith('save_'))) parts.push('读取了存档');
     if (names.some(n => n.startsWith('source_'))) parts.push('读取了源码');
     if (names.some(n => n.startsWith('game_'))) parts.push('查询了配方');
@@ -1054,47 +1116,98 @@ export class GtIdleAgentWidget {
     return parts.slice(0, 3).join('、') + (parts.length > 3 ? '等' : '');
   }
 
-  private buildProcessRows(items: StoredMessage[]): { rows: HTMLElement[]; description: string } {
-    const rows: HTMLElement[] = [];
-    const toolNames: string[] = [];
-    let reasoningCount = 0;
-    for (let i = 0; i < items.length; i++) {
-      const it = items[i];
-      if (it.role === 'assistant') {
-        if (it.reasoning_content?.trim()) {
-          rows.push(this.buildReasoningRow(it));
-          reasoningCount++;
-        }
-        if (it.tool_calls?.length) {
-          // Call IDs can repeat across requests. Match only adjacent replies, as in repairTurn.
-          const replies = new Map<string, StoredMessage>();
-          while (items[i + 1]?.role === 'tool') {
-            const reply = items[++i];
-            replies.set(reply.tool_call_id ?? reply.id, reply);
-          }
-          rows.push(this.buildToolCallsRow(it.tool_calls, it.tool_calls.map(tc => replies.get(tc.id))));
-          for (const tc of it.tool_calls) replies.delete(tc.id);
-          for (const reply of replies.values()) rows.push(this.buildStandaloneToolResultRow(reply));
-          for (const tc of it.tool_calls) toolNames.push(tc.function.name);
-        }
-      } else if (it.role === 'tool') {
-        rows.push(this.buildStandaloneToolResultRow(it));
-      }
-    }
-    return { rows, description: this.describeProcess(reasoningCount, toolNames) };
-  }
-
-  private buildProcessGroup(rows: HTMLElement[], description: string): HTMLElement {
+  private buildProcessGroup() {
     const stack = document.createElement('div');
     stack.className = 'gtag-disc-stack';
-    for (const row of rows) stack.appendChild(row);
-    return this.buildDisclosure({
-      title: description,
+    const group = this.buildDisclosure({
+      title: '',
       icon: ICON.tool,
       body: stack,
       open: true,
       className: 'gtag-process-group',
     });
+    const wrap = document.createElement('div');
+    wrap.className = 'gtag-turn-process-wrap';
+    const inner = document.createElement('div');
+    inner.className = 'gtag-turn-process-inner';
+    inner.appendChild(group);
+    wrap.appendChild(inner);
+    const title = group.querySelector('.gtag-disc-title')!;
+    return { wrap, stack, title, hasReasoning: false, tools: new Set<string>() };
+  }
+
+  private buildAnswerMeta(item: StoredMessage): HTMLElement {
+    const usageText = item.usage?.total_tokens
+      ? ` · ${item.usage.total_tokens} tok${item.usage.prompt_cache_hit_tokens ? ` · 缓存命中 ${item.usage.prompt_cache_hit_tokens}` : ''}`
+      : '';
+    const meta = document.createElement('div');
+    meta.className = 'gtag-msg-meta';
+    meta.textContent = `${formatTime(item.createdAt)}${usageText}`;
+    return meta;
+  }
+
+  // History and streaming share the same append order. Only consecutive process
+  // rows share a disclosure. An answer or approval card ends the current group.
+  private createTimeline(parent: HTMLElement, status: HTMLElement | null = null) {
+    let group: ReturnType<typeof this.buildProcessGroup> | undefined;
+    const addProcess = (row: HTMLElement, kind: 'thinking' | 'result' | ToolCallItem[], before = status) => {
+      if (!group || group.wrap.nextElementSibling !== before) {
+        group = this.buildProcessGroup();
+        parent.insertBefore(group.wrap, before);
+      }
+      group.stack.appendChild(row);
+      if (kind === 'thinking') group.hasReasoning = true;
+      if (Array.isArray(kind)) for (const call of kind) group.tools.add(call.function.name);
+      group.title.textContent = this.describeProcess(group.hasReasoning, group.tools);
+      return row;
+    };
+
+    const startStep = (nodes: Set<string>, items: Set<string>) => {
+      let thinking: ReturnType<typeof this.buildReasoningRow> | undefined;
+      let answer: HTMLElement | undefined;
+      let markdown: HTMLElement | undefined;
+      let renderedContent = '';
+      // Keep both nodes in place across frames, including the last (possibly
+      // unpainted) delta. Late reasoning still belongs before this step's text.
+      return (message: StoredMessage | Pick<StoredMessage, 'reasoning_content' | 'content'>) => {
+        const settled = 'createdAt' in message;
+        const { reasoning_content: reasoning, content } = message;
+        if (reasoning?.trim()) {
+          if (!thinking) {
+            thinking = this.buildReasoningRow(!settled);
+            addProcess(thinking.row, 'thinking', answer ?? status);
+          }
+          if (settled) delete thinking.row.dataset.streaming;
+          if (thinking.body.textContent !== reasoning) {
+            thinking.summary.textContent = firstLineSnippet(reasoning);
+            thinking.body.textContent = reasoning;
+            if (!settled) thinking.body.scrollTop = thinking.body.scrollHeight;
+          }
+        }
+        if (!content?.trim()) return;
+        if (!answer || !markdown) {
+          answer = document.createElement('div');
+          answer.className = 'gtag-answer';
+          markdown = document.createElement('div');
+          markdown.className = 'gtag-md';
+          answer.appendChild(markdown);
+          parent.insertBefore(answer, status);
+        }
+        if (content !== renderedContent) {
+          markdown.innerHTML = renderAgentMarkdown(content, nodes, items);
+          renderedContent = content;
+        }
+        if (settled && !message.tool_calls?.length) answer.appendChild(this.buildAnswerMeta(message));
+      };
+    };
+
+    return {
+      startStep,
+      addCalls: (calls: ToolCallItem[], results?: Array<StoredMessage | undefined>) =>
+        addProcess(this.buildToolCallsRow(calls, results ?? [], !results), calls),
+      addResult: (msg: StoredMessage) => addProcess(this.buildStandaloneToolResultRow(msg), 'result'),
+      get hasProcess() { return !!group; },
+    };
   }
 
   private buildRunningRow(text: string): HTMLElement {
@@ -1133,18 +1246,39 @@ export class GtIdleAgentWidget {
     if (turn.user) el.appendChild(await this.buildUserMessage(turn.user));
     if (!turn.items.length) return el;
 
-    const { rows, description } = this.buildProcessRows(turn.items);
+    const header = document.createElement('div');
+    header.className = 'gtag-turn-header';
+    el.appendChild(header);
+    const timeline = this.createTimeline(el);
+    for (let i = 0; i < turn.items.length; i++) {
+      const item = turn.items[i];
+      if (item.role === 'tool') {
+        timeline.addResult(item);
+        continue;
+      }
+      if (item.role !== 'assistant') continue;
+      const renderStep = timeline.startStep(nodes, knownItems);
+      renderStep(item);
+      if (!item.tool_calls?.length) continue;
+      // Call IDs can repeat across requests. Match only adjacent replies, as in repairTurn.
+      const replies = new Map<string, StoredMessage>();
+      while (turn.items[i + 1]?.role === 'tool') {
+        const reply = turn.items[++i];
+        replies.set(reply.tool_call_id ?? reply.id, reply);
+      }
+      timeline.addCalls(item.tool_calls, item.tool_calls.map(tc => replies.get(tc.id)));
+      for (const tc of item.tool_calls) replies.delete(tc.id);
+      for (const reply of replies.values()) timeline.addResult(reply);
+    }
 
     const duration = formatRunDuration(Math.max(1000, turn.endTime - turn.startTime));
     const last = turn.items.at(-1)!;
     const outcome = last.truncated ? '输出已截断'
       : last.role === 'assistant' && !last.tool_calls?.length ? '已完成' : '已中断';
     const label = `${outcome}，用时 ${duration}`;
-    const header = document.createElement('div');
-    header.className = 'gtag-turn-header';
     const hr = document.createElement('div');
     hr.className = 'gtag-turn-hairline';
-    if (rows.length) {
+    if (timeline.hasProcess) {
       const open = this.openTurnKeys.has(turn.key);
       if (open) el.classList.add('open');
       const btn = document.createElement('button');
@@ -1154,36 +1288,12 @@ export class GtIdleAgentWidget {
       btn.dataset.turnKey = turn.key;
       btn.setAttribute('aria-expanded', String(open));
       btn.innerHTML = `<span class="gtag-turn-head-label">${escapeHtml(label)}</span><span class="gtag-turn-head-chevron">${ICON.chevronDown}</span>`;
-      const wrap = document.createElement('div');
-      wrap.className = 'gtag-turn-process-wrap';
-      const inner = document.createElement('div');
-      inner.className = 'gtag-turn-process-inner';
-      inner.appendChild(this.buildProcessGroup(rows, description));
-      wrap.appendChild(inner);
-      header.append(btn, hr, wrap);
+      header.append(btn, hr);
     } else {
       const text = document.createElement('div');
       text.className = 'gtag-turn-head gtag-turn-head-static';
       text.textContent = label;
       header.append(text, hr);
-    }
-    el.appendChild(header);
-
-    for (const item of turn.items) {
-      if (item.role !== 'assistant' || !item.content?.trim()) continue;
-      const answer = document.createElement('div');
-      answer.className = 'gtag-answer';
-      const body = document.createElement('div');
-      body.className = 'gtag-md';
-      body.innerHTML = renderAgentMarkdown(item.content, nodes, knownItems);
-      const usageText = item.usage?.total_tokens
-        ? ` · ${item.usage.total_tokens} tok${item.usage.prompt_cache_hit_tokens ? ` · 缓存命中 ${item.usage.prompt_cache_hit_tokens}` : ''}`
-        : '';
-      const meta = document.createElement('div');
-      meta.className = 'gtag-msg-meta';
-      meta.textContent = `${formatTime(item.createdAt)}${usageText}`;
-      answer.append(body, meta);
-      el.appendChild(answer);
     }
     return el;
   }
@@ -1191,7 +1301,6 @@ export class GtIdleAgentWidget {
   private async renderAllMessages(forceScroll = false): Promise<void> {
     const prevTop = this.messagesEl.scrollTop;
     const wasFollowing = this.followingTail;
-    this.messagesEl.innerHTML = '';
     if (!this.messages.length) {
       const empty = document.createElement('div');
       empty.className = 'gtag-empty';
@@ -1202,17 +1311,20 @@ export class GtIdleAgentWidget {
           ${QUICK_PROMPTS.map(q => `<button type="button" class="gtag-btn" data-quick-prompt="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join('')}
         </div>
       `;
-      this.messagesEl.appendChild(empty);
+      this.messagesEl.replaceChildren(empty);
       this.updateToBottomButton();
       return;
     }
 
+    // Keep the live timeline visible while saved image attachments load.
+    const transcript = document.createDocumentFragment();
     const turns = this.buildTurns();
     const { nodes, items } = this.getKnownEntitySets();
     for (const turn of turns) {
       const el = await this.renderTurn(turn, nodes, items);
-      this.messagesEl.appendChild(el);
+      transcript.appendChild(el);
     }
+    this.messagesEl.replaceChildren(transcript);
     if (forceScroll || wasFollowing) {
       this.followingTail = true;
       this.scrollToBottom(true);
@@ -1333,11 +1445,14 @@ export class GtIdleAgentWidget {
   }
 
   private async handleSend(): Promise<void> {
-    if (!this.active || this.preparing || this.isRunning) return;
+    if (!this.active || this.preparing || this.isRunning || this.panelEl.inert) return;
     this.preparing = true;
     try { await this.prepareSend(); } catch (err) {
       if (this.active) this.appendSystemNotice(String(err), true);
-    } finally { this.preparing = false; }
+    } finally {
+      this.preparing = false;
+      this.refreshSessionUsage();
+    }
   }
 
   private async prepareSend(): Promise<void> {
@@ -1382,12 +1497,20 @@ export class GtIdleAgentWidget {
     await this.storage.appendMessage(userMsg);
     this.messages.push(userMsg);
     this.sessions = await this.storage.listSessions();
-    this.currentSession = this.sessions.find(s => s.id === this.currentSession?.id) ?? this.currentSession;
     this.renderSessionSelect();
 
     this.followingTail = true;
     await this.renderAllMessages(true);
     await this.runAgentLoop();
+  }
+
+  private async persistReply(message: StoredMessage): Promise<void> {
+    const session = await this.storage.appendMessage(message);
+    this.messages.push(message);
+    if (this.currentSession?.id === session.id) Object.assign(this.currentSession, session);
+    if (this.isOpen && this.settingsOverlayEl.classList.contains('open') && this.usageTimer === undefined) {
+      this.usageTimer = window.setTimeout(() => this.refreshSessionUsage(), 1000);
+    }
   }
 
   private async runAgentLoop(): Promise<void> {
@@ -1410,51 +1533,28 @@ export class GtIdleAgentWidget {
       // Append only the current step while running. Rebuild the transcript once on settlement.
       const live = document.createElement('div');
       live.className = 'gtag-live';
-      const group = this.buildProcessGroup([], '处理过程');
-      const stack = group.querySelector<HTMLElement>('.gtag-disc-stack')!;
       const status = this.buildRunningRow('思考中…');
-      live.append(group, status);
+      live.appendChild(status);
+      const timeline = this.createTimeline(live, status);
       this.messagesEl.appendChild(live);
       // Keep overflow recovery for the rest of this task without rewriting stored messages.
       let requestHistory = this.messages.slice();
+      let savedCost = sessionCostCny(this.messages);
       while (true) {
         checkActive();
         this.setRunningStatus('思考中…');
 
-        const contentDiv = document.createElement('div');
-        contentDiv.className = 'gtag-md';
-        const thinkBody = document.createElement('div');
-        thinkBody.className = 'gtag-think-body';
-        const stepRow = this.buildDisclosure({
-          title: '思考',
-          summary: '思考中…',
-          icon: ICON.sparkle,
-          body: thinkBody,
-          streaming: true,
-          className: 'gtag-process',
-        });
-        const stepSummary = stepRow.querySelector('.gtag-disc-summary') as HTMLElement | null;
-        status.before(contentDiv);
         this.scrollToBottom();
-
-        let liveThinking = '';
-        let liveContent = '';
+        const draft = { reasoning_content: '', content: '' };
         let renderFrame: number | undefined;
         const { nodes, items } = this.getKnownEntitySets();
+        const renderStep = timeline.startStep(nodes, items);
         const scheduleLiveRender = () => {
           if (renderFrame !== undefined) return;
           renderFrame = requestAnimationFrame(() => {
             renderFrame = undefined;
-            if (!contentDiv.isConnected || signal.aborted) return;
-            if (liveThinking) {
-              if (!stepRow.isConnected) stack.appendChild(stepRow);
-              if (stepSummary) stepSummary.textContent = firstLineSnippet(liveThinking) || '思考中…';
-              thinkBody.textContent = liveThinking;
-              thinkBody.scrollTop = thinkBody.scrollHeight;
-            }
-            if (liveContent) {
-              contentDiv.innerHTML = renderAgentMarkdown(liveContent, nodes, items);
-            }
+            if (!live.isConnected || signal.aborted) return;
+            renderStep(draft);
             this.scrollToBottom();
           });
         };
@@ -1471,24 +1571,26 @@ export class GtIdleAgentWidget {
           thinkingMode,
           signal,
           callbacks: {
+            // Usage chunks are snapshots, not deltas. Preview only the current attempt.
+            onUsage: (usage, requestedAt) => {
+              if (this.active && !signal.aborted) this.renderSessionCost(savedCost + requestCostCny(usage, requestedAt));
+            },
             onReasoningDelta(chunk) {
-              liveThinking += chunk;
+              draft.reasoning_content += chunk;
               scheduleLiveRender();
             },
             onContentDelta(chunk) {
-              liveContent += chunk;
+              draft.content += chunk;
               scheduleLiveRender();
             },
           },
         });
 
         if (renderFrame !== undefined) cancelAnimationFrame(renderFrame);
-        contentDiv.remove();
-        stepRow.remove();
         checkActive();
         if (turn.finish_reason === 'length') {
           notice = { text: '已达到模型输出长度限制，回答可能不完整。本次响应中的工具调用未执行。', isError: true };
-          if (!turn.content && !turn.reasoning_content) break;
+          if (!turn.content && !turn.reasoning_content && !turn.usage) break;
         }
 
         const assistantMsg: StoredMessage = {
@@ -1501,19 +1603,15 @@ export class GtIdleAgentWidget {
           reasoning_content: turn.reasoning_content || undefined,
           tool_calls: turn.tool_calls.length ? turn.tool_calls : undefined,
           usage: turn.usage,
+          requestedAt: turn.requestedAt,
           createdAt: Date.now(),
         };
-        await this.storage.appendMessage(assistantMsg);
-        this.messages.push(assistantMsg);
+        renderStep(assistantMsg);
+        await this.persistReply(assistantMsg);
+        savedCost += requestCostCny(turn.usage, turn.requestedAt);
         if (!turn.tool_calls.length) break;
-        if (turn.reasoning_content) stack.appendChild(this.buildReasoningRow(assistantMsg));
-        if (turn.content) {
-          contentDiv.innerHTML = renderAgentMarkdown(turn.content, nodes, items);
-          status.before(contentDiv);
-        }
         const results: StoredMessage[] = [];
-        const pending = this.buildToolCallsRow(turn.tool_calls, [], true);
-        stack.appendChild(pending);
+        const pending = timeline.addCalls(turn.tool_calls);
         this.scrollToBottom();
 
         // Execute each requested tool call sequentially; results pair into call rows
@@ -1544,8 +1642,7 @@ export class GtIdleAgentWidget {
             tool_name: tc.function.name,
             createdAt: Date.now(),
           };
-          await this.storage.appendMessage(toolMsg);
-          this.messages.push(toolMsg);
+          await this.persistReply(toolMsg);
           results.push(toolMsg);
         }
         checkActive();

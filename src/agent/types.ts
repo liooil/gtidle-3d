@@ -57,6 +57,8 @@ export interface StoredMessage {
   injectedContext?: string;
   attachmentIds?: string[];
   usage?: TokenUsage;
+  /** Start of the successful API request (epoch ms). Absent on older messages. */
+  requestedAt?: number;
   createdAt: number;
 }
 

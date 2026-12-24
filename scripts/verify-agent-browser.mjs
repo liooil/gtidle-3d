@@ -3,15 +3,114 @@ import { readFileSync, existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 const read = path => readFileSync(new URL(path, import.meta.url));
-const css = read('../../gtidle-multiplayer/public/style.css');
+// Opt in only for isolated workspaces without access to the sibling game's CSS.
+const mockCss = process.argv.includes('--local-mp') && process.env.GTIDLE_AGENT_MOCK_CSS === '1';
+if (mockCss) console.log('Using mock host CSS (43px minimum for controls)');
+const css = mockCss ? 'button, select, input { min-height: 43px; }' : read('../../gtidle-multiplayer/public/style.css');
 const userscript = read('../dist/gtidle-agent.user.js');
-const native = read('../../gtidle-multiplayer/public/gtidle-agent.js');
+const native = read(process.argv.includes('--local-mp') ? '../dist/gtidle-agent.mp.js' : '../../gtidle-multiplayer/public/gtidle-agent.js');
 
 const call = (id, name = 'save_analyze_power', args = {}, index = 0) =>
   ({ index, id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
-function sse(delta, reason = delta.tool_calls ? 'tool_calls' : 'stop') {
+function sse(delta, reason = delta.tool_calls ? 'tool_calls' : 'stop', usage) {
   const chunk = JSON.stringify({ choices: [{ delta, finish_reason: reason }] });
-  return { contentType: 'text/event-stream', body: `data: ${chunk}\n\ndata: [DONE]\n\n` };
+  const events = usage ? [chunk, JSON.stringify({ choices: [], usage })] : [chunk];
+  if (reason !== null) events.push('[DONE]');
+  return { contentType: 'text/event-stream', body: events.map(data => `data: ${data}\n\n`).join('') };
+}
+
+const commentary = '我先查看一下基地现在的实时状态，再给出建议。';
+const timelineOrder = ['检查基地', commentary, 'save_summary', '分析电源', 'save_analyze_power', 'calc_math', '整理建议', '建议先补足发电。'];
+const readTimeline = root => root.locator('.gtag-think-body, .gtag-md, .gtag-tool-call-name').allTextContents();
+const timelineTurn = panel => panel.locator('.gtag-turn').filter({ hasText: '接下来应该做什么' });
+
+async function checkTimeline(page, panel, send, mp) {
+  // route.fulfill delivers the whole body at once. Hold the first response open
+  // so we can check actual animation frames between deltas on both transports.
+  await page.evaluate(mp => {
+    if (mp) {
+      const fetch = window.fetch;
+      window.fetch = (url, init) => {
+        if (url !== 'https://api.deepseek.com/chat/completions') return fetch(url, init);
+        window.fetch = fetch;
+        return Promise.resolve(new Response(new ReadableStream({
+          start(controller) {
+            window.pushChunk = (data, done) => {
+              controller.enqueue(new TextEncoder().encode(data));
+              if (done) controller.close();
+            };
+          },
+        })));
+      };
+    } else {
+      const xhr = window.GM_xmlhttpRequest;
+      window.GM_xmlhttpRequest = opts => {
+        window.GM_xmlhttpRequest = xhr;
+        let responseText = '';
+        window.pushChunk = (data, done) => {
+          responseText += data;
+          (done ? opts.onload : opts.onprogress)({ status: 200, responseText });
+        };
+        return {};
+      };
+    }
+  }, mp);
+  const finish = Promise.withResolvers();
+  await send('接下来应该做什么', i => i === 1 ? sse({
+    reasoning_content: '分析电源',
+    tool_calls: [call('again'), call('math', 'calc_math', { expressions: ['3+9'] }, 1)],
+  }) : finish.promise);
+  const live = panel.locator('.gtag-live');
+  await page.waitForFunction(() => !!window.pushChunk);
+  const push = (delta, done = false) => page.evaluate(({ data, done }) => window.pushChunk(data, done), {
+    data: sse(delta, done ? 'tool_calls' : null).body, done,
+  });
+  await push({ reasoning_content: '检查基地' });
+  const first = live.locator('.gtag-process').first();
+  await first.locator('.gtag-disc-summary').filter({ hasText: '检查基地' }).waitFor();
+  assert.deepEqual(await readTimeline(live), timelineOrder.slice(0, 1));
+  await first.locator('.gtag-disc-head').click();
+  await push({ content: commentary.slice(0, 5) });
+  const text = live.locator('.gtag-md');
+  await text.filter({ hasText: commentary.slice(0, 5) }).waitFor();
+  const node = await text.elementHandle();
+  await push({ content: commentary.slice(5) });
+  await text.filter({ hasText: commentary }).waitFor();
+  assert.deepEqual(await readTimeline(live), timelineOrder.slice(0, 2));
+  await push({ tool_calls: [call('again', 'save_summary')] }, true);
+  await live.locator('.gtag-tool-call-status').nth(2).filter({ hasText: '字符返回' }).waitFor({ state: 'attached' });
+  const replies = root => root.locator('.gtag-tool-call .gtag-tool-pre:last-child').allTextContents();
+  const results = await replies(live);
+  assert.equal(results.length, 3);
+  assert.notEqual(results[0], results[1], 'reused ID has two distinct results');
+  assert.match(results[2], /3\+9/);
+  assert.deepEqual(await readTimeline(live), timelineOrder.slice(0, 6));
+  assert.ok(await node.evaluate(el => el.isConnected), 'commentary survives the step transition');
+  assert.equal(await first.locator('.gtag-disc-head').getAttribute('aria-expanded'), 'true');
+  assert.equal(await live.locator('[data-streaming]').count(), 0);
+  assert.equal(await live.locator('.gtag-process-group').count(), 2);
+  assert.ok(await live.evaluate(el => el.lastElementChild.matches('.gtag-running-row')));
+  finish.resolve(sse({ reasoning_content: '整理建议', content: '建议先补足发电。' }));
+  const turn = timelineTurn(panel);
+  const toggle = turn.locator('.gtag-turn-head');
+  await toggle.waitFor();
+  assert.match(await toggle.textContent(), /已完成，用时/);
+  assert.deepEqual(await readTimeline(turn), timelineOrder);
+  assert.deepEqual(await replies(turn), results);
+  const visible = () => turn.locator('.gtag-md, .gtag-process > .gtag-disc-head').evaluateAll(rows =>
+    rows.filter(row => getComputedStyle(row).visibility === 'visible')
+      .map(row => row.querySelector('.gtag-disc-title')?.textContent ?? row.textContent));
+  const answers = [commentary, timelineOrder.at(-1)];
+  assert.deepEqual(await visible(), answers);
+  await toggle.click();
+  assert.deepEqual(await visible(), ['思考', commentary, '工具调用', '思考', '工具调用 ×2', '思考', answers[1]]);
+  const groups = turn.locator('.gtag-process-group');
+  assert.equal(await groups.count(), 2);
+  await groups.last().locator(':scope > .gtag-disc-head').click();
+  assert.deepEqual(await visible(), ['思考', ...answers]);
+  await toggle.click();
+  assert.deepEqual(await visible(), answers);
+  console.log('Streaming reasoning, commentary, two tool batches, final answer and independent folding OK');
 }
 
 async function checkLayout(page, width) {
@@ -63,6 +162,165 @@ async function checkLayout(page, width) {
   await toggle.click();
   assert.equal(await height(wrap), 0);
   assert.equal(await gap(), 12);
+}
+
+// Real object stores, independent fixtures and byte accounting, including shared and repeated Blob references.
+async function sessionSnapshot(page, mp, seed = false) {
+  return page.evaluate(async ({ mp, seed }) => {
+    const read = req => new Promise((resolve, reject) => {
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    const db = await read(indexedDB.open('gtidle-agent-db-v1' + (mp ? ':mp:demo:A' : '')));
+    const tx = db.transaction(['sessions', 'messages', 'attachments'], seed ? 'readwrite' : 'readonly');
+    const sessions = tx.objectStore('sessions');
+    const messages = tx.objectStore('messages');
+    const attachments = tx.objectStore('attachments');
+    if (seed) {
+      for (const [id, hours, attachmentIds] of [
+        ['oldest', 96, ['private', 'private', 'pair', 'shared']],
+        ['older', 48, ['pair']], ['keep', 2, ['shared']],
+      ]) {
+        const updatedAt = Date.now() - hours * 3600_000;
+        const title = id === 'oldest' ? '<旧会话>' + 'W'.repeat(90) : id;
+        sessions.add({ id, title, createdAt: updatedAt - 86400_000, updatedAt, messageCount: 1 });
+        messages.add({ id: 'msg-' + id, sessionId: id, role: 'user', content: '保留中文🙂' + id, seq: 1, createdAt: updatedAt, attachmentIds });
+      }
+      for (const [id, length] of [['private', 1024], ['pair', 2048], ['shared', 4096]]) {
+        const blob = new Blob([new Uint8Array(length)], { type: 'image/webp' });
+        attachments.add({ id, blob, size: 1, width: 1, height: 1, mime: blob.type, createdAt: Date.now() });
+      }
+    }
+    const [s, m, a] = await Promise.all([sessions, messages, attachments].map(store => read(store.getAll())));
+    db.close();
+    return { sessions: s, messages: m, attachments: a.map(({ blob, ...meta }) => ({ meta, length: blob.size })) };
+  }, { mp, seed });
+}
+
+function sessionBytes(snapshot) {
+  const bytes = record => Buffer.byteLength(JSON.stringify(record));
+  return [...snapshot.sessions, ...snapshot.messages].reduce((sum, row) => sum + bytes(row), 0)
+    + snapshot.attachments.reduce((sum, { meta, length }) => sum + bytes(meta) + length, 0);
+}
+
+async function deleteSelection(page, action, accept = true) {
+  const dialog = page.waitForEvent('dialog');
+  const click = action('delete-selected').click();
+  const warning = await dialog;
+  if (accept) await warning.accept();
+  else await warning.dismiss();
+  await click;
+  return warning.message();
+}
+
+async function checkCleanup(page, mp, original, open, action, role) {
+  const reload = async () => {
+    await page.reload();
+    if (mp) await page.evaluate(() => window.setScope('demo:A'));
+    await open();
+    await page.waitForSelector('[data-act=cleanup]:enabled');
+  };
+  const before = await sessionSnapshot(page, mp, true);
+  const sessions = role('session-select');
+  const total = role('session-total');
+  const boxes = page.locator('.gtag-session-row input');
+  const all = role('select-all');
+  const expectTotal = async snapshot => {
+    await page.waitForSelector('[data-act=cleanup]:enabled');
+    assert.equal((await total.getAttribute('title')).split(' ')[0], String(sessionBytes(snapshot)));
+    assert.match(await total.textContent(), new RegExp('全部 ' + snapshot.sessions.length + ' 个会话 · 约 '));
+  };
+  await page.setViewportSize({ width: 320, height: 680 });
+  await reload();
+  await expectTotal(before);
+  assert.deepEqual(await sessions.locator('option').allTextContents(), [
+    '分析花园电网 · 刚刚', 'keep · 2小时前', 'older · 2天前', '<旧会话>' + 'W'.repeat(90) + ' · 4天前',
+  ]);
+  await sessions.selectOption('oldest');
+  await page.locator('.gtag-session-time').filter({ hasText: '4天前' }).waitFor();
+  assert.ok(await page.locator('.gtag-session-picker').evaluate(el => el.scrollWidth <= el.clientWidth));
+  await sessions.selectOption('keep');
+  await page.locator('.gtag-session-time').filter({ hasText: '2小时前' }).waitFor();
+  await role('session-cost').filter({ hasText: '¥0.0000' }).waitFor();
+  await action('cleanup').click();
+  assert.deepEqual(await boxes.evaluateAll(nodes => nodes.map(node => node.value)), ['oldest', 'older', 'keep', original]);
+  assert.match(await page.locator('.gtag-session-row').nth(2).textContent(), /当前 · .*KiB/);
+  assert.equal(await action('delete-selected').isDisabled(), true);
+  assert.deepEqual(await page.locator('.gtag-head,.gtag-settings-overlay,.gtag-settings-card,.gtag-cleanup,.gtag-session-list,.gtag-session-row')
+    .evaluateAll(nodes => nodes.filter(el => el.scrollWidth > el.clientWidth).map(el => el.className)), []);
+  await all.check();
+  assert.equal(await page.locator('.gtag-session-row input:checked').count(), 4);
+  await all.uncheck();
+  assert.equal(await action('delete-selected').isDisabled(), true);
+  await boxes.first().check();
+  await action('cancel-cleanup').click();
+  await action('cleanup').click();
+  assert.equal(await page.locator('.gtag-session-row input:checked').count(), 0);
+  await boxes.first().check();
+  await boxes.nth(1).check();
+  const remaining = {
+    sessions: before.sessions.filter(s => [original, 'keep'].includes(s.id)),
+    messages: before.messages.filter(m => [original, 'keep'].includes(m.sessionId)),
+    attachments: before.attachments.filter(a => a.meta.id === 'shared'),
+  };
+  const freed = ((sessionBytes(before) - sessionBytes(remaining)) / 1024).toFixed(1) + ' KiB';
+  assert.equal(await role('cleanup-summary').textContent(), '已选 2 个 · 预计释放 ' + freed);
+  const warning = await deleteSelection(page, action, false);
+  assert.match(warning, /永久删除 2 个会话[\s\S]*无法撤销/);
+  assert.ok(warning.includes(freed) && !warning.includes('含当前会话'));
+  assert.deepEqual(await sessionSnapshot(page, mp), before);
+  await deleteSelection(page, action);
+  await all.waitFor({ state: 'hidden' });
+  await expectTotal(remaining);
+  assert.equal(await sessions.inputValue(), 'keep');
+  assert.deepEqual(await sessionSnapshot(page, mp), remaining);
+  await reload();
+  await expectTotal(remaining);
+  assert.deepEqual(await sessionSnapshot(page, mp), remaining);
+  assert.equal(await sessions.inputValue(), original);
+  // Another tab appended a message after the user reviewed the selection.
+  await action('cleanup').click();
+  await all.check();
+  await page.evaluate(mp => new Promise((resolve, reject) => {
+    const req = indexedDB.open('gtidle-agent-db-v1' + (mp ? ':mp:demo:A' : ''));
+    req.onsuccess = () => {
+      const db = req.result;
+      const tx = db.transaction(['sessions', 'messages'], 'readwrite');
+      const get = tx.objectStore('sessions').get('keep');
+      get.onsuccess = () => {
+        tx.objectStore('sessions').put({ ...get.result, messageCount: 2, updatedAt: Date.now() });
+        tx.objectStore('messages').add({ id: 'new', sessionId: 'keep', seq: 2, role: 'assistant', content: '新消息', createdAt: Date.now() });
+      };
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onabort = () => reject(tx.error);
+    };
+    req.onerror = () => reject(req.error);
+  }), mp);
+  const changed = await sessionSnapshot(page, mp);
+  await deleteSelection(page, action);
+  await total.filter({ hasText: '会话已发生变化' }).waitFor();
+  assert.deepEqual(await sessionSnapshot(page, mp), changed);
+  await action('cleanup').click();
+  await all.check();
+  assert.match(await deleteSelection(page, action), /永久删除 2 个会话（含当前会话）/);
+  await all.waitFor({ state: 'hidden' });
+  const empty = await sessionSnapshot(page, mp);
+  assert.equal(empty.sessions.length, 1);
+  assert.equal(empty.sessions[0].title, '新对话');
+  assert.deepEqual([empty.messages, empty.attachments], [[], []]);
+  await expectTotal(empty);
+  await reload();
+  assert.equal(await sessions.inputValue(), empty.sessions[0].id);
+  await expectTotal(empty);
+  const download = page.waitForEvent('download');
+  await action('export-json').click();
+  const buffer = readFileSync(await (await download).path());
+  assert.equal(JSON.parse(buffer).format, 'gtidle-agent-export-v1');
+  await role('json-input').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer });
+  await page.locator('.gtag-session-title').filter({ hasText: '新对话 (导入)' }).waitFor();
+  assert.notEqual(await sessions.inputValue(), empty.sessions[0].id);
+  await expectTotal(await sessionSnapshot(page, mp));
+  console.log('Relative labels, byte totals, 320px cleanup, shared images, cancellation, multi-delete, stale selection, empty fallback and JSON round trip OK');
 }
 
 const exe = process.env.CHROME_PATH || ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/chromium'].find(existsSync);
@@ -132,6 +390,7 @@ try {
         window.__GTIDLE_AGENT_MP__=scope?ctx:undefined; window.dispatchEvent(new Event('gtidle-agent-scope'));
       };
     },mp);
+    await page.clock.setFixedTime(new Date('2026-12-23T11:58:00+08:00'));
     await page.goto('http://localhost/');
     assert.equal(await page.evaluate(() => document.characterSet), 'UTF-8');
     assert.equal(await page.evaluate(() => !!window.__GTIDLE_AGENT_WIDGET__), !mp, 'userscript mount guard');
@@ -154,16 +413,49 @@ try {
     await role('api-key').fill('test-only');await action('save-settings').click();
     if (!mp) assert.ok(await page.evaluate(() => !('maxToolRounds' in JSON.parse(window.gtidle_agent_settings_v1))));
     // A provider can reuse the same ID on a later step. Each row must show its own reply.
-    await send('分析花园电网', i => {
-      if (i > 2) return sse({ content: '测试回答' });
+    const total = role('session-cost');
+    const expectCost = value => total.filter({ hasText: `本会话 ¥${value}` }).waitFor();
+    await expectCost('0.0000');
+    // First request starts at peak and finishes off-peak. Two subsequent steps start off-peak.
+    await page.clock.setFixedTime(new Date('2026-12-23T11:59:59+08:00'));
+    const usage = { prompt_tokens: 20000, prompt_cache_hit_tokens: 10000, completion_tokens: 1000 };
+    await send('分析花园电网', async i => {
+      if (i === 1) await page.clock.setFixedTime(new Date('2026-12-23T12:00:00+08:00'));
+      if (i === 2) assert.equal(await total.textContent(), '本会话 ¥0.0284');
+      if (i > 2) return sse({ content: '测试回答' }, 'stop', usage);
       const tool = i === 1 ? call('same') : call('same', 'calc_math', { expressions: ['3+9'] });
-      return sse({ reasoning_content: '检查电网'.repeat(50), tool_calls: [tool] });
+      return sse({ reasoning_content: '检查电网'.repeat(50), tool_calls: [tool] }, 'tool_calls', usage);
     });
-    await panel.getByText('测试回答',{exact:true}).waitFor({timeout:5000});
+    await panel.locator('.gtag-turn').getByText('测试回答', { exact: true }).waitFor();
+    await expectCost('0.0568');
+    assert.doesNotMatch(JSON.stringify(requests), /requestedAt|prompt_cache_hit_tokens/);
     assert.equal(requests.length,3); assert.match(requests[0].messages.at(-1).content,/花园只发电/);
     assert.equal(requests[1].messages.at(-1).role,'tool'); assert.doesNotMatch(JSON.stringify(requests),/test-only/);
     await checkLayout(page, 420);
     await checkLayout(page, 1280);
+    await page.setViewportSize({ width: 320, height: 800 });
+    assert.ok(await panel.locator('.gtag-head').evaluate(el => el.scrollWidth <= el.clientWidth));
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const sessions = role('session-select');
+    const original = await sessions.inputValue();
+    assert.equal(await sessions.locator('option:checked').textContent(), '分析花园电网 · 刚刚');
+    await page.clock.setFixedTime(new Date('2026-12-23T12:01:00+08:00'));
+    await sessions.dispatchEvent('pointerdown');
+    assert.equal(await sessions.locator('option:checked').textContent(), '分析花园电网 · 1分钟前');
+    await action('new-session').click();
+    await expectCost('0.0000');
+    const empty = await sessions.inputValue();
+    await sessions.selectOption(original);
+    await expectCost('0.0568');
+    await sessions.selectOption(empty);
+    await expectCost('0.0000');
+    await action('settings').click();
+    await action('cleanup').click();
+    await panel.locator(`.gtag-session-row input[value="${empty}"]`).check();
+    assert.match(await deleteSelection(page, action), /永久删除 1 个会话（含当前会话）/);
+    await expectCost('0.0568');
+    assert.equal(await sessions.inputValue(), original);
+    await action('close-settings').click();
 
     await send('溢出恢复', i => {
       if (i === 1) return sse({ tool_calls: [call('before')] });
@@ -171,10 +463,12 @@ try {
       if (i === 3) return sse({ tool_calls: [call('after')] });
       return sse({ content: '恢复完成' });
     });
-    await panel.getByText('恢复完成', { exact: true }).waitFor();
+    await panel.locator('.gtag-turn').getByText('恢复完成', { exact: true }).waitFor();
     assert.equal(requests.length, 4);
     const ids = req => req.messages.filter(m => m.role === 'tool').map(m => m.tool_call_id);
     assert.deepEqual(requests.slice(1).map(ids), [['same', 'same', 'before'], ['before'], ['before', 'after']]);
+
+    await checkTimeline(page, panel, send, mp);
 
     // Cross both the former default and the largest legacy setting within one user task.
     const final = Promise.withResolvers();
@@ -193,7 +487,7 @@ try {
       return [last.height, status.top - last.bottom, status.height];
     }), [24, 4, 24]);
     final.resolve(sse({ content: '长任务完成' }));
-    await panel.getByText('长任务完成', { exact: true }).waitFor();
+    await panel.locator('.gtag-turn').getByText('长任务完成', { exact: true }).waitFor();
     assert.equal(requests.length, 82);
     const last = requests.at(-1).messages;
     assert.ok(last.some(m => m.role === 'user' && m.content.includes('本轮检查点') && m.content.includes('长任务')));
@@ -215,10 +509,20 @@ try {
     await action('settings').click();
     await role('auto-ro').uncheck();
     await action('save-settings').click();
-    await send('审批中停止', () => sse({ tool_calls: [find, { ...find, id: 'find2', index: 1 }] }));
+    // No reasoning in this step. The first visible row must be commentary,
+    // followed by the pending batch and its approval, even when stopped.
+    const beforeApproval = '先确认一下要执行的查询。';
+    await send('审批中停止', () => sse({ content: beforeApproval, tool_calls: [find, { ...find, id: 'find2', index: 1 }] }));
     await panel.locator('.gtag-approval-card').waitFor();
+    const interruptedOrder = [beforeApproval, 'gtos_execute', 'gtos_execute'];
+    assert.deepEqual(await readTimeline(live), interruptedOrder);
+    assert.ok(await live.locator('.gtag-answer + .gtag-turn-process-wrap + .gtag-approval-card').isVisible());
     await action('stop').click();
     await panel.getByText('已停止本次生成。', { exact: true }).waitFor();
+    const interrupted = panel.locator('.gtag-turn').last();
+    assert.deepEqual(await readTimeline(interrupted), interruptedOrder);
+    assert.ok(await interrupted.getByText(beforeApproval, { exact: true }).isVisible());
+    assert.match(await interrupted.locator('.gtag-turn-head').textContent(), /已中断/);
     assert.equal(requests.length, 1);
     assert.equal(await page.evaluate(() => window.executions), 0);
 
@@ -241,6 +545,13 @@ try {
       assert.ok(await action('send').isEnabled());
     }
     assert.equal(await panel.getByText('过期响应').count(), 0);
+    await page.reload();
+    if (mp) await page.evaluate(() => window.setScope('demo:A'));
+    await open();
+    await expectCost('0.0568');
+    assert.deepEqual(await readTimeline(timelineTurn(panel)), timelineOrder, 'saved timeline after reload');
+    console.log('Peak boundary, live session total, switching, deletion and reload OK');
+    await checkCleanup(page, mp, original, open, action, role);
     assert.deepEqual(errors,[]); await page.close(); console.log(mp?'MP scope switch OK':'Userscript OK');
   }
 } finally { await browser.close(); }

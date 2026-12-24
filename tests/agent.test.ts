@@ -19,7 +19,7 @@ import {
   readSourceModule,
 } from '../src/agent/source-index';
 import { formatSessionAsMarkdown } from '../src/agent/storage';
-import { executeAgentTool, safeEvalMath } from '../src/agent/tools';
+import { buildCompactTurnContext, executeAgentTool, safeEvalMath } from '../src/agent/tools';
 import type { StoredMessage } from '../src/agent/types';
 import type { GtIdleLiveBridge } from '../src/userscript/bridge';
 
@@ -360,6 +360,15 @@ describe('Agent tools & safe math evaluator', () => {
       requestGtosApproval: approvalSpy,
     };
 
+    bridge.Game.state.devices![0].status = '储能已满';
+    const context = buildCompactTurnContext(bridge);
+    expect(context).toContain('状态线索（可能含正常待机）');
+    expect(context).toContain('含“满/堵”:1');
+    expect(context).not.toContain('输出满');
+    const summary = JSON.parse(await executeAgentTool('save_summary', '{}', ctx));
+    expect(summary.alertsCount).toBe(2);
+    expect(summary.alerts.map((a: { status: string }) => a.status)).toEqual(['储能已满', '缺电']);
+
     const inv = JSON.parse(await executeAgentTool('save_search_inventory', '{"query":"盐粉"}', ctx));
     expect(inv.results.saltDust.total).toBe(126);
 
@@ -391,6 +400,23 @@ describe('Agent tools & safe math evaluator', () => {
 });
 
 describe('Markdown rendering & export', () => {
+  it('exports commentary before the calls it introduces and their results', () => {
+    const md = formatSessionAsMarkdown(
+      { id: 's1', title: '基地', createdAt: 1, updatedAt: 3, messageCount: 3 },
+      [
+        {
+          id: 'a', sessionId: 's1', seq: 1, role: 'assistant', createdAt: 1,
+          reasoning_content: '准备检查', content: '我先查看基地。',
+          tool_calls: [{ id: 't', type: 'function', function: { name: 'save_summary', arguments: '{}' } }],
+        },
+        { id: 'b', sessionId: 's1', seq: 2, role: 'tool', tool_call_id: 't', content: '供电不足', createdAt: 2 },
+        { id: 'c', sessionId: 's1', seq: 3, role: 'assistant', content: '建议补足发电。', createdAt: 3 },
+      ],
+    );
+    expect(md.match(/准备检查|我先查看基地。|save_summary|供电不足|建议补足发电。/g))
+      .toEqual(['准备检查', '我先查看基地。', 'save_summary', '供电不足', '建议补足发电。']);
+  });
+
   it('renders clickable node/item chips and formats Markdown export', () => {
     const html = renderAgentMarkdown(
       '请检查 `d10` 和 `saltDust`，也可以点 d10。',

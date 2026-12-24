@@ -33,6 +33,11 @@ function cost(messages: StoredMessage[]): number {
   return total;
 }
 
+/** Optional request context can use spare space after compaction, including any checkpoint. */
+export function remainingHistoryBudget(projected: StoredMessage[]): number {
+  return Math.max(0, TEXT_BUDGET - cost(projected));
+}
+
 function clip(text: string, limit: number): string {
   if (text.length <= limit) return text;
   const marker = '…[已截短]…';
