@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 合成中心
 // @namespace    https://github.com/liooil/gtidle-3d/gtidle-craft
-// @version      1.0.1
+// @version      1.0.2
 // @description  独立配方图鉴与合成清单，支持原版物品和配方收藏、同步搜索、批量合成与机器下单（Shift+C）。
 // @author       liooil
 // @license      MIT
@@ -685,6 +685,7 @@
     }
   }
   const PAGE = 32, CARDS = 4;
+  const BATCH_PRESETS = [1, 8, 16, 32, 64];
   const esc$1 = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const batches = (value) => Math.min(999, Math.max(1, Math.floor(Number(value)) || 1));
   class CraftAtlas {
@@ -919,12 +920,13 @@
       const catalysts = Object.entries(r.catalysts ?? {}).map(([id, count]) => this.slot(id, count, false));
       const outputs = Object.entries(recipeOutputsMap(r)).map(([id, count]) => this.slot(id, count * n, true));
       const saved = this.saved.has(r.id);
+      const presets = BATCH_PRESETS.map((count) => `<button data-n="${count}">${count}</button>`).join("");
       return `<article class="ca-card" data-rid="${rid}">
       <div class="ca-row"><b>${esc$1(meta)}</b><button data-bookmark-recipe="${rid}" aria-label="${saved ? "取消配方收藏" : "收藏配方"}" aria-pressed="${saved}">${saved ? "★" : "☆"}</button></div>
       <div class="ca-flow"><div>${inputs.join("") || "无需原料"}</div><strong>→</strong><div>${outputs.join("")}</div></div>
       ${tools.length ? `<div class="ca-tools">${esc$1(tools.join("、"))}</div>` : ""}${catalysts.length ? `<div>催化剂 ${catalysts.join("")}</div>` : ""}
       <div class="ca-row ca-controls"><label>批次 <input type="number" min="1" max="999" value="${n}" data-batch="${rid}"></label>
-        <button data-n="1">1</button><button data-n="10">10</button>${manual ? `<button data-n="${max}" ${max ? "" : "disabled"}>最大</button>` : ""}
+        ${presets}${manual ? `<button data-n="${max}" ${max ? "" : "disabled"}>最大</button>` : ""}
         <span class="${reason ? "ca-lack" : ""}">${esc$1(status)}</span></div>
       <div class="ca-row ca-actions"><button data-plan>＋ 加入清单</button>
         ${manual ? `<button class="ca-primary" data-make ${reason ? "disabled" : ""}>合成 ${n} 批</button>` : machines ? `<button data-machine="locate">定位机器</button><button class="ca-primary" data-machine="order">下单 ${n} 批</button>` : ""}</div>

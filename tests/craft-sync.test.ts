@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { ensureBookmarks, readBookmarks } from '../src/craft/bookmarks';
 import { CatalogQuery } from '../src/craft/catalog-query';
+import { BATCH_PRESETS } from '../src/craft/craft-atlas';
 import type { GtIdleLiveBridge } from '../src/gtidle/bridge';
 
 it('fills missing bookmark fields without replacing existing arrays', () => {
@@ -10,6 +11,10 @@ it('fills missing bookmark fields without replacing existing arrays', () => {
   expect(ensureBookmarks({ bookmarks: { recipes } }).recipes).toBe(recipes);
   const items = ['wood'];
   expect(ensureBookmarks({ bookmarks: { items } })).toEqual({ items, recipes: [] });
+});
+
+it('offers group-sized batch shortcuts instead of 10', () => {
+  expect(BATCH_PRESETS).toEqual([1, 8, 16, 32, 64]);
 });
 
 it('tracks independent native additions, removals and product sets even with identical stock', () => {
