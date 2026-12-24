@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 合成中心
 // @namespace    https://github.com/liooil/gtidle-3d/gtidle-craft
-// @version      1.0.0
+// @version      1.0.1
 // @description  独立配方图鉴与合成清单，支持原版物品和配方收藏、同步搜索、批量合成与机器下单（Shift+C）。
 // @author       liooil
 // @license      MIT
@@ -1865,6 +1865,7 @@
 #app .topbar #gtidle-craft-launch {
   padding: 6px 11px; min-height: 34px; font: 700 14px/1.2 monospace; white-space: nowrap;
 }
+#app .topbar .gtos-launch { letter-spacing: normal; }
 @media (max-width: 760px) {
   #app .topbar #gtidle-craft-launch { padding-inline: 6px; }
 }

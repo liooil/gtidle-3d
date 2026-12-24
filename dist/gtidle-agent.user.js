@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle AI 助手 (DeepSeek)
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.2.6
+// @version      0.2.7
 // @description  为《放置格雷 GTIdle》提供内置 DeepSeek (deepseek-flash) 工程助手：支持读取同源逻辑源码、分析实时存档与拓扑、审批执行 GTOS 命令并自动快照回滚、图像输入与 IndexedDB 持久会话导出（BYOK）
 // @author       liooil
 // @license      MIT
@@ -340,7 +340,7 @@
   }
   const DEEPSEEK_API_BASE = "https://api.deepseek.com";
   const DEEPSEEK_DEFAULT_MODEL = "deepseek-flash";
-  const AGENT_VERSION = "0.2.6";
+  const AGENT_VERSION = "0.2.7";
   const SETTINGS_KEY = "gtidle_agent_settings_v1";
   const DEFAULT_SETTINGS = {
     apiKey: "",
@@ -3535,6 +3535,29 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
   .gtag-disclosure[data-streaming='true'] .gtag-disc-summary, .gtag-running-text { animation: none; background: none; color: var(--gtag-accent); -webkit-text-fill-color: currentColor; }
   .gtag-running-spinner { animation: none; }
   .gtag-turn-process-wrap, .gtag-turn-head-chevron, .gtag-running-row { transition: none; animation: none; }
+}
+
+/* The topbar launcher follows the host GTOS / crafting-centre buttons. */
+#app .topbar .gtag-launch-btn {
+  margin-left: 0;
+  height: 34px;
+  min-height: 34px;
+  padding: 6px 11px;
+  font: 700 14px/1.2 monospace;
+  letter-spacing: normal;
+  gap: 5px;
+  vertical-align: middle;
+}
+/* The classic theme needs the host button surface; AE/endfield theming owns it. */
+html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gtag-launch-btn {
+  border: 1px solid var(--line, #30392f);
+  border-radius: 7px;
+  background: var(--raised, #222a23);
+  color: var(--text, #e5e9dc);
+}
+html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gtag-launch-btn:hover {
+  background: var(--panel, #19201b);
+  border-color: var(--line, #30392f);
 }
 `;
   const dimParam = { type: "string", description: "维度 ID，默认当前维度" };

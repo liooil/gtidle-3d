@@ -8,10 +8,12 @@ export const USERSCRIPT_CSS = `
 .gt3d-holo button.gt3d-btn { min-height:34px; padding:4px 8px; }
 .gt3d-holo button:disabled { opacity:.45; cursor:not-allowed; }
 /* 独立版不能给按钮套用 .gtos-launch，否则会同时触发宿主命令行。 */
-#app .topbar .gt3d-actions { display: flex; align-items: center; gap: inherit; }
+#app .topbar .gt3d-actions { display: flex; align-items: center; gap: inherit; margin-top: 0; }
 #app .topbar .gt3d-actions button {
-  padding: 6px 11px; min-height: 34px; font: 700 14px/1.2 monospace; letter-spacing: .06em;
+  padding: 6px 11px; min-height: 34px; font: 700 14px/1.2 monospace; letter-spacing: normal;
 }
+/* Keep the native GTOS launcher on the same text treatment as the other topbar launchers. */
+#app .topbar .gtos-launch { letter-spacing: normal; }
 #app .topbar .stats:has(.gt3d-actions) { gap: 8px; white-space: nowrap; }
 @media (max-width: 760px) {
   #app .topbar:has(.gt3d-actions) { padding-inline: 10px; gap: 6px; }

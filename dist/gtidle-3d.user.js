@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.20.0
+// @version      0.20.1
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -5273,8 +5273,13 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.20.0";
+  const PLUGIN_VERSION = "0.20.1";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.20.1",
+      date: "2026-12-24",
+      highlights: ["统一 3D 视图、合成、GTOS 与 AI 顶栏入口的高度、内边距、字距和主题配色。"]
+    },
     {
       version: "0.20.0",
       date: "2026-12-24",
@@ -6893,10 +6898,12 @@ void main() {
 .gt3d-holo button.gt3d-btn { min-height:34px; padding:4px 8px; }
 .gt3d-holo button:disabled { opacity:.45; cursor:not-allowed; }
 /* 独立版不能给按钮套用 .gtos-launch，否则会同时触发宿主命令行。 */
-#app .topbar .gt3d-actions { display: flex; align-items: center; gap: inherit; }
+#app .topbar .gt3d-actions { display: flex; align-items: center; gap: inherit; margin-top: 0; }
 #app .topbar .gt3d-actions button {
-  padding: 6px 11px; min-height: 34px; font: 700 14px/1.2 monospace; letter-spacing: .06em;
+  padding: 6px 11px; min-height: 34px; font: 700 14px/1.2 monospace; letter-spacing: normal;
 }
+/* Keep the native GTOS launcher on the same text treatment as the other topbar launchers. */
+#app .topbar .gtos-launch { letter-spacing: normal; }
 #app .topbar .stats:has(.gt3d-actions) { gap: 8px; white-space: nowrap; }
 @media (max-width: 760px) {
   #app .topbar:has(.gt3d-actions) { padding-inline: 10px; gap: 6px; }

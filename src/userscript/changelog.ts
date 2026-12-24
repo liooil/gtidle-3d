@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.20.0';
+export const PLUGIN_VERSION = '0.20.1';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.20.1',
+    date: '2026-12-24',
+    highlights: ['统一 3D 视图、合成、GTOS 与 AI 顶栏入口的高度、内边距、字距和主题配色。'],
+  },
   {
     version: '0.20.0',
     date: '2026-12-24',

@@ -778,4 +778,27 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
   .gtag-running-spinner { animation: none; }
   .gtag-turn-process-wrap, .gtag-turn-head-chevron, .gtag-running-row { transition: none; animation: none; }
 }
+
+/* The topbar launcher follows the host GTOS / crafting-centre buttons. */
+#app .topbar .gtag-launch-btn {
+  margin-left: 0;
+  height: 34px;
+  min-height: 34px;
+  padding: 6px 11px;
+  font: 700 14px/1.2 monospace;
+  letter-spacing: normal;
+  gap: 5px;
+  vertical-align: middle;
+}
+/* The classic theme needs the host button surface; AE/endfield theming owns it. */
+html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gtag-launch-btn {
+  border: 1px solid var(--line, #30392f);
+  border-radius: 7px;
+  background: var(--raised, #222a23);
+  color: var(--text, #e5e9dc);
+}
+html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gtag-launch-btn:hover {
+  background: var(--panel, #19201b);
+  border-color: var(--line, #30392f);
+}
 `;
