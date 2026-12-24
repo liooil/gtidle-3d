@@ -82,7 +82,7 @@ describe('factory guidance in DeepSeek requests', () => {
 
   it('ignores old turns, notes, snapshots, assistant text and tool results', async () => {
     expect(JSON.stringify(await project(history))).not.toContain('通用模式参考');
-    const compressed = [history[0], msg(2, 'assistant', '超市'.repeat(25000)), ...history.slice(2)];
+    const compressed = [history[0], msg(2, 'assistant', '超市'.repeat(190_000)), ...history.slice(2)];
     const wire = await project(compressed);
     expect(wire[1].content).toContain('历史检查点');
     expect(JSON.stringify(wire)).not.toContain('通用模式参考');
@@ -109,7 +109,7 @@ describe('factory guidance in DeepSeek requests', () => {
     const wire = await project([task]);
     expect(wire[1].content).toContain(factoryPatternContext('放空'));
     expect(task.injectedContext).toHaveLength(60000);
-    const full = await project([task, msg(2, 'assistant', '', { reasoning_content: 'x'.repeat(48000) })]);
+    const full = await project([task, msg(2, 'assistant', '', { reasoning_content: '思'.repeat(360_000) })]);
     expect(full[1].content).not.toContain('通用模式参考');
   });
 

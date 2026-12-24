@@ -57,6 +57,8 @@ export interface StoredMessage {
   injectedContext?: string;
   attachmentIds?: string[];
   usage?: TokenUsage;
+  /** Cache key for the projected prefix priced by usage.prompt_tokens. */
+  promptKey?: number;
   /** Start of the successful API request (epoch ms). Absent on older messages. */
   requestedAt?: number;
   createdAt: number;
