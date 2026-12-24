@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GtIdleLiveBridge, GtIdleRecipe } from '../src/userscript/bridge';
-import { findDeployedMachinesForRecipe, readDeviceFluids, solveCraftingChecklist, type CraftingPlanSpec } from '../src/userscript/checklist-engine';
+import { findDeployedMachinesForRecipe, readDeviceFluids, solveCraftingChecklist, type CraftingPlanSpec } from '../src/craft/checklist-engine';
 
 function makeTestBridge(): Pick<GtIdleLiveBridge, 'Game' | 'ITEMS' | 'RECIPE_BY_ID' | 'RECIPES' | 'Catalog'> {
   const ITEMS: GtIdleLiveBridge['ITEMS'] = {

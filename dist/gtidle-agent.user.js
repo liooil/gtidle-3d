@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle AI 助手 (DeepSeek)
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.2.5
+// @version      0.2.6
 // @description  为《放置格雷 GTIdle》提供内置 DeepSeek (deepseek-flash) 工程助手：支持读取同源逻辑源码、分析实时存档与拓扑、审批执行 GTOS 命令并自动快照回滚、图像输入与 IndexedDB 持久会话导出（BYOK）
 // @author       liooil
 // @license      MIT
@@ -228,17 +228,23 @@
   }
   function probeGtIdleBridge() {
     const pw = getPageWindow();
-    if (pw.__GTIDLE_3D_BRIDGE__?.Game?.state && pw.__GTIDLE_3D_BRIDGE__.__agentPatched) {
+    if (pw.__GTIDLE_3D_BRIDGE__?.Game?.state && pw.__GTIDLE_3D_BRIDGE__.craftView && pw.__GTIDLE_3D_BRIDGE__.__agentPatched) {
       return pw.__GTIDLE_3D_BRIDGE__;
     }
     try {
       const s = document.createElement("script");
       s.textContent = `(function(){
       try {
+        var prev = window.__GTIDLE_3D_BRIDGE__ || {};
+        var view = typeof craftView !== 'undefined' ? craftView : undefined;
+        if (prev.Game?.state && prev.__agentPatched) {
+          if (view) prev.craftView = view;
+          return;
+        }
         if (typeof Game !== 'undefined' && Game && Game.state && typeof ITEMS !== 'undefined') {
-          var prev = window.__GTIDLE_3D_BRIDGE__ || {};
           window.__GTIDLE_3D_BRIDGE__ = Object.assign(prev, {
             Game: Game,
+            craftView: view ?? prev.craftView,
             ui: typeof ui !== 'undefined' ? ui : { dim: 'overworld' },
             ITEMS: ITEMS,
             RECIPE_BY_ID: typeof RECIPE_BY_ID !== 'undefined' ? RECIPE_BY_ID : undefined,
@@ -334,7 +340,7 @@
   }
   const DEEPSEEK_API_BASE = "https://api.deepseek.com";
   const DEEPSEEK_DEFAULT_MODEL = "deepseek-flash";
-  const AGENT_VERSION = "0.2.5";
+  const AGENT_VERSION = "0.2.6";
   const SETTINGS_KEY = "gtidle_agent_settings_v1";
   const DEFAULT_SETTINGS = {
     apiKey: "",
@@ -982,6 +988,12 @@ ${this.summary.textContent}
       }
     }
   }
+  const GTOS_PLUS_CATEGORIES = /* @__PURE__ */ new Set(["read", "write", "ui", "sandbox", "unknown"]);
+  function getGtosPlusHost(game) {
+    if (typeof window === "undefined") return void 0;
+    const host = getPageWindow().__GTIDLE_GTOS_PLUS__;
+    return host && (!game || host.Game === game) ? host : void 0;
+  }
   const GTOS_ALIASES = {
     帮助: "help",
     管材: "materials",
@@ -1058,7 +1070,7 @@ ${this.summary.textContent}
     const tokens2 = line2.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) || [];
     return tokens2.map((t) => t.replace(/^["']|["']$/g, ""));
   }
-  function classifyGtosCommand(raw) {
+  function classifyLegacyGtosCommand(raw) {
     const trimmed = String(raw ?? "").trim();
     if (/[\r\n;\u0000]/.test(trimmed)) return { raw: trimmed, verb: "", category: "unknown" };
     const tokens2 = tokenizeGtosCommand(trimmed);
@@ -1083,6 +1095,30 @@ ${this.summary.textContent}
       return { raw: trimmed, verb, category: "write", riskNote: RISK_NOTES[verb] };
     }
     return { raw: trimmed, verb, category: "unknown", riskNote: "未知命令，需人工确认" };
+  }
+  function classifyGtosCommand(raw, game) {
+    const trimmed = String(raw ?? "").trim();
+    const policyApi = getGtosPlusHost(game)?.commandPolicy;
+    if (policyApi?.version === 1 && typeof policyApi.classify === "function") {
+      try {
+        const policy = policyApi.classify(trimmed);
+        if (policy) {
+          const category = policy.category;
+          if (typeof category === "string" && GTOS_PLUS_CATEGORIES.has(category)) {
+            return {
+              raw: trimmed,
+              verb: typeof policy.verb === "string" ? policy.verb : "",
+              category,
+              ...typeof policy.riskNote === "string" ? { riskNote: policy.riskNote } : {}
+            };
+          }
+          return { raw: trimmed, verb: "", category: "unknown", riskNote: "GTOS+ 返回了无效的命令策略，需人工确认" };
+        }
+      } catch {
+        return { raw: trimmed, verb: "", category: "unknown", riskNote: "GTOS+ 命令策略读取失败，需人工确认" };
+      }
+    }
+    return classifyLegacyGtosCommand(trimmed);
   }
   function isAllReadOnlyGtos(cmds) {
     return cmds.length > 0 && cmds.every((c) => c.category === "read");
@@ -1148,15 +1184,14 @@ ${this.summary.textContent}
         }))
       };
     }
-    const classified = commands.map(classifyGtosCommand);
+    const classified = commands.map((c) => classifyGtosCommand(c, bridge.Game));
     const hasWrite = classified.some((c) => c.category !== "read");
     const snap = hasWrite && snapshots ? snapshots.capture(bridge, reason, commands) : null;
-    const plus = typeof window === "undefined" ? void 0 : getPageWindow().__GTIDLE_GTOS_PLUS__;
-    const enhanced = plus?.Game === bridge.Game ? plus.runGTOS : void 0;
+    const enhanced = getGtosPlusHost(bridge.Game)?.runGTOS;
     const results = [];
     let anyChanged = false;
     for (const raw of commands) {
-      const info = classifyGtosCommand(raw);
+      const info = classifyGtosCommand(raw, bridge.Game);
       try {
         const res = enhanced ? enhanced(raw) : bridge.runGTOS(raw);
         if (res && typeof res.open === "function") {
@@ -4055,7 +4090,7 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
         type: "function",
         function: {
           name: "gtos_execute",
-          description: multiplayer ? "联机版仅限只读查询：find/info/ports/links/stock/structures/materials/recipes/help。" : "执行 GTOS 命令。只读可查询，写入、耗材或界面操作需要玩家审批。",
+          description: multiplayer ? "联机版仅限只读查询：旧 GTOS 查询及 GTOS+ 的只读扩展命令（由当前命令策略判定）。" : "执行 GTOS 或 GTOS+ 命令。只读查询（含 GTOS+ 的 status/progress/goal/inventory/recipe/jobs 等）在只读自动审批开启时自动放行；写入、耗材、界面操作或未知命令需要玩家审批。",
           parameters: {
             type: "object",
             properties: {
@@ -4656,7 +4691,7 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
           const cmds = Array.isArray(args.commands) ? args.commands.map((c) => String(c).trim()).filter(Boolean) : [];
           const reason = String(args.reason ?? "执行 GTOS 命令").trim();
           if (!cmds.length) return JSON.stringify({ error: "commands 不能为空" });
-          const classified = cmds.map(classifyGtosCommand);
+          const classified = cmds.map((c) => classifyGtosCommand(c, ctx.bridge.Game));
           if (ctx.multiplayer && !isAllReadOnlyGtos(classified)) throw Error("联机版 GTOS 仅允许只读查询，请在原版界面操作");
           const { dim } = bridge.ui;
           const state = bridge.Game.state;
@@ -4678,7 +4713,7 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
             });
           }
           if (ctx.active && !ctx.active() || state !== bridge.Game.state || dim !== bridge.ui.dim) throw Error("会话、存档或维度已变化，操作取消");
-          if (toRun.some((cmd) => !cmds.includes(cmd)) || ctx.multiplayer && !isAllReadOnlyGtos(toRun.map(classifyGtosCommand))) throw Error("命令未获授权");
+          if (toRun.some((cmd) => !cmds.includes(cmd)) || ctx.multiplayer && !isAllReadOnlyGtos(toRun.map((c) => classifyGtosCommand(c, ctx.bridge.Game)))) throw Error("命令未获授权");
           const exec = executeGtosBatch(bridge, toRun, ctx.snapshots, reason);
           return JSON.stringify({
             approved: true,

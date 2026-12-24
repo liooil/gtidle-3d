@@ -1,12 +1,13 @@
-# GTIdle 插件：3D 工厂视图、AI 助手与 GTOS+
+# GTIdle 插件：3D 工厂视图、合成中心、AI 助手与 GTOS+
 
-先安装 Tampermonkey，再按需点击下表中的插件名。三个脚本可单独使用，也可同时安装。安装后刷新[放置格雷 GTIdle](https://www.bilibili.com/toy/GTIdle/) 游戏页。
+先安装 Tampermonkey，再按需点击下表中的插件名。四个脚本可单独使用，也可同时安装。安装后刷新[放置格雷 GTIdle](https://www.bilibili.com/toy/GTIdle/) 游戏页。
 
 | 点击安装 | 入口和用途 | 单独构建 |
 | --- | --- | --- |
-| [3D 工厂视图 0.19.1](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js) | `F9` 打开等距工厂，布线、编辑、查看结构；`Shift+C` 打开合成清单 | `npm run build:3d` |
-| [AI 助手 0.2.4](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-agent.user.js) | `F8` 打开工程助手，本地检索或使用自己的 DeepSeek API Key | `npm run build:agent` |
-| [GTOS+ 1.0.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtos-plus.user.js) | 原版 **GTOS** 按钮或 `~`，增加 59 条命令，查询进度、采集、生产和登月 | `npm run build:gtos` |
+| [3D 工厂视图 0.20.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js) | `F9` 打开等距工厂，布线、编辑、查看机器全家福 | `npm run build:3d` |
+| [合成中心 1.0.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-craft.user.js) | `Shift+C` 打开配方图鉴与合成清单，支持原版 2D | `npm run build:craft` |
+| [AI 助手 0.2.6](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-agent.user.js) | `F8` 打开工程助手，本地检索或使用自己的 DeepSeek API Key | `npm run build:agent` |
+| [GTOS+ 1.1.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtos-plus.user.js) | 原版 **GTOS** 按钮或 `~`，增加 59 条命令，查询进度、采集、生产和登月 | `npm run build:gtos` |
 
 另有 [GTIdle 单档实时模拟器（Windows x64）](player/README.md) · 实验版，默认回写原档，请先自行备份。
 
@@ -20,15 +21,23 @@
 
 适配 GTIdle 0.13.11 / 0.13.12。打开原版 GTOS，标题显示 **GTOS+** 即已启用。输入 `help` 看命令列表、`progress` 看主线和可选进度、`fees` 看采集等操作的费用。无需安装 3D 或 AI 助手。
 
-**`speed on` 会全速消耗时间之瓶，不预留余额。** 每额外推进 1 游戏秒消耗 1 瓶秒，可用 `speed off`、关闭弹窗或切到后台停止。使用写入命令前请先备份。
+用 `speed` 查看当前倍率、剩余瓶秒和可选档位。输入 `speed 1x`、`speed 2x`、`speed 5x` 或 `speed 10x`，也可省略 `x`。`speed off` 恢复常速。关窗后由原版循环推进，每额外完成 1 游戏秒消耗 1 瓶秒。 使用写入命令前请先备份。
 
 [使用说明、命令清单和截图](docs/gtos-plus.md) · [Greasy Fork 介绍文案](docs/greasyfork-gtos-plus-listing.md)
 
 ## GTIdle AI 助手（DeepSeek）
 
-打开游戏页后按 `F8` 或点顶栏 **「AI 助手」**；在设置中填写自己的 DeepSeek 官方 API Key，或直接点 **「本地查」** 使用无需 Key 的本地查询。支持上下文压缩、材料/产线/电网分析、同源源码混合检索、可选离线 BGE 小模型和个人工程笔记。写入型 GTOS 命令必须审批且会自动快照；联机原型内置版只读。
+打开游戏页后按 `F8` 或点顶栏 **「AI 助手」**；在设置中填写自己的 DeepSeek 官方 API Key，或直接点 **「本地查」** 使用无需 Key 的本地查询。支持上下文压缩、材料/产线/电网分析、同源源码混合检索、可选离线 BGE 小模型和个人工程笔记。写入型 GTOS 命令必须审批且会自动快照；联机原型内置版只读。同页 GTOS+ 1.1.0+ 时，助手会通过 `commandPolicy` 识别新增只读查询，无需重复审批。
 
 安装说明、模型文件和隐私详情见 [docs/agent.md](docs/agent.md)。Greasy Fork 发布介绍见 [docs/greasyfork-agent-listing.md](docs/greasyfork-agent-listing.md)。
+
+## 合成中心
+
+合成中心已从 3D 插件拆出。升级后请单独安装合成中心，同一站点的原有清单会继续保留。点击 GTOS 旁的「合成」或按 `Shift+C` 开关面板，按 `Esc` 关闭。没有 GTOS 时可用右下角的悬浮按钮。
+
+- 配方图鉴与原版「制造 → 配方 → 全部物品」共用搜索词。悬停物品后按 `R` 查配方、`U` 查用途。
+- 物品名旁的星标收藏物品，配方卡上的星标收藏配方。两个筛选分别显示收藏的物品和收藏配方的产物，与原版收藏夹同步。
+- 在原版配方卡上点「+ 清单」加入计划，或在面板里批量合成、选择机器下单。清单默认优先使用收藏配方，支持迷你模式。定位机器会切到原版 2D 连接画布。
 
 生产诊断与预设知识的参考见 [GTIdle 工厂生产模式手册](docs/factory-patterns.md)：先看玩家的生产目标，满仓、堵塞、停机或低负载都可能是正常设计。
 
@@ -36,9 +45,9 @@
 
 ![GTIdle 3D 工厂实机截图（花园 1 · 拓扑重排 + 关联连线透视高亮）](docs/assets/userscript-3d-live.png)
 
-- 在 GTOS 左侧点击 **「3D 视图」**（`F9`）或 **「合成清单」**（`Shift+C`）。没有 GTOS 的旧版游戏仍使用右下角悬浮入口。
-- 在 3D 视图中按 **`G`** 部署设备或建造多方块，双击工作台打开手工合成面板。联机状态与区块管理仅在接入联机客户端时显示。
-- **结构图鉴**：点击 3D 顶栏「结构图鉴」，无需建造即可搜索、旋转、缩放和分层查看。未知机型使用标注的示意模型，仓位仅供参考。退役结构可查看，不能确认建造。
+- 在 GTOS 左侧点击 **「3D 视图」**（`F9`）。没有 GTOS 的旧版游戏仍使用右下角悬浮入口。
+- 在 3D 视图中按 **`G`** 部署设备或建造多方块，双击工作台打开详情窗。联机状态与区块管理仅在接入联机客户端时显示。
+- 点击顶栏「机器图鉴」直接查看**机器全家福**。26 座结构和 54 个单方块及配套设备同屏展示，整图随窗口等比适配。同系列任一规格即可点亮，未拥有的机器显示黑色剪影。
 - **全息建造**：工坊中点击「预览/选址」不扣料。绿色可确认，黄色检查材料或空间，红色检查位置、权限和画布边界。Esc、右键或取消退出。原版若拒绝移动新卡片，插件会定位已建成的实际建筑。
 - **RC 蓄水器**：进入「选择规格」设置材质、底面、高度和仪表玻璃数量，每块玻璃替换一块非框架壁板。预览与确认建造使用同一份原版配方。
 - 工业动力：RC 锅炉和大型化学反应釜支持分层、剖视和展开；反应釜观察窗沿用流体条选中的代表槽。焦炉和锅炉显示炉火，余热产汽没有明火。LV/MV/HV 蒸汽轮机保持单格，发电时叶片旋转。大型蒸汽涡轮等模型仅供有对应设备的宿主使用，不添加配方或解锁机器。
@@ -93,36 +102,46 @@ src/
     atlas.ts           WebGL2 像素图集管理器（支持 @resource + 运行期动态扩槽）
     renderer.ts        WebGL2 等距渲染器（单 Quad 地面、3D 方管与法兰、关联连线透视）
   gtidle/
+    bridge.ts          各插件共享的原版运行时探测、类型和 2D 定位
     catalog.ts         GTIdle 设备/容器 → 3D 尺寸与三面材质映射表
     importer.ts        GTIdle 存档解析与双布局引擎（保形映射 / 拓扑重排）
     live-types.ts      GTOS+ 使用的宿主类型（构建时擦除）
-  gtos/                GTOS+ 用户脚本入口、命令、计费和分批推进
+  gtos/                GTOS+ 用户脚本入口、命令、计费和原版倍率设置
   agent/               AI 助手、本地检索和 GTOS 审批
+  craft/               合成中心独立入口、样式与版本
+    craft-atlas.ts     配方图鉴与筛选
+    bookmarks.ts       原版物品和配方收藏
+    catalog-query.ts   双向同步原版全部物品搜索
+    checklist-ui.ts    清单、迷你模式、机器选择与下单
+    checklist-engine.ts  原料与工序求解
   userscript/
     atlas-uv.ts        atlas.png 的纯 UV 坐标表（不含 Base64）
     hybrid-atlas.ts    @resource 本地缓存 + jsDelivr 回退 + 宿主同源新机兜底
-    bridge.ts          GTIdle 活体运行时桥接（兼容 classic 脚本词法作用域与 unsafeWindow）
+    bridge.ts          3D 编辑、部署和连线操作
+    machine-album.ts   机器全家福与库存点亮
     styles.ts          独立前缀 gt3d-* 样式
     widget.ts          常驻保活 3D 悬浮工作层与双击交互弹窗
     entry.ts           油猴脚本入口
 public/assets/gt5u/    GT5U + MC 原版贴图源及预烘焙 atlas.png
 dist/gtidle-3d.user.js 构建产出的单文件油猴脚本（未压缩可读，供 Greasy Fork 同步）
+dist/gtidle-craft.user.js  合成中心独立脚本
 dist/gtidle-agent.user.js  AI 助手独立脚本
 dist/gtos-plus.user.js     GTOS+ 独立脚本
 scripts/               图集打包与油猴构建/实机验证脚本
-tests/                 三个插件的回归测试
+tests/                 四个插件的回归测试
 ```
 
 ## 本地开发与构建
 
 ```bash
 npm ci
-npm test              # 三个插件的单元测试和 GTOS+ 发布产物回归
+npm test              # 四个插件的单元测试和产物回归
 npx tsc --noEmit      # TypeScript 类型检查
-npm run build:all     # 检查类型并构建三个插件；单独构建命令见页首
-npm run build         # 仅检查类型并构建 3D 和 GTOS+
-npm run build:local   # 3D（内联图集）和 GTOS+ 的 .local.user.js 版本
+npm run build:all     # 检查类型并构建四个插件，单独构建命令见页首
+npm run build         # 检查类型并构建 3D、合成中心和 GTOS+
+npm run build:local   # 3D（内联图集）、合成中心和 GTOS+ 的 .local.user.js 版本
 npm run build:agent:local  # AI 助手本地版
+node scripts/verify-craft-browser.mjs  # 使用相邻 gtidle-multiplayer/public 的原版资源进行隔离验证
 npm run build:atlas   # 如更新了 public/assets/gt5u 贴图，重新合成 atlas.png 与带哈希的 atlas-uv.ts
 ```
 

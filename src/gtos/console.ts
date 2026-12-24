@@ -1,5 +1,6 @@
 import { createCommandRunner } from './session';
-import { initializeStarter, speedWarning } from './balance';
+import { initializeStarter } from './balance';
+import { speedHint } from './speed';
 import type { CommandState, GtosHost } from './types';
 import { VERSION } from './changelog';
 
@@ -7,14 +8,7 @@ import { VERSION } from './changelog';
 // The page's lexical runGTOS is const. Bind only the newly created form, never
 // a second launch shortcut or a second modal.
 export function installGtos(bridge: GtosHost, dialog: HTMLDialogElement) {
-  let report: (text: string, running: boolean, failed?: boolean) => void = () => {};
-  const run = createCommandRunner(bridge, {
-    ready: () => !document.hidden && dialog.open && !!dialog.querySelector('#quick-command-form[data-gtos-plus]'),
-    report: (...args) => report(...args),
-  });
-  dialog.addEventListener('close', () => run.stopSpeed());
-  window.addEventListener('pagehide', () => run.stopSpeed());
-  document.addEventListener('visibilitychange', () => { if (document.hidden) run.stopSpeed(); });
+  const run = createCommandRunner(bridge);
   // A fresh start/reset replaces Game.state and renders #app. Let the host
   // persist this marker at its next normal save, without forcing a write.
   const app = document.getElementById('app');
@@ -34,28 +28,7 @@ export function installGtos(bridge: GtosHost, dialog: HTMLDialogElement) {
     const title = panel.querySelector('h2')?.firstChild;
     if (title?.nodeType === Node.TEXT_NODE) title.textContent = title.textContent?.replace('GTOS', 'GTOS+') ?? '';
     input.placeholder = 'help · 命令列表';
-    log.firstElementChild?.append('\nGTOS+ ' + VERSION + ' · fees 查费用，关窗恢复实时生产。\n' + speedWarning);
-    const meter = document.createElement('div');
-    meter.hidden = true;
-    const label = document.createElement('span');
-    const stop = document.createElement('button');
-    stop.type = 'button';
-    stop.textContent = '停止加速';
-    stop.addEventListener('click', () => submit('speed off'));
-    meter.append(label, stop);
-    form.before(meter);
-    report = (text, running, failed) => {
-      const finished = !meter.hidden && !running;
-      label.textContent = text + ' ';
-      meter.hidden = !running;
-      if (finished && panel.open) {
-        const summary = document.createElement('span');
-        summary.textContent = text;
-        if (failed) summary.className = 'gtos-error';
-        log.append(summary);
-        log.scrollTop = log.scrollHeight;
-      }
-    };
+    log.firstElementChild?.append('\nGTOS+ ' + VERSION + ' · fees 查费用。\n' + speedHint);
 
     const history = histories.get(bridge.Game.state) ?? [];
     histories.set(bridge.Game.state, history);
@@ -130,10 +103,7 @@ export function installGtos(bridge: GtosHost, dialog: HTMLDialogElement) {
     }, true);
     update();
   }
-  new MutationObserver(() => {
-    if (!dialog.querySelector('#quick-command-form[data-gtos-plus]')) run.stopSpeed();
-    bind(dialog);
-  }).observe(dialog, { childList: true });
+  new MutationObserver(() => bind(dialog)).observe(dialog, { childList: true });
   bind(dialog);
   return run;
 }

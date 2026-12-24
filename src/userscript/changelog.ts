@@ -5,9 +5,15 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.19.1';
+export const PLUGIN_VERSION = '0.20.0';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.20.0',
+    date: '2026-12-24',
+    highlights: ['合成中心已拆为独立插件，原清单可继续使用。双击工作台打开详情窗。',
+      '机器图鉴直接展示全家福。整图自动适配窗口，同系列任一规格即可点亮。'],
+  },
   {
     version: '0.19.1',
     date: '2026-12-22',

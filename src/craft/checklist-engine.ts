@@ -1,4 +1,4 @@
-import type { GtIdleLiveBridge, GtIdleRecipe } from './bridge';
+import type { GtIdleLiveBridge, GtIdleRecipe } from '../gtidle/bridge';
 
 export interface PlanTarget {
   itemId: string;
@@ -42,7 +42,7 @@ export interface MaterialSummaryRow {
   recipeCount: number;
   /** 是否被玩家显式标记为“视为底层原料” */
   stopped: boolean;
-  /** 存放该物品/流体的本维度建筑 ID 列表（用于高亮 3D 箱子/储罐） */
+  /** 存放该物品/流体的本维度建筑 ID 列表（用于查找库存） */
   stockNodeIds: string[];
 }
 

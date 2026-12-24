@@ -1,4 +1,6 @@
 import type { DisplayStorageCell, GtIdleLiveBridge, StorageCell } from './bridge';
+import { formatCount } from '../gtidle/format';
+export { formatCount };
 
 export interface TransferSource {
   kind: 'storage' | 'machine';
@@ -28,12 +30,6 @@ export function getDisplayCells(bridge: GtIdleLiveBridge, storageId: string, dim
   }
   const cells = bridge.Game.storageCells?.(storageId, dim) ?? [];
   return cells.map((cell, index) => ({ cell, index, total: cell?.n ?? 0 }));
-}
-
-export function formatCount(n: number): string {
-  if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
-  if (n >= 10000) return `${(n / 1000).toFixed(1)}k`;
-  return String(Math.round(n));
 }
 
 export function cellLabel(bridge: GtIdleLiveBridge, cell: StorageCell, total?: number): string {

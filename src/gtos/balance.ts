@@ -6,7 +6,6 @@ const ordinary = 1, mining = 10, fluid = 60, search = 2, round = 12;
 const basic = new Set(['stone', 'coal', 'log', 'gravel', 'flint']);
 const openingPools = new Set(['forest', 'river', 'cave']);
 export const seconds = (value: number) => +value.toFixed(6);
-export const speedWarning = 'speed on 将立即全速用尽时间之瓶，不为自动操作预留余额。';
 
 // Web saves predate nativeStarter. Only an untouched ordinary save qualifies
 // for initialization. A spent balance of zero must survive reloads/imports.
@@ -26,7 +25,7 @@ export function fees(state: CommandState): string {
   return `普通点击 ${ordinary}、采矿 ${mining}、装液 ${fluid}、探索/换池/探矿 ${search}、凋灵每回合 ${round} 瓶秒。\n` +
     `时间之瓶剩余 ${seconds(state.timeBottle.seconds)} 秒，开局额度 ${allowance(state)}/${STARTER}。\n` +
     '普通档限主世界 log、stone、coal、gravel、flint 采集及 forest、river、cave 探索/换池，制成熔炉后失效。\n' +
-    speedWarning + '每额外推进 1 游戏秒耗 1 瓶秒，不能抵用开局额度。';
+    '原版加速每额外推进 1 游戏秒耗 1 瓶秒，不能抵用开局额度。';
 }
 
 function debit(g: CommandGame, cost: number, eligible = false) {
@@ -38,7 +37,7 @@ function debit(g: CommandGame, cost: number, eligible = false) {
     throw Error(`时间之瓶不足，此动作需 ${price} 秒，剩余 ${seconds(bottle.seconds)} 秒。整条命令已回滚`);
   if (credit) s.nativeStarter = allowance(s) - credit;
   bottle.seconds -= price;
-  if (bottle.seconds === 0) bottle.rate = 1;
+  if (bottle.seconds === 0 && bottle.rate !== 1) g.setTimeRate(1);
 }
 
 export function chargeClick(g: CommandGame, dim: string, items: Items, id: string) {

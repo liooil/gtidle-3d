@@ -1,10 +1,22 @@
 import { getPageWindow, type GtIdleLiveBridge } from '../userscript/bridge';
 import type { GtosApprovalCommand, SaveSnapshot } from './types';
 
+type GtosPlusCategory = GtosApprovalCommand['category'];
+type GtosPlusPolicy = { verb?: unknown; category?: unknown; riskNote?: unknown };
 type GtosPlusHost = {
   Game: GtIdleLiveBridge['Game'];
   runGTOS: (cmd: string) => { text: string; changed?: boolean; open?: () => void };
+  commandPolicy?: { version?: number; classify?: (line: string) => GtosPlusPolicy | null };
 };
+
+const GTOS_PLUS_CATEGORIES = new Set<GtosPlusCategory>(['read', 'write', 'ui', 'sandbox', 'unknown']);
+
+function getGtosPlusHost(game?: GtIdleLiveBridge['Game']): GtosPlusHost | undefined {
+  if (typeof window === 'undefined') return undefined;
+  const host = (getPageWindow() as Window & { __GTIDLE_GTOS_PLUS__?: GtosPlusHost }).__GTIDLE_GTOS_PLUS__;
+  return host && (!game || host.Game === game) ? host : undefined;
+}
+
 
 const GTOS_ALIASES: Record<string, string> = {
   帮助: 'help',
@@ -88,7 +100,7 @@ export function tokenizeGtosCommand(raw: string): string[] {
   return tokens.map(t => t.replace(/^["']|["']$/g, ''));
 }
 
-export function classifyGtosCommand(raw: string): GtosApprovalCommand {
+export function classifyLegacyGtosCommand(raw: string): GtosApprovalCommand {
   const trimmed = String(raw ?? '').trim();
   if (/[\r\n;\u0000]/.test(trimmed)) return { raw: trimmed, verb: '', category: 'unknown' };
   const tokens = tokenizeGtosCommand(trimmed);
@@ -114,6 +126,36 @@ export function classifyGtosCommand(raw: string): GtosApprovalCommand {
     return { raw: trimmed, verb, category: 'write', riskNote: RISK_NOTES[verb] };
   }
   return { raw: trimmed, verb, category: 'unknown', riskNote: '未知命令，需人工确认' };
+}
+
+/**
+ * GTOS+ owns the full-invocation policy for its extension commands. Only an explicit
+ * `read` from the live host with the same Game instance can auto-approve; legacy
+ * GTOS commands and older GTOS+ hosts keep the static fallback classifier.
+ */
+export function classifyGtosCommand(raw: string, game?: GtIdleLiveBridge['Game']): GtosApprovalCommand {
+  const trimmed = String(raw ?? '').trim();
+  const policyApi = getGtosPlusHost(game)?.commandPolicy;
+  if (policyApi?.version === 1 && typeof policyApi.classify === 'function') {
+    try {
+      const policy = policyApi.classify(trimmed);
+      if (policy) {
+        const category = policy.category;
+        if (typeof category === 'string' && GTOS_PLUS_CATEGORIES.has(category as GtosPlusCategory)) {
+          return {
+            raw: trimmed,
+            verb: typeof policy.verb === 'string' ? policy.verb : '',
+            category: category as GtosPlusCategory,
+            ...(typeof policy.riskNote === 'string' ? { riskNote: policy.riskNote } : {}),
+          };
+        }
+        return { raw: trimmed, verb: '', category: 'unknown', riskNote: 'GTOS+ 返回了无效的命令策略，需人工确认' };
+      }
+    } catch {
+      return { raw: trimmed, verb: '', category: 'unknown', riskNote: 'GTOS+ 命令策略读取失败，需人工确认' };
+    }
+  }
+  return classifyLegacyGtosCommand(trimmed);
 }
 
 export function isAllReadOnlyGtos(cmds: GtosApprovalCommand[]): boolean {
@@ -204,19 +246,18 @@ export function executeGtosBatch(
     };
   }
 
-  const classified = commands.map(classifyGtosCommand);
+  const classified = commands.map(c => classifyGtosCommand(c, bridge.Game));
   const hasWrite = classified.some(c => c.category !== 'read');
   const snap = hasWrite && snapshots ? snapshots.capture(bridge, reason, commands) : null;
 
   // Resolve at execution time, after the usual approval and snapshot checks.
   // The optional console commits each write itself. Leave the native bridge intact.
-  const plus = typeof window === 'undefined' ? undefined : (getPageWindow() as Window & { __GTIDLE_GTOS_PLUS__?: GtosPlusHost }).__GTIDLE_GTOS_PLUS__;
-  const enhanced = plus?.Game === bridge.Game ? plus.runGTOS : undefined;
+  const enhanced = getGtosPlusHost(bridge.Game)?.runGTOS;
   const results: GtosExecItemResult[] = [];
   let anyChanged = false;
 
   for (const raw of commands) {
-    const info = classifyGtosCommand(raw);
+    const info = classifyGtosCommand(raw, bridge.Game);
     try {
       const res = enhanced ? enhanced(raw) : bridge.runGTOS(raw);
       if (res && typeof res.open === 'function') {

@@ -18,7 +18,8 @@ for (const id of ['gtidle-3d', 'gtos-plus']) {
 }
 assert.doesNotMatch(dist['gtidle-3d'], /GTOS\+|gtosPlus|__GTIDLE_GTOS_PLUS__|#quick-command-form|advancePaid|nativeStarter/);
 assert.doesNotMatch(dist['gtos-plus'], /__GTIDLE_3D|gt3d-|@resource|atlas\.png|GtIdle3DWidget/);
-assert.equal(dist['gtos-plus'].match(/\.advanceTime\s*\(/g)?.length, 1);
+assert.doesNotMatch(dist['gtos-plus'], /\.advanceTime\s*\(|advancePaid|stopSpeed|停止加速/);
+assert.match(dist['gtos-plus'], /\.setTimeRate\s*\(/);
 const gamePath = process.argv[2] || join(publicDir, 'script.bundle.js');
 const assets = process.argv[3] || publicDir;
 const script = readFileSync(gamePath);
@@ -72,6 +73,23 @@ async function check(mobile, plugins, context) {
     assert.equal(await page.evaluate(() => EDITION.version), version);
     assert.equal(await page.evaluate(() => !!window.__GTIDLE_3D_BRIDGE__), three);
     assert.equal(await page.evaluate(() => !!window.__GTIDLE_GTOS_PLUS__), plus);
+    if (plus) {
+      assert.equal(await page.evaluate(() => window.__GTIDLE_GTOS_PLUS__.version), '1.1.0');
+      const policy = await page.evaluate(() => {
+        const api = window.__GTIDLE_GTOS_PLUS__.commandPolicy;
+        return {
+          version: api?.version,
+          status: api?.classify('status')?.category,
+          speed: api?.classify('speed')?.category,
+          write: api?.classify('speed 5x')?.category,
+          slots: api?.classify('slots d1 wire:eu:in')?.category,
+          slotsWrite: api?.classify('slots d1 wire:eu:in 2')?.category,
+          legacyIsNull: api?.classify('find') === null,
+          malformed: api?.classify('status\ngather forest')?.category,
+        };
+      });
+      assert.deepEqual(policy, { version: 1, status: 'read', speed: 'read', write: 'write', slots: 'read', slotsWrite: 'write', legacyIsNull: true, malformed: 'unknown' });
+    }
     assert.equal(await page.locator('.gtos-launch').count(), 1);
     assert.equal(await page.locator('#gt3d-dock + .gtos-launch').count(), +three);
     await page.evaluate(() => {
@@ -145,19 +163,32 @@ async function check(mobile, plugins, context) {
   const seed = seconds => page.evaluate(seconds => {
     Object.assign(Game.state.timeBottle, { seconds, rate: 1 });
   }, seconds);
-  const accelerate = async amount => {
-    const t = await clock(), start = performance.now();
-    const info = await bottle();
+  // Test driver only. The configuration dialog pauses the wall clock. Give
+  // the real engine bounded intervals, checking its own debit and exhaustion.
+  const exhaustAtTen = async amount => {
+    const t = await clock(), info = await bottle();
     assert.equal(info.seconds, amount);
-    await command('speed on', /全速推进中|已用尽/);
-    await page.waitForFunction(() => Game.state.timeBottle.seconds === 0, null, { timeout: 90000 });
-    const duration = performance.now() - start;
+    await command('speed 10x', /原版倍率 10x/);
+    assert.equal((await bottle()).seconds, amount);
+    assert.equal(await clock(), t);
+    const { spent, simulated } = await page.evaluate(amount => {
+      let spent = 0, simulated = 0;
+      for (let real = amount / 9; real > 1e-9; real -= 30) {
+        const step = Game.advanceTime(Math.min(30, real));
+        spent += step.spent;
+        simulated += step.simulated;
+      }
+      Game.save();
+      return { spent, simulated };
+    }, amount);
     const after = await bottle();
+    assert.equal(after.seconds, 0);
     assert.equal(after.rate, 1);
     assert.equal(after.totalOffline, info.totalOffline);
-    assert.ok(Math.abs((await clock()) - t - amount) < 1e-6);
-    console.log(name, 'paid', amount, 'seconds in', Math.round(duration), 'ms');
-    return duration;
+    assert.ok(Math.abs(spent - amount) < 1e-6);
+    assert.ok(Math.abs(simulated - amount * 10 / 9) < 1e-6);
+    assert.ok(Math.abs((await clock()) - t - simulated) < 1e-6);
+    console.log(name, 'native 10x, spent', amount, 'OK');
   };
   if (three) {
     const click = mobile ? 'tap' : 'click';
@@ -214,11 +245,42 @@ async function check(mobile, plugins, context) {
   await command('stock');
   await page.waitForTimeout(600);
   assert.equal(await clock(), paused);
-  await command('help speed', /用尽.*每额外推进 1 游戏秒耗 1 瓶秒/);
+  await command('help speed', /1x.*2x.*5x.*10x.*每额外推进 1 游戏秒耗 1 瓶秒/);
+  assert.equal(await page.getByRole('button', {name:'停止加速'}).count(), 0);
+  await seed(0);
+  await command('speed 2x', /空瓶/, true);
+  assert.equal(await page.evaluate(() => window.submitWrites), 0);
+  await seed(100);
+  await page.evaluate(() => Game.setTimeRate(3));
+  await command('speed', /原版倍率 3x.*剩余 100 秒/);
+  for (const invalid of ['on','开启','使用','3','4x','6','9','11']) {
+    await command('speed ' + invalid, /请指定原版档位/, true);
+    assert.equal(await page.evaluate(() => window.submitWrites), 0);
+    assert.equal((await bottle()).rate, 3);
+  }
+  for (const rate of [1,2,5,10]) {
+    const before = await bottle(), start = await clock();
+    await command('speed ' + rate + 'X', new RegExp('原版倍率 ' + rate + 'x'));
+    assert.equal(await page.evaluate(() => window.submitWrites), 1);
+    await command('speed ' + rate);
+    assert.equal(await page.evaluate(() => window.submitWrites), 0);
+    assert.equal((await bottle()).seconds, before.seconds);
+    assert.equal((await bottle()).rate, rate);
+    assert.equal(await clock(), start);
+    // Yield after one 0.25 game-second step. No billing of remaining real time.
+    const step = await page.evaluate(() => Game.advanceTime(1, () => false));
+    const paid = 0.25 * (rate - 1) / rate;
+    assert.ok(Math.abs(step.simulated - 0.25) < 1e-8);
+    assert.ok(Math.abs(step.remaining - (1 - 0.25 / rate)) < 1e-8);
+    assert.ok(Math.abs(step.spent - paid) < 1e-8);
+    assert.ok(Math.abs((await clock()) - start - 0.25) < 1e-8);
+    assert.ok(Math.abs(before.seconds - (await bottle()).seconds - paid) < 1e-8);
+  }
+  await command('speed off', /原版倍率 1x/);
   await seed(600.375);
-  assert.ok(await accelerate(600.375) < 60000, 'small factory can exceed 10x');
-  await command('speed on', /空瓶/, true);
-  await command('speed off', /不使用/);
+  await exhaustAtTen(600.375);
+  await command('speed 5', /空瓶/, true);
+  await command('speed off', /原版倍率 1x/);
   const done = await clock();
   await page.waitForTimeout(400);
   assert.equal(await clock(), done);
@@ -238,17 +300,25 @@ async function check(mobile, plugins, context) {
   await command('help order', /下单|订单|批/);
   await command('give log 3', /沙盒/, true);
   if (!three) {
+    await seed(1000);
     const before = await clock();
-    await seed(1000000);
-    await command('speed on', /全速推进中/);
-    await page.locator('#dialog-cancel')[mobile ? 'tap' : 'click']();
-    const stopped = await bottle();
-    assert.ok(stopped.seconds > 0 && stopped.seconds < 1000000);
+    await command('speed 5x', /原版倍率 5x/);
     await page.waitForTimeout(400);
-    assert.equal((await bottle()).seconds, stopped.seconds);
+    assert.equal((await bottle()).seconds, 1000);
+    assert.equal(await clock(), before);
+    await page.locator('#dialog-cancel')[mobile ? 'tap' : 'click']();
+    await page.waitForFunction(() => Game.state.timeBottle.seconds < 999);
     await open();
-    assert.ok(Math.abs((await clock()) - before - (1000000 - stopped.seconds)) < 3);
-    await command('speed', /不使用时间之瓶/);
+    const running = await bottle();
+    assert.equal(running.rate, 5);
+    assert.ok(Math.abs((await clock()) - before - (1000 - running.seconds) * 5 / 4) < 1e-5);
+    await command('speed', /原版倍率 5x/);
+    await command('speed off', /原版倍率 1x/);
+    const normal = await bottle(), t = await clock();
+    await command('quit');
+    await page.waitForFunction(start => Game.state.environment.elapsed > start, t);
+    await open();
+    assert.equal((await bottle()).seconds, normal.seconds);
   }
   if (latest) {
     await command('recipe wirelessChargerUHV', /材料链[\s\S]*原版配方/);
@@ -289,9 +359,9 @@ async function check(mobile, plugins, context) {
     await command('smelt smoothStone', /已提交/);
     await command('jobs', /smoothStone/);
     assert.equal(await clock(), t);
-    await accelerate(200);
+    await exhaustAtTen(200);
     assert.equal(await page.evaluate(() => Game.state.jobs.length), 0);
-    await command('speed off', /不使用/);
+    await command('speed off', /原版倍率 1x/);
     await command('unload furnace', /smoothStone/);
     const time = await clock();
     const orderState = () => page.evaluate(() => {
@@ -338,7 +408,7 @@ async function check(mobile, plugins, context) {
       await command(cmd);
     }
     await seed(100);
-    await accelerate(100);
+    await exhaustAtTen(100);
     await command('quit');
     await page.locator('#victory-continue').click({ timeout: 30000 });
     await page.reload();
@@ -375,21 +445,24 @@ async function check(mobile, plugins, context) {
       await command('inventory netherStar', /×1/);
       await command('quit');
       console.log('Wither: insufficient balance rolled back, five rounds paid, reward only once');
-      // Play the final two manufacturing stages with the actual checkpoint
-      // balance. Stop via the UI between orders. Never jump the host clock.
+      // Use the original balance, host time steps and the actual speed controls.
       await fixture('flightcone');
       const factoryStart = await clock(), factoryBalance = (await bottle()).seconds;
       const until = async (type = null) => {
-        await command('speed on', /全速推进中/);
-        await page.waitForFunction(type => {
-          if (!type) return Game.state.space.moonLanded;
-          const machine = Game.state.devices.find(d => d.type === type);
-          return !machine.active && !machine.order && Object.values(machine.itemBuffer.out).some(n => n > 0);
-        }, type, { timeout: 30000 });
-        await page.getByRole('button', { name: '停止加速' }).click();
+        await command('speed 10x', /原版倍率 10x/);
+        await page.evaluate(type => {
+          for (let i = 0; i < 2000; i++) {
+            const machine = type && Game.state.devices.find(d => d.type === type);
+            if (type ? !machine.active && !machine.order && Object.values(machine.itemBuffer.out).some(n => n > 0)
+                     : Game.state.space.moonLanded) return;
+            if (Game.state.timeBottle.rate !== 10) throw Error('Lost 10x during factory test');
+            Game.advanceTime(0.1);
+          }
+          throw Error('Factory did not finish ' + type);
+        }, type);
+        await command('speed off', /原版倍率 1x/);
         const left = (await bottle()).seconds;
-        assert.ok(left > 0 && Math.abs((await clock()) - factoryStart - (factoryBalance - left)) < 1e-5);
-        assert.match(await log.textContent(), /speed off.*\n不使用时间之瓶/);
+        assert.ok(left > 0 && Math.abs((await clock()) - factoryStart - (factoryBalance - left) * 10 / 9) < 1e-5);
       };
       await command('progress', /主线 31\/34 · 非可选 47\/51/);
       await command('assemble-rocket');
@@ -447,7 +520,7 @@ async function testContext(mobile, plugins) {
   try {
     const matches = ['http://localhost/*'];
     writeFileSync(join(dir, 'manifest.json'), JSON.stringify({
-      manifest_version: 3, version: '1.0.0', name: 'Local GTOS+ smoke',
+      manifest_version: 3, version: '1.1.0', name: 'Local GTOS+ smoke',
       content_scripts: [
         { matches, js: ['marker.js'], world: 'ISOLATED', run_at: 'document_idle' },
         { matches, js: ['gtos-plus.js'], world: 'MAIN', run_at: 'document_idle' },

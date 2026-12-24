@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle GTOS+ 完整命令行
 // @namespace    https://github.com/liooil/gtidle-3d/gtos-plus
-// @version      1.0.0
+// @version      1.1.0
 // @description  为《放置格雷 GTIdle》原版 GTOS 增加进度、采集、制造、工厂、航天、凋灵与时间之瓶命令，独立运行。
 // @author       liooil
 // @license      MIT
@@ -21,7 +21,6 @@
   const basic = /* @__PURE__ */ new Set(["stone", "coal", "log", "gravel", "flint"]);
   const openingPools = /* @__PURE__ */ new Set(["forest", "river", "cave"]);
   const seconds = (value) => +value.toFixed(6);
-  const speedWarning = "speed on 将立即全速用尽时间之瓶，不为自动操作预留余额。";
   function initializeStarter(state) {
     if (state.mode === "demo" && state.nativeStarter === void 0 && !state.stats.clicks && !state.stats.gathered && !state.stats.crafted && !Object.keys(state.history).length) state.nativeStarter = STARTER;
   }
@@ -34,7 +33,7 @@
     return `普通点击 ${ordinary}、采矿 ${mining}、装液 ${fluid}、探索/换池/探矿 ${search}、凋灵每回合 ${round} 瓶秒。
 时间之瓶剩余 ${seconds(state.timeBottle.seconds)} 秒，开局额度 ${allowance(state)}/${STARTER}。
 普通档限主世界 log、stone、coal、gravel、flint 采集及 forest、river、cave 探索/换池，制成熔炉后失效。
-` + speedWarning + "每额外推进 1 游戏秒耗 1 瓶秒，不能抵用开局额度。";
+原版加速每额外推进 1 游戏秒耗 1 瓶秒，不能抵用开局额度。`;
   }
   function debit(g, cost, eligible = false) {
     const s = g.state;
@@ -45,7 +44,7 @@
       throw Error(`时间之瓶不足，此动作需 ${price} 秒，剩余 ${seconds(bottle.seconds)} 秒。整条命令已回滚`);
     if (credit) s.nativeStarter = allowance(s) - credit;
     bottle.seconds -= price;
-    if (bottle.seconds === 0) bottle.rate = 1;
+    if (bottle.seconds === 0 && bottle.rate !== 1) g.setTimeRate(1);
   }
   function chargeClick(g, dim, items, id) {
     const item = items[id];
@@ -476,88 +475,27 @@
     g.witherBattleAction("pause");
     return "战斗已暂停，用 wither fight 继续";
   }
-  const speedUsage = "speed [on|off]";
-  const epsilon = 1e-9;
-  const sliceMs = 32;
-  function advancePaid(game) {
-    const state = game.state, bottle = state.timeBottle;
-    game.setTimeRate(1);
-    const deadline = performance.now() + sliceMs;
-    const canContinue = () => performance.now() < deadline;
-    do {
-      const before = bottle.seconds;
-      const request = Math.min(before, 30);
-      const elapsed = state.environment.elapsed;
-      const { simulated, spent } = game.advanceTime(request, canContinue);
-      const delta = state.environment.elapsed - elapsed;
-      if (game.state !== state || bottle !== state.timeBottle || bottle.rate !== 1 || bottle.seconds !== before || spent !== 0 || !Number.isFinite(simulated) || simulated <= 0 || simulated > request + epsilon || !Number.isFinite(delta) || Math.abs(delta - simulated) > Math.max(epsilon, Number.EPSILON * Math.abs(elapsed) * 2))
-        throw Error("原版模拟未按请求推进，已回滚本批加速");
-      bottle.seconds = before - simulated;
-      if (bottle.seconds <= epsilon) bottle.seconds = 0;
-    } while (bottle.seconds > 0 && canContinue());
-    return { text: "时间之瓶" + (bottle.seconds ? "全速推进中" : "已用尽，恢复常速"), changed: true };
-  }
-  function createSpeed(game, commit, hooks) {
-    let job;
-    const ready = () => !hooks || hooks.ready();
-    function stop(reason = "已停止加速", failed = false) {
-      if (!job) return;
-      clearTimeout(job.timer);
-      const text = reason + "，已推进 " + seconds(job.initial - job.left) + " 秒，剩余 " + seconds(job.left) + " 瓶秒";
-      job = void 0;
-      hooks?.report(text, false, failed);
-    }
-    function step(current) {
-      const result = commit(() => advancePaid(game));
-      current.left = current.state.timeBottle.seconds;
-      if (current.left === 0) stop("时间之瓶已用尽");
-      else {
-        current.timer = setTimeout(() => {
-          if (current !== job) return;
-          const { state } = game;
-          if (!ready() || state !== current.state || state.timeBottle.rate !== 1 || state.timeBottle.seconds !== current.left) return stop();
-          try {
-            step(current);
-          } catch (error) {
-            stop(error instanceof Error ? error.message : String(error), true);
-          }
-        }, 0);
-        hooks?.report("全速推进中，已推进 " + seconds(current.initial - current.left) + " 秒，剩余 " + seconds(current.left) + " 瓶秒", true);
-      }
-      return result;
-    }
-    function command(args) {
-      const { state } = game;
-      const { seconds: balance, rate } = state.timeBottle;
-      if (job && job.state !== state) stop();
-      const option = args[0]?.toLowerCase();
-      if (!args.length) {
-        const mode = job ? "全速推进中" : rate > 1 ? "原版实时加速中" : "不使用时间之瓶";
-        return { text: mode + "，剩余 " + seconds(balance) + " 秒。" + (job ? "speed off 停止" : speedWarning) };
-      }
-      if (args.length !== 1) throw Error(speedUsage);
-      if (["off", "关闭", "不使用"].includes(option)) {
-        stop();
-        const text = "不使用时间之瓶，剩余 " + seconds(balance) + " 秒";
-        if (rate === 1) return { text };
-        return commit(() => {
-          game.setTimeRate(1);
-          return { text, changed: true };
-        });
-      }
-      if (!["on", "开启", "使用"].includes(option)) throw Error(speedUsage);
-      if (job) throw Error("正在全速推进，请勿重复开启");
-      if (!Number.isFinite(balance) || balance <= epsilon) throw Error("空瓶，无法加速");
-      if (!ready()) throw Error("请在前台打开 GTOS+ 面板后再加速");
-      job = { state, initial: balance, left: balance };
-      try {
-        return step(job);
-      } catch (error) {
-        job = void 0;
-        throw error;
-      }
-    }
-    return { command, stop };
+  const rates = [1, 2, 5, 10];
+  const choices = rates.map((rate) => rate + "x");
+  const speedUsage = "speed [" + choices.join("|") + "|off]";
+  const speedHint = "speed 查看倍率和余额，" + choices.join(" / ") + " 可选。关窗后按原版倍率运行，speed off 恢复常速。";
+  function speed(game, args, commit) {
+    const { rate, seconds: balance } = game.state.timeBottle;
+    const status = (value2) => `原版倍率 ${value2}x，时间之瓶剩余 ${seconds(balance)} 秒`;
+    if (!args.length) return { text: status(rate) + "。可选 " + choices.join(" / ") + "。" };
+    const option = args[0].toLowerCase();
+    const value = ["off", "关闭", "不使用"].includes(option) ? "1" : option.replace(/[x×]$/, "");
+    const requested = rates.find((n) => String(n) === value);
+    if (args.length !== 1 || requested === void 0)
+      throw Error("请指定原版档位，例 speed 5x。用法 " + speedUsage);
+    if (requested > 1 && (!Number.isFinite(balance) || balance <= 0)) throw Error("空瓶，无法加速");
+    if (rate === requested) return { text: status(rate) };
+    return commit(() => {
+      const applied = game.setTimeRate(requested);
+      if (applied !== requested || game.state.timeBottle.rate !== requested)
+        throw Error("原版未接受该倍率，已回滚");
+      return { text: status(applied), changed: true };
+    });
   }
   const assembly = ["bench", "assemble-pad", "assemble-rocket", "deploy-pad", "deploy-rocket", "fuel"];
   const speedAliases = ["rate", "加速", "倍率", "速度", "时间之瓶"];
@@ -582,6 +520,9 @@
   function define(usage, desc) {
     help.set(usage.split(" ")[0], usage + "  " + desc);
   }
+  function gtosPlusCommandNames() {
+    return [.../* @__PURE__ */ new Set(["help", ...help.keys()])].sort();
+  }
   define("status", "当前模式、维度、游戏秒数、下一目标");
   define("progress", "查看主线、非可选、全节点进度及下一目标。主线包含在非可选进度内");
   define("goal [目标ID]", "查看下一目标或指定里程碑的条件，包括尚未完成的前置任务");
@@ -600,16 +541,16 @@
   define("plan 配方ID [批数]", "检查自动合成步骤和缺料");
   define("jobs", "列出加工任务和机器订单");
   factoryHelp(define);
-  define(speedUsage, speedWarning + "每额外推进 1 游戏秒耗 1 瓶秒，不设固定倍率。on（开启、使用）在面板内执行，off（关闭、不使用）、关窗或切到后台停止。别名 " + speedAliases.join("、"));
+  define(speedUsage, speedHint + "也可用数字 1、2、5、10。关闭或不使用等同 off。每额外推进 1 游戏秒耗 1 瓶秒。别名 " + speedAliases.join("、"));
   define("fees", "查看自动操作费用、时间之瓶余额及开局额度");
   define("space", "航天工作台、平台、火箭和发射需求");
   define("wither [fight|claim|retry] [剑ID]", "查询凋灵。fight 剑ID 消耗召唤材料开始战斗或继续已有挑战，自动闪避与反击。胜利后 claim 领奖，失败后 retry 重新消耗材料召唤。");
   for (const [i, desc] of ["制造并部署 NASA 工作台", "制造 9 块所需的平台", "组装一级火箭", "部署平台", "部署火箭", "加注燃料"].entries())
     define(assembly[i], desc);
-  define("launch", "启动登月倒计时，关窗后按实时飞行，也可用 speed on 耗瓶推进");
+  define("launch", "启动登月倒计时，关窗后按原版倍率飞行，可用 speed 10x 设置倍率");
   define("quit", "关闭 GTOS，恢复实时模拟");
   const read = (text) => ({ text: String(text) });
-  const write = (text) => ({ text: String(text), changed: true });
+  const write$1 = (text) => ({ text: String(text), changed: true });
   const rows = (lines) => lines.join("\n") || "没有匹配项";
   const match = (a, b) => a.toLowerCase().includes(b.toLowerCase());
   function number(str, max = 999, min = 1) {
@@ -714,7 +655,7 @@
         hit(tool);
       }
     }
-    return write("点击 " + (g.state.stats.clicks - before) + " · " + describe(def).split("\n")[0]);
+    return write$1("点击 " + (g.state.stats.clicks - before) + " · " + describe(def).split("\n")[0]);
   }
   const overview = [
     "查询  status progress goal dim inventory items recipe storage power space jobs fees",
@@ -731,7 +672,7 @@
     const [id, amount] = args;
     if (cmd === "help") {
       if (id) return read(help.get(commandName(id)) ?? api.gtos(line).text);
-      return read("GTOS+ · help 命令名 查看用法，fees 查看费用\n" + overview + "\n开局可试 collect forest log 2。关闭面板后恢复实时生产。\n" + speedWarning + "\n\n原版 GTOS\n" + api.gtos("help").text);
+      return read("GTOS+ · help 命令名 查看用法，fees 查看费用\n" + overview + "\n开局可试 collect forest log 2。\n" + speedHint + "\n\n原版 GTOS\n" + api.gtos("help").text);
     }
     const usage = help.get(cmd);
     if (!usage) return api.gtos(line);
@@ -746,7 +687,7 @@
       case "status":
         return read("GTIdle " + api.version + "  " + (s.mode === "demo" ? "普通" : "沙盒") + " (" + s.mode + ")  " + dim + "  " + time() + "  " + s.environment.weather + "\n" + desc(s.stats) + "  " + space() + "\n" + progress(g, cmd));
       case "fees":
-        return read(fees(s));
+        return read(fees(s) + "\n" + speedHint);
       case "progress":
       case "goal":
         return read(progress(g, cmd, id));
@@ -787,7 +728,7 @@
           const plan = g.autoCraft(id, n, dim);
           if (!plan.completed) throw Error(describePlan(plan, items));
         }
-        return write("已提交 " + id + " ×" + n);
+        return write$1("已提交 " + id + " ×" + n);
       }
       case "jobs": {
         const jobs = s.jobs.map((j) => `${j.id} ${j.recipe} · ${j.machines.join("/")} 剩余 ${seconds(j.remaining)} 秒`);
@@ -803,22 +744,22 @@
           const { phase, hp, playerHp } = g.witherBattleInfo();
           return read(`凋灵 ${phase}，生命 ${hp}，玩家生命 ${playerHp}`);
         }
-        if (id === "fight" && amount) return write(fightWither(g, items, amount));
+        if (id === "fight" && amount) return write$1(fightWither(g, items, amount));
         if (amount || !["claim", "retry"].includes(id)) throw Error(usage);
         g.witherBattleAction(id);
-        return write(id === "claim" ? "已领取下界之星 ×1" : "已重新召唤，用 wither fight 剑ID 开始战斗");
+        return write$1(id === "claim" ? "已领取下界之星 ×1" : "已重新召唤，用 wither fight 剑ID 开始战斗");
       }
       case "space":
         return read(space() + "\n" + flight(g));
       case "launch":
         g.launchMoon();
-        return write(space());
+        return write$1(space());
       case "quit":
         return { text: "已关闭 GTOS", close: true };
     }
     if (assembly.includes(cmd)) {
       g.assembleSpace(cmd);
-      return write("已完成 " + cmd + "  " + space());
+      return write$1("已完成 " + cmd + "  " + space());
     }
     if (["pools", "gather", "explore", "probe", "default", "collect"].includes(cmd))
       return resources(g, items, dim, cmd, args);
@@ -832,7 +773,7 @@
       if (JSON.stringify(state[key]) !== JSON.stringify(value)) state[key] = value;
     }
   }
-  function createCommandRunner(bridge, hooks) {
+  function createCommandRunner(bridge) {
     const native = bridge.runGTOS;
     if (!native) throw Error("当前页面没有原版 GTOS");
     const game = bridge.Game;
@@ -886,34 +827,21 @@
       }
       return result;
     }
-    const speed = createSpeed(game, transaction, hooks);
-    function run(line) {
+    return function run(line) {
       const parsed = parseCommand(line);
-      if (parsed.cmd === "speed") return speed.command(parsed.args);
-      const result = transaction(() => execute(api, line, parsed));
-      if (result.changed || result.close || result.open) speed.stop();
-      return result;
-    }
-    return Object.assign(run, { stopSpeed: speed.stop });
+      if (parsed.cmd === "speed") return speed(game, parsed.args, transaction);
+      return transaction(() => execute(api, line, parsed));
+    };
   }
-  const VERSION = "1.0.0";
+  const VERSION = "1.1.0";
   const CHANGELOG = [
+    "命令策略版本 1：AI 只读审批改用 GTOS+ 的整条命令策略，覆盖新增查询与条件查询子形态；写入、界面和未知命令仍需审批。",
     "独立安装，沿用 GTOS 按钮和 ~，提供 59 条扩展命令、原版帮助、历史和错误回滚。",
-    "speed on 全速使用瓶秒，按实际推进结算。fees 查看自动操作单价和开局额度。",
+    "speed 仅设置原版 1x、2x、5x、10x 档位。关窗后由游戏推进与扣费，speed off 恢复常速。fees 查看费用。",
     "status、progress、goal 分别显示主线、非可选和全节点进度，支持 0.13.12 无线设备。"
   ];
   function installGtos(bridge, dialog) {
-    let report = () => {
-    };
-    const run = createCommandRunner(bridge, {
-      ready: () => !document.hidden && dialog.open && !!dialog.querySelector("#quick-command-form[data-gtos-plus]"),
-      report: (...args) => report(...args)
-    });
-    dialog.addEventListener("close", () => run.stopSpeed());
-    window.addEventListener("pagehide", () => run.stopSpeed());
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) run.stopSpeed();
-    });
+    const run = createCommandRunner(bridge);
     const app = document.getElementById("app");
     const initialize = () => initializeStarter(bridge.Game.state);
     initialize();
@@ -931,28 +859,7 @@
       const title = panel.querySelector("h2")?.firstChild;
       if (title?.nodeType === Node.TEXT_NODE) title.textContent = title.textContent?.replace("GTOS", "GTOS+") ?? "";
       input.placeholder = "help · 命令列表";
-      log.firstElementChild?.append("\nGTOS+ " + VERSION + " · fees 查费用，关窗恢复实时生产。\n" + speedWarning);
-      const meter = document.createElement("div");
-      meter.hidden = true;
-      const label = document.createElement("span");
-      const stop = document.createElement("button");
-      stop.type = "button";
-      stop.textContent = "停止加速";
-      stop.addEventListener("click", () => submit("speed off"));
-      meter.append(label, stop);
-      form.before(meter);
-      report = (text, running, failed) => {
-        const finished = !meter.hidden && !running;
-        label.textContent = text + " ";
-        meter.hidden = !running;
-        if (finished && panel.open) {
-          const summary = document.createElement("span");
-          summary.textContent = text;
-          if (failed) summary.className = "gtos-error";
-          log.append(summary);
-          log.scrollTop = log.scrollHeight;
-        }
-      };
+      log.firstElementChild?.append("\nGTOS+ " + VERSION + " · fees 查费用。\n" + speedHint);
       const history = histories.get(bridge.Game.state) ?? [];
       histories.set(bridge.Game.state, history);
       let cursor = history.length, draft = "", composing = false;
@@ -1029,12 +936,89 @@
       }, true);
       update();
     }
-    new MutationObserver(() => {
-      if (!dialog.querySelector("#quick-command-form[data-gtos-plus]")) run.stopSpeed();
-      bind(dialog);
-    }).observe(dialog, { childList: true });
+    new MutationObserver(() => bind(dialog)).observe(dialog, { childList: true });
     bind(dialog);
     return run;
+  }
+  const COMMAND_POLICY_VERSION = 1;
+  const READ = { category: "read" };
+  const write = (riskNote) => ({ category: "write", riskNote });
+  const ui$1 = (riskNote) => ({ category: "ui", riskNote });
+  const RULES = {
+    help: READ,
+    status: READ,
+    progress: READ,
+    goal: READ,
+    dim: (args) => args[0] ? ui$1("切换当前查看维度（本会话，不写存档）") : READ,
+    inventory: READ,
+    items: READ,
+    pools: READ,
+    gather: write("采集会消耗点击、工具耐久和费用"),
+    explore: write("探索会消耗点击并推进资源池状态"),
+    default: write("返回默认资源会消耗一次探索"),
+    probe: write("锁定或取消探矿目标会消耗探矿器或探索"),
+    collect: write("重复探索采集会消耗点击、工具耐久和费用"),
+    recipe: READ,
+    craft: write("提交手工或熔炉制造，消耗材料与时间"),
+    auto: write("按收藏配方自动合成，消耗材料并可能下单"),
+    plan: READ,
+    jobs: READ,
+    fees: READ,
+    space: READ,
+    wither: (args) => args[0] ? write("开始或继续凋灵战斗、领奖或重试，会消耗材料或改变战斗状态") : READ,
+    speed: (args) => args.length ? write("设置原版时间倍率；不直接推进时间，后续由原版循环结算") : READ,
+    launch: write("启动登月倒计时"),
+    quit: ui$1("关闭 GTOS 窗口"),
+    refill: write("从背包或箱子补足机器输入"),
+    smelt: write("提交熔炉任务，消耗燃料和材料"),
+    stash: write("把背包中的普通材料转存到箱子"),
+    take: write("从机器物品格取回物品"),
+    unload: write("取出机器成品和副产品"),
+    put: write("向机器投料"),
+    process: write("为空闲机器下单并补齐输入材料"),
+    storage: READ,
+    transfer: write("在背包与箱子之间转移物品"),
+    discard: write("丢弃物品或工具耐久，不可撤回"),
+    bucket: write("更改采集流体使用的桶（会写入设置）"),
+    pour: write("与机器或储罐交换流体"),
+    cell: write("用随身的流体单元交换流体"),
+    slots: (args) => args[2] ? write("修改设备接口数量") : READ,
+    rule: (args) => args[2] ? write("修改接口过滤规则") : READ,
+    gate: write("增删下界门成对接口"),
+    expand: write("消耗泥土扩张工厂边界"),
+    transform: write("设置变压器电压"),
+    battery: write("安装或卸下电池"),
+    fuse: write("安装或取出保险丝"),
+    bookmark: write("收藏或取消自动合成配方"),
+    parts: READ,
+    pack: write("回收已清空的设备"),
+    dismantle: (args) => args[1] ? write("确认拆除设备，会损失余电和余热") : READ,
+    cancel: write("取消机器订单或未完成的加工批次"),
+    room: write("设置设备使用的洁净室"),
+    channel: write("设置节点的物品或流体"),
+    power: READ,
+    repair: write("在工具装配台修复匠魂工具"),
+    casting: (args) => args[1] ? write("修改冶炼炉或执行浇注操作") : READ,
+    bench: write("制造并部署 NASA 工作台"),
+    "assemble-pad": write("制造并部署 9 块发射平台"),
+    "assemble-rocket": write("组装一级火箭"),
+    "deploy-pad": write("部署平台"),
+    "deploy-rocket": write("部署火箭"),
+    fuel: write("为火箭加注燃料")
+  };
+  const GTOS_PLUS_COMMANDS = new Set(gtosPlusCommandNames());
+  function classifyGtosCommand(line) {
+    let parsed;
+    try {
+      parsed = parseCommand(line);
+    } catch {
+      return { verb: "", category: "unknown", riskNote: "命令格式错误，需人工确认" };
+    }
+    const rule = Object.hasOwn(RULES, parsed.cmd) ? RULES[parsed.cmd] : void 0;
+    if (!rule) {
+      return GTOS_PLUS_COMMANDS.has(parsed.cmd) ? { verb: parsed.cmd, category: "unknown", riskNote: "该命令尚未登记访问策略，需人工确认" } : null;
+    }
+    return { verb: parsed.cmd, ...typeof rule === "function" ? rule(parsed.args) : rule };
   }
   function mount() {
     if (window.__GTIDLE_GTOS_PLUS__) return;
@@ -1051,7 +1035,13 @@
       EDITION: typeof EDITION === "undefined" ? void 0 : EDITION,
       notify: typeof notify === "function" ? notify : void 0
     };
-    window.__GTIDLE_GTOS_PLUS__ = { version: VERSION, changelog: CHANGELOG, Game, runGTOS: installGtos(host, dialog) };
+    window.__GTIDLE_GTOS_PLUS__ = {
+      version: VERSION,
+      changelog: CHANGELOG,
+      Game,
+      runGTOS: installGtos(host, dialog),
+      commandPolicy: { version: COMMAND_POLICY_VERSION, classify: classifyGtosCommand }
+    };
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount, { once: true });
   else mount();
