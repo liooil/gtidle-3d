@@ -12,6 +12,8 @@ interface AtlasHost {
 }
 
 const PAGE = 32, CARDS = 4;
+/** 批次快捷值按常见组数递进；仍可直接输入 1–999 的其他批数。 */
+export const BATCH_PRESETS = [1, 8, 16, 32, 64] as const;
 const esc = (s: string) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const batches = (value: string) => Math.min(999, Math.max(1, Math.floor(Number(value)) || 1));
 type Selection = { id: string; uses: boolean; page: number };
@@ -244,12 +246,13 @@ export class CraftAtlas {
     const catalysts = Object.entries(r.catalysts ?? {}).map(([id, count]) => this.slot(id, count, false));
     const outputs = Object.entries(recipeOutputsMap(r)).map(([id, count]) => this.slot(id, count * n, true));
     const saved = this.saved.has(r.id);
+    const presets = BATCH_PRESETS.map(count => `<button data-n="${count}">${count}</button>`).join('');
     return `<article class="ca-card" data-rid="${rid}">
       <div class="ca-row"><b>${esc(meta)}</b><button data-bookmark-recipe="${rid}" aria-label="${saved ? '取消配方收藏' : '收藏配方'}" aria-pressed="${saved}">${saved ? '★' : '☆'}</button></div>
       <div class="ca-flow"><div>${inputs.join('') || '无需原料'}</div><strong>→</strong><div>${outputs.join('')}</div></div>
       ${tools.length ? `<div class="ca-tools">${esc(tools.join('、'))}</div>` : ''}${catalysts.length ? `<div>催化剂 ${catalysts.join('')}</div>` : ''}
       <div class="ca-row ca-controls"><label>批次 <input type="number" min="1" max="999" value="${n}" data-batch="${rid}"></label>
-        <button data-n="1">1</button><button data-n="10">10</button>${manual ? `<button data-n="${max}" ${max ? '' : 'disabled'}>最大</button>` : ''}
+        ${presets}${manual ? `<button data-n="${max}" ${max ? '' : 'disabled'}>最大</button>` : ''}
         <span class="${reason ? 'ca-lack' : ''}">${esc(status)}</span></div>
       <div class="ca-row ca-actions"><button data-plan>＋ 加入清单</button>
         ${manual ? `<button class="ca-primary" data-make ${reason ? 'disabled' : ''}>合成 ${n} 批</button>` : machines ? `<button data-machine="locate">定位机器</button><button class="ca-primary" data-machine="order">下单 ${n} 批</button>` : ''}</div>
