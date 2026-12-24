@@ -4,9 +4,9 @@
 
 | 点击安装 | 入口和用途 | 单独构建 |
 | --- | --- | --- |
-| [3D 工厂视图 0.20.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js) | `F9` 打开等距工厂，布线、编辑、查看机器全家福 | `npm run build:3d` |
-| [合成中心 1.0.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-craft.user.js) | `Shift+C` 打开配方图鉴与合成清单，支持原版 2D | `npm run build:craft` |
-| [AI 助手 0.2.6](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-agent.user.js) | `F8` 打开工程助手，本地检索或使用自己的 DeepSeek API Key | `npm run build:agent` |
+| [3D 工厂视图 0.20.1](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js) | `F9` 打开等距工厂，布线、编辑、查看机器全家福 | `npm run build:3d` |
+| [合成中心 1.0.1](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-craft.user.js) | `Shift+C` 打开配方图鉴与合成清单，支持原版 2D | `npm run build:craft` |
+| [AI 助手 0.2.7](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-agent.user.js) | `F8` 打开工程助手，本地检索或使用自己的 DeepSeek API Key | `npm run build:agent` |
 | [GTOS+ 1.1.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtos-plus.user.js) | 原版 **GTOS** 按钮或 `~`，增加 59 条命令，查询进度、采集、生产和登月 | `npm run build:gtos` |
 
 另有 [GTIdle 单档实时模拟器（Windows x64）](player/README.md) · 实验版，默认回写原档，请先自行备份。

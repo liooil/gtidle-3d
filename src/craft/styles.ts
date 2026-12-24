@@ -2,6 +2,7 @@ export const CRAFT_CSS = `
 #app .topbar #gtidle-craft-launch {
   padding: 6px 11px; min-height: 34px; font: 700 14px/1.2 monospace; white-space: nowrap;
 }
+#app .topbar .gtos-launch { letter-spacing: normal; }
 @media (max-width: 760px) {
   #app .topbar #gtidle-craft-launch { padding-inline: 6px; }
 }
