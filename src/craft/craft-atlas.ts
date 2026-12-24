@@ -1,6 +1,8 @@
-import type { GtIdleLiveBridge, GtIdleRecipe } from './bridge';
-import { getBookmarkedRecipeIds, getCandidateRecipes, isManualCraftRecipe, recipeInputsMap, recipeOutputsMap, recipeToolsMap, findDeployedMachinesForRecipe } from './checklist-engine';
-import { formatCount } from './transfer';
+import type { GtIdleLiveBridge, GtIdleRecipe } from '../gtidle/bridge';
+import { getCandidateRecipes, isManualCraftRecipe, recipeInputsMap, recipeOutputsMap, recipeToolsMap, findDeployedMachinesForRecipe } from './checklist-engine';
+import { formatCount } from '../gtidle/format';
+import { CatalogQuery } from './catalog-query';
+import { readBookmarks } from './bookmarks';
 
 interface AtlasHost {
   dim(): string;
@@ -17,6 +19,7 @@ type Selection = { id: string; uses: boolean; page: number };
 /** 物品索引与配方独立翻页，沿材料回溯不会丢失搜索结果和批次。 */
 export class CraftAtlas {
   private query: HTMLInputElement;
+  private sync: CatalogQuery;
   private group: HTMLSelectElement;
   private list: HTMLElement;
   private detail: HTMLElement;
@@ -28,6 +31,8 @@ export class CraftAtlas {
   private manual = new Map<string, GtIdleRecipe[]>();
   private stock?: ReturnType<NonNullable<GtIdleLiveBridge['Game']['craftQuantityReader']>>;
   private saved = new Set<string>();
+  private savedItems = new Set<string>();
+  private bookmarkSignature = '';
   private results: string[] = [];
   private timer = 0;
 
@@ -35,7 +40,8 @@ export class CraftAtlas {
     root.innerHTML = `
       <aside class="ca-index">
         <div class="ca-row"><input type="search" placeholder="物品名 / 拼音 / ID" aria-label="搜索物品" autocomplete="off"><select aria-label="物品分类"></select></div>
-        <div class="ca-row ca-filters"><button data-filter="all">全部</button><button data-filter="manual">手工</button><button data-filter="ready">可合成</button><button data-filter="saved">★ 收藏</button></div>
+        <div class="ca-row ca-filters"><button data-filter="all">全部</button><button data-filter="manual">手工</button><button data-filter="ready">可合成</button></div>
+        <div class="ca-row ca-filters"><button data-filter="items">物品收藏</button><button data-filter="recipes">配方收藏</button></div>
         <div class="ca-list"></div>
         <div class="ca-tip">点击 / R 查配方 · 右键 / U 查用途</div>
       </aside><div class="ca-detail"></div>`;
@@ -43,10 +49,25 @@ export class CraftAtlas {
     this.group = root.querySelector('select')!;
     this.list = root.querySelector('.ca-list')!;
     this.detail = root.querySelector('.ca-detail')!;
-    this.query.oninput = () => {
+    this.sync = new CatalogQuery(bridge, this.query, () => document.querySelector<HTMLInputElement>('#catalog-search'));
+    const submit = (composing: boolean) => {
+      if (!this.sync.fromCraft(composing)) return;
       window.clearTimeout(this.timer);
       this.timer = window.setTimeout(() => this.search(), 140);
     };
+    this.query.addEventListener('compositionstart', () => this.sync.fromCraft(true));
+    this.query.addEventListener('compositionend', () => submit(false));
+    this.query.addEventListener('input', e => submit((e as InputEvent).isComposing));
+    // 冒泡到 window 时，原版已处理输入及 compositionend 触发的最终 input。
+    const receive = (e: Event) => {
+      if (!(e.target instanceof HTMLInputElement) || e.target.id !== 'catalog-search') return;
+      if (this.sync.fromCatalog(e.target.value, !!(e as InputEvent).isComposing)) {
+        this.resetSelection();
+        if (this.root.getClientRects().length) this.refresh(true);
+      }
+    };
+    window.addEventListener('input', receive);
+    window.addEventListener('compositionend', receive);
     this.query.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) this.search(); };
     this.group.onchange = () => this.search();
     root.addEventListener('click', e => this.click(e));
@@ -87,13 +108,6 @@ export class CraftAtlas {
     }
   }
 
-  openBench() {
-    this.filter = 'manual';
-    this.query.value = this.group.value = '';
-    this.history = [];
-    this.search();
-  }
-
   lookup(id: string, uses: boolean) {
     if (!this.bridge.ITEMS[id]) return;
     if (this.selected.id && (this.selected.id !== id || this.selected.uses !== uses)) {
@@ -106,34 +120,47 @@ export class CraftAtlas {
     this.detail.scrollTop = 0;
   }
 
-  private search() {
+  private resetSelection() {
     window.clearTimeout(this.timer);
     this.timer = 0;
     this.page = 0;
     this.selected = { id: '', uses: false, page: 0 };
-    this.refresh(true);
     this.detail.scrollTop = 0;
     this.list.scrollTop = 0;
   }
 
+  private search() {
+    this.resetSelection();
+    this.refresh(true);
+  }
+
   refresh(force: boolean) {
+    if (this.sync.pull()) {
+      this.resetSelection();
+      force = true;
+    }
     if (!force && (this.timer || this.root.matches(':active') || this.detail.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement)) return;
     this.initialize();
-    const { Game, ITEMS, Catalog, RECIPE_BY_ID } = this.bridge;
+    const { Game, ITEMS, Catalog } = this.bridge;
     const stock = Game.craftQuantityReader?.(this.host.dim(), this.stock);
-    if (!force && stock && stock === this.stock) return;
+    const marks = readBookmarks(this.bridge);
+    const changed = this.bookmarkSignature !== marks.signature;
+    if (!force && !changed && stock && stock === this.stock) return;
+    this.bookmarkSignature = marks.signature;
+    this.saved = marks.savedRecipes;
+    this.savedItems = marks.savedItems;
     this.stock = stock;
-    this.saved = new Set(getBookmarkedRecipeIds(this.bridge));
-    const q = this.query.value.trim().toLowerCase(), group = this.group.value;
-    const ids = q || group ? Catalog?.search?.(q, group) ?? Object.keys(ITEMS).filter(id =>
-      (!group || ITEMS[id].group === group) && (id + this.label(id)).toLowerCase().includes(q)) : null;
-    const matches = ids && new Set(ids);
-    if (this.filter === 'saved') {
-      this.results = [...new Set([...this.saved].map(rid => RECIPE_BY_ID?.[rid]?.out).filter((id): id is string => !!id && (!matches || matches.has(id))))];
+    const q = this.sync.value, group = this.group.value;
+    const ids = Catalog?.search?.(q, group) ?? Object.keys(ITEMS).filter(id =>
+      (!group || ITEMS[id].group === group) && (id + this.label(id)).toLowerCase().includes(q.trim().toLowerCase()));
+    if (this.filter === 'items' || this.filter === 'recipes') {
+      const saved = this.filter === 'items' ? marks.savedItems : marks.products;
+      this.results = ids.filter(id => saved.has(id));
+      if (changed && !this.results.includes(this.selected.id)) this.selected = { id: '', uses: false, page: 0 };
     } else if (this.filter === 'all') {
-      this.results = ids ?? [...new Set([...this.manual.keys(), ...Object.keys(ITEMS)])];
+      this.results = ids;
     } else {
-      this.results = (ids ?? [...this.manual.keys()]).filter(id => this.manual.get(id)?.some(r => {
+      this.results = ids.filter(id => this.manual.get(id)?.some(r => {
         if ((Game.state.settings as { strict?: boolean } | undefined)?.strict && !r.audited) return false;
         if (this.filter !== 'ready') return true;
         if (stock && Game.state.mode !== 'sandbox' && Object.entries(r.input ?? {}).some(([key, n]) => stock.owned(key) < n)) return false;
@@ -162,11 +189,13 @@ export class CraftAtlas {
       return `<button data-gt3d-item="${esc(id)}" aria-pressed="${this.selected.id === id}" title="${name} · 持有 ${owned}">${this.icon(id)}<span>${name}</span>${owned ? `<small>${formatCount(owned)}</small>` : ''}</button>`;
     }).join('');
     this.list.innerHTML = `<div class="ca-row ca-pages"><span>${this.results.length} 种物品</span>${this.pager('items', this.page, pages)}</div>
-      ${grid ? `<div class="ca-grid">${grid}</div>` : `<div class="ca-empty">${this.filter === 'saved' ? '暂无匹配的收藏。点配方上的 ☆ 即可收藏。' : '没有符合条件的物品'}<br><button data-reset>查看全部</button></div>`}`;
+      ${grid ? `<div class="ca-grid">${grid}</div>` : `<div class="ca-empty">${this.filter === 'items' ? '暂无匹配的物品收藏。点物品名称旁的 ☆ 即可收藏。'
+        : this.filter === 'recipes' ? '暂无匹配的配方收藏。点配方卡上的 ☆ 即可收藏。' : '没有符合条件的物品'}<br><button data-reset>查看全部</button></div>`}`;
   }
 
   private showRecipes() {
     const { id, uses } = this.selected;
+    const saved = this.savedItems.has(id);
     if (!id) { this.detail.innerHTML = '<div class="ca-empty">选择物品，查看配方和用途</div>'; return; }
     const { Catalog, Game } = this.bridge;
     const strict = (Game.state.settings as { strict?: boolean } | undefined)?.strict;
@@ -184,7 +213,9 @@ export class CraftAtlas {
     const cards = rows.slice(page * CARDS, (page + 1) * CARDS).map(r => this.card(r)).join('');
     this.detail.innerHTML = `
       <div class="ca-row ca-heading"><button data-back ${this.history.length ? '' : 'disabled'} aria-label="返回上一物品">←</button>
-        <b data-gt3d-item="${esc(id)}">${this.icon(id)}${esc(this.label(id))}</b><span>持有 ${formatCount(this.owned(id))}${this.unit(id)}</span></div>
+        <b data-gt3d-item="${esc(id)}">${this.icon(id)}${esc(this.label(id))}</b>
+        <button data-bookmark-item="${esc(id)}" aria-label="${saved ? '取消物品收藏' : '收藏物品'}" aria-pressed="${saved}">${saved ? '★' : '☆'}</button>
+        <span>持有 ${formatCount(this.owned(id))}${this.unit(id)}</span></div>
       <div class="ca-row ca-pages"><button data-mode="makes" aria-pressed="${!uses}">合成配方</button><button data-mode="uses" aria-pressed="${uses}">用途</button>
         <span>${rows.length} 条</span>${pages > 1 ? this.pager('recipes', page, pages) : ''}</div>
       ${cards || `<div class="ca-empty">${uses ? '暂无已收录的用途' : '没有可用配方，可作为原料加入清单'}<br><button data-raw>＋ 加入清单</button></div>`}`;
@@ -214,7 +245,7 @@ export class CraftAtlas {
     const outputs = Object.entries(recipeOutputsMap(r)).map(([id, count]) => this.slot(id, count * n, true));
     const saved = this.saved.has(r.id);
     return `<article class="ca-card" data-rid="${rid}">
-      <div class="ca-row"><b>${esc(meta)}</b><button data-bookmark-recipe="${rid}" aria-label="${saved ? '取消收藏' : '收藏配方'}" aria-pressed="${saved}">${saved ? '★' : '☆'}</button></div>
+      <div class="ca-row"><b>${esc(meta)}</b><button data-bookmark-recipe="${rid}" aria-label="${saved ? '取消配方收藏' : '收藏配方'}" aria-pressed="${saved}">${saved ? '★' : '☆'}</button></div>
       <div class="ca-flow"><div>${inputs.join('') || '无需原料'}</div><strong>→</strong><div>${outputs.join('')}</div></div>
       ${tools.length ? `<div class="ca-tools">${esc(tools.join('、'))}</div>` : ''}${catalysts.length ? `<div>催化剂 ${catalysts.join('')}</div>` : ''}
       <div class="ca-row ca-controls"><label>批次 <input type="number" min="1" max="999" value="${n}" data-batch="${rid}"></label>
@@ -231,7 +262,10 @@ export class CraftAtlas {
     const d = button.dataset;
     if (d.filter || 'reset' in d) {
       this.filter = d.filter || 'all';
-      if (!d.filter) this.group.value = this.query.value = '';
+      if (!d.filter) {
+        this.group.value = this.query.value = '';
+        this.sync.fromCraft(false);
+      }
       this.search();
     } else if (d.items) {
       this.page += Number(d.items);
@@ -246,10 +280,7 @@ export class CraftAtlas {
       this.showRecipes();
       this.detail.scrollTop = 0;
     } else if ('raw' in d) this.host.add(this.selected.id, 1);
-    else if (d.bookmarkRecipe) {
-      // 交给原版 document 的收藏事件写入存档，随后同步排序和星标。
-      window.setTimeout(() => this.refresh(true), 0);
-    } else {
+    else if (!d.bookmarkItem && !d.bookmarkRecipe) {
       const rid = button.closest<HTMLElement>('[data-rid]')?.dataset.rid;
       const r = rid && this.bridge.RECIPE_BY_ID?.[rid];
       if (!r) return;

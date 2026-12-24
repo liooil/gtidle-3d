@@ -1,5 +1,6 @@
+import { ensureBookmarks } from './bookmarks';
 import { CraftAtlas } from './craft-atlas';
-import { focusBoard2D, liveCraftRecipe, type GtIdleLiveBridge, type GtIdleRecipe } from './bridge';
+import { focusBoard2D, liveCraftRecipe, type GtIdleLiveBridge, type GtIdleRecipe } from '../gtidle/bridge';
 import {
   findDeployedMachinesForRecipe,
   getBookmarkedRecipeIds,
@@ -14,23 +15,13 @@ import {
   type MaterialSummaryRow,
   type SolvedChecklist,
 } from './checklist-engine';
-import { formatCount } from './transfer';
+import { formatCount } from '../gtidle/format';
 
 const STORAGE_KEY = 'gtidle3d.checklists.v1';
 
 interface PersistedChecklistStore {
   activeId: string;
   plans: CraftingPlanSpec[];
-}
-
-export interface ChecklistHostCallbacks {
-  is3DOpen: () => boolean;
-  dim(): string;
-  visiting(): boolean;
-  highlightItemIn3D: (itemId: string) => void;
-  flyToNodeIn3D: (nodeId: string) => void;
-  onStateMutated: () => void;
-  notify: (msg: string, kind?: 'info' | 'ok' | 'err') => void;
 }
 
 function makeDefaultPlan(name = '默认清单'): CraftingPlanSpec {
@@ -49,12 +40,11 @@ function esc(s: string): string {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-/** 全局可用的 AE2 风格手工合成 Checklist 悬浮窗（2D 原版页与 3D 视图全程共享、实时同步库存） */
+/** 全局可用的 AE2 风格手工合成 Checklist 悬浮窗（实时同步库存） */
 export class CraftingChecklistUI {
   private store: PersistedChecklistStore;
   private atlas: CraftAtlas;
   private view: 'atlas' | 'plan' = 'atlas';
-  private bench = '';
   private feedbackTimer = 0;
   private rootEl: HTMLElement;
   private bodyEl: HTMLElement;
@@ -76,10 +66,8 @@ export class CraftingChecklistUI {
   open = false;
   mini = false;
 
-  constructor(
-    private bridge: GtIdleLiveBridge,
-    private host: ChecklistHostCallbacks,
-  ) {
+  constructor(private bridge: GtIdleLiveBridge, private visiting: () => boolean) {
+    ensureBookmarks(bridge.Game.state);
     this.store = this.loadStore();
     this.rootEl = document.createElement('section');
     this.rootEl.className = 'gt3d-chk';
@@ -170,7 +158,7 @@ export class CraftingChecklistUI {
   }
 
   private currentDim(): string {
-    return this.host.is3DOpen() ? this.host.dim() : this.bridge.ui?.dim || 'overworld';
+    return this.bridge.ui?.dim || 'overworld';
   }
 
   private itemLabel(id: string): string {
@@ -179,13 +167,6 @@ export class CraftingChecklistUI {
 
   private itemIcon(id: string): string {
     return this.bridge.itemImage ? this.bridge.itemImage(id) : '';
-  }
-
-  openBench(id: string): void {
-    this.bench = id;
-    this.setView('atlas');
-    this.atlas.openBench();
-    this.toggle(true);
   }
 
   lookup(itemId: string, uses: boolean): void {
@@ -209,21 +190,13 @@ export class CraftingChecklistUI {
     }
   }
 
-  private validBench(): boolean {
-    if (!this.bench) return true;
-    const node = this.bridge.Game.node(this.bench);
-    if (this.host.is3DOpen() && !this.host.visiting() && node?.deployed && node.type === 'bench' && node.dim === this.currentDim()) return true;
-    this.toggle(false);
-    return false;
-  }
-
   private feedback(message: string, ok: boolean): void {
     const el = this.rootEl.querySelector<HTMLElement>('.gt3d-feedback')!;
     el.textContent = el.title = message;
     el.classList.toggle('ca-lack', !ok);
     window.clearTimeout(this.feedbackTimer);
     this.feedbackTimer = window.setTimeout(() => { el.textContent = el.title = ''; }, 3500);
-    this.host.notify(message, ok ? 'ok' : 'err');
+    this.bridge.notify?.(message);
   }
 
   toggle(force?: boolean): void {
@@ -239,7 +212,6 @@ export class CraftingChecklistUI {
         }, 500);
       }
     } else {
-      this.bench = '';
       this.pickerOverlayEl.classList.remove('open');
       this.addDropEl.classList.remove('open');
       if (this.refreshTimer) {
@@ -249,7 +221,7 @@ export class CraftingChecklistUI {
     }
   }
 
-  /** 添加目标到当前计划（可由搜索框、2D 配方卡「+清单」按钮或 3D 快捷键调用） */
+  /** 添加目标到当前计划（可由搜索框、2D 配方卡「+清单」按钮调用） */
   addTarget(itemId: string, qty = 1, recipeId?: string): void {
     const normId = this.bridge.Catalog?.itemId ? this.bridge.Catalog.itemId(itemId) : itemId;
     if (!this.bridge.ITEMS[normId]) return;
@@ -337,7 +309,7 @@ export class CraftingChecklistUI {
         this.activePlan.checkedSteps = [];
         this.saveStore();
         this.refresh(true);
-        this.host.notify('已清空当前合成清单', 'info');
+        this.bridge.notify?.('已清空当前合成清单');
         return;
       }
       const idx = this.store.plans.findIndex(p => p.id === this.store.activeId);
@@ -346,7 +318,7 @@ export class CraftingChecklistUI {
       this.saveStore();
       this.syncPlanSelector();
       this.refresh(true);
-      this.host.notify('已删除该合成计划', 'info');
+      this.bridge.notify?.('已删除该合成计划');
     });
 
     // 搜索物品加入目标（复用 GTIdle 原生 Catalog.search 拼音/标签/中英文索引）
@@ -368,6 +340,12 @@ export class CraftingChecklistUI {
     });
 
     // 事件委托处理 Checklist 内部交互（防 500ms 刷新丢失监听）
+    // 原版在 document 上更新收藏和存档，事件冒泡到 window 时状态已提交。
+    window.addEventListener('click', e => {
+      if (this.open && e.target instanceof Element && e.target.closest('[data-bookmark-item],[data-bookmark-recipe]')) {
+        this.refresh(true);
+      }
+    });
     this.bodyEl.addEventListener('click', e => this.handleBodyClick(e));
     this.bodyEl.addEventListener('change', e => this.handleBodyChange(e));
     this.pickerOverlayEl.addEventListener('click', e => this.handlePickerClick(e));
@@ -482,7 +460,6 @@ export class CraftingChecklistUI {
 
   refresh(force: boolean): void {
     const plan = this.activePlan;
-    if (!this.validBench()) return;
     this.rootEl.querySelector('#gt3d-target-count')!.textContent = String(plan.targets.length);
     if (this.view === 'atlas') { this.atlas.refresh(force); return; }
     const dim = this.currentDim();
@@ -494,7 +471,7 @@ export class CraftingChecklistUI {
     this.lastSolved = solved;
 
     const sig = JSON.stringify([
-      this.mini, this.showOkMats, dim, plan.id, plan.deductStock, [...this.expandedStepFeeds],
+      this.mini, this.showOkMats, dim, getBookmarkedRecipeIds(this.bridge), plan.id, plan.deductStock, [...this.expandedStepFeeds],
       solved.targets.map(t => [t.itemId, t.targetQty, t.owned]),
       solved.materials.map(m => [m.itemId, m.needed, m.owned, m.missing, m.stopped]),
       solved.steps.map(s => [s.recipeId, s.batches, s.status, s.craftableBatches, s.ownedOutput, s.deployedMachineIds.length]),
@@ -726,12 +703,15 @@ export class CraftingChecklistUI {
       delete this.activePlan.recipeOverrides[id];
       this.saveStore();
       this.refresh(true);
-      this.host.notify(`已将「${this.itemLabel(id)}」设为底层原料（可随时点「重展」恢复）`, 'info');
+      this.bridge.notify?.(`已将「${this.itemLabel(id)}」设为底层原料（可随时点「重展」恢复）`);
       return;
     }
     if (el.dataset.findItem) {
       const id = el.dataset.findItem;
-      this.host.highlightItemIn3D(id);
+      const name = this.itemLabel(id);
+      this.bridge.ui.inventoryQuery = name;
+      this.bridge.render();
+      this.bridge.notify?.(`已将库存搜索同步为「${name}」`);
       return;
     }
     if (el.dataset.toggleFeed) {
@@ -764,10 +744,10 @@ export class CraftingChecklistUI {
   }
 
   private executeCraftStep(rid: string, batches: number): void {
-    if (!this.activePlan.deductStock || !this.validBench() || this.host.visiting()) return;
+    if (!this.activePlan.deductStock || this.visiting()) return;
     const r = this.bridge.RECIPE_BY_ID?.[rid];
     if (!r || typeof this.bridge.Game.craft !== 'function') {
-      this.host.notify('当前版本未暴露 Game.craft 接口', 'err');
+      this.bridge.notify?.('当前版本未暴露 Game.craft 接口');
       return;
     }
     const dim = this.currentDim();
@@ -778,14 +758,13 @@ export class CraftingChecklistUI {
       return;
     }
     const result = liveCraftRecipe(this.bridge, dim, rid, batches);
-    if (result.ok) this.host.onStateMutated();
     this.refresh(true);
     this.feedback(result.ok ? `已合成 ${this.itemLabel(r.out)} × ${batches * (recipeOutputsMap(r)[r.out] || r.n || 1)}` : result.msg || '合成失败', result.ok);
   }
 
   /** 按自底向上拓扑顺序循环执行所有当前原料已齐的手工步骤（最多 16 轮，防死循环） */
   private executeAllReadyManualSteps(): void {
-    if (!this.validBench() || this.host.visiting()) return;
+    if (this.visiting()) return;
     if (typeof this.bridge.Game.craft !== 'function') return;
     const dim = this.currentDim();
     let totalOps = 0;
@@ -799,7 +778,6 @@ export class CraftingChecklistUI {
       totalOps++;
       if (!this.activePlan.deductStock) break;
     }
-    this.host.onStateMutated();
     this.refresh(true);
     this.feedback(totalOps > 0 ? `已连续完成 ${totalOps} 道就绪手工工序` : '当前没有可直接合成的就绪步骤', totalOps > 0);
   }
@@ -854,13 +832,13 @@ export class CraftingChecklistUI {
 
   /** 机器选择器（多台同类机器时，直观展示每台机器内的流体溶液、电路号、命名与运行状态，匹配所需流体的自动置顶标绿） */
   private openMachineChooser(recipeId: string, action: 'locate' | 'order', batches: number): void {
-    if (!this.validBench() || this.host.visiting()) return;
+    if (this.visiting()) return;
     const r = this.bridge.RECIPE_BY_ID?.[recipeId];
     if (!r) return;
     const dim = this.currentDim();
     const ids = findDeployedMachinesForRecipe(this.bridge, dim, r);
     if (!ids.length) {
-      this.host.notify('当前维度没有已部署且可运行此配方的机器', 'info');
+      this.bridge.notify?.('当前维度没有已部署且可运行此配方的机器');
       return;
     }
     // 只有 1 台时直接执行，无需多点一次
@@ -926,8 +904,7 @@ export class CraftingChecklistUI {
 
   private dispatchMachineAction(nodeId: string, recipeId: string, action: 'locate' | 'order', batches: number): void {
     if (action === 'locate') {
-      if (this.host.is3DOpen()) this.host.flyToNodeIn3D(nodeId);
-      else focusBoard2D(this.bridge, nodeId);
+      focusBoard2D(this.bridge, nodeId);
       return;
     }
     if (typeof this.bridge.factoryRecipePicker === 'function') {
@@ -935,7 +912,6 @@ export class CraftingChecklistUI {
       const dlg = document.getElementById('dialog') as HTMLDialogElement | null;
       if (dlg) {
         dlg.addEventListener('close', () => {
-          this.host.onStateMutated();
           this.refresh(true);
         }, { once: true });
       }

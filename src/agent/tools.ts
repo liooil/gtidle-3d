@@ -271,8 +271,8 @@ export function getAgentToolDefinitions(hasGtos: boolean, multiplayer = false): 
       type: 'function',
       function: {
         name: 'gtos_execute',
-        description: multiplayer ? '联机版仅限只读查询：find/info/ports/links/stock/structures/materials/recipes/help。'
-          : '执行 GTOS 命令。只读可查询，写入、耗材或界面操作需要玩家审批。',
+        description: multiplayer ? '联机版仅限只读查询：旧 GTOS 查询及 GTOS+ 的只读扩展命令（由当前命令策略判定）。'
+          : '执行 GTOS 或 GTOS+ 命令。只读查询（含 GTOS+ 的 status/progress/goal/inventory/recipe/jobs 等）在只读自动审批开启时自动放行；写入、耗材、界面操作或未知命令需要玩家审批。',
         parameters: {
           type: 'object',
           properties: {
@@ -901,7 +901,7 @@ export async function executeAgentTool(
         const cmds = Array.isArray(args.commands) ? args.commands.map(c => String(c).trim()).filter(Boolean) : [];
         const reason = String(args.reason ?? '执行 GTOS 命令').trim();
         if (!cmds.length) return JSON.stringify({ error: 'commands 不能为空' });
-        const classified = cmds.map(classifyGtosCommand);
+        const classified = cmds.map(c => classifyGtosCommand(c, ctx.bridge.Game));
         if (ctx.multiplayer && !isAllReadOnlyGtos(classified)) throw Error('联机版 GTOS 仅允许只读查询，请在原版界面操作');
         const { dim } = bridge.ui;
         const state = bridge.Game.state;
@@ -927,7 +927,7 @@ export async function executeAgentTool(
         }
 
         if (ctx.active && !ctx.active() || state !== bridge.Game.state || dim !== bridge.ui.dim) throw Error('会话、存档或维度已变化，操作取消');
-        if (toRun.some(cmd => !cmds.includes(cmd)) || (ctx.multiplayer && !isAllReadOnlyGtos(toRun.map(classifyGtosCommand)))) throw Error('命令未获授权');
+        if (toRun.some(cmd => !cmds.includes(cmd)) || (ctx.multiplayer && !isAllReadOnlyGtos(toRun.map(c => classifyGtosCommand(c, ctx.bridge.Game))))) throw Error('命令未获授权');
         const exec = executeGtosBatch(bridge, toRun, ctx.snapshots, reason);
         return JSON.stringify({
           approved: true,

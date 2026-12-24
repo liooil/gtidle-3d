@@ -1,7 +1,7 @@
 import { factory, factoryHelp } from './factory';
 import { fightWither } from './wither';
-import { chargeClick, chargeSearch, fees, seconds, speedWarning } from './balance';
-import { speedUsage } from './speed';
+import { chargeClick, chargeSearch, fees, seconds } from './balance';
+import { speedHint, speedUsage } from './speed';
 import type { CommandApi, CommandGame, Counts, CraftPlan, Items, Pool, Requirement, Result } from './types';
 
 const assembly = ['bench', 'assemble-pad', 'assemble-rocket', 'deploy-pad', 'deploy-rocket', 'fuel'];
@@ -31,6 +31,10 @@ const help = new Map<string, string>();
 function define(usage: string, desc: string) {
   help.set(usage.split(' ')[0], usage + '  ' + desc);
 }
+
+export function gtosPlusCommandNames(): string[] {
+  return [...new Set(['help', ...help.keys()])].sort();
+}
 define('status', '当前模式、维度、游戏秒数、下一目标');
 define('progress', '查看主线、非可选、全节点进度及下一目标。主线包含在非可选进度内');
 define('goal [目标ID]', '查看下一目标或指定里程碑的条件，包括尚未完成的前置任务');
@@ -49,13 +53,13 @@ define('auto 配方ID [批数]', '按收藏配方自动合成');
 define('plan 配方ID [批数]', '检查自动合成步骤和缺料');
 define('jobs', '列出加工任务和机器订单');
 factoryHelp(define);
-define(speedUsage, speedWarning + '每额外推进 1 游戏秒耗 1 瓶秒，不设固定倍率。on（开启、使用）在面板内执行，off（关闭、不使用）、关窗或切到后台停止。别名 ' + speedAliases.join('、'));
+define(speedUsage, speedHint + '也可用数字 1、2、5、10。关闭或不使用等同 off。每额外推进 1 游戏秒耗 1 瓶秒。别名 ' + speedAliases.join('、'));
 define('fees', '查看自动操作费用、时间之瓶余额及开局额度');
 define('space', '航天工作台、平台、火箭和发射需求');
 define('wither [fight|claim|retry] [剑ID]', '查询凋灵。fight 剑ID 消耗召唤材料开始战斗或继续已有挑战，自动闪避与反击。胜利后 claim 领奖，失败后 retry 重新消耗材料召唤。');
 for (const [i, desc] of ['制造并部署 NASA 工作台','制造 9 块所需的平台','组装一级火箭','部署平台','部署火箭','加注燃料'].entries())
   define(assembly[i], desc);
-define('launch', '启动登月倒计时，关窗后按实时飞行，也可用 speed on 耗瓶推进');
+define('launch', '启动登月倒计时，关窗后按原版倍率飞行，可用 speed 10x 设置倍率');
 define('quit', '关闭 GTOS，恢复实时模拟');
 
 const read = (text: string): Result => ({ text: String(text) });
@@ -186,7 +190,7 @@ export function execute(api: CommandApi, line: string, { cmd, args }: ReturnType
   if (cmd === 'help') {
     if (id) return read(help.get(commandName(id)) ?? api.gtos(line).text);
     return read('GTOS+ · help 命令名 查看用法，fees 查看费用\n' + overview +
-      '\n开局可试 collect forest log 2。关闭面板后恢复实时生产。\n' + speedWarning + '\n\n原版 GTOS\n' + api.gtos('help').text);
+      '\n开局可试 collect forest log 2。\n' + speedHint + '\n\n原版 GTOS\n' + api.gtos('help').text);
   }
   const usage = help.get(cmd);
   if (!usage) return api.gtos(line);
@@ -201,7 +205,7 @@ export function execute(api: CommandApi, line: string, { cmd, args }: ReturnType
     case 'status':
       return read('GTIdle ' + api.version + '  ' + (s.mode === 'demo' ? '普通' : '沙盒') + ' (' + s.mode + ')  ' + dim +
         '  ' + time() + '  ' + s.environment.weather + '\n' + desc(s.stats) + '  ' + space() + '\n' + progress(g, cmd));
-    case 'fees': return read(fees(s));
+    case 'fees': return read(fees(s) + '\n' + speedHint);
     case 'progress':
     case 'goal': return read(progress(g, cmd, id));
     case 'dim': {

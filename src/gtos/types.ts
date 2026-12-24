@@ -105,8 +105,7 @@ export interface CommandGame extends SharedMethods {
   skip(dim: string, pid: string): void;
   defaultResource(dim: string, pid: string): void;
   probe(dim: string, pid: string, item: string | null): void;
-  setTimeRate(rate: number): void;
-  advanceTime(seconds: number, canContinue: () => boolean): { simulated: number; spent: number };
+  setTimeRate(rate: number): number;
   node(id: string): Entity | null;
   storage(id: string, dim: string): { used: number; slots: number };
   storagePools(dim: string): { id: string }[];

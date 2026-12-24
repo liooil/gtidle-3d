@@ -1,7 +1,7 @@
 {
   "name": "gtidle-3d",
   "private": true,
-  "version": "0.19.1",
+  "version": "0.20.0",
   "type": "module",
   "description": "《放置格雷 GTIdle》3D 等距工厂渲染组件 & Tampermonkey 油猴插件",
   "license": "MIT",
@@ -10,6 +10,7 @@
     "build:atlas": "node scripts/build-atlas-png.mjs",
     "build:userscript": "node scripts/build-userscript.mjs",
     "build:3d": "node scripts/build-userscript.mjs --3d",
+    "build:craft": "node scripts/build-userscript.mjs --craft",
     "build:gtos": "node scripts/build-userscript.mjs --gtos",
     "sync:userscripts": "node scripts/sync-userscripts.mjs",
     "verify:gtos": "node scripts/verify-gtos-browser.mjs",
