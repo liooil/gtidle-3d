@@ -31,13 +31,13 @@ jobs:
           rustup override set 1.97.1
           node build.mjs
           cargo fmt --check
-          cargo test --locked
-          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked --features player
+          cargo clippy --locked --all-targets --features player -- -D warnings
           node smoke.mjs
       - name: Package only tested executable and manual
         run: |
-          $name = 'GTIdle-v0.13.11-Test-T2.3-Windows-x64'
-          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "player-v0.13.11-T2.3") {throw "Wrong release tag"}
+          $name = 'GTIdle-v0.13.12-Test-T2.3-Windows-x64'
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "player-v0.13.12-T2.3") {throw "Wrong release tag"}
           New-Item -ItemType Directory release
           Copy-Item "target/$name.exe" release/
           Compress-Archive -LiteralPath "release/$name.exe",README.md -DestinationPath "release/$name.zip"
@@ -88,4 +88,4 @@ jobs:
             gh attestation verify "$file" --bundle "$BUNDLE" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/player.yml" --source-ref "$GITHUB_REF" --deny-self-hosted-runners
           done
           cp "$BUNDLE" release/provenance.jsonl
-          gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "GTIdle 0.13.11 · T2.3 Windows x64" --notes "实验版：请先自行备份。默认每 60 秒覆盖传入的 JSON，仅部分工厂机制。仅跑分请使用 --read-only。GitHub Actions 构建，带 Sigstore 分离签名与来源证明，非 Windows Authenticode。https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_REF_NAME/player"
+          gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "GTIdle 0.13.12 · T2.3 Windows x64" --notes "实验版：请先自行备份。T2.3 默认每60秒覆盖传入JSON且只覆盖部分工厂机制；同一程序新增 gtos 实验CLI（支持新档与扩展命令，请先阅读 README，查询请用 --read-only）。GitHub Actions 构建，带 Sigstore 分离签名与来源证明，非 Windows Authenticode。https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_REF_NAME/player"

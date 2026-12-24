@@ -8,7 +8,7 @@
 | [AI 助手 0.2.4](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-agent.user.js) | `F8` 打开工程助手，本地检索或使用自己的 DeepSeek API Key | `npm run build:agent` |
 | [GTOS+ 1.0.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtos-plus.user.js) | 原版 **GTOS** 按钮或 `~`，增加 59 条命令，查询进度、采集、生产和登月 | `npm run build:gtos` |
 
-另有 [GTIdle 单档实时模拟器（Windows x64）](player/README.md) · 实验版，默认回写原档，请先自行备份。
+另有 [GTIdle 0.13.12 原生玩家 CLI（T2.3 实时模拟 + gtos 实验版，Windows x64）](player/README.md) · 实验版，默认回写原档，请先自行备份。
 
 ## 项目目标
 

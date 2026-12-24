@@ -12,7 +12,7 @@ use std::{
 };
 
 const TITLE: &str = "GTIdle 单档实时模拟 · T2.3";
-const USAGE: &str = "用法：GTIdle-v0.13.11-Test-T2.3-Windows-x64.exe 存档.json [--save-interval 秒] [--read-only] [--rounds 轮数] [--json]";
+const USAGE: &str = "用法：GTIdle-v0.13.12-Test-T2.3-Windows-x64.exe 存档.json [--save-interval 秒] [--read-only] [--rounds 轮数] [--json]";
 const LIMIT: u64 = 32 * 1024 * 1024;
 const TICKS: u64 = 80;
 const WINDOW: usize = 900;
@@ -422,7 +422,7 @@ pub fn main() -> ExitCode {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let has = |flag: &str| args.iter().take_while(|s| *s != "--").any(|s| s == flag);
     if has("--licenses") {
-        print!("{}", include_str!("../target/t2-licenses.txt"));
+        print!("{}", include_str!("../data/t2-licenses.txt"));
         return ExitCode::SUCCESS;
     }
     if has("--help") || has("-h") {

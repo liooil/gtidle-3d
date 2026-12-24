@@ -3,6 +3,7 @@ use super::{Context, INVALID, V};
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex, OnceLock};
 
 type Goods = Vec<(String, u64)>;
 type Roll = (String, u64, u32);
@@ -27,6 +28,11 @@ struct Recipe {
     liquids_out: Goods,
     out: String,
     n: u64,
+    // GTOS can unpack an empty chest or glass tank as a machine ingredient.
+    #[serde(default)]
+    packed_input: bool,
+    #[serde(default)]
+    clean: bool,
 }
 
 struct Catalogue {
@@ -35,10 +41,31 @@ struct Catalogue {
 }
 
 impl Catalogue {
-    fn load(def: &V) -> Result<Self, String> {
+    // Only called for definitions in the embedded catalogue. Per-save numeric
+    // item bindings and the selected circuit are deliberately kept out of it.
+    fn shared(kind: &str, def: &V, primary: bool) -> Result<Arc<Self>, String> {
+        type Tables = HashMap<(String, bool), Arc<Catalogue>>;
+        static TABLES: OnceLock<Mutex<Tables>> = OnceLock::new();
+        let mut tables = TABLES
+            .get_or_init(Default::default)
+            .lock()
+            .map_err(|_| super::BAD_CATALOG)?;
+        let key = (kind.to_owned(), primary);
+        if let Some(table) = tables.get(&key) {
+            return Ok(table.clone());
+        }
+        let table = Arc::new(Self::load(def, primary)?);
+        tables.insert(key, table.clone());
+        Ok(table)
+    }
+    fn load(def: &V, primary_reactor: bool) -> Result<Self, String> {
+        let source = if primary_reactor {
+            include_str!("../../data/lcr-rows.json")
+        } else {
+            def["rows"].as_str().ok_or("missing recipe table")?
+        };
         let rows: Vec<Recipe> =
-            serde_json::from_str(def["rows"].as_str().ok_or("missing recipe table")?)
-                .map_err(|e| format!("invalid recipe table: {e}"))?;
+            serde_json::from_str(source).map_err(|e| format!("invalid recipe table: {e}"))?;
         let lookup = rows
             .iter()
             .enumerate()
@@ -171,7 +198,8 @@ fn auto_book<'a>(
     let mut ids = Vec::new();
     let mut selected = HashMap::new();
     for r in &cat.rows {
-        if r.inputs.is_empty()
+        if r.clean
+            || r.inputs.is_empty()
             || r.bad_slots
             || r.fuel != 0
             || r.steam != 0.
@@ -211,11 +239,19 @@ fn skip(ctx: &mut Context, key: &str) {
 }
 fn add(ctx: &mut Context, device: usize, d: &V, def: &V, mut m: V) -> Result<(), String> {
     m["device"] = json!(device);
+    if ctx.gtos {
+        if let Some(fuel) = d["nativeFuelItem"].as_str() {
+            m["fuelItem"] = json!(ctx.item(fuel)?);
+        }
+    }
     m["dim"] = json!(ctx.dim(d)?);
     m["inputSlots"] = def["input"].clone();
     m["outputSlots"] = def["output"].clone();
     m["fluidSlots"] = def["fluids"].clone();
     m["fluidLimit"] = def["limit"].clone();
+    if ctx.gtos && d["type"] == "largeChemicalReactor" {
+        m["tankOverride"] = json!([ctx.item("oxygen")?, 100_000]);
+    }
     m["input"] = json!(ctx.stacks(&d["itemBuffer"]["in"])?);
     if m["boiler"].is_null() {
         m["output"] = json!(ctx.stacks(&d["itemBuffer"]["out"])?);
@@ -242,15 +278,34 @@ fn boiler(ctx: &mut Context, d: &V, def: &V, remaining: Option<u64>) -> Result<V
     let steam = ctx.item("steam")?;
     let b = json!({
         "temperature":d["temperature"].as_f64().unwrap_or(20.),"reserve":d["fuelReserve"].as_f64().unwrap_or(0.),
-        "secondsPerTick":if d["type"]=="boiler" {0.23} else {0.1025},"rate":def["rate"],
+        "secondsPerTick":if let Some(n)=def["solidTanks"].as_u64(){crate::boiler::rc_burn_seconds(n,d["type"].as_str().unwrap_or("").contains("HP"))}else if d["type"]=="boiler" {0.23} else {0.1025},"rate":def["rate"],
         "waterCredit":super::uint(d,"boilerWaterCredit",0)?,"steamCredit":super::uint(d,"steamCredit",0)?,
         "fraction":d["fluidWork"]["boilerSteam"].as_f64().unwrap_or(0.),"water":water,"steam":steam
     });
-    Ok(
-        json!({"boiler":b,"shared":false,"inputs":[],"catalysts":[],"outputs":[],"output":[],
-        "buffer":[[water,super::uint(&d["buffer"],"water",0)?],[steam,super::uint(&d["buffer"],"steam",0)?]],
-        "fluidsIn":[],"fluidsOut":[],"duration":1,"eut":0,"remaining":remaining,"paid":null}),
-    )
+    // add() appends the device, dimension, limits and input. Reserve for
+    // the complete machine, and move the boiler instead of re-encoding it.
+    let mut m = V::Object(serde_json::Map::with_capacity(23));
+    m["boiler"] = b;
+    m["shared"] = V::Bool(false);
+    for k in [
+        "inputs",
+        "catalysts",
+        "outputs",
+        "output",
+        "fluidsIn",
+        "fluidsOut",
+    ] {
+        m[k] = V::Array(Vec::new());
+    }
+    m["buffer"] = json!([
+        [water, super::uint(&d["buffer"], "water", 0)?],
+        [steam, super::uint(&d["buffer"], "steam", 0)?]
+    ]);
+    m["duration"] = 1.into();
+    m["eut"] = 0.into();
+    m["remaining"] = json!(remaining);
+    m["paid"] = V::Null;
+    Ok(m)
 }
 
 pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
@@ -275,7 +330,21 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
     for (device, d) in array(&s["devices"]).iter().enumerate() {
         let id = d["id"].as_str().ok_or(super::INVALID)?;
         let kind = d["type"].as_str().ok_or(super::INVALID)?;
-        let def = &db[kind];
+        // Only connected brick furnaces reach this GTOS branch. They use
+        // ordinary paid solid batches, with no EU, steam or extra furnace fuel.
+        let brick = ctx.gtos && kind == "brickBlast";
+        let def = if brick {
+            static BRICK: OnceLock<V> = OnceLock::new();
+            BRICK.get_or_init(|| {
+                json!({"only":true, "input":2, "output":2, "fluids":0, "limit":0,
+                "rows":include_str!("../../data/brick-rows.json")})
+            })
+        } else {
+            &db[kind]
+        };
+        if !ctx.gtos && def["solidTanks"].is_number() {
+            continue;
+        }
         let order = &d["order"];
         if d["deployed"] != true || d["paused"] == true {
             if !order.is_null() {
@@ -292,7 +361,9 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
             && d["groupOrder"].is_null()
             && !reserved.contains(id);
         let local = d["output"].is_null() || d["output"] == "machine";
+        let order_feed = brick || ctx.gtos && d["nativeOrderFeed"] == true && !solid;
         let auto = routable
+            && !order_feed
             && local
             && !grouped.contains(id)
             && def["auto"] == true
@@ -303,12 +374,17 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
         let idle = order.is_null()
             && !active
             && (solid
+                || brick
                 || (!def.is_null() && d["lastRecipe"].as_str().is_some_and(|r| !r.is_empty())));
         if order.is_null() && !idle && !auto {
             continue;
         }
+        let primary_reactor = ctx.gtos && kind == "largeChemicalReactor";
+        if primary_reactor && !array(&d["config"]["extraBuses"]).is_empty() {
+            return Err("multiple reactor buses unsupported".into());
+        }
         if !def.is_null() && !solid && !catalogues.contains_key(kind) {
-            catalogues.insert(kind, Catalogue::load(def)?);
+            catalogues.insert(kind, Catalogue::shared(kind, def, primary_reactor)?);
         }
         if auto && (order.is_null() || automatic) {
             let cat = catalogues.get(kind).ok_or(super::BAD_CATALOG)?;
@@ -370,6 +446,9 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
         // Idle machines remain powered endpoints and can still deliver old output.
         let recipe = if !idle {
             recipe
+        } else if brick {
+            // Keep the output belt active after the last finite batch.
+            "steel"
         } else if solid {
             "boil"
         } else {
@@ -388,11 +467,18 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
             None
         };
         if solid && recipe == "boil" {
-            let m = boiler(ctx, d, def, remaining)?;
+            let mut m = boiler(ctx, d, def, remaining)?;
+            if ctx.gtos && d.get("nativeFuelLimit").is_some() {
+                let limit = d["nativeFuelLimit"]
+                    .as_u64()
+                    .filter(|n| (1..=64).contains(n))
+                    .ok_or(super::INVALID)?;
+                m["fuelLimit"] = json!(limit);
+            }
             add(ctx, device, d, def, m)?;
             continue;
         }
-        if !electric && !steam && !fire {
+        if !electric && !steam && !fire && !brick {
             skip(ctx, "nonElectric");
             continue;
         }
@@ -401,6 +487,10 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
             skip(ctx, "specialRecipe");
             continue;
         };
+        if r.clean && !ctx.gtos {
+            skip(ctx, "specialRecipe");
+            continue;
+        }
         if !r.matches(d) {
             skip(ctx, "circuit");
             continue;
@@ -421,7 +511,7 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
             skip(ctx, "specialOutput");
             continue;
         }
-        if r.bad_slots {
+        if r.bad_slots && !(ctx.gtos && r.packed_input) {
             skip(ctx, "specialSlots");
             continue;
         }
@@ -444,9 +534,13 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
             None
         };
         let mut m = r.solid_row(ctx, d, rolls)?;
+        if r.clean {
+            m["needsClean"] = json!(true);
+        }
         m["fluidsIn"] = json!(bind(ctx, &r.liquids_in)?);
         m["fluidsOut"] = json!(bind(ctx, &r.liquids_out)?);
-        m["shared"] = json!(!targets.contains(id) && def["only"] != true);
+        m["shared"] = json!(!order_feed && !targets.contains(id) && def["only"] != true);
+        m["orderFeed"] = json!(order_feed);
         m["book"] = json!(book);
         m["remaining"] = json!(remaining);
         m["toStore"] = json!(to_store);
@@ -595,7 +689,7 @@ fn batch(c: &Context, d: &mut V, m: &V, recipe: &str) -> Result<(), String> {
     };
     let mut active = json!({"total":total,"remaining":left/20.,"batches":1,
                             "output":meta["output"],"n":meta["n"],"outputs":outputs});
-    if !m["furnace"].is_null() || !m["steam"].is_null() {
+    if kind == "brickBlast" || !m["furnace"].is_null() || !m["steam"].is_null() {
         active["steamRate"] = json!(meta["steam"].as_f64().ok_or(INVALID)? / seconds);
     } else {
         active["euRate"] = json!(m["eut"].as_f64().ok_or(INVALID)? * 20.);

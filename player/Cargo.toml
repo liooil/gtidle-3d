@@ -3,11 +3,22 @@ name = "gtidle-native"
 version = "0.1.0"
 edition = "2021"
 publish = false
-default-run = "gtidle-test"
+default-run = "gtidle-native"
+
+[profile.gtos-dev]
+inherits = "release"
+debug-assertions = true
 
 [features]
-default = ["player"]
+keeper = ["player"]
+keeper-profile = ["keeper"]
+gtos-dev = ["player"]
 player = ["serde_json/preserve_order", "dep:miniz_oxide"]
+
+[[bin]]
+name = "gtidle-keeper"
+path = "src/keeper.rs"
+required-features = ["keeper"]
 
 [[bin]]
 name = "gtidle-test"

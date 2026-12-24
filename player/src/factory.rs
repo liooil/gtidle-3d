@@ -1,4 +1,5 @@
 //! 20 Hz factory orders. No strings or JS callbacks in the hot path.
+mod cleanroom;
 mod recipes;
 use crate::boiler::Boiler;
 use crate::power::{Grid, PowerSpec};
@@ -28,6 +29,16 @@ pub struct Plan {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Machine {
+    #[serde(default)]
+    order_feed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fuel_limit: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fuel_item: Option<usize>,
+    #[serde(skip)]
+    room: Option<usize>,
+    #[serde(default, skip_serializing)]
+    needs_clean: bool,
     // An auto book may also take over when a finite manual order finishes.
     book: Option<usize>,
     selected: Option<usize>,
@@ -51,6 +62,8 @@ struct Machine {
     output_slots: u64,
     fluid_slots: usize,
     fluid_limit: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tank_override: Option<Stack>,
     duration: f64, // pulses per batch, including overclock
     eut: f64,
     remaining: Option<u64>, // None = infinite order
@@ -83,6 +96,9 @@ enum Status {
 #[derive(Clone, Deserialize, Serialize)]
 struct Pipe {
     turbine: Option<usize>,
+    reservoir: Option<usize>,
+    #[serde(default)]
+    moved: u64,
     #[serde(default)]
     capacity: u64,
     tank: Option<usize>,
@@ -95,6 +111,8 @@ struct Pipe {
 
 #[derive(Clone, Deserialize, Serialize)]
 struct Belt {
+    #[serde(default)]
+    moved: u64,
     source: Option<usize>,
     chest: Option<usize>,
     machine: Option<usize>,
@@ -156,6 +174,68 @@ fn room(v: &[Stack], id: usize, limit: u64) -> u64 {
 }
 
 impl Machine {
+    // GTOS opt-in. Bound both chest pulls and machine pushes. Leave space for
+    // other ingredients, and never pay again for an active or blocked batch.
+    fn input_room(&self, item: usize, fuels: &[Stack]) -> u64 {
+        let free = room(&self.input, item, self.input_slots);
+        // A fuel filter applies only to automatic refuelling. Still accept the
+        // actual recipe ingredient, even when it also has a burn value.
+        if self.fuel_item.is_some_and(|allowed| item != allowed)
+            && amount(fuels, item) != 0
+            && amount(&self.inputs, item) == 0
+            && amount(&self.catalysts, item) == 0
+        {
+            return 0;
+        }
+        // An opt-in ceiling on incoming solid fuel, across all fuel types.
+        // Already stored or burning fuel is never discarded.
+        if let (Some(limit), Some(_)) = (self.fuel_limit, &self.boiler) {
+            let held = self.input.iter().map(|s| s.1).sum::<u64>();
+            return free.min(limit.saturating_sub(held));
+        }
+        if !self.order_feed {
+            return free;
+        }
+        let outstanding = self
+            .remaining
+            .unwrap_or(u64::MAX)
+            .saturating_sub(u64::from(self.paid.is_some()));
+        if outstanding == 0 {
+            return 0;
+        }
+        let per_batch = amount(&self.inputs, item);
+        // Reserve the recipe slot even when a second belt offers fuel first.
+        // Paid fuel ticks and unburned fuel already in the furnace count once.
+        if let Some(f) = &self.furnace {
+            let value = amount(fuels, item);
+            if value > 0 && per_batch == 0 {
+                let mut needed = f.cost.saturating_mul(outstanding).saturating_sub(f.reserve);
+                for &(k, ticks) in fuels {
+                    let spare = amount(&self.input, k).saturating_sub(amount(&self.inputs, k));
+                    needed = needed.saturating_sub(spare.saturating_mul(ticks));
+                }
+                let room_for_ore = self
+                    .inputs
+                    .iter()
+                    .filter(|s| amount(&self.input, s.0) == 0)
+                    .count() as u64;
+                let spare = room(
+                    &self.input,
+                    item,
+                    self.input_slots.saturating_sub(room_for_ore),
+                );
+                return spare
+                    .min(needed.div_ceil(value))
+                    .min(64u64.saturating_sub(amount(&self.input, item)));
+            }
+        }
+        let demand = per_batch
+            .saturating_mul(outstanding)
+            .min(per_batch.max(64))
+            .saturating_add(amount(&self.catalysts, item));
+        free.min(demand.saturating_sub(amount(&self.input, item)))
+    }
+
     fn prepare_auto(&mut self, book: &Book) -> bool {
         let Some(index) = book.choose(self) else {
             self.status = Status::NoInput;
@@ -190,12 +270,26 @@ impl Machine {
         self.payout = Some(payout);
     }
 
+    fn tank_limit(&self, id: usize) -> u64 {
+        self.tank_override
+            .filter(|(item, _)| *item == id)
+            .map_or(self.fluid_limit, |(_, n)| n)
+    }
+
     fn fluid_room(&self, id: usize) -> u64 {
         let have = amount(&self.buffer, id);
         if have == 0 && self.buffer.iter().filter(|s| s.1 > 0).count() >= self.fluid_slots {
             return 0;
         }
-        self.fluid_limit.saturating_sub(have)
+        // Solid RC boilers have separate water and steam capacities per tank.
+        let cap = if self.boiler.as_ref().is_some_and(|b| {
+            b.water == id && b.seconds_per_tick != 0.23 && b.seconds_per_tick != 0.1025
+        }) {
+            self.fluid_limit / 4
+        } else {
+            self.tank_limit(id)
+        };
+        cap.saturating_sub(have)
     }
 
     fn deliver(&mut self, produced: &mut [u64], stock: &mut Stock) {
@@ -218,7 +312,7 @@ impl Machine {
             for &(id, n) in &self.fluids_out {
                 let old = amount(&self.buffer, id);
                 occupied += usize::from(old == 0);
-                if old + n > self.fluid_limit {
+                if old + n > self.tank_limit(id) {
                     self.status = Status::Full;
                     return;
                 }
@@ -403,6 +497,7 @@ impl Machine {
 
 #[derive(Clone)]
 pub struct Factory {
+    rooms: Vec<cleanroom::Room>,
     books: Arc<[Book]>,
     grid: Grid,
     stock: Stock,
@@ -467,6 +562,11 @@ impl Factory {
             {
                 return Err("invalid heat or delivery spec".into());
             }
+            if m.fuel_item.is_some_and(|id| {
+                (m.boiler.is_none() && m.furnace.is_none()) || amount(&p.fuels, id) == 0
+            }) {
+                return Err("invalid automatic fuel".into());
+            }
             if m.duration < 1.
                 || m.eut < 0.
                 || m.paid
@@ -498,7 +598,9 @@ impl Factory {
         for e in &p.pipes {
             if e.dest.is_some_and(|i| i >= count)
                 || e.turbine.is_some_and(|i| i >= grid.len())
-                || e.dest.is_some() == e.turbine.is_some()
+                || [e.dest, e.turbine, e.reservoir].iter().flatten().count() != 1
+                || e.reservoir
+                    .is_some_and(|i| i >= p.tanks.len() || Some(i) == e.tank)
                 || e.fluid >= p.items
                 || e.tank.is_some() == e.source.is_some()
                 || e.tank.is_some_and(|i| i >= p.tanks.len())
@@ -532,6 +634,7 @@ impl Factory {
         let mut outlets: Vec<Vec<usize>> = groups.into_values().collect();
         outlets.sort_unstable_by_key(|group| group[0]);
         Ok(Self {
+            rooms: Vec::new(),
             books,
             outlets,
             grid,
@@ -560,6 +663,9 @@ impl Factory {
                 e.credit += e.rate;
                 let mut limit = e.credit / 20;
                 e.credit %= 20;
+                if let Some(i) = e.reservoir {
+                    limit = limit.min(e.capacity.saturating_sub(self.tanks[i]));
+                }
                 if let Some(i) = e.dest {
                     let m = &self.machines[i];
                     if let Some(b) = &m.boiler {
@@ -586,14 +692,18 @@ impl Factory {
                 };
                 let mut n = limit.min(*src);
                 if let Some(device) = e.turbine {
-                    n = self.grid.feed_steam(device, n, e.capacity);
+                    n = self.grid.feed_generator(device, n, e.capacity);
                     self.totals.turbine_feed_mb += n;
                 }
                 *src -= n;
+                if let Some(i) = e.reservoir {
+                    self.tanks[i] += n;
+                }
                 if let Some(i) = e.dest {
                     put(&mut self.machines[i].buffer, e.fluid, n);
                 }
                 self.moved_mb += n;
+                e.moved += n;
             }
         }
         self.turn = self.turn.wrapping_add(1);
@@ -606,17 +716,23 @@ impl Factory {
             let mut left = e.quota;
             if let Some(store) = e.chest {
                 let dest = &mut self.machines[e.machine.unwrap()];
-                for &(item, _) in dest.inputs.iter().chain(&dest.catalysts).chain(&self.fuels) {
+                let fuels = if dest.furnace.is_some() || dest.boiler.is_some() {
+                    &self.fuels[..]
+                } else {
+                    &[]
+                };
+                for &(item, _) in dest.inputs.iter().chain(&dest.catalysts).chain(fuels) {
                     if left == 0 {
                         break;
                     }
                     let n = self.stock.withdraw(
                         store,
                         item,
-                        left.min(room(&dest.input, item, dest.input_slots)),
+                        left.min(dest.input_room(item, &self.fuels)),
                     );
                     put(&mut dest.input, item, n);
                     self.moved_items += n;
+                    e.moved += n;
                     left -= n;
                 }
                 continue;
@@ -646,7 +762,7 @@ impl Factory {
                     {
                         continue;
                     }
-                    let accepted = n.min(room(&dest.input, item, dest.input_slots));
+                    let accepted = n.min(dest.input_room(item, &self.fuels));
                     put(&mut dest.input, item, accepted);
                     accepted
                 } else {
@@ -654,6 +770,7 @@ impl Factory {
                 };
                 self.machines[src].output[k].1 -= accepted;
                 self.moved_items += accepted;
+                e.moved += accepted;
                 left -= accepted;
                 if left == 0 {
                     break;
@@ -665,6 +782,81 @@ impl Factory {
     fn completed(&self) -> u64 {
         self.machines.iter().map(|m| m.completed).sum()
     }
+    #[cfg(feature = "player")]
+    #[allow(dead_code)] // Only the player binary has GTOS commands.
+    pub(crate) fn device_completed(&self, device: usize) -> Option<u64> {
+        self.machines
+            .iter()
+            .find(|m| m.device == device)
+            .map(|m| m.completed)
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn device_energy(&self, device: usize) -> f64 {
+        self.grid.energy(device)
+    }
+    #[allow(dead_code)]
+    pub(crate) fn drill_energy(&mut self, device: usize, requested: f64) -> f64 {
+        self.grid.draw(device, requested)
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn receive_ore(&mut self, store: usize, item: usize, n: u64) -> u64 {
+        self.stock.deposit(store, item, n)
+    }
+    #[allow(dead_code)]
+    pub(crate) fn withdraw_casting_input(&mut self, store: usize, item: usize, limit: u64) -> u64 {
+        self.stock.withdraw(store, item, limit)
+    }
+    #[allow(dead_code)]
+    pub(crate) fn receive_water(&mut self, i: usize, capacity: u64, n: u64) -> u64 {
+        let q = n.min(capacity.saturating_sub(self.tanks[i]));
+        self.tanks[i] += q;
+        q
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn drain_fluid(&mut self, device: usize, fluid: usize, limit: u64) -> u64 {
+        let Some(m) = self.machines.iter_mut().find(|m| m.device == device) else {
+            return 0;
+        };
+        let Some((_, stored)) = m.buffer.iter_mut().find(|(id, _)| *id == fluid) else {
+            return 0;
+        };
+        let n = limit.min(*stored);
+        *stored -= n;
+        n
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn feed_fluid(&mut self, device: usize, fluid: usize, offered: u64) -> u64 {
+        let Some(m) = self.machines.iter_mut().find(|m| m.device == device) else {
+            return 0;
+        };
+        if !m.fluids_in.iter().any(|&(id, _)| id == fluid) {
+            return 0;
+        }
+        let accepted = offered.min(m.fluid_room(fluid));
+        if accepted > 0 {
+            put(&mut m.buffer, fluid, accepted)
+        }
+        accepted
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn pump_water(&mut self, device: usize, offered: u64) -> u64 {
+        let Some(m) = self.machines.iter_mut().find(|m| m.device == device) else {
+            return 0;
+        };
+        let Some(b) = &m.boiler else { return 0 };
+        if b.dry_hot(amount(&m.buffer, b.water)) {
+            return 0;
+        }
+        let accepted = offered.min(m.fluid_room(b.water));
+        put(&mut m.buffer, b.water, accepted);
+        accepted
+    }
+
     pub fn advance(&mut self, ticks: u32) -> u64 {
         let before = self.completed();
         for _ in 0..ticks {
@@ -679,7 +871,11 @@ impl Factory {
                 self.grid.set_demand(m.device, eut);
             }
             self.grid.pulse();
+            self.tick_rooms();
             for m in &mut self.machines {
+                if m.needs_clean && !m.room.is_some_and(|i| self.rooms[i].ready()) {
+                    continue;
+                }
                 let before = m.completed;
                 m.pulse(
                     &mut self.stock,
@@ -783,6 +979,30 @@ impl Factory {
         world.moved_items = saved.moved_items;
         world.moved_mb = saved.moved_mb;
         Ok(world)
+    }
+
+    // The importer only consumes a few route counters. Avoid serializing
+    // unchanged endpoints, empty grid cells or already-built JSON twice.
+    #[cfg(feature = "player")]
+    #[allow(dead_code)] // The batch binary shares this module but has no save importer.
+    pub(crate) fn export_view(&self, cells: &[Value]) -> Value {
+        let mut v = json!({"rng":self.totals.rng,"turn":self.turn,"machines":self.machines,
+            "tanks":self.tanks});
+        v["stores"] = self.stock.snapshot();
+        v["power"] = self.grid.export_view(cells);
+        v["pipes"] = Value::Array(
+            self.pipes
+                .iter()
+                .map(|p| json!({"credit":p.credit, "moved":p.moved}))
+                .collect(),
+        );
+        v["belts"] = Value::Array(
+            self.belts
+                .iter()
+                .map(|b| json!({"credit":b.credit, "interval":b.interval, "moved":b.moved}))
+                .collect(),
+        );
+        v
     }
 
     pub fn snapshot(&self) -> Value {

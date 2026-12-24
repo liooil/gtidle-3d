@@ -21,12 +21,23 @@ pub struct Boiler {
     pub steam: usize,
 }
 
+pub fn rc_burn_seconds(tanks: u64, high: bool) -> f64 {
+    let count = tanks as f64;
+    (if high { 0.4 } else { 0.8 }) / (((if high { 12.8 } else { 10.8 }) - count * 0.1) * count)
+}
 impl Boiler {
     pub fn valid(&self, items: usize) -> bool {
         (20.0..=500.0).contains(&self.temperature)
             && self.reserve.is_finite()
             && self.reserve >= 0.0
-            && (self.seconds_per_tick == 0.23 || self.seconds_per_tick == 0.1025)
+            && (self.seconds_per_tick == 0.23
+                || self.seconds_per_tick == 0.1025
+                || [1, 8, 12, 16, 18, 27, 36].iter().any(|&n| {
+                    [false, true].iter().any(|&hp| {
+                        self.seconds_per_tick == rc_burn_seconds(n, hp)
+                            && self.rate == (if hp { 800. } else { 200. }) * n as f64
+                    })
+                }))
             && self.rate.is_finite()
             && self.rate > 0.0
             && self.water_credit < CONVERSION

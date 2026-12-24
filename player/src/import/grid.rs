@@ -45,7 +45,7 @@ fn transformer(cell: &mut V, d: &V, limits: &V) -> Result<(), String> {
     Ok(())
 }
 
-fn generator(cell: &mut V, d: &V, row: &V) -> Option<String> {
+fn generator(cell: &mut V, d: &V, row: &V, selected: Option<&str>) -> Option<String> {
     if d["paused"] == true {
         cell["outA"] = row["pausedAmps"].clone();
         return None;
@@ -64,6 +64,8 @@ fn generator(cell: &mut V, d: &V, row: &V) -> Option<String> {
                     (num(n) > 0.0 && table[id.as_str()].is_number()).then_some(id.as_str())
                 })
             })
+            .or_else(|| previous.filter(|_| carry > 0.0))
+            .or(selected)
             .or(previous)?;
         // Never spend prepaid EU as if it came from a different fuel.
         if !table[fluid].is_number() || (carry != 0.0 && previous != Some(fluid)) {
@@ -99,6 +101,15 @@ fn device(ctx: &Context, d: &V, row: &V, db: &V) -> Result<V, String> {
     };
     let mut cell = base.clone();
     cell["energy"] = num(&d["energy"]).into();
+    if ctx.gtos
+        && matches!(
+            d["type"].as_str(),
+            Some("lvMiner" | "mvMiner" | "hvMiner" | "cleanroom")
+        )
+    {
+        // GTOS runs the drill after the normal grid pulse, without a recipe book.
+        return Ok(cell);
+    }
     if row["machine"] == true {
         let Some(&index) = ctx.machines_by_id.get(d["id"].as_str().unwrap_or_default()) else {
             return Ok(json!({}));
@@ -127,7 +138,22 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
         let row = &db["devices"][d["type"].as_str().unwrap_or_default()];
         let mut cell = device(ctx, d, row, db)?;
         if row["gen"].is_number() && cell["energy"].is_number() {
-            if let Some(fluid) = generator(&mut cell, d, row) {
+            // An empty generator with an attached input still needs a power
+            // cell so the first delivery can start it without a manual fill.
+            let selected = if ctx.gtos && row["fuels"].is_object() {
+                let valid = |fuel: &&str| row["fuels"][*fuel].is_number();
+                d["fuelFluid"].as_str().filter(valid).or_else(|| {
+                    s["edges"]
+                        .as_array()?
+                        .iter()
+                        .filter(|e| e["kind"] == "pipe" && e["to"] == d["id"])
+                        .filter_map(|e| e["fluid"].as_str())
+                        .find(valid)
+                })
+            } else {
+                None
+            };
+            if let Some(fluid) = generator(&mut cell, d, row, selected) {
                 if row["steam"].is_number() {
                     ctx.turbines.insert(i);
                 }

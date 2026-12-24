@@ -66,7 +66,7 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
             let feed = chest.is_some_and(plain)
                 && dest.is_some_and(|i| {
                     let m = &ctx.machines[i];
-                    !m["furnace"].is_null() || !m["boiler"].is_null()
+                    ctx.gtos || !m["furnace"].is_null() || !m["boiler"].is_null()
                 });
             if (source.is_none() && !feed) || (dest.is_none() && !store.is_some_and(plain)) {
                 continue;
@@ -84,40 +84,58 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
             };
             // Index even rejected pipes before checking endpoints, as in compileFactory.
             let fluid = ctx.item(name)?;
-            let turbine = ctx
-                .devices
-                .get(to)
-                .copied()
-                .filter(|i| name == "steam" && ctx.turbines.contains(i));
+            let turbine = ctx.devices.get(to).copied().filter(|i| {
+                (name == "steam" && ctx.turbines.contains(i))
+                    || (ctx.gtos && ctx.fuel_ids.get(i).is_some_and(|key| key == name))
+            });
             let accepts = dest.is_some_and(|i| {
                 let m = &ctx.machines[i];
                 m["boiler"]["water"] == fluid
                     || m["steam"]["id"] == fluid
                     || has_fluid(&m["fluidsIn"], fluid)
             });
-            if turbine.is_none() && !accepts {
+            let reservoir = ctx
+                .tanks_by_id
+                .get(to)
+                .filter(|(_, key)| key == name)
+                .and_then(|(i, _)| ctx.tank_limits.get(i).map(|cap| (*i, *cap)));
+            if turbine.is_none() && !accepts && reservoir.is_none() {
                 continue;
             }
-            let tank = ctx.tanks_by_id.get(from);
+            let tank = ctx.tanks_by_id.get(from).filter(|_| {
+                !containers
+                    .iter()
+                    .any(|c| c["id"] == from && c["config"]["tankOutput"] == false)
+            });
             let produces = source.is_some_and(|i| {
                 let m = &ctx.machines[i];
                 m["boiler"]["steam"] == fluid || has_fluid(&m["fluidsOut"], fluid)
+                    // An idle auto book no longer carries its last recipe's outputs.
+                    // The actual stored fluid still leaves through its saved port.
+                    || (ctx.gtos && has_fluid(&m["buffer"], fluid)
+                        && e["fromPort"].as_str().is_some_and(|p|p.starts_with(&format!("{name}Out"))))
             });
             if !produces && !tank.is_some_and(|(_, f)| f == name) {
                 continue;
             }
             let capacity = if let Some(i) = turbine {
                 let ty = devices[i]["type"].as_str().ok_or("missing turbine type")?;
-                db["turbines"][ty]
-                    .as_u64()
-                    .ok_or("missing turbine capacity")?
+                if name == "steam" {
+                    db["turbines"][ty]
+                        .as_u64()
+                        .ok_or("missing turbine capacity")?
+                } else {
+                    // All six 0.13.12 gas and combustion generators have one 16 B tank.
+                    16_000
+                }
             } else {
-                0
+                reservoir.map_or(0, |(_, cap)| cap)
             };
             let credit = (e["fluidCredit"].as_f64().unwrap_or(0.0) * 20.0 + 1e-9).floor() as u64;
             ctx.pipe_edges.push(index);
             ctx.pipes.push(json!({
                 "tank": tank.map(|t| t.0), "source": source, "dest": dest, "turbine": turbine,
+                "reservoir":reservoir.map(|(i,_)|i),
                 "fluid": fluid, "rate": spec, "capacity": capacity, "credit": credit
             }));
         }
@@ -153,6 +171,16 @@ pub(super) fn export(c: &Context, s: &mut V, x: &V) -> Result<(), String> {
                 return Err(INVALID.into());
             }
             edge[field] = (credit as f64 / 20.0).into();
+            if c.gtos {
+                let moved = route["moved"].as_u64().ok_or(INVALID)?;
+                if moved > 0 {
+                    edge["nativeMoved"] = edge["nativeMoved"]
+                        .as_u64()
+                        .unwrap_or(0)
+                        .saturating_add(moved)
+                        .into();
+                }
+            }
         }
     }
     s["nativePipeTurn"] = x["turn"]

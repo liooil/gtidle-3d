@@ -15,6 +15,18 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
     ctx.stores.push(json!({"dim": null, "stacks": backpack}));
     let devices = s["devices"].as_array().ok_or("missing devices")?;
     let containers = s["containers"].as_array().ok_or("missing containers")?;
+    if ctx.gtos
+        && devices
+            .iter()
+            .any(|d| matches!(d["type"].as_str(), Some("lvMiner" | "mvMiner" | "hvMiner")))
+    {
+        let ores = db["ores"].as_array().ok_or(INVALID)?;
+        ctx.ids.reserve(ores.len());
+        ctx.names.reserve(ores.len());
+        for id in ores {
+            ctx.item(id.as_str().ok_or(INVALID)?)?;
+        }
+    }
     let occupied: HashSet<_> = devices
         .iter()
         .chain(containers)
@@ -41,7 +53,7 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
                 store["forms"] = json!(forms);
             }
             // Occupied and manually split chests contribute stock but cannot accept deposits.
-            if kind == "chest" && !occupied.contains(id) {
+            if (kind == "chest" || ctx.gtos && kind == "largeChest") && !occupied.contains(id) {
                 let used = c["slotLayout"]
                     .as_array()
                     .into_iter()
@@ -50,13 +62,44 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
                     .count();
                 let needed: u64 = stacks.iter().map(|(_, q)| q.div_ceil(64)).sum();
                 if used as u64 <= needed {
-                    store["slots"] = db["chestSlots"].clone();
+                    store["slots"] = db[if kind == "largeChest" {
+                        "largeChestSlots"
+                    } else {
+                        "chestSlots"
+                    }]
+                    .clone();
                 }
             }
             ctx.stores_by_id.insert(id.to_owned(), ctx.stores.len());
             ctx.stores.push(store);
         }
-        if kind == "tank" && c["config"]["tankOutput"] != false {
+        if ctx.gtos && db["tanks"][kind].is_u64() {
+            let limit = db["tanks"][kind].as_u64().ok_or(INVALID)?;
+            let mut liquids = positive(&c["fluids"]);
+            let content = liquids.next();
+            if liquids.next().is_some() {
+                continue;
+            }
+            // A vacant tank can accept one medium. Never reinterpret residue
+            // as a different fluid when a line changes.
+            let incoming = s["edges"]
+                .as_array()
+                .ok_or(INVALID)?
+                .iter()
+                .find(|e| e["kind"] == "pipe" && e["to"] == id && e["reverse"] != true)
+                .and_then(|e| e["fluid"].as_str());
+            if let Some(fluid) = content.map(|(k, _)| k.as_str()).or(incoming) {
+                let n = content.and_then(|(_, n)| n.as_f64()).unwrap_or(0.);
+                if n.fract() != 0. || n > limit as f64 {
+                    continue;
+                }
+                let index = ctx.tanks.len();
+                ctx.tank_limits.insert(index, limit);
+                ctx.tanks_by_id
+                    .insert(id.to_owned(), (index, fluid.to_owned()));
+                ctx.tanks.push(json!(n as u64));
+            }
+        } else if kind == "tank" && c["config"]["tankOutput"] != false {
             let mut liquids = positive(&c["fluids"]);
             if let (Some((fluid, n)), None) = (liquids.next(), liquids.next()) {
                 ctx.tanks_by_id
@@ -98,7 +141,12 @@ pub(super) fn export(c: &Context, s: &mut V, x: &V) -> Result<(), String> {
                 .and_then(V::as_u64)
                 .filter(|&n| n < 1 << 53)
                 .ok_or(INVALID)?;
-            *container["fluids"].get_mut(fluid.as_str()).ok_or(INVALID)? = amount.into();
+            if !container["fluids"].is_object() {
+                return Err(INVALID.into());
+            }
+            if amount > 0 || container["fluids"].get(fluid).is_some() {
+                container["fluids"][fluid.as_str()] = amount.into();
+            }
             found += 1;
         }
     }

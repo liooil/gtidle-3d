@@ -410,7 +410,7 @@ impl Grid {
         c.energy -= drawn;
         drawn
     }
-    pub fn feed_steam(&mut self, device: usize, n: u64, capacity: u64) -> u64 {
+    pub fn feed_generator(&mut self, device: usize, n: u64, capacity: u64) -> u64 {
         let cell = &mut self.spec.cells[device];
         let accepted = n.min(capacity.saturating_sub(cell.fuel as u64));
         cell.fuel += accepted as f64;
@@ -424,6 +424,33 @@ impl Grid {
     }
     pub fn spec(&self) -> &PowerSpec {
         &self.spec
+    }
+
+    #[cfg(feature = "player")]
+    #[allow(dead_code)] // Used by the save importer only.
+    pub(crate) fn export_view(&self, original: &[serde_json::Value]) -> serde_json::Value {
+        use serde_json::{json, Value};
+        let mut view = json!({"turn":self.spec.turn,"wires":self.spec.wires});
+        view["cells"] = Value::Array(
+            self.spec
+                .cells
+                .iter()
+                .enumerate()
+                .map(|(i, c)| {
+                    if original
+                        .get(i)
+                        .and_then(Value::as_object)
+                        .is_some_and(|x| x.is_empty())
+                    {
+                        Value::Null
+                    } else {
+                        json!({"tripped":c.tripped,"fuseHeat":c.fuse_heat,"energy":c.energy,
+                    "fuel":c.fuel,"carry":c.carry})
+                    }
+                })
+                .collect(),
+        );
+        view
     }
 
     pub fn snapshot(&self) -> serde_json::Value {
