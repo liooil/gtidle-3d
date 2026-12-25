@@ -1,6 +1,6 @@
 import { allowance, seconds } from './balance';
 import { execute, parseCommand } from './commands';
-import { createSpeed, type SpeedHooks } from './speed';
+import { speed } from './speed';
 import type { CommandApi, CommandGame, CommandState, GtosHost, Result } from './types';
 
 // Game.importSave writes backups, settles offline time and resets the active
@@ -15,7 +15,7 @@ function restore(state: CommandState, snapshot: string) {
   }
 }
 
-export function createCommandRunner(bridge: GtosHost, hooks?: SpeedHooks) {
+export function createCommandRunner(bridge: GtosHost) {
   const native = bridge.runGTOS;
   if (!native) throw Error('当前页面没有原版 GTOS');
   const game = bridge.Game as unknown as CommandGame;
@@ -67,13 +67,9 @@ export function createCommandRunner(bridge: GtosHost, hooks?: SpeedHooks) {
     }
     return result;
   }
-  const speed = createSpeed(game, transaction, hooks);
-  function run(line: string): Result {
+  return function run(line: string): Result {
     const parsed = parseCommand(line);
-    if (parsed.cmd === 'speed') return speed.command(parsed.args);
-    const result = transaction(() => execute(api, line, parsed));
-    if (result.changed || result.close || result.open) speed.stop();
-    return result;
-  }
-  return Object.assign(run, { stopSpeed: speed.stop });
+    if (parsed.cmd === 'speed') return speed(game, parsed.args, transaction);
+    return transaction(() => execute(api, line, parsed));
+  };
 }

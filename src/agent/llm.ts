@@ -1,4 +1,5 @@
-import { compactHistory, remainingHistoryBudget } from './context';
+import { projectHistory } from './context';
+import { estimateText, PRESSURE_LIMIT, type Envelope } from './context-meter';
 import { factoryPatternContext } from './factory-patterns';
 import { DEEPSEEK_API_BASE, DEEPSEEK_DEFAULT_MODEL } from './config';
 import type { StoredMessage, ThinkingMode, TokenUsage, ToolCallItem } from './types';
@@ -74,15 +75,26 @@ export async function buildDeepSeekMessages(
   resolveAttachmentDataUrl: (id: string) => Promise<string | null>,
   thinkingEnabled: boolean,
 ): Promise<DeepSeekWireMessage[]> {
+  const envelope = { systemPrompt, tools: [], thinkingMode: thinkingEnabled ? 'high' : 'off' } as const;
+  return wireMessages(projectHistory(history, envelope), envelope, resolveAttachmentDataUrl);
+}
+
+async function wireMessages(
+  projection: ReturnType<typeof projectHistory>,
+  { systemPrompt, thinkingMode }: Envelope,
+  resolveAttachmentDataUrl: (id: string) => Promise<string | null>,
+): Promise<DeepSeekWireMessage[]> {
+  const { messages: projected, pressure } = projection;
   const out: DeepSeekWireMessage[] = [{ role: 'system', content: systemPrompt }];
 
   // Select from raw player text only. Add whole cards to the wire copy after
   // compaction, so neither storage nor overflow recovery can carry them forward.
-  const latest = history.filter(m => m.role === 'user').at(-1);
+  const latest = projected.filter(m => m.role === 'user').at(-1);
   const cards = latest ? factoryPatternContext(latest.content) : '';
-  const projected = compactHistory(history);
-  const target = cards && cards.length + 2 <= remainingHistoryBudget(projected)
-    ? projected.filter(m => m.role === 'user').at(-1) : undefined;
+  // An anchor may already include prior cards. Reserving their small cost
+  // again is conservative and keeps these optional hints out of stored history.
+  const target = cards && pressure + estimateText(JSON.stringify(cards)) + 4 < PRESSURE_LIMIT
+    ? latest : undefined;
 
   for (const m of projected) {
     if (m.role === 'user') {
@@ -108,7 +120,7 @@ export async function buildDeepSeekMessages(
         role: 'assistant',
         content: m.content ?? '',
       };
-      if (thinkingEnabled) {
+      if (thinkingMode !== 'off') {
         wire.reasoning_content = m.reasoning_content ?? '';
       }
       if (m.tool_calls && m.tool_calls.length > 0) {
@@ -298,23 +310,24 @@ export async function requestDeepSeekStep(params: Omit<ChatParams, 'messages'> &
   history: StoredMessage[];
   systemPrompt: string;
   resolveAttachmentDataUrl: (id: string) => Promise<string | null>;
-}): Promise<DeepSeekTurnResult & { recoveredHistory?: StoredMessage[] }> {
+}): Promise<DeepSeekTurnResult & { recoveredHistory?: StoredMessage[]; promptKey: number }> {
   const { history, systemPrompt, resolveAttachmentDataUrl, ...chat } = params;
-  const project = (input: StoredMessage[]) =>
-    buildDeepSeekMessages(systemPrompt, input, resolveAttachmentDataUrl, chat.thinkingMode !== 'off');
+  const envelope = { systemPrompt, tools: chat.tools, thinkingMode: chat.thinkingMode };
   chat.signal?.throwIfAborted();
-  const messages = await project(history);
+  const first = projectHistory(history, envelope);
+  const messages = await wireMessages(first, envelope, resolveAttachmentDataUrl);
   chat.signal?.throwIfAborted();
   try {
-    return await streamDeepSeekChat({ ...chat, messages });
+    const result = await streamDeepSeekChat({ ...chat, messages });
+    return { ...result, promptKey: first.promptKey, recoveredHistory: first.messages };
   } catch (err) {
     if (!(err instanceof ContextOverflowError) || chat.signal?.aborted) throw err;
-    const recoveredHistory = compactHistory(history, true);
-    const smaller = await project(recoveredHistory);
+    const retry = projectHistory(history, envelope, true);
+    const smaller = await wireMessages(retry, envelope, resolveAttachmentDataUrl);
     chat.signal?.throwIfAborted();
     if (JSON.stringify(smaller).length >= JSON.stringify(messages).length) throw err;
     const result = await streamDeepSeekChat({ ...chat, messages: smaller });
-    return { ...result, recoveredHistory };
+    return { ...result, promptKey: retry.promptKey, recoveredHistory: retry.messages };
   }
 }
 

@@ -1,4 +1,4 @@
-import type { GtIdleLiveBridge, GtIdleRecipe } from './bridge';
+import type { GtIdleLiveBridge, GtIdleRecipe } from '../gtidle/bridge';
 
 export interface PlanTarget {
   itemId: string;
@@ -42,7 +42,7 @@ export interface MaterialSummaryRow {
   recipeCount: number;
   /** 是否被玩家显式标记为“视为底层原料” */
   stopped: boolean;
-  /** 存放该物品/流体的本维度建筑 ID 列表（用于高亮 3D 箱子/储罐） */
+  /** 存放该物品/流体的本维度建筑 ID 列表（用于查找库存） */
   stockNodeIds: string[];
 }
 
@@ -119,7 +119,7 @@ export function recipeToolsMap(r: GtIdleRecipe): Record<string, number> {
   return out;
 }
 
-/** 获取某物品的所有合法产出配方（已按原版书签置顶 + 科技等级排序） */
+/** 获取合法产出配方，保留原版 Catalog 或后备配方表的候选顺序。 */
 export function getCandidateRecipes(
   bridge: Pick<GtIdleLiveBridge, 'Game' | 'ITEMS' | 'RECIPE_BY_ID' | 'RECIPES' | 'Catalog'>,
   itemId: string,

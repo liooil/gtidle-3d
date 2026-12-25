@@ -1,6 +1,7 @@
 import { installGtos } from './console';
 import { CHANGELOG, VERSION } from './changelog';
 import type { GtosHost } from './types';
+import { classifyGtosCommand, COMMAND_POLICY_VERSION, type GtosCommandPolicy } from './policy';
 
 // @grant none, @sandbox raw. These are lexical bindings in the game's classic
 // script, so read them directly in the page realm, not as window.Game etc.
@@ -14,6 +15,10 @@ declare global {
     __GTIDLE_GTOS_PLUS__?: {
       version: string; changelog: string[]; Game: GtosHost['Game'];
       runGTOS: ReturnType<typeof installGtos>;
+      commandPolicy: {
+        version: number;
+        classify(line: string): GtosCommandPolicy | null;
+      };
     };
   }
 }
@@ -30,7 +35,10 @@ function mount() {
     EDITION: typeof EDITION === 'undefined' ? undefined : EDITION,
     notify: typeof notify === 'function' ? notify : undefined,
   };
-  window.__GTIDLE_GTOS_PLUS__ = { version: VERSION, changelog: CHANGELOG, Game, runGTOS: installGtos(host, dialog) };
+  window.__GTIDLE_GTOS_PLUS__ = {
+    version: VERSION, changelog: CHANGELOG, Game, runGTOS: installGtos(host, dialog),
+    commandPolicy: { version: COMMAND_POLICY_VERSION, classify: classifyGtosCommand },
+  };
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount, { once: true });
 else mount();

@@ -1,0 +1,2863 @@
+// ==UserScript==
+// @name         放置格雷 GTIdle 合成中心
+// @namespace    https://github.com/liooil/gtidle-3d/gtidle-craft
+// @version      1.0.7
+// @description  独立配方图鉴与合成清单，支持原版物品和配方收藏、同步搜索、批量合成与机器下单（Shift+C）。
+// @author       liooil
+// @license      MIT
+// @homepageURL  https://github.com/liooil/gtidle-3d
+// @supportURL   https://github.com/liooil/gtidle-3d/issues
+// @match        https://www.bilibili.com/toy/GTIdle/*
+// @match        https://*.bilibilitoy.com/toy/GTIdle/*
+// @grant        unsafeWindow
+// @run-at       document-idle
+// ==/UserScript==
+
+(function() {
+  "use strict";
+  function getPageWindow() {
+    return typeof unsafeWindow !== "undefined" && unsafeWindow ? unsafeWindow : window;
+  }
+  function probeGtIdleBridge() {
+    const pw = getPageWindow();
+    if (pw.__GTIDLE_3D_BRIDGE__?.Game?.state && pw.__GTIDLE_3D_BRIDGE__.craftView && pw.__GTIDLE_3D_BRIDGE__.__agentPatched) {
+      return pw.__GTIDLE_3D_BRIDGE__;
+    }
+    try {
+      const s = document.createElement("script");
+      s.textContent = `(function(){
+      try {
+        var prev = window.__GTIDLE_3D_BRIDGE__ || {};
+        var view = typeof craftView !== 'undefined' ? craftView : undefined;
+        if (prev.Game?.state && prev.__agentPatched) {
+          if (view) prev.craftView = view;
+          return;
+        }
+        if (typeof Game !== 'undefined' && Game && Game.state && typeof ITEMS !== 'undefined') {
+          window.__GTIDLE_3D_BRIDGE__ = Object.assign(prev, {
+            Game: Game,
+            craftView: view ?? prev.craftView,
+            ui: typeof ui !== 'undefined' ? ui : { dim: 'overworld' },
+            ITEMS: ITEMS,
+            RECIPE_BY_ID: typeof RECIPE_BY_ID !== 'undefined' ? RECIPE_BY_ID : undefined,
+            RECIPES: typeof RECIPES !== 'undefined' ? RECIPES : undefined,
+            STRUCTURES: typeof STRUCTURES !== 'undefined' ? STRUCTURES : undefined,
+            EDITION: typeof EDITION !== 'undefined' ? EDITION : undefined,
+            GAME_CHANGELOG: typeof GAME_CHANGELOG !== 'undefined' ? GAME_CHANGELOG : undefined,
+            runGTOS: typeof runGTOS === 'function' ? runGTOS : undefined,
+            GTOS_GUIDE: typeof GTOS_GUIDE !== 'undefined' ? GTOS_GUIDE : undefined,
+            FLUID_TEXTURES: typeof FLUID_TEXTURES !== 'undefined' ? FLUID_TEXTURES : undefined,
+            BUCKET_FLUID_COLORS: typeof BUCKET_FLUID_COLORS !== 'undefined' ? BUCKET_FLUID_COLORS : undefined,
+            selectCatalogItem: typeof selectCatalogItem === 'function' ? selectCatalogItem : undefined,
+            render: typeof render === 'function' ? render : function(){},
+            attempt: typeof attempt === 'function' ? attempt : function(fn){ var r = fn(); if (Game.save) Game.save(); if (typeof render === 'function') render(); return r; },
+            notify: typeof notify === 'function' ? notify : undefined,
+            configDialog: typeof configDialog === 'function' ? configDialog : undefined,
+            focusEntity: typeof focusEntity === 'function' ? focusEntity : undefined,
+            camera: typeof camera === 'function' ? camera : undefined,
+            applyCamera: typeof applyCamera === 'function' ? applyCamera : undefined,
+            BoardTools: typeof BoardTools !== 'undefined' ? BoardTools : undefined,
+            recipeDialog: typeof recipeDialog === 'function' ? recipeDialog : undefined,
+            factoryRecipePicker: typeof factoryRecipePicker === 'function' ? factoryRecipePicker : undefined,
+            machineInputDialog: typeof machineInputDialog === 'function' ? machineInputDialog : undefined,
+            filterDialog: typeof filterDialog === 'function' ? filterDialog : undefined,
+            drawerUpgradeDialog: typeof drawerUpgradeDialog === 'function' ? drawerUpgradeDialog : undefined,
+            fluidDiscardDialog: typeof fluidDiscardDialog === 'function' ? fluidDiscardDialog : undefined,
+            discardDialog: typeof discardDialog === 'function' ? discardDialog : undefined,
+            itemImage: typeof itemImage === 'function' ? itemImage : undefined,
+            tabItemIcon: typeof tabItemIcon === 'function' ? tabItemIcon : undefined,
+            dimensionBlockIcon: typeof dimensionBlockIcon === 'function' ? dimensionBlockIcon : undefined,
+            assetURL: typeof assetURL === 'function' ? assetURL : (typeof nativeAssetURL === 'function' ? nativeAssetURL : undefined),
+            storageDisplayCells: typeof storageDisplayCells === 'function' ? storageDisplayCells : undefined,
+            storageItemName: typeof storageItemName === 'function' ? storageItemName : undefined,
+            bucketImage: typeof bucketImage === 'function' ? bucketImage : undefined,
+            bucketContentLabel: typeof bucketContentLabel === 'function' ? bucketContentLabel : undefined,
+            fluidSurfaceTexture: typeof fluidSurfaceTexture === 'function' ? fluidSurfaceTexture : undefined,
+            Search: typeof Search !== 'undefined' ? Search : undefined,
+            Catalog: typeof Catalog !== 'undefined' ? Catalog : undefined,
+            openCatalogOrder: typeof openCatalogOrder === 'function' ? openCatalogOrder : undefined,
+            __agentPatched: true,
+          });
+        }
+      } catch (e) {}
+    })();`;
+      (document.head || document.documentElement).appendChild(s);
+      s.remove();
+    } catch {
+    }
+    return pw.__GTIDLE_3D_BRIDGE__?.Game?.state ? pw.__GTIDLE_3D_BRIDGE__ : null;
+  }
+  function waitForGtIdleBridge(timeoutMs = 2e4) {
+    return new Promise((resolve) => {
+      const hit = probeGtIdleBridge();
+      if (hit) {
+        resolve(hit);
+        return;
+      }
+      const start = Date.now();
+      const timer = window.setInterval(() => {
+        const b = probeGtIdleBridge();
+        if (b) {
+          clearInterval(timer);
+          resolve(b);
+        } else if (Date.now() - start > timeoutMs) {
+          clearInterval(timer);
+          resolve(null);
+        }
+      }, 300);
+    });
+  }
+  function focusBoard2D(bridge, nodeId) {
+    const node = bridge.Game.node(nodeId);
+    if (!node) return false;
+    bridge.ui.dim = node.dim;
+    bridge.ui.tab = "factory";
+    bridge.ui.factorySub = "连接";
+    bridge.ui.boardExpanded = true;
+    bridge.ui.selectedPort = null;
+    bridge.Game.setDimension?.(node.dim);
+    bridge.render();
+    const p = bridge.Game.state.positions?.[`connection:${node.dim}:${node.id}`];
+    const frame = document.querySelector(".board-scroll");
+    if (p && frame && bridge.camera && bridge.applyCamera) {
+      const cam = bridge.camera();
+      const z = Math.max(0.55, Math.min(1, (frame.clientWidth - 40) / (p.w || 300)));
+      cam.z = z;
+      cam.x = (frame.clientWidth - (p.w || 300) * z) / 2 - p.x * z;
+      cam.y = Math.max(80, (frame.clientHeight - (p.h || 480) * z) / 2) - p.y * z;
+      bridge.applyCamera();
+    }
+    bridge.BoardTools?.select?.([node.id]);
+    return true;
+  }
+  function runAction(bridge, dim, action, preview = false) {
+    try {
+      bridge.Game.setDimension?.(dim);
+      bridge.ui.dim = dim;
+      if (preview) return { ok: true, value: action() };
+      let result = { ok: false, msg: "操作未执行" };
+      const status = bridge.attempt(() => {
+        try {
+          result = { ok: true, value: action() };
+        } catch (e) {
+          result = { ok: false, msg: e instanceof Error ? e.message : String(e) };
+          throw e;
+        }
+      });
+      if (status === false && result.ok) return { ok: false, msg: "操作失败，请检查存档状态" };
+      return result;
+    } catch (e) {
+      return { ok: false, msg: e instanceof Error ? e.message : String(e) };
+    }
+  }
+  function liveCraftRecipe(bridge, dim, id, batches2) {
+    return runAction(bridge, dim, () => {
+      if (!bridge.Game.craft) throw Error("当前版本不支持手动合成");
+      bridge.Game.craft(id, batches2, dim);
+    });
+  }
+  function isManualCraftRecipe(bridge, r) {
+    if (!r) return false;
+    if (typeof bridge.Game.isAutoCraftRecipe === "function") {
+      return !!bridge.Game.isAutoCraftRecipe(r);
+    }
+    return !r.buildingOnly && !r.machine && !r.eu && !r.steam && !r.fuelTicks && !r.cauldronCraft && !r.structure && !["rocket", "launchPad"].includes(r.out);
+  }
+  function recipeOutputsMap(r) {
+    if (r.outputs && Object.keys(r.outputs).length > 0) return r.outputs;
+    return r.out ? { [r.out]: r.n || 1 } : {};
+  }
+  function recipeInputsMap(r, manual) {
+    return (manual ? r.input : r.catalogInput || r.input) ?? {};
+  }
+  function recipeToolsMap(r) {
+    const out = {};
+    if (r.tool) out[r.tool] = (out[r.tool] ?? 0) + (r.wear || 1);
+    for (const [k, v] of Object.entries(r.tools ?? {})) {
+      if (v > 0) out[k] = (out[k] ?? 0) + v;
+    }
+    return out;
+  }
+  function getCandidateRecipes(bridge, itemId) {
+    const normId = bridge.Catalog?.itemId ? bridge.Catalog.itemId(itemId) : itemId;
+    let rows = [];
+    if (bridge.Catalog?.recipes) {
+      rows = [...bridge.Catalog.recipes(normId, "makes")];
+    } else {
+      const all = bridge.RECIPES ?? Object.values(bridge.RECIPE_BY_ID ?? {});
+      rows = all.filter((r) => {
+        const outs = recipeOutputsMap(r);
+        return (outs[normId] ?? 0) > 0;
+      });
+    }
+    const strict = !!bridge.Game.state.settings?.strict;
+    return rows.filter((r) => {
+      if (!r || r.blocked || r.buildingOnly) return false;
+      if (strict && r.audited === false) return false;
+      const outs = recipeOutputsMap(r);
+      return (outs[normId] ?? 0) > 0;
+    });
+  }
+  function getBookmarkedRecipeIds(bridge) {
+    const bm = bridge.Game.state.bookmarks?.recipes ?? [];
+    return bm.map((id) => bridge.Catalog?.recipeId ? bridge.Catalog.recipeId(id) : id);
+  }
+  function readMachineBufferStock(bridge, dim, itemId) {
+    const def = bridge.ITEMS[itemId];
+    if (!def || def.tool) return 0;
+    let total = 0;
+    for (const d of bridge.Game.state.devices) {
+      if (!d.deployed || d.dim !== dim) continue;
+      if (def.fluid) {
+        total += (d.buffer?.[itemId] ?? 0) + (d.fluids?.[itemId] ?? 0);
+      } else {
+        total += d.itemBuffer?.out?.[itemId] ?? 0;
+      }
+    }
+    return Math.max(0, total);
+  }
+  function readLiveStock(bridge, dim, itemId, qtyReader) {
+    const def = bridge.ITEMS[itemId];
+    if (!def) return 0;
+    if (def.tool) {
+      if (qtyReader) return Math.max(0, qtyReader.wear(itemId) || 0);
+      const tools = bridge.Game.state.tools;
+      return Math.max(0, tools?.[itemId] ?? 0);
+    }
+    let base = 0;
+    if (qtyReader) {
+      base = Math.max(0, qtyReader.owned(itemId) || 0);
+    } else if (typeof bridge.Game.count === "function") {
+      try {
+        base = Math.max(0, bridge.Game.count(itemId, dim) || 0);
+      } catch {
+      }
+    } else {
+      const st = bridge.Game.state;
+      base = def.fluid ? st.fluids?.[itemId] ?? 0 : st.inventory?.[itemId] ?? 0;
+      for (const c of bridge.Game.state.containers) {
+        if (!c.deployed || c.dim !== dim) continue;
+        if (def.fluid) base += c.fluids?.[itemId] ?? 0;
+        else base += c.inventory?.[itemId] ?? 0;
+      }
+    }
+    return Math.max(0, base + readMachineBufferStock(bridge, dim, itemId));
+  }
+  function findStockNodeIds(bridge, dim, itemId) {
+    const isFluid = !!bridge.ITEMS[itemId]?.fluid;
+    const hits = [];
+    for (const c of bridge.Game.state.containers) {
+      if (!c.deployed || c.dim !== dim) continue;
+      const n = isFluid ? c.fluids?.[itemId] ?? 0 : c.inventory?.[itemId] ?? 0;
+      if (n > 0) hits.push({ id: c.id, n });
+    }
+    for (const d of bridge.Game.state.devices) {
+      if (!d.deployed || d.dim !== dim) continue;
+      const n = isFluid ? (d.buffer?.[itemId] ?? 0) + (d.fluids?.[itemId] ?? 0) : (d.itemBuffer?.out?.[itemId] ?? 0) + (d.itemBuffer?.in?.[itemId] ?? 0);
+      if (n > 0) hits.push({ id: d.id, n });
+    }
+    hits.sort((a, b) => b.n - a.n);
+    return hits.map((x) => x.id);
+  }
+  function readDeviceFluids(bridge, dev) {
+    const map = /* @__PURE__ */ new Map();
+    for (const [k, v] of Object.entries(dev.buffer ?? {})) {
+      if (v > 0.5 && bridge.ITEMS[k]?.fluid) map.set(k, (map.get(k) ?? 0) + v);
+    }
+    for (const [k, v] of Object.entries(dev.fluids ?? {})) {
+      if (v > 0.5 && bridge.ITEMS[k]?.fluid) map.set(k, (map.get(k) ?? 0) + v);
+    }
+    return [...map.entries()].map(([fluidId, n]) => ({ fluidId, n })).sort((a, b) => b.n - a.n);
+  }
+  function findDeployedMachinesForRecipe(bridge, dim, r) {
+    if (!r.machine || r.structure) return [];
+    let types;
+    if (typeof bridge.Game.recipeMachineTypes === "function") {
+      types = new Set(bridge.Game.recipeMachineTypes(r));
+    } else {
+      types = /* @__PURE__ */ new Set([r.machine]);
+    }
+    const reqFluids = Object.entries(recipeInputsMap(r, false)).filter(([k, v]) => v > 0 && bridge.ITEMS[k]?.fluid).map(([k]) => k);
+    const scored = [];
+    for (const d of bridge.Game.state.devices) {
+      if (!d.deployed || d.dim !== dim || !types.has(d.type)) continue;
+      const devExt = d;
+      const curRec = d.active?.recipe ?? d.lastRecipe;
+      let score = 0;
+      if (reqFluids.length > 0) {
+        const matched = reqFluids.filter((f) => (d.buffer?.[f] ?? 0) + (d.fluids?.[f] ?? 0) > 0.5).length;
+        score += matched * 100;
+      }
+      if (r.circuit !== void 0 && devExt.config?.circuit === r.circuit) score += 20;
+      if (curRec === r.id) score += 10;
+      if (!d.active && !d.paused) score += 4;
+      else if (!d.paused) score += 2;
+      scored.push({ id: d.id, score });
+    }
+    scored.sort((a, b) => b.score - a.score);
+    return scored.map((x) => x.id);
+  }
+  function pickRecipeForItem(bridge, itemId, plan, bookmarkIds, explicitRecipeId) {
+    const candidates = getCandidateRecipes(bridge, itemId);
+    if (!candidates.length) return { recipe: null, candidates };
+    const byId = new Map(candidates.map((r) => [r.id, r]));
+    const normRid = (id) => id && bridge.Catalog?.recipeId ? bridge.Catalog.recipeId(id) : id;
+    const forcedId = normRid(explicitRecipeId || plan.recipeOverrides[itemId]);
+    if (forcedId && byId.has(forcedId)) {
+      return { recipe: byId.get(forcedId), candidates };
+    }
+    if (!explicitRecipeId && plan.stopItems.includes(itemId)) {
+      return { recipe: null, candidates };
+    }
+    for (const bmId of bookmarkIds) {
+      const hit = byId.get(bmId);
+      if (hit) return { recipe: hit, candidates };
+    }
+    if (explicitRecipeId === "") {
+      return { recipe: candidates[0], candidates };
+    }
+    if (candidates.length === 1 && isManualCraftRecipe(bridge, candidates[0])) {
+      return { recipe: candidates[0], candidates };
+    }
+    return { recipe: null, candidates };
+  }
+  function solveCraftingChecklist(bridge, plan, dim) {
+    const qtyReader = typeof bridge.Game.craftQuantityReader === "function" ? bridge.Game.craftQuantityReader(dim) : null;
+    const bookmarkIds = getBookmarkedRecipeIds(bridge);
+    const stopSet = new Set(plan.stopItems);
+    const checkedSet = new Set(plan.checkedSteps);
+    const realStockCache = /* @__PURE__ */ new Map();
+    const realStockOf = (id) => {
+      let v = realStockCache.get(id);
+      if (v === void 0) {
+        v = readLiveStock(bridge, dim, id, qtyReader);
+        realStockCache.set(id, v);
+      }
+      return v;
+    };
+    const virtualStock = /* @__PURE__ */ new Map();
+    const getVirtual = (id) => {
+      let v = virtualStock.get(id);
+      if (v === void 0) {
+        v = plan.deductStock ? realStockOf(id) : 0;
+        virtualStock.set(id, v);
+      }
+      return v;
+    };
+    const addVirtual = (id, delta) => {
+      virtualStock.set(id, getVirtual(id) + delta);
+    };
+    const rawNeeded = /* @__PURE__ */ new Map();
+    const stepAcc = /* @__PURE__ */ new Map();
+    const stepOrder = [];
+    const byproductsMap = /* @__PURE__ */ new Map();
+    let ops = 0;
+    const MAX_OPS = 600;
+    const recordRaw = (id, amount, opts) => {
+      const prev = rawNeeded.get(id);
+      if (prev) {
+        prev.needed += amount;
+      } else {
+        rawNeeded.set(id, {
+          needed: amount,
+          isTool: !!opts?.isTool,
+          toolKind: opts?.toolKind,
+          candidates: opts?.candidates ?? getCandidateRecipes(bridge, id).length
+        });
+      }
+    };
+    const ensureTool = (kind, wear) => {
+      const choices = bridge.Catalog?.toolChoices ? bridge.Catalog.toolChoices(kind) : [kind];
+      const avail = choices.reduce((s, id) => s + realStockOf(id), 0);
+      const repId = choices[0] || kind;
+      const prev = rawNeeded.get(`tool:${kind}`);
+      if (prev) {
+        prev.needed += wear;
+      } else {
+        rawNeeded.set(`tool:${kind}`, {
+          needed: wear,
+          isTool: true,
+          toolKind: kind,
+          candidates: getCandidateRecipes(bridge, repId).length
+        });
+        realStockCache.set(`tool:${kind}`, avail);
+      }
+    };
+    const ensureItem = (itemId, amount, stack, explicitRecipeId) => {
+      if (amount <= 0 || ++ops > MAX_OPS) return 0;
+      const avail = getVirtual(itemId);
+      const take = Math.min(avail, amount);
+      if (take > 0) addVirtual(itemId, -take);
+      const shortage = amount - take;
+      if (shortage <= 1e-9) return 0;
+      const { recipe, candidates } = pickRecipeForItem(bridge, itemId, plan, bookmarkIds, explicitRecipeId);
+      if (!recipe || stack.includes(recipe.id)) {
+        recordRaw(itemId, shortage, { candidates: candidates.length });
+        return 0;
+      }
+      const manual = isManualCraftRecipe(bridge, recipe);
+      const outs = recipeOutputsMap(recipe);
+      const perBatch = outs[itemId] || recipe.n || 1;
+      const batches2 = Math.ceil(shortage / perBatch);
+      const nextStack = [...stack, recipe.id];
+      let maxChildDepth = -1;
+      const inputs = recipeInputsMap(recipe, manual);
+      for (const [inId, inAmt] of Object.entries(inputs)) {
+        if (!(inAmt > 0) || bridge.ITEMS[inId]?.tool) continue;
+        const d = ensureItem(inId, inAmt * batches2, nextStack);
+        if (d > maxChildDepth) maxChildDepth = d;
+      }
+      for (const [tk, wear] of Object.entries(recipeToolsMap(recipe))) {
+        if (wear > 0) ensureTool(tk, wear * batches2);
+      }
+      for (const [catId, catAmt] of Object.entries(recipe.catalysts ?? {})) {
+        if (!(catAmt > 0)) continue;
+        const cDef = bridge.ITEMS[catId];
+        if (cDef?.device || cDef?.container) continue;
+        if (realStockOf(catId) < catAmt) {
+          recordRaw(catId, catAmt - realStockOf(catId));
+        }
+      }
+      const myDepth = maxChildDepth + 1;
+      const existing = stepAcc.get(recipe.id);
+      if (existing) {
+        existing.batches += batches2;
+        if (myDepth > existing.depth) existing.depth = myDepth;
+      } else {
+        stepAcc.set(recipe.id, { recipe, itemId, batches: batches2, depth: myDepth, altCount: candidates.length });
+        stepOrder.push(recipe.id);
+      }
+      for (const [outId, outAmt] of Object.entries(outs)) {
+        const produced = outAmt * batches2;
+        if (outId === itemId) {
+          const surplus = produced - shortage;
+          if (surplus > 1e-9) addVirtual(outId, surplus);
+        } else {
+          addVirtual(outId, produced);
+          byproductsMap.set(outId, (byproductsMap.get(outId) ?? 0) + produced);
+        }
+      }
+      return myDepth;
+    };
+    const targetRows = [];
+    for (const t of plan.targets) {
+      if (!t.itemId || !(t.qty > 0)) continue;
+      const owned = realStockOf(t.itemId);
+      const beforeVirtual = getVirtual(t.itemId);
+      const remaining = plan.deductStock ? Math.max(0, t.qty - beforeVirtual) : t.qty;
+      const chosen = pickRecipeForItem(bridge, t.itemId, plan, bookmarkIds, t.recipeId ?? "");
+      targetRows.push({
+        itemId: t.itemId,
+        targetQty: t.qty,
+        owned,
+        remaining,
+        done: owned >= t.qty,
+        recipeId: chosen.recipe?.id
+      });
+      ensureItem(t.itemId, t.qty, [], t.recipeId ?? "");
+    }
+    const materials = [];
+    for (const [key, info] of rawNeeded.entries()) {
+      if (info.isTool && info.toolKind) {
+        const choices = bridge.Catalog?.toolChoices ? bridge.Catalog.toolChoices(info.toolKind) : [info.toolKind];
+        const repId = choices[0] || info.toolKind;
+        const owned = realStockCache.get(key) ?? 0;
+        const missing = Math.max(0, info.needed - owned);
+        materials.push({
+          itemId: repId,
+          isFluid: false,
+          isTool: true,
+          toolKind: info.toolKind,
+          needed: info.needed,
+          owned,
+          machineOwned: 0,
+          missing,
+          expandable: info.candidates > 0,
+          recipeCount: info.candidates,
+          stopped: false,
+          stockNodeIds: []
+        });
+      } else {
+        const def = bridge.ITEMS[key];
+        const owned = realStockOf(key);
+        const machineOwned = Math.floor(readMachineBufferStock(bridge, dim, key));
+        const consumedFromStock = plan.deductStock ? Math.max(0, owned - getVirtual(key)) : 0;
+        const totalNeeded = plan.deductStock ? info.needed + consumedFromStock : info.needed;
+        const missing = plan.deductStock ? info.needed : Math.max(0, info.needed - owned);
+        materials.push({
+          itemId: key,
+          isFluid: !!def?.fluid,
+          isTool: false,
+          needed: Math.ceil(totalNeeded),
+          owned: Math.floor(owned),
+          machineOwned,
+          missing: Math.ceil(missing),
+          expandable: info.candidates > 0,
+          recipeCount: info.candidates,
+          stopped: stopSet.has(key),
+          stockNodeIds: findStockNodeIds(bridge, dim, key)
+        });
+      }
+    }
+    const producedOrTarget = new Set([...stepAcc.values()].map((s) => s.itemId));
+    for (const t of plan.targets) producedOrTarget.add(t.itemId);
+    if (plan.deductStock) {
+      for (const [id, vLeft] of virtualStock.entries()) {
+        if (rawNeeded.has(id) || producedOrTarget.has(id)) continue;
+        const real = realStockOf(id);
+        const used = real - vLeft;
+        if (used <= 1e-6) continue;
+        const def = bridge.ITEMS[id];
+        const cands = getCandidateRecipes(bridge, id).length;
+        materials.push({
+          itemId: id,
+          isFluid: !!def?.fluid,
+          isTool: false,
+          needed: Math.ceil(used),
+          owned: Math.floor(real),
+          machineOwned: Math.floor(readMachineBufferStock(bridge, dim, id)),
+          missing: 0,
+          expandable: cands > 0,
+          recipeCount: cands,
+          stopped: stopSet.has(id),
+          stockNodeIds: findStockNodeIds(bridge, dim, id)
+        });
+      }
+    }
+    materials.sort((a, b) => {
+      if (a.missing > 0 !== b.missing > 0) return a.missing > 0 ? -1 : 1;
+      return b.missing - a.missing || b.needed - a.needed;
+    });
+    const producerOf = /* @__PURE__ */ new Map();
+    for (const [rid, entry] of stepAcc.entries()) {
+      for (const outId of Object.keys(recipeOutputsMap(entry.recipe))) {
+        if (!producerOf.has(outId)) producerOf.set(outId, rid);
+      }
+    }
+    const memoDepth = /* @__PURE__ */ new Map();
+    const visiting = /* @__PURE__ */ new Set();
+    const calcTopoDepth = (rid) => {
+      const cached = memoDepth.get(rid);
+      if (cached !== void 0) return cached;
+      if (visiting.has(rid)) return 0;
+      visiting.add(rid);
+      const entry = stepAcc.get(rid);
+      const manual = isManualCraftRecipe(bridge, entry.recipe);
+      let maxParent = -1;
+      for (const [inId, amt] of Object.entries(recipeInputsMap(entry.recipe, manual))) {
+        if (!(amt > 0)) continue;
+        const prod = producerOf.get(inId);
+        if (prod && prod !== rid) {
+          const d = calcTopoDepth(prod);
+          if (d > maxParent) maxParent = d;
+        }
+      }
+      visiting.delete(rid);
+      const res = maxParent + 1;
+      memoDepth.set(rid, res);
+      entry.depth = res;
+      return res;
+    };
+    for (const rid of stepOrder) calcTopoDepth(rid);
+    const orderedIds = [...stepOrder].sort((a, b) => stepAcc.get(a).depth - stepAcc.get(b).depth);
+    const steps = orderedIds.map((rid) => {
+      const entry = stepAcc.get(rid);
+      const r = entry.recipe;
+      const manual = isManualCraftRecipe(bridge, r);
+      const outs = recipeOutputsMap(r);
+      const outQty = (outs[entry.itemId] || r.n || 1) * entry.batches;
+      const ownedOut = realStockOf(entry.itemId);
+      const rawIns = recipeInputsMap(r, manual);
+      const inputs = Object.entries(rawIns).filter(([k, v]) => v > 0 && !bridge.ITEMS[k]?.tool).map(([k, v]) => ({
+        itemId: k,
+        needed: v * entry.batches,
+        owned: realStockOf(k),
+        isFluid: !!bridge.ITEMS[k]?.fluid
+      }));
+      const inputsAllMet = inputs.every((inp) => inp.owned >= inp.needed);
+      const craftMax = manual && typeof bridge.Game.craftMax === "function" ? Math.max(0, bridge.Game.craftMax(r.id, dim) || 0) : manual && inputsAllMet ? entry.batches : 0;
+      const canCraftNow = manual && craftMax >= 1;
+      const manualChecked = checkedSet.has(r.id);
+      const status = manualChecked ? "done" : canCraftNow ? "ready" : !manual ? "machine" : "blocked";
+      const machineLabel = manual ? "工作台 / 手工" : typeof bridge.Game.recipeMachineLabel === "function" ? bridge.Game.recipeMachineLabel(r) : r.machine ? bridge.ITEMS[r.machine]?.name || r.machine : "设备加工";
+      return {
+        recipeId: r.id,
+        recipe: r,
+        itemId: entry.itemId,
+        batches: entry.batches,
+        outputQty: outQty,
+        ownedOutput: ownedOut,
+        status,
+        isManual: manual,
+        canCraftNow,
+        craftableBatches: Math.min(entry.batches, craftMax),
+        inputs,
+        machineLabel,
+        deployedMachineIds: manual ? [] : findDeployedMachinesForRecipe(bridge, dim, r),
+        altRecipeCount: entry.altCount,
+        depth: entry.depth,
+        manualChecked
+      };
+    });
+    const byproducts = [...byproductsMap.entries()].filter(([, n]) => n > 0).map(([id, qty]) => ({ itemId: id, qty, isFluid: !!bridge.ITEMS[id]?.fluid }));
+    const counts = {
+      totalSteps: steps.length,
+      doneSteps: steps.filter((s) => s.status === "done").length,
+      readyManualSteps: steps.filter((s) => s.status === "ready").length,
+      machineSteps: steps.filter((s) => s.status === "machine").length,
+      missingMaterials: materials.filter((m) => m.missing > 0).length
+    };
+    return {
+      dim,
+      deductStock: plan.deductStock,
+      targets: targetRows,
+      materials,
+      steps,
+      byproducts,
+      counts
+    };
+  }
+  function ensureBookmarks(state) {
+    const marks = state.bookmarks ??= {};
+    if (!Array.isArray(marks.items)) marks.items = [];
+    if (!Array.isArray(marks.recipes)) marks.recipes = [];
+    return marks;
+  }
+  function readBookmarks(bridge) {
+    const { items, recipes } = ensureBookmarks(bridge.Game.state);
+    const savedItems = new Set(items.map((id) => bridge.Catalog?.itemId?.(id) ?? id));
+    const savedRecipes = new Set(getBookmarkedRecipeIds(bridge));
+    return { savedItems, savedRecipes, signature: JSON.stringify([items, recipes]) };
+  }
+  function favoriteFirst(ids, saved) {
+    const favorites = [], rest = [];
+    for (const id of ids) (saved.has(id) ? favorites : rest).push(id);
+    return favorites.concat(rest);
+  }
+  function orderRecipes(rows, saved, uses, isManual, isReady) {
+    if (uses) return rows;
+    const favorites = [], ready = [], manual = [], other = [];
+    for (const row of rows) {
+      if (saved.has(row.id)) favorites.push(row);
+      else if (!isManual(row)) other.push(row);
+      else if (isReady?.(row)) ready.push(row);
+      else manual.push(row);
+    }
+    return favorites.concat(ready, manual, other);
+  }
+  function formatCount(n) {
+    if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+    if (n >= 1e4) return `${(n / 1e3).toFixed(1)}k`;
+    return String(Math.round(n));
+  }
+  class CatalogQuery {
+    constructor(bridge, field, catalog) {
+      this.bridge = bridge;
+      this.field = field;
+      this.catalog = catalog;
+    }
+    value = "";
+    composing = false;
+    fromCraft(composing) {
+      this.composing = composing;
+      if (composing) return false;
+      const q = this.field.value;
+      if (this.value === q) return false;
+      this.value = q;
+      const input = this.catalog();
+      if (input && (input.value !== q || this.bridge.craftView?.query !== q)) {
+        if (input.value !== q) input.value = q;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      this.commit(q);
+      return true;
+    }
+    fromCatalog(q, composing) {
+      if (composing || this.composing) return false;
+      this.commit(q);
+      return this.mirror(q);
+    }
+    pull() {
+      if (this.composing) return false;
+      return this.mirror(this.bridge.craftView?.query ?? this.catalog()?.value ?? this.value);
+    }
+    mirror(q) {
+      if (this.field.value !== q) this.field.value = q;
+      if (this.value === q) return false;
+      this.value = q;
+      return true;
+    }
+    commit(q) {
+      const view = this.bridge.craftView;
+      if (view && view.query !== q) {
+        view.query = q;
+        view.itemPage = view.recipePage = 0;
+      }
+    }
+  }
+  function switchCatalogMode(bridge, mode) {
+    const view = bridge.craftView;
+    if (!view) return;
+    view.mode = mode;
+    view.recipePage = 0;
+    view.flowPage = 0;
+    view.flowStep = "";
+    bridge.render();
+  }
+  function navigateCatalog(bridge, target) {
+    const view = bridge.craftView;
+    if (!view || !bridge.selectCatalogItem) return;
+    if (typeof target !== "string") {
+      bridge.selectCatalogItem(target.id, target.mode);
+      return;
+    }
+    const { history, future, selected, mode, flowRoot } = view;
+    const from = target === "back" ? history : future;
+    const to = target === "back" ? future : history;
+    const next = from.pop();
+    if (!next) return;
+    to.push({ id: selected, mode, flowRoot });
+    bridge.selectCatalogItem(next.id, next.mode, false, next.flowRoot);
+  }
+  const natural = (n) => Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
+  function itemCapacity(height, columns, rowHeight, gap) {
+    const cols = Math.max(1, natural(columns));
+    if (!Number.isFinite(rowHeight) || rowHeight <= 0) return cols;
+    const space = Number.isFinite(gap) ? Math.max(0, gap) : 0;
+    return cols * Math.max(1, natural((height + space) / (rowHeight + space)));
+  }
+  function itemPage(total, capacity, anchor) {
+    const size = Math.max(1, natural(capacity));
+    const pages = Math.max(1, Math.ceil(natural(total) / size));
+    const page = Math.min(pages - 1, Math.floor(natural(anchor) / size));
+    return { page, pages, start: page * size, end: (page + 1) * size };
+  }
+  const paths = {
+    stock: "M3 7l9-4 9 4v11l-9 4-9-4z M3 7l9 4 9-4 M12 11v11 M8 5l9 4",
+    locate: "M12 2v5m0 10v5M2 12h5m10 0h5 M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M11 12h2",
+    swap: "M3 7h17l-4-4M21 17H4l4 4",
+    split: "M4 12h5q3 0 3-3V6h8m-3-3 3 3-3 3M9 12q3 0 3 3v3h8m-3-3 3 3-3 3",
+    plan: "M4 4h12v7M4 4v16h7M8 8h4m-4 4h2m3 5h9m-4.5-4.5v9",
+    machine: "M3 21V9l6 4V9l6 4 1-10h4l1 18H3z M7 17h2m4 0h2",
+    down: "M5 9l7 7 7-7",
+    remove: "M6 6l12 12M6 18 18 6",
+    done: "M4 12l5 5L20 6",
+    clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2",
+    tool: "M20 5l-4 4-2-2 4-4a6 6 0 0 0-8 7l-7 7a3 3 0 0 0 4 4l7-7a6 6 0 0 0 6-9z"
+  };
+  function glyph(name) {
+    return `<svg class="ca-glyph" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
+  }
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function hint(text, label = text) {
+    return `data-craft-tip="${escapeHtml(text)}" aria-label="${escapeHtml(label)}"`;
+  }
+  function setHint(el, text) {
+    el.dataset.craftTip = text;
+    el.setAttribute("aria-label", text);
+  }
+  function craftIcon(html = "") {
+    if (!html) return "";
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    for (const el of template.content.querySelectorAll("[title],[data-tooltip]")) {
+      el.removeAttribute("title");
+      el.removeAttribute("data-tooltip");
+    }
+    return template.innerHTML;
+  }
+  function recipeFacts(r) {
+    const facts = [];
+    if (r.seconds) facts.push(`${r.seconds} 秒/批`);
+    if (r.eut) facts.push(`${r.eut} EU/t`);
+    if (r.heat) facts.push(`≥ ${r.heat} K`);
+    if (r.circuit != null) facts.push(`电路 ${r.circuit}`);
+    return facts;
+  }
+  function issueLabel(reason) {
+    if (/材料或空间/.test(reason)) return "受限";
+    if (/空间|已满|容量/.test(reason)) return "空间不足";
+    if (/工具|耐久/.test(reason)) return "缺工具";
+    if (/原料|材料|缺少/.test(reason)) return "缺料";
+    return "受限";
+  }
+  function stockBar(owned, needed) {
+    const percent = needed > 0 ? Math.max(0, Math.min(100, owned / needed * 100)) : 0;
+    return `<span class="ca-meter" aria-hidden="true"><i style="width:${percent}%"></i></span>`;
+  }
+  const CARDS = 4;
+  const BATCH_PRESETS = [1, 8, 16, 32, 64];
+  const batches = (value) => Math.min(999, Math.max(1, Math.floor(Number(value)) || 1));
+  class CraftAtlas {
+    constructor(root, bridge, host) {
+      this.root = root;
+      this.bridge = bridge;
+      this.host = host;
+      root.innerHTML = `
+      <div class="ca-row ca-switch"><button data-pane="index">物品列表</button><button data-pane="detail">配方详情</button></div>
+      <aside class="ca-index">
+        <div class="ca-row"><input type="search" placeholder="搜索 · 拼音 / ID" aria-label="搜索物品" autocomplete="off"><select aria-label="物品分类"></select></div>
+        <div class="ca-row ca-filters">
+          <button data-filter="all">全部</button><button data-filter="manual">手工</button><button data-filter="ready" aria-label="可合成">可做</button>
+        </div>
+        <div class="ca-row ca-pages"></div>
+        <div class="ca-list"><div class="ca-grid"></div><div class="ca-empty" hidden></div></div>
+        <div class="ca-tip">R 配方　 U 用途</div>
+      </aside><div class="ca-detail"></div>`;
+      this.query = root.querySelector("input");
+      this.group = root.querySelector("select");
+      this.list = root.querySelector(".ca-list");
+      this.detail = root.querySelector(".ca-detail");
+      this.grid = this.list.querySelector(".ca-grid");
+      this.empty = this.list.querySelector(".ca-empty");
+      this.pagerEl = root.querySelector(".ca-index .ca-pages");
+      this.setPane("detail");
+      new ResizeObserver(() => {
+        if (this.measure()) this.showList();
+      }).observe(this.list);
+      this.sync = new CatalogQuery(bridge, this.query, () => document.querySelector("#catalog-search"));
+      const submit = (composing) => {
+        if (!this.sync.fromCraft(composing)) return;
+        window.clearTimeout(this.timer);
+        this.timer = window.setTimeout(() => this.search(), 140);
+      };
+      this.query.addEventListener("compositionstart", () => this.sync.fromCraft(true));
+      this.query.addEventListener("compositionend", () => submit(false));
+      this.query.addEventListener("input", (e) => submit(e.isComposing));
+      const receive = (e) => {
+        if (!(e.target instanceof HTMLInputElement) || e.target.id !== "catalog-search") return;
+        if (this.sync.fromCatalog(e.target.value, !!e.isComposing)) {
+          this.resetList();
+          if (this.root.getClientRects().length) this.refresh(true);
+        }
+      };
+      window.addEventListener("input", receive);
+      window.addEventListener("compositionend", receive);
+      this.query.onkeydown = (e) => {
+        if (e.key === "Enter" && !e.isComposing) this.search();
+      };
+      this.group.onchange = () => this.search();
+      root.addEventListener("click", (e) => this.click(e));
+      root.addEventListener("contextmenu", (e) => {
+        const id = e.target.closest("[data-gt3d-item]")?.dataset.gt3dItem;
+        if (id) {
+          e.preventDefault();
+          this.lookup(id, true);
+        }
+      });
+      this.detail.oninput = (e) => {
+        const input = e.target;
+        const id = input.dataset.batch;
+        if (!id) return;
+        this.drafts.set(id, batches(input.value));
+        const card = input.closest("[data-rid]");
+        const recipe = this.bridge.RECIPE_BY_ID?.[id];
+        if (!card || !recipe) return;
+        const next = document.createElement("template");
+        this.rendered.delete(this.detail);
+        next.innerHTML = this.card(recipe);
+        for (const selector of [".ca-meta", ".ca-facts", ".ca-flow", ".ca-presets", ".ca-actions"]) {
+          const replacement = next.content.querySelector(selector);
+          if (replacement) card.querySelector(selector)?.replaceWith(replacement);
+        }
+      };
+      this.detail.onchange = (e) => {
+        const input = e.target;
+        if (input.dataset.batch) input.value = String(batches(input.value));
+      };
+    }
+    query;
+    sync;
+    group;
+    list;
+    detail;
+    filter = "all";
+    grid;
+    pagerEl;
+    empty;
+    capacity = 1;
+    anchor = 0;
+    // 只缓存上次绘制的状态，导航始终读取原版 craftView。
+    selected = { id: "", mode: "", flowRoot: "", back: 0, forward: 0 };
+    recipePage = 0;
+    expanded = /* @__PURE__ */ new Set();
+    drafts = /* @__PURE__ */ new Map();
+    manual = /* @__PURE__ */ new Map();
+    stock;
+    saved = /* @__PURE__ */ new Set();
+    savedItems = /* @__PURE__ */ new Set();
+    bookmarkSignature = "";
+    results = [];
+    timer = 0;
+    rendered = /* @__PURE__ */ new WeakMap();
+    // 500 ms 的库存刷新不应让内容未变的控件丢失焦点和悬浮提示。
+    updateContent(el, html) {
+      if (this.rendered.get(el) === html) return;
+      el.innerHTML = html;
+      this.rendered.set(el, html);
+    }
+    setPane(pane) {
+      this.root.dataset.activePane = pane;
+      this.root.querySelectorAll("button[data-pane]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.pane === pane)));
+    }
+    measure() {
+      const height = this.list.getBoundingClientRect().height;
+      if (!height) return false;
+      const css = getComputedStyle(this.grid);
+      const columns = css.gridTemplateColumns.split(" ").length;
+      const capacity = itemCapacity(height, columns, parseFloat(css.gridAutoRows), parseFloat(css.rowGap));
+      if (capacity === this.capacity) return false;
+      this.capacity = capacity;
+      return true;
+    }
+    initialize() {
+      if (this.group.options.length) return;
+      const groups = new Set(Object.values(this.bridge.ITEMS).map((i) => String(i.group || "")).filter(Boolean));
+      this.group.add(new Option("全部分类", ""));
+      for (const group of groups) this.group.add(new Option(group, group));
+      for (const r of this.bridge.RECIPES ?? Object.values(this.bridge.RECIPE_BY_ID ?? {})) {
+        if (!r.out || r.blocked || r.buildingOnly || r.castingOnly || !isManualCraftRecipe(this.bridge, r)) continue;
+        if (!this.manual.has(r.out)) this.manual.set(r.out, []);
+        this.manual.get(r.out).push(r);
+      }
+    }
+    lookup(id, uses) {
+      if (!this.bridge.ITEMS[id]) return;
+      navigateCatalog(this.bridge, { id, mode: uses ? "uses" : "makes" });
+      this.refresh(true, true);
+    }
+    resetList() {
+      window.clearTimeout(this.timer);
+      this.timer = 0;
+      this.anchor = 0;
+      this.setPane("index");
+      this.list.scrollTop = 0;
+    }
+    search() {
+      this.resetList();
+      this.refresh(true);
+    }
+    refresh(force, navigate = false) {
+      if (this.sync.pull()) {
+        this.resetList();
+        force = true;
+      }
+      const view = this.bridge.craftView;
+      if (view) {
+        const { selected: id, mode, flowRoot, history, future } = view;
+        const last = this.selected;
+        navigate ||= last.id !== id || last.mode !== mode || last.flowRoot !== flowRoot;
+        force ||= navigate || last.back !== history.length || last.forward !== future.length;
+        this.selected = { id, mode, flowRoot, back: history.length, forward: future.length };
+      }
+      if (navigate) {
+        window.clearTimeout(this.timer);
+        this.timer = 0;
+        this.recipePage = 0;
+        this.detail.scrollTop = 0;
+        this.setPane(this.selected.id ? "detail" : "index");
+      }
+      if (!force && (this.timer || this.root.matches(":active") || this.detail.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement)) return;
+      this.initialize();
+      const { Game, ITEMS, Catalog } = this.bridge;
+      const stock = Game.craftQuantityReader?.(this.host.dim(), this.stock);
+      const marks = readBookmarks(this.bridge);
+      const changed = this.bookmarkSignature !== marks.signature;
+      if (!force && !changed && stock && stock === this.stock) return;
+      this.bookmarkSignature = marks.signature;
+      const previousRecipes = this.saved;
+      const pinChanged = this.savedItems.has(this.selected.id) !== marks.savedItems.has(this.selected.id);
+      this.saved = marks.savedRecipes;
+      this.savedItems = marks.savedItems;
+      this.stock = stock;
+      const q = this.sync.value, group = this.group.value;
+      const ids = Catalog?.search?.(q, group) ?? Object.keys(ITEMS).filter((id) => (!group || ITEMS[id].group === group) && (id + this.label(id)).toLowerCase().includes(q.trim().toLowerCase()));
+      const matches = this.filter === "all" ? ids : ids.filter((id) => this.manual.get(id)?.some((r) => {
+        if (Game.state.settings?.strict && !r.audited) return false;
+        if (this.filter !== "ready") return true;
+        if (stock && Game.state.mode !== "sandbox" && Object.entries(r.input ?? {}).some(([key, n]) => stock.owned(key) < n)) return false;
+        return this.max(r) > 0;
+      }));
+      this.results = favoriteFirst(matches, this.savedItems);
+      this.measure();
+      if (navigate || pinChanged) this.anchorSelection();
+      this.showList();
+      this.showRecipes(changed ? previousRecipes : void 0);
+    }
+    label(id) {
+      return this.bridge.ITEMS[id]?.name || id;
+    }
+    icon(id) {
+      return craftIcon(this.bridge.itemImage?.(id));
+    }
+    owned(id) {
+      return this.stock?.owned(id) ?? this.bridge.Game.count?.(id, this.host.dim()) ?? 0;
+    }
+    max(r) {
+      return Math.min(999, this.bridge.Game.craftMax?.(r.id, this.host.dim()) || 0);
+    }
+    pager(kind, page, pages) {
+      return `<button data-${kind}="-1" ${hint("上一页")} ${page ? "" : "disabled"}>‹</button> ${page + 1} / ${pages} <button data-${kind}="1" ${hint("下一页")} ${page + 1 < pages ? "" : "disabled"}>›</button>`;
+    }
+    // 查材料时若物品不在筛选结果中，仍保留此前浏览的位置。
+    anchorSelection() {
+      const index = this.results.indexOf(this.selected.id);
+      if (index >= 0) this.anchor = index;
+      else if (this.anchor >= this.results.length) this.anchor = Math.max(0, this.results.length - 1);
+    }
+    showList() {
+      this.root.querySelectorAll("[data-filter]").forEach((el) => el.setAttribute("aria-pressed", String(el.dataset.filter === this.filter)));
+      const { page, pages, start, end } = itemPage(this.results.length, this.capacity, this.anchor);
+      this.updateContent(this.pagerEl, `<span>${this.results.length} 种</span>${this.pager("items", page, pages)}`);
+      this.updateContent(this.grid, this.results.slice(start, end).map((id) => {
+        const name = this.label(id), owned = this.owned(id);
+        const saved = this.savedItems.has(id);
+        const label = `${name}${saved ? " · 已收藏" : ""} · 持有 ${owned}${this.unit(id)}`;
+        return `<button data-gt3d-item="${escapeHtml(id)}" aria-pressed="${this.selected.id === id}" ${hint(label)}>${saved ? '<i aria-hidden="true">★</i>' : ""}${this.icon(id)}<span>${escapeHtml(name)}</span>${owned ? `<small>${formatCount(owned)}</small>` : ""}</button>`;
+      }).join(""));
+      this.list.scrollTop = 0;
+      this.empty.hidden = !!this.results.length;
+      if (!this.results.length) this.empty.innerHTML = "没有符合条件的物品<br><button data-reset>查看全部</button>";
+    }
+    showRecipes(previousRecipes) {
+      const { id, mode, back, forward } = this.selected;
+      const uses = mode === "uses";
+      const saved = this.savedItems.has(id);
+      if (!id) {
+        this.updateContent(this.detail, '<div class="ca-empty">选择物品，查看配方和用途</div>');
+        return;
+      }
+      const { Catalog, Game } = this.bridge;
+      const strict = Game.state.settings?.strict;
+      const candidates = (uses ? Catalog?.recipes?.(id, "uses") ?? [] : getCandidateRecipes(this.bridge, id)).filter((r) => !r.blocked && !r.buildingOnly && (!strict || r.audited));
+      const rows = orderRecipes(
+        candidates,
+        this.saved,
+        uses,
+        (r) => !r.castingOnly && isManualCraftRecipe(this.bridge, r),
+        this.filter === "ready" ? (r) => this.max(r) > 0 : void 0
+      );
+      if (!uses && previousRecipes && rows.some((r) => this.saved.has(r.id) && !previousRecipes.has(r.id))) {
+        this.recipePage = 0;
+        this.detail.scrollTop = 0;
+      }
+      const pages = Math.max(1, Math.ceil(rows.length / CARDS));
+      const page = this.recipePage = Math.min(pages - 1, Math.max(0, this.recipePage));
+      const cards = rows.slice(page * CARDS, (page + 1) * CARDS).map((r) => this.card(r)).join("");
+      this.updateContent(this.detail, `
+      <div class="ca-row ca-heading"><button data-back ${back ? "" : "disabled"} ${hint("返回上一物品")}>←</button>
+        <button data-forward ${forward ? "" : "disabled"} ${hint("前进下一物品")}>→</button>
+        <b data-gt3d-item="${escapeHtml(id)}" ${hint(this.label(id))}>${this.icon(id)}${escapeHtml(this.label(id))}</b>
+        <button data-bookmark-item="${escapeHtml(id)}" ${hint(saved ? "取消物品收藏" : "收藏物品")} aria-pressed="${saved}">${saved ? "★" : "☆"}</button>
+        <span class="ca-stock" ${hint(`持有 ${this.owned(id)}${this.unit(id)}`)}>${glyph("stock")}${formatCount(this.owned(id))}${this.unit(id)}</span></div>
+      <div class="ca-row ca-pages"><button data-mode="makes" aria-pressed="${!uses}">配方</button><button data-mode="uses" aria-pressed="${uses}">用途</button>
+        <span>${rows.length} 条</span>${pages > 1 ? this.pager("recipes", page, pages) : ""}</div>
+      ${cards || `<div class="ca-empty">${uses ? "暂无用途" : "暂无配方"}<br><button data-raw>＋ 加入清单</button></div>`}`);
+    }
+    unit(id) {
+      return this.bridge.ITEMS[id]?.fluid ? " mB" : "";
+    }
+    slot(id, count, output) {
+      const have = this.owned(id), unit = this.unit(id), label = this.label(id);
+      const missing = !output && have < count && this.bridge.Game.state.mode !== "sandbox";
+      const title = `${label} · ${output ? "产出" : "需要"} ${count}${unit} · 持有 ${have}${unit}`;
+      const repeat = output && this.selected.id === id;
+      return `<button class="ca-slot ${missing ? "ca-lack" : ""}" data-gt3d-item="${escapeHtml(id)}" ${hint(title)}>
+      ${this.icon(id)}<span>${repeat ? "" : `<span class="ca-slot-name">${escapeHtml(label)}</span>`}
+      <b>×${formatCount(count)}${unit}</b>${output ? "" : stockBar(have, count)}</span></button>`;
+    }
+    card(r) {
+      const { Game, Catalog, ITEMS } = this.bridge, dim = this.host.dim();
+      const rid = escapeHtml(r.id), n = this.drafts.get(r.id) ?? 1;
+      const manual = isManualCraftRecipe(this.bridge, r) && !r.castingOnly;
+      const max = manual ? this.max(r) : 0;
+      const machines = manual ? 0 : findDeployedMachinesForRecipe(this.bridge, dim, r).length;
+      const reason = manual ? Game.craftError?.(r, n, dim) || (max < n ? "当前材料或空间不足" : "") : "";
+      const status = manual ? reason ? issueLabel(reason) : `可做 ${max}` : machines ? `${machines} 台` : "无设备";
+      const machine = manual ? "手工" : Game.recipeMachineLabel?.(r) || r.machine || "机器";
+      const icon = manual ? "bench" : r.machine;
+      const facts = recipeFacts(r);
+      const full = manual ? `可合成 ${max} 批` : machines ? `${machines} 台设备可用` : "暂无可用设备";
+      const tools = Object.entries(recipeToolsMap(r)).map(([id, wear]) => `${Catalog?.toolLabel?.(id) || id} · 耐久 ${wear * n}`);
+      const inputs = Object.entries(recipeInputsMap(r, manual));
+      const catalysts = Object.entries(r.catalysts ?? {});
+      const outputs = Object.entries(recipeOutputsMap(r));
+      const saved = this.saved.has(r.id), open = this.expanded.has(r.id);
+      const presets = BATCH_PRESETS.map((count) => `<button data-n="${count}" aria-pressed="${n === count}" aria-label="${count} 批">${count}</button>`).join("");
+      const details = [machine, full, ...facts, ...tools, reason].filter(Boolean).join(" · ");
+      const amount = (id, count) => `${escapeHtml(this.label(id))} ${this.owned(id)}/${count}${this.unit(id)}`;
+      return `<article class="ca-card" data-rid="${rid}">
+      <div class="ca-row ca-meta">
+        <button data-facts aria-expanded="${open}" ${hint(open ? "收起配方详情" : "展开配方详情", "配方详情 · " + details)}>
+          ${icon && ITEMS[icon] ? this.icon(icon) : glyph("machine")}<b>${escapeHtml(machine)}</b>
+          ${r.seconds ? `<span class="ca-time">${glyph("clock")}${r.seconds}s</span>` : ""}
+          ${tools.length ? glyph("tool") : ""}${catalysts.length ? "<span>催化</span>" : ""}
+          <span class="ca-badge ${reason || !manual && !machines ? "ca-lack" : ""}">${status}</span>${glyph("down")}
+        </button>
+        <button data-bookmark-recipe="${rid}" ${hint(saved ? "取消配方收藏" : "收藏配方")} aria-pressed="${saved}">${saved ? "★" : "☆"}</button>
+      </div>
+      ${open ? `<div class="ca-facts">
+        ${reason ? `<strong class="ca-lack">${escapeHtml(reason)}</strong>` : ""}
+        <div>${escapeHtml([machine, full, ...facts].join(" · "))}</div>
+        ${inputs.length ? `<div>持有 / 需要　${inputs.map(([id, count]) => amount(id, count * n)).join(" · ")}</div>` : ""}
+        ${tools.length ? `<div>${escapeHtml(tools.join(" · "))}</div>` : ""}
+        ${catalysts.map(([id, count]) => `<button data-gt3d-item="${escapeHtml(id)}" ${hint(`催化剂 · ${this.label(id)} × ${count}`)}>${this.icon(id)}催化剂 · ${amount(id, count)}</button>`).join("")}
+      </div>` : ""}
+      <div class="ca-flow"><div>${inputs.map(([id, count]) => this.slot(id, count * n, false)).join("") || "免原料"}</div>
+        <strong>→</strong><div>${outputs.map(([id, count]) => this.slot(id, count * n, true)).join("")}</div></div>
+      <div class="ca-row ca-footer">
+        <div class="ca-row ca-controls"><label><input type="number" min="1" max="999" value="${n}" data-batch="${rid}" aria-label="批次"> 批</label>
+          <div class="ca-row ca-presets">${presets}${manual ? `<button data-n="${max}" ${max ? "" : "disabled"}>最大</button>` : ""}</div>
+        </div>
+        <div class="ca-row ca-actions"><button data-plan ${hint("加入清单")}>${glyph("plan")}加清单</button>
+          ${manual ? `<button class="ca-primary" data-make aria-label="合成 ${n} 批" ${reason ? "disabled" : ""}>合成</button>` : machines ? `<button data-machine="locate" ${hint("定位机器")}>${glyph("locate")}</button><button class="ca-primary" data-machine="order" aria-label="下单 ${n} 批">下单</button>` : ""}</div>
+      </div>
+    </article>`;
+    }
+    click(e) {
+      const button = e.target.closest("button");
+      if (!button) return;
+      const d = button.dataset;
+      if (button.disabled) return;
+      if (d.pane) this.setPane(d.pane === "detail" ? "detail" : "index");
+      else if (d.filter) {
+        this.filter = d.filter;
+        this.search();
+      } else if ("reset" in d) {
+        this.filter = "all";
+        this.group.value = this.query.value = "";
+        this.sync.fromCraft(false);
+        this.search();
+      } else if (d.items) {
+        const { start } = itemPage(this.results.length, this.capacity, this.anchor);
+        const next = start + Number(d.items) * this.capacity;
+        if (!this.results[next]) return;
+        this.anchor = next;
+        this.showList();
+      } else if (d.gt3dItem) this.lookup(d.gt3dItem, false);
+      else if (d.mode === "makes" || d.mode === "uses") {
+        switchCatalogMode(this.bridge, d.mode);
+        this.refresh(true, true);
+      } else if ("back" in d || "forward" in d) {
+        navigateCatalog(this.bridge, "back" in d ? "back" : "forward");
+        this.refresh(true, true);
+      } else if (d.recipes) {
+        this.recipePage += Number(d.recipes);
+        this.showRecipes();
+        this.detail.scrollTop = 0;
+      } else if ("raw" in d) this.host.add(this.selected.id, 1);
+      else if (!d.bookmarkItem && !d.bookmarkRecipe) {
+        const rid = button.closest("[data-rid]")?.dataset.rid;
+        const r = rid && this.bridge.RECIPE_BY_ID?.[rid];
+        if (!r) return;
+        const n = this.drafts.get(r.id) ?? 1;
+        if ("facts" in d) {
+          if (this.expanded.has(r.id)) this.expanded.delete(r.id);
+          else this.expanded.add(r.id);
+          const card = button.closest("article");
+          const template = document.createElement("template");
+          template.innerHTML = this.card(r);
+          const toggle = template.content.querySelector("[data-facts]");
+          this.rendered.delete(this.detail);
+          card.replaceWith(template.content);
+          toggle.focus({ preventScroll: true });
+          if (this.expanded.has(r.id)) toggle.closest("article")?.scrollIntoView({ block: "nearest" });
+        } else if (d.n) {
+          this.drafts.set(r.id, batches(d.n));
+          this.showRecipes();
+        } else if ("make" in d) this.host.make(r.id, n);
+        else if ("plan" in d) {
+          const id = this.selected.mode === "uses" ? r.out : this.selected.id;
+          this.host.add(id, n * (recipeOutputsMap(r)[id] || r.n || 1), r.id);
+        } else if (d.machine === "order" || d.machine === "locate") this.host.machine(r.id, d.machine, n);
+      }
+    }
+  }
+  const SIZE_KEY = "gtidle.craft.atlasSize.v1";
+  const STORAGE_KEY = "gtidle3d.checklists.v1";
+  function makeDefaultPlan(name = "默认清单") {
+    return {
+      id: "pl_" + Math.random().toString(36).slice(2, 8),
+      name,
+      targets: [],
+      recipeOverrides: {},
+      stopItems: [],
+      checkedSteps: [],
+      deductStock: true
+    };
+  }
+  class CraftingChecklistUI {
+    constructor(bridge, visiting) {
+      this.bridge = bridge;
+      this.visiting = visiting;
+      ensureBookmarks(bridge.Game.state);
+      this.store = this.loadStore();
+      this.rootEl = document.createElement("section");
+      this.rootEl.className = "gt3d-chk";
+      this.rootEl.id = "gt3d-checklist";
+      this.rootEl.innerHTML = this.buildShellHtml();
+      document.body.appendChild(this.rootEl);
+      this.bodyEl = this.rootEl.querySelector("#gt3d-chk-body");
+      this.planSelectEl = this.rootEl.querySelector("#gt3d-chk-plan-sel");
+      this.deductBtnEl = this.rootEl.querySelector("#gt3d-chk-deduct");
+      this.miniBtnEl = this.rootEl.querySelector("#gt3d-chk-mini");
+      this.addSearchEl = this.rootEl.querySelector("#gt3d-chk-search");
+      this.addQtyEl = this.rootEl.querySelector("#gt3d-chk-qty");
+      this.addDropEl = this.rootEl.querySelector("#gt3d-chk-drop");
+      this.pickerOverlayEl = this.rootEl.querySelector("#gt3d-chk-picker");
+      this.atlas = new CraftAtlas(this.rootEl.querySelector(".gt3d-atlas"), bridge, {
+        dim: () => this.currentDim(),
+        add: (id, n, recipe) => this.addTarget(id, n, recipe),
+        make: (rid, n) => this.executeCraftStep(rid, n),
+        machine: (rid, action, n) => this.openMachineChooser(rid, action, n)
+      });
+      try {
+        const size = JSON.parse(localStorage.getItem(SIZE_KEY) || "null");
+        if (size && Number.isFinite(size.width) && Number.isFinite(size.height) && size.width > 0 && size.height > 0) {
+          this.setSize(size.width, size.height);
+        }
+      } catch {
+      }
+      this.bindEvents();
+      this.syncPlanSelector();
+      this.install2DRecipeButtons();
+      this.install2DMachineDialogEnhancer();
+    }
+    store;
+    atlas;
+    view = "atlas";
+    feedbackTimer = 0;
+    rootEl;
+    bodyEl;
+    planSelectEl;
+    deductBtnEl;
+    miniBtnEl;
+    addSearchEl;
+    addQtyEl;
+    addDropEl;
+    pickerOverlayEl;
+    size = { width: 960, height: 670 };
+    refreshTimer = 0;
+    injectObserver = null;
+    lastRenderSig = "";
+    lastSolved = null;
+    expandedStepFeeds = /* @__PURE__ */ new Set();
+    sections = /* @__PURE__ */ new Map();
+    showStock = false;
+    showOkMats = false;
+    open = false;
+    mini = false;
+    buildShellHtml() {
+      return `
+      <div class="gt3d-chk-head" id="gt3d-chk-head">
+        <strong>合成中心</strong>
+        <button class="gt3d-btn" data-view="atlas">配方</button>
+        <button class="gt3d-btn" data-view="plan">清单 <span id="gt3d-target-count"></span></button>
+        <span class="gt3d-feedback" role="status"></span>
+        <button type="button" class="gt3d-btn" id="gt3d-chk-mini" ${hint("切换迷你模式")}>迷你</button>
+        <button type="button" class="gt3d-btn" id="gt3d-chk-close" ${hint("关闭合成中心")}>×</button>
+      </div>
+      <div class="gt3d-atlas"></div>
+      <button class="ca-resize" type="button" ${hint("拖动或按方向键调整大小", "调整窗口大小，方向键缩放")}></button>
+      <div class="gt3d-plan-bar gt3d-chk-hide-mini">
+        <select class="gt3d-chk-sel" id="gt3d-chk-plan-sel" ${hint("切换合成计划")}></select>
+        <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-new" ${hint("新建计划")}>+</button>
+        <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-ren" ${hint("重命名当前计划")}>改名</button>
+        <button type="button" class="gt3d-btn danger gt3d-chk-hide-mini" id="gt3d-chk-del" ${hint("删除当前计划")}>删</button>
+        <span style="flex:1"></span>
+        <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-deduct" ${hint("切换是否扣除当前维度库存")}>扣库存</button>
+      </div>
+      <div class="gt3d-chk-add" id="gt3d-chk-add">
+        <div class="gt3d-chk-search-box">
+          <input type="search" class="gt3d-search" id="gt3d-chk-search" placeholder="＋ 搜索目标" aria-label="搜索目标物品、机器名或拼音" autocomplete="off" />
+          <div class="gt3d-chk-drop" id="gt3d-chk-drop"></div>
+        </div>
+        <input type="number" class="gt3d-num-input" id="gt3d-chk-qty" min="1" max="99999" value="1" ${hint("目标数量")} />
+      </div>
+      <div class="gt3d-chk-body" id="gt3d-chk-body"></div>
+      <div class="gt3d-chk-picker" id="gt3d-chk-picker"></div>
+    `;
+    }
+    loadStore() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.plans) && parsed.plans.length > 0) {
+            for (const p of parsed.plans) {
+              p.targets ??= [];
+              p.recipeOverrides ??= {};
+              p.stopItems ??= [];
+              p.checkedSteps ??= [];
+              if (typeof p.deductStock !== "boolean") p.deductStock = true;
+            }
+            const activeOk = parsed.plans.some((p) => p.id === parsed.activeId);
+            return { activeId: activeOk ? parsed.activeId : parsed.plans[0].id, plans: parsed.plans };
+          }
+        }
+      } catch {
+      }
+      const def = makeDefaultPlan("默认清单");
+      return { activeId: def.id, plans: [def] };
+    }
+    saveStore() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.store));
+      } catch {
+      }
+    }
+    get activePlan() {
+      return this.store.plans.find((p) => p.id === this.store.activeId) ?? this.store.plans[0];
+    }
+    currentDim() {
+      return this.bridge.ui?.dim || "overworld";
+    }
+    itemLabel(id) {
+      return this.bridge.ITEMS[id]?.name || id;
+    }
+    itemIcon(id) {
+      return craftIcon(this.bridge.itemImage?.(id));
+    }
+    lookup(itemId, uses) {
+      this.setView("atlas");
+      this.refresh(true);
+      this.atlas.lookup(itemId, uses);
+    }
+    setView(view, mini = this.mini) {
+      this.view = view;
+      this.mini = mini;
+      this.rootEl.classList.toggle("mini", mini);
+      this.miniBtnEl.textContent = mini ? "展开" : "迷你";
+      this.rootEl.dataset.view = view;
+      this.rootEl.querySelectorAll("button[data-view]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.view === view);
+        b.setAttribute("aria-pressed", String(b.dataset.view === view));
+      });
+      this.pickerOverlayEl.classList.remove("open");
+      this.addDropEl.classList.remove("open");
+      this.clampPosition();
+    }
+    clampPosition() {
+      const el = this.rootEl;
+      if (!this.open || !el.style.left || matchMedia("(max-width: 820px)").matches) return;
+      this.position(el.offsetLeft, el.offsetTop);
+    }
+    position(x, y) {
+      const el = this.rootEl;
+      el.style.right = "auto";
+      el.style.left = `${Math.max(6, Math.min(x, innerWidth - el.offsetWidth - 6))}px`;
+      el.style.top = `${Math.max(6, Math.min(y, innerHeight - el.offsetHeight - 6))}px`;
+    }
+    setSize(width, height) {
+      this.size = { width: Math.max(760, Math.round(width)), height: Math.max(420, Math.round(height)) };
+      this.rootEl.style.setProperty("--atlas-width", this.size.width + "px");
+      this.rootEl.style.setProperty("--atlas-height", this.size.height + "px");
+    }
+    bindWindowControls(head) {
+      const el = this.rootEl;
+      const grip = el.querySelector(".ca-resize");
+      const save = () => {
+        try {
+          localStorage.setItem(SIZE_KEY, JSON.stringify(this.size));
+        } catch {
+        }
+      };
+      const resize = (width, height, x, y) => {
+        this.setSize(Math.min(width, innerWidth - 24), Math.min(height, innerHeight - 24));
+        this.position(x, y);
+      };
+      for (const target of [head, grip]) {
+        target.onpointerdown = (e) => {
+          if (!e.isPrimary || e.button !== 0 || matchMedia("(max-width: 820px)").matches) return;
+          if (target === head && e.target.closest("button,select,input")) return;
+          const rect = el.getBoundingClientRect();
+          target.setPointerCapture(e.pointerId);
+          target.onpointermove = (move) => {
+            if (move.pointerId !== e.pointerId) return;
+            const dx = move.clientX - e.clientX, dy = move.clientY - e.clientY;
+            if (target === grip) resize(rect.width + dx, rect.height + dy, rect.left, rect.top);
+            else this.position(rect.left + dx, rect.top + dy);
+          };
+          target.onlostpointercapture = (lost) => {
+            if (lost.pointerId !== e.pointerId) return;
+            target.onpointermove = null;
+            if (target === grip) save();
+          };
+          e.preventDefault();
+        };
+      }
+      grip.onkeydown = (e) => {
+        const dx = Number(e.key === "ArrowRight") - Number(e.key === "ArrowLeft");
+        const dy = Number(e.key === "ArrowDown") - Number(e.key === "ArrowUp");
+        if (!dx && !dy) return;
+        e.preventDefault();
+        e.stopPropagation();
+        resize(el.offsetWidth + dx * 20, el.offsetHeight + dy * 20, el.offsetLeft, el.offsetTop);
+        save();
+      };
+      window.addEventListener("resize", () => this.clampPosition());
+      new ResizeObserver(() => this.clampPosition()).observe(el);
+    }
+    feedback(message, ok) {
+      const el = this.rootEl.querySelector(".gt3d-feedback");
+      el.textContent = message;
+      el.classList.toggle("ca-lack", !ok);
+      window.clearTimeout(this.feedbackTimer);
+      this.feedbackTimer = window.setTimeout(() => {
+        el.textContent = "";
+      }, 3500);
+      this.bridge.notify?.(message);
+    }
+    escape() {
+      if (this.pickerOverlayEl.classList.contains("open")) this.pickerOverlayEl.classList.remove("open");
+      else if (this.addDropEl.classList.contains("open")) this.addDropEl.classList.remove("open");
+      else this.toggle(false);
+    }
+    toggle(force) {
+      this.open = force !== void 0 ? force : !this.open;
+      this.rootEl.classList.toggle("open", this.open);
+      if (this.open) {
+        this.setView(this.view, this.mini);
+        this.refresh(true);
+        if (!this.open) return;
+        if (!this.refreshTimer) {
+          this.refreshTimer = window.setInterval(() => {
+            if (this.open) this.refresh(false);
+          }, 500);
+        }
+      } else {
+        this.pickerOverlayEl.classList.remove("open");
+        this.addDropEl.classList.remove("open");
+        if (this.refreshTimer) {
+          clearInterval(this.refreshTimer);
+          this.refreshTimer = 0;
+        }
+      }
+    }
+    /** 添加目标到当前计划（可由搜索框、2D 配方卡「+清单」按钮调用） */
+    addTarget(itemId, qty = 1, recipeId) {
+      const normId = this.bridge.Catalog?.itemId ? this.bridge.Catalog.itemId(itemId) : itemId;
+      if (!this.bridge.ITEMS[normId]) return;
+      const count = Math.max(1, Math.floor(qty) || 1);
+      const plan = this.activePlan;
+      const existing = plan.targets.find((t) => t.itemId === normId);
+      if (existing) {
+        existing.qty += count;
+        if (recipeId) existing.recipeId = recipeId;
+      } else {
+        plan.targets.push({ itemId: normId, qty: count, ...recipeId ? { recipeId } : {} });
+      }
+      if (recipeId) {
+        plan.recipeOverrides[normId] = recipeId;
+      }
+      plan.stopItems = plan.stopItems.filter((x) => x !== normId);
+      this.saveStore();
+      this.setView("plan");
+      if (!this.open) this.toggle(true);
+      else this.refresh(true);
+      this.feedback(`＋ ${this.itemLabel(normId)} × ${count}`, true);
+    }
+    bindEvents() {
+      const head = this.rootEl.querySelector("#gt3d-chk-head");
+      this.bindWindowControls(head);
+      this.rootEl.querySelector("#gt3d-chk-close").addEventListener("click", () => this.toggle(false));
+      head.querySelectorAll("button[data-view]").forEach((button) => {
+        button.onclick = () => {
+          this.setView(button.dataset.view === "plan" ? "plan" : "atlas");
+          this.refresh(true);
+        };
+      });
+      this.miniBtnEl.onclick = () => {
+        this.setView(this.view, !this.mini);
+        this.refresh(true);
+      };
+      this.deductBtnEl.addEventListener("click", () => {
+        this.activePlan.deductStock = !this.activePlan.deductStock;
+        this.saveStore();
+        this.refresh(true);
+      });
+      this.planSelectEl.addEventListener("change", () => {
+        this.store.activeId = this.planSelectEl.value;
+        this.saveStore();
+        this.refresh(true);
+      });
+      this.rootEl.querySelector("#gt3d-chk-new").addEventListener("click", () => {
+        const name = window.prompt("新合成计划名称：", `计划 ${this.store.plans.length + 1}`);
+        if (!name || !name.trim()) return;
+        const p = makeDefaultPlan(name.trim().slice(0, 32));
+        this.store.plans.push(p);
+        this.store.activeId = p.id;
+        this.saveStore();
+        this.syncPlanSelector();
+        this.refresh(true);
+      });
+      this.rootEl.querySelector("#gt3d-chk-ren").addEventListener("click", () => {
+        const cur = this.activePlan;
+        const name = window.prompt("重命名当前合成计划：", cur.name);
+        if (!name || !name.trim()) return;
+        cur.name = name.trim().slice(0, 32);
+        this.saveStore();
+        this.syncPlanSelector();
+      });
+      this.rootEl.querySelector("#gt3d-chk-del").addEventListener("click", () => {
+        if (this.store.plans.length <= 1) {
+          this.activePlan.targets = [];
+          this.activePlan.recipeOverrides = {};
+          this.activePlan.stopItems = [];
+          this.activePlan.checkedSteps = [];
+          this.saveStore();
+          this.refresh(true);
+          this.bridge.notify?.("已清空当前合成清单");
+          return;
+        }
+        const idx = this.store.plans.findIndex((p) => p.id === this.store.activeId);
+        this.store.plans.splice(idx, 1);
+        this.store.activeId = this.store.plans[Math.max(0, idx - 1)].id;
+        this.saveStore();
+        this.syncPlanSelector();
+        this.refresh(true);
+        this.bridge.notify?.("已删除该合成计划");
+      });
+      this.addSearchEl.addEventListener("input", () => this.renderAddDropdown());
+      this.addSearchEl.addEventListener("focus", () => {
+        if (this.addSearchEl.value.trim()) this.renderAddDropdown();
+      });
+      this.addSearchEl.addEventListener("keydown", (e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") {
+          this.addDropEl.classList.remove("open");
+        } else if (e.key === "Enter") {
+          const first = this.addDropEl.querySelector("[data-add-item]");
+          if (first) {
+            e.preventDefault();
+            first.click();
+          }
+        }
+      });
+      this.addQtyEl.addEventListener("keydown", (e) => e.stopPropagation());
+      document.addEventListener("pointerdown", (e) => {
+        if (!e.target?.closest("#gt3d-chk-add")) {
+          this.addDropEl.classList.remove("open");
+        }
+      });
+      window.addEventListener("click", (e) => {
+        if (this.open && e.target instanceof Element && e.target.closest("[data-bookmark-item],[data-bookmark-recipe]")) {
+          this.refresh(true);
+        }
+      });
+      this.bodyEl.addEventListener("click", (e) => this.handleBodyClick(e));
+      this.bodyEl.addEventListener("change", (e) => this.handleBodyChange(e));
+      this.pickerOverlayEl.addEventListener("click", (e) => this.handlePickerClick(e));
+    }
+    syncPlanSelector() {
+      this.planSelectEl.innerHTML = this.store.plans.map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === this.store.activeId ? "selected" : ""}>${escapeHtml(p.name)} (${p.targets.length})</option>`).join("");
+    }
+    renderAddDropdown() {
+      const q = this.addSearchEl.value.trim();
+      if (!q) {
+        this.addDropEl.classList.remove("open");
+        return;
+      }
+      let ids = [];
+      if (this.bridge.Catalog?.search) {
+        ids = this.bridge.Catalog.search(q).slice(0, 18);
+      } else {
+        const low = q.toLowerCase();
+        ids = Object.entries(this.bridge.ITEMS).filter(([id, def]) => id.toLowerCase().includes(low) || (def.name || "").toLowerCase().includes(low)).slice(0, 18).map(([id]) => id);
+      }
+      this.addDropEl.innerHTML = ids.length ? ids.map((id) => {
+        const cands = getCandidateRecipes(this.bridge, id).length;
+        return `<button type="button" class="gt3d-chk-drop-row" data-add-item="${escapeHtml(id)}" ${hint(`添加目标 · ${this.itemLabel(id)}`)} data-gt3d-item="${escapeHtml(id)}" data-recipe-item="${escapeHtml(id)}">
+            ${this.itemIcon(id)}
+            <span class="nm">${escapeHtml(this.itemLabel(id))}</span>
+            <span class="sub">${cands ? `${cands} 配方` : "原料"}</span>
+          </button>`;
+      }).join("") : '<div class="gt3d-hint" style="margin:6px">无匹配物品</div>';
+      this.addDropEl.querySelectorAll("[data-add-item]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const qty = Math.max(1, Math.floor(Number(this.addQtyEl.value) || 1));
+          this.addTarget(btn.dataset.addItem, qty);
+          this.addSearchEl.value = "";
+          this.addDropEl.classList.remove("open");
+          this.syncPlanSelector();
+        });
+      });
+      this.addDropEl.classList.add("open");
+    }
+    /** 在原版 2D「制造-配方」页的每张配方卡片上无侵入注入「+ 清单」快捷按钮 */
+    install2DRecipeButtons() {
+      const decorate = () => {
+        const cards = document.querySelectorAll("#catalog-recipes [data-recipe]");
+        cards.forEach((card) => {
+          if (card.querySelector(".gt3d-add-chk-btn")) return;
+          const rid = card.dataset.recipe;
+          if (!rid) return;
+          const head = card.querySelector(".recipe-head");
+          if (!head) return;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "gt3d-add-chk-btn";
+          btn.textContent = "+ 清单";
+          setHint(btn, "按此配方加入合成清单");
+          btn.addEventListener("click", (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const r = this.bridge.RECIPE_BY_ID?.[rid];
+            if (!r) return;
+            const qtyInput = document.getElementById("qty-" + rid);
+            const batches2 = Math.max(1, Math.floor(Number(qtyInput?.value) || 1));
+            this.addTarget(r.out, batches2 * (r.n || 1), rid);
+            this.syncPlanSelector();
+          });
+          head.appendChild(btn);
+        });
+      };
+      decorate();
+      const app = document.getElementById("app") || document.body;
+      this.injectObserver = new MutationObserver(() => decorate());
+      this.injectObserver.observe(app, { childList: true, subtree: true });
+    }
+    /** 增强原版 2D「选择加工设备」弹窗：在每台候选机器下方自动补齐自定义名、电路号与内部流体储量 */
+    install2DMachineDialogEnhancer() {
+      const decorateDialog = () => {
+        const box = document.getElementById("catalog-machine-targets");
+        if (!box) return;
+        box.querySelectorAll("[data-catalog-machine]").forEach((btn) => {
+          if (btn.querySelector(".gt3d-mach-fluids")) return;
+          const id = btn.dataset.catalogMachine;
+          if (!id) return;
+          const raw = this.bridge.Game.node(id);
+          if (!raw) return;
+          const fluids = readDeviceFluids(this.bridge, raw);
+          const parts = [];
+          if (raw.label?.trim()) parts.push(`名称: ${raw.label.trim()}`);
+          if (raw.config?.circuit !== void 0 && raw.config?.circuit !== null) parts.push(`电路 ${raw.config.circuit}`);
+          if (fluids.length) {
+            parts.push("流体: " + fluids.slice(0, 3).map((f) => `${this.itemLabel(f.fluidId)} ${formatCount(Math.round(f.n))} mB`).join(" · "));
+          } else {
+            parts.push("无流体");
+          }
+          const info = document.createElement("small");
+          info.className = "gt3d-mach-fluids";
+          info.textContent = parts.join(" · ");
+          const span = btn.querySelector("span");
+          (span || btn).appendChild(info);
+        });
+      };
+      const dlg = document.getElementById("dialog") || document.body;
+      const obs = new MutationObserver(() => decorateDialog());
+      obs.observe(dlg, { childList: true, subtree: true });
+    }
+    refresh(force) {
+      const plan = this.activePlan;
+      this.rootEl.querySelector("#gt3d-target-count").textContent = String(plan.targets.length);
+      if (this.view === "atlas") {
+        this.atlas.refresh(force);
+        return;
+      }
+      const dim = this.currentDim();
+      this.deductBtnEl.classList.toggle("active", plan.deductStock);
+      this.deductBtnEl.textContent = plan.deductStock ? "✓ 扣库存" : "理论用量";
+      this.deductBtnEl.setAttribute("aria-pressed", String(plan.deductStock));
+      if (force) this.syncPlanSelector();
+      const solved = solveCraftingChecklist(this.bridge, plan, dim);
+      this.lastSolved = solved;
+      const sig = JSON.stringify([
+        this.mini,
+        this.showOkMats,
+        dim,
+        getBookmarkedRecipeIds(this.bridge),
+        plan.id,
+        plan.deductStock,
+        [...this.expandedStepFeeds],
+        solved.targets.map((t) => [t.itemId, t.targetQty, t.owned]),
+        solved.materials.map((m) => [m.itemId, m.needed, m.owned, m.missing, m.stopped, m.machineOwned, m.stockNodeIds.length]),
+        solved.steps.map((s) => [s.recipeId, s.batches, s.status, s.craftableBatches, s.ownedOutput, s.deployedMachineIds.length, this.expandedStepFeeds.has(s.recipeId) && s.inputs]),
+        solved.byproducts
+      ]);
+      if (!force && (sig === this.lastRenderSig || this.bodyEl.matches(":active") || this.bodyEl.querySelector("input[type=number]:focus"))) return;
+      this.lastRenderSig = sig;
+      if (plan.targets.length === 0) {
+        this.bodyEl.innerHTML = `<div class="gt3d-chk-empty">
+        <p>还没有合成目标</p>
+        <button class="gt3d-btn active" data-browse>从配方选择目标 →</button>
+        <p class="gt3d-hint">优先使用收藏配方 · ${getBookmarkedRecipeIds(this.bridge).length} 条</p>
+      </div>`;
+        return;
+      }
+      const { targets, materials, steps, byproducts, counts } = solved;
+      const finished = targets.filter((t) => t.done).length;
+      const missing = materials.filter((m) => m.missing > 0);
+      const stocked = materials.length - missing.length;
+      const visible = this.showOkMats || !missing.length ? materials : missing;
+      const targetOpen = this.isExpanded("targets");
+      const matOpen = this.isExpanded("materials");
+      const section = (key, label, preview2 = "") => {
+        const open = this.isExpanded(key);
+        return `<button class="ca-section" data-section="${key}" aria-expanded="${open}">${label}${open ? "" : preview2}${glyph("down")}</button>`;
+      };
+      const preview = (rows) => `<span class="ca-preview">${rows.slice(0, 4).map((t) => `<span ${hint(this.itemLabel(t.itemId))}>${this.itemIcon(t.itemId)}</span>`).join("")}${rows.length > 4 ? "+" + (rows.length - 4) : ""}</span>`;
+      const shortage = `<span class="ca-preview">${missing.slice(0, 3).map((m) => `<span ${hint(this.itemLabel(m.itemId))}>${this.itemIcon(m.itemId)}${formatCount(m.missing)}</span>`).join("")}</span>`;
+      this.bodyEl.innerHTML = `
+      <section class="gt3d-chk-sec">
+        <div class="gt3d-chk-sec-h ${this.mini ? "gt3d-chk-mini-bar" : ""}">
+          ${section("targets", `目标 ${finished}/${targets.length}`, preview(targets))}
+          <progress aria-label="目标进度" max="${targets.length}" value="${finished}"></progress>
+        </div>
+        ${targetOpen ? `<div class="gt3d-chk-targets">${targets.map((t) => {
+        const id = escapeHtml(t.itemId), name = this.itemLabel(t.itemId);
+        const unit = this.bridge.ITEMS[t.itemId]?.fluid ? " mB" : "";
+        return `<div class="gt3d-chk-target" data-gt3d-item="${id}" data-recipe-item="${id}">
+            <button class="ca-link" data-lookup="${id}" ${hint(name + " · 查配方")}>${this.itemIcon(t.itemId)}<b>${escapeHtml(name)}</b></button>
+            <span class="ca-owned" ${hint(`持有 ${t.owned}${unit}`)}>${t.done ? glyph("done") : glyph("stock")}${formatCount(t.owned)}${unit} /</span>
+            <input type="number" class="gt3d-num-input" data-tqty="${id}" min="1" max="999999" value="${t.targetQty}" ${hint(name + " · 目标数量" + unit)}>
+            ${t.recipeId ? `<button data-pick-rec="${id}" ${hint(name + " · 换配方")}>${glyph("swap")}</button>` : ""}
+            <button data-trem="${id}" ${hint("移除目标 · " + name)}>${glyph("remove")}</button>
+          </div>`;
+      }).join("")}</div>` : ""}
+      </section>
+      ${materials.length ? `<section class="gt3d-chk-sec">
+        <div class="gt3d-chk-sec-h">
+          ${section("materials", `原料 <span class="ca-badge ${missing.length ? "ca-lack" : ""}">${missing.length ? "缺 " + missing.length : "齐备"}</span>`, missing.length ? shortage : preview(visible))}
+          ${matOpen ? `<button class="ca-stock-toggle" data-stock aria-pressed="${this.showStock}" ${hint("原料库存与需求明细")}>${glyph("stock")}明细</button>` : ""}
+          ${matOpen && missing.length && stocked ? `<button data-toggle-ok-mats="1" aria-expanded="${this.showOkMats}">已齐 ${stocked} ${glyph("down")}</button>` : ""}
+        </div>
+        ${matOpen ? `<div class="gt3d-chk-mat-grid">${visible.map((m) => this.renderMaterialChip(m)).join("")}</div>` : ""}
+      </section>` : ""}
+      <section class="gt3d-chk-sec">
+        <div class="gt3d-chk-sec-h">
+          <span>工序　${counts.doneSteps}/${steps.length}</span>
+          ${plan.deductStock && counts.readyManualSteps ? `<button class="primary" data-craft-all-ready="1" ${hint("连续合成就绪的手工工序")}>合成就绪 · ${counts.readyManualSteps}</button>` : ""}
+        </div>
+        <div class="gt3d-chk-steps">${steps.map((s) => this.renderStepRow(s)).join("") || `<div class="gt3d-hint">${finished === targets.length ? "目标达成" : "直接备料"}</div>`}</div>
+      </section>
+      ${byproducts.length ? `<section class="gt3d-chk-sec">
+        ${section("byproducts", "副产物 " + byproducts.length, preview(byproducts))}
+        ${this.isExpanded("byproducts") ? `<div class="gt3d-chk-byp">${byproducts.map((b) => `<button data-lookup="${escapeHtml(b.itemId)}" data-gt3d-item="${escapeHtml(b.itemId)}" ${hint(this.itemLabel(b.itemId) + " × " + b.qty)}>${this.itemIcon(b.itemId)}${escapeHtml(this.itemLabel(b.itemId))} ×${formatCount(b.qty)}${b.isFluid ? " mB" : ""}</button>`).join("")}</div>` : ""}
+      </section>` : ""}`;
+    }
+    // 迷你默认只预览图标。两种布局分别记忆用户展开的区域。
+    isExpanded(key) {
+      return this.sections.get(this.mini + key) ?? (!this.mini && key !== "byproducts");
+    }
+    renderMaterialChip(m) {
+      const unit = m.isTool ? " 耐久" : m.isFluid ? " mB" : "";
+      const id = escapeHtml(m.itemId);
+      const label = m.isTool && m.toolKind ? this.bridge.Catalog?.toolLabel?.(m.toolKind) || this.itemLabel(m.itemId) : this.itemLabel(m.itemId);
+      const locations = m.stockNodeIds.length;
+      const info = `${label} · 持有 ${m.owned}/需求 ${m.needed}${unit} · 机器缓存 ${m.machineOwned}${unit} · ${locations} 处库存`;
+      return `<div class="gt3d-chk-mat" data-gt3d-item="${id}" data-recipe-item="${id}">
+      <button class="ca-link" data-lookup="${id}" ${hint(`${label} · 持有 ${m.owned}/需求 ${m.needed}${unit}`, info + " · 查配方")}>
+        ${this.itemIcon(m.itemId)}<span class="ca-mat-info ${m.missing ? "ca-lack" : ""}">
+          <b>${escapeHtml(label)}</b>
+          <span>${m.missing ? "缺 " + formatCount(m.missing) : "✓ " + formatCount(m.needed)}${unit}</span>
+          ${stockBar(m.owned, m.needed)}
+        </span>
+      </button>
+      ${locations ? `<button data-find-item="${id}" ${hint(`查库存 · ${locations} 处`)}>${glyph("locate")}</button>` : ""}
+      ${!m.isTool && m.expandable ? `<button data-pick-rec="${id}" ${hint(`${m.stopped ? "重展" : "展开"} · ${m.recipeCount} 条配方`)}>${m.stopped ? "重展" : glyph("split")}</button>` : ""}
+      ${this.showStock ? `<span class="ca-stock-info">持有 / 需求　${m.owned}/${m.needed}${unit}${m.machineOwned ? ` · 机内 ${m.machineOwned}${unit}` : ""}${locations ? ` · ${locations} 处` : ""}</span>` : ""}
+    </div>`;
+    }
+    renderStepRow(s) {
+      const unit = this.bridge.ITEMS[s.itemId]?.fluid ? " mB" : "";
+      const id = escapeHtml(s.itemId), rid = escapeHtml(s.recipeId), name = this.itemLabel(s.itemId);
+      const feedOpen = this.expandedStepFeeds.has(s.recipeId);
+      const devices = s.deployedMachineIds.length;
+      const machine = s.status === "machine" && s.recipe.machine;
+      const machineIcon = machine && this.bridge.ITEMS[machine] ? this.itemIcon(machine) : "";
+      const state = { done: "完成", ready: "可做", blocked: "缺料", machine: devices ? "机器" : "无设备" }[s.status];
+      const facts = [s.machineLabel, `${s.batches} 批`, ...recipeFacts(s.recipe), `持有 ${s.ownedOutput}${unit}`];
+      if (s.status === "blocked") {
+        const reason = this.bridge.Game.craftError?.(s.recipe, 1, this.currentDim());
+        if (reason) facts.push(reason);
+      }
+      if (s.isManual) facts.push(`可做 ${s.craftableBatches}/${s.batches} 批`);
+      else facts.push(`${devices} 台设备`);
+      const n = Math.min(999, s.craftableBatches);
+      return `<div class="gt3d-chk-step st-${s.status}" data-step-rid="${rid}" data-gt3d-item="${id}" data-recipe-item="${id}">
+      <div class="gt3d-chk-step-main">
+        <input type="checkbox" data-step-check="${rid}" ${s.manualChecked ? "checked" : ""} ${hint("标记完成 · " + name)}>
+        <button data-toggle-feed="${rid}" aria-expanded="${feedOpen}" ${hint(`${name} · 喂料与详情`, `${name} ×${s.outputQty}${unit} · ${state} · 喂料与详情 · ${facts.join(" · ")}`)}>
+          ${this.itemIcon(s.itemId)}<b>${escapeHtml(name)}</b><strong>×${formatCount(s.outputQty)}${unit}</strong>
+          <span class="ca-badge">${machineIcon}${state}</span>${glyph("down")}
+        </button>
+        ${s.isManual && s.canCraftNow ? `<button class="primary" data-craft-step="${rid}" data-craft-n="${n}" ${hint(`合成 ${name} × ${n} 批`)}>合成 ${n}批</button>` : ""}
+        ${devices ? `<button data-loc-step="${rid}" ${hint(`定位机器 · ${devices} 台`)}>${glyph("locate")}</button>` : ""}
+        ${devices && (this.bridge.factoryRecipePicker || this.bridge.openCatalogOrder) ? `<button class="primary" data-order-rec="${rid}" data-order-batches="${s.batches}" ${hint(`下单 ${name} · ${s.batches} 批`)}>下单</button>` : ""}
+      </div>
+      ${feedOpen ? `<div class="gt3d-chk-feed">
+        <div class="ca-step-facts">${escapeHtml(facts.join(" · "))}</div>
+        ${s.inputs.length ? "<b>喂料</b>" : ""}${s.inputs.map((inp) => {
+        const u = inp.isFluid ? " mB" : "";
+        return `<button class="${inp.owned < inp.needed ? "ca-lack" : ""}" data-find-item="${escapeHtml(inp.itemId)}" data-gt3d-item="${escapeHtml(inp.itemId)}" ${hint(`查库存 · ${this.itemLabel(inp.itemId)} · 持有 ${inp.owned}/需要 ${inp.needed}${u}`)}>
+            ${this.itemIcon(inp.itemId)}${escapeHtml(this.itemLabel(inp.itemId))} ${formatCount(inp.owned)}/${formatCount(inp.needed)}${u}
+          </button>`;
+      }).join("")}
+        <div class="ca-step-actions">
+          ${s.altRecipeCount > 1 ? `<button data-pick-rec="${id}">${glyph("swap")}换配方 ${s.altRecipeCount}</button>` : ""}
+          <button data-stop-item="${id}" ${hint("停止拆解上游")}>视为原料</button>
+        </div>
+      </div>` : ""}
+    </div>`;
+    }
+    handleBodyChange(e) {
+      const t = e.target;
+      if (!t) return;
+      if (t.dataset.tqty) {
+        const itemId = t.dataset.tqty;
+        const val = Math.max(1, Math.floor(Number(t.value) || 1));
+        const target = this.activePlan.targets.find((x) => x.itemId === itemId);
+        if (target) {
+          target.qty = val;
+          this.saveStore();
+          this.refresh(true);
+        }
+      } else if (t.dataset.stepCheck) {
+        const rid = t.dataset.stepCheck;
+        const list = this.activePlan.checkedSteps;
+        if (t.checked) {
+          if (!list.includes(rid)) list.push(rid);
+        } else {
+          this.activePlan.checkedSteps = list.filter((x) => x !== rid);
+        }
+        this.saveStore();
+        this.refresh(true);
+      }
+    }
+    handleBodyClick(e) {
+      if (e.target.closest("[data-stock]")) {
+        this.showStock = !this.showStock;
+        this.refresh(true);
+        return;
+      }
+      const key = e.target.closest("[data-section]")?.dataset.section;
+      if (key) {
+        this.sections.set(this.mini + key, !this.isExpanded(key));
+        this.refresh(true);
+        this.bodyEl.querySelector('[data-section="' + key + '"]')?.focus({ preventScroll: true });
+        return;
+      }
+      const item = e.target.closest("[data-lookup]")?.dataset.lookup;
+      if (item) {
+        this.lookup(item, false);
+        return;
+      }
+      if (e.target.closest("[data-browse]")) {
+        this.setView("atlas");
+        this.refresh(true);
+        return;
+      }
+      const el = e.target?.closest("[data-trem],[data-pick-rec],[data-stop-item],[data-find-item],[data-craft-step],[data-craft-all-ready],[data-loc-step],[data-order-rec],[data-toggle-feed],[data-toggle-ok-mats]");
+      if (!el) return;
+      if (el.dataset.toggleOkMats) {
+        this.showOkMats = !this.showOkMats;
+        this.refresh(true);
+        return;
+      }
+      if (el.dataset.trem) {
+        const id = el.dataset.trem;
+        this.activePlan.targets = this.activePlan.targets.filter((t) => t.itemId !== id);
+        this.saveStore();
+        this.refresh(true);
+        return;
+      }
+      if (el.dataset.pickRec) {
+        this.openRecipePicker(el.dataset.pickRec);
+        return;
+      }
+      if (el.dataset.stopItem) {
+        const id = el.dataset.stopItem;
+        this.stopExpansion(id);
+        this.saveStore();
+        this.refresh(true);
+        this.bridge.notify?.(`已将「${this.itemLabel(id)}」设为底层原料（可随时点「重展」恢复）`);
+        return;
+      }
+      if (el.dataset.findItem) {
+        const id = el.dataset.findItem;
+        const name = this.itemLabel(id);
+        this.bridge.ui.inventoryQuery = name;
+        this.bridge.render();
+        this.bridge.notify?.(`已将库存搜索同步为「${name}」`);
+        return;
+      }
+      if (el.dataset.toggleFeed) {
+        const rid = el.dataset.toggleFeed;
+        if (this.expandedStepFeeds.has(rid)) this.expandedStepFeeds.delete(rid);
+        else this.expandedStepFeeds.add(rid);
+        this.refresh(true);
+        Array.from(this.bodyEl.querySelectorAll("[data-toggle-feed]")).find((button) => button.dataset.toggleFeed === rid)?.focus({ preventScroll: true });
+        return;
+      }
+      if (el.dataset.craftStep) {
+        const rid = el.dataset.craftStep;
+        const n = Math.max(1, Math.floor(Number(el.dataset.craftN) || 1));
+        this.executeCraftStep(rid, n);
+        return;
+      }
+      if (el.dataset.craftAllReady) {
+        this.executeAllReadyManualSteps();
+        return;
+      }
+      if (el.dataset.locStep) {
+        this.openMachineChooser(el.dataset.locStep, "locate", 1);
+        return;
+      }
+      if (el.dataset.orderRec) {
+        const rid = el.dataset.orderRec;
+        const batches2 = Math.max(1, Math.floor(Number(el.dataset.orderBatches) || 1));
+        this.openMachineChooser(rid, "order", batches2);
+        return;
+      }
+    }
+    executeCraftStep(rid, batches2) {
+      if (this.visiting()) return;
+      const r = this.bridge.RECIPE_BY_ID?.[rid];
+      if (!r || typeof this.bridge.Game.craft !== "function") {
+        this.bridge.notify?.("当前版本未暴露 Game.craft 接口");
+        return;
+      }
+      const dim = this.currentDim();
+      const max = typeof this.bridge.Game.craftMax === "function" ? Math.max(0, this.bridge.Game.craftMax(rid, dim) || 0) : batches2;
+      if (!isManualCraftRecipe(this.bridge, r) || batches2 < 1 || batches2 > Math.min(999, max)) {
+        this.feedback(this.bridge.Game.craftError?.(r, batches2, dim) || "库存已变化，请重新选择批次", false);
+        this.refresh(true);
+        return;
+      }
+      const result = liveCraftRecipe(this.bridge, dim, rid, batches2);
+      this.refresh(true);
+      this.feedback(result.ok ? `✓ ${this.itemLabel(r.out)} × ${batches2 * (recipeOutputsMap(r)[r.out] || r.n || 1)}` : result.msg || "合成失败", result.ok);
+    }
+    /** 按自底向上拓扑顺序循环执行所有当前原料已齐的手工步骤（最多 16 轮，防死循环） */
+    executeAllReadyManualSteps() {
+      if (this.visiting()) return;
+      if (typeof this.bridge.Game.craft !== "function") return;
+      const dim = this.currentDim();
+      let totalOps = 0;
+      for (let round = 0; round < 16; round++) {
+        const solved = solveCraftingChecklist(this.bridge, this.activePlan, dim);
+        const next = solved.steps.find((s) => s.isManual && s.canCraftNow && s.craftableBatches > 0 && s.status !== "done");
+        if (!next) break;
+        const runN = Math.min(next.craftableBatches, 999);
+        const result = liveCraftRecipe(this.bridge, dim, next.recipeId, runN);
+        if (!result.ok) {
+          this.feedback(result.msg || "合成失败", false);
+          this.refresh(true);
+          return;
+        }
+        totalOps++;
+        if (!this.activePlan.deductStock) break;
+      }
+      this.refresh(true);
+      this.feedback(totalOps > 0 ? `✓ 完成 ${totalOps} 步` : "暂无就绪工序", totalOps > 0);
+    }
+    openRecipePicker(itemId) {
+      const candidates = getCandidateRecipes(this.bridge, itemId);
+      const bmSet = new Set(getBookmarkedRecipeIds(this.bridge));
+      const curOverride = this.activePlan.recipeOverrides[itemId];
+      const isStopped = this.activePlan.stopItems.includes(itemId);
+      const rowHtml = (r) => {
+        const manual = isManualCraftRecipe(this.bridge, r);
+        const mach = manual ? "工作台 / 手工" : this.bridge.Game.recipeMachineLabel?.(r) || r.machine || "机器";
+        const ins = Object.entries(recipeInputsMap(r, manual)).filter(([, n]) => n > 0);
+        const outs = Object.entries(recipeOutputsMap(r)).filter(([, n]) => n > 0);
+        const isBm = bmSet.has(r.id);
+        const isCur = curOverride === r.id;
+        return `<button type="button" class="gt3d-chk-pick-row ${isCur ? "active" : ""}" data-choose-item="${escapeHtml(itemId)}" data-choose-rid="${escapeHtml(r.id)}">
+        <div class="meta">
+          <b>${escapeHtml(mach)}</b>
+          ${isBm ? '<span class="gt3d-recipe-pill">★ 已收藏</span>' : ""}
+          ${r.circuit !== void 0 ? `<span class="gt3d-recipe-pill">电路 ${r.circuit}</span>` : ""}
+          ${r.eut ? `<span class="gt3d-recipe-pill">${r.eut} EU/t</span>` : ""}
+          ${r.seconds ? `<span class="gt3d-recipe-pill">${r.seconds}s</span>` : ""}
+        </div>
+        <div class="flow">
+          ${ins.slice(0, 6).map(([k, v]) => `<span class="p-chip" data-gt3d-item="${escapeHtml(k)}" data-recipe-item="${escapeHtml(k)}" ${hint(this.itemLabel(k) + " · R/U 查配方")}>${this.itemIcon(k)}<span>${formatCount(v)}</span></span>`).join("")}
+          <span class="gt3d-recipe-arrow">→</span>
+          ${outs.slice(0, 3).map(([k, v]) => `<span class="p-chip" data-gt3d-item="${escapeHtml(k)}" data-recipe-item="${escapeHtml(k)}" ${hint(this.itemLabel(k) + " · R/U 查配方")}>${this.itemIcon(k)}<span>${formatCount(v)}</span></span>`).join("")}
+        </div>
+      </button>`;
+      };
+      this.pickerOverlayEl.innerHTML = `
+      <div class="gt3d-chk-pick-box">
+        <div class="gt3d-chk-pick-head">
+          ${this.itemIcon(itemId)}
+          <strong>${escapeHtml(this.itemLabel(itemId))} · 路线 ${candidates.length}</strong>
+          <button type="button" class="gt3d-btn" data-pick-close="1" ${hint("关闭选择器")} style="margin-left:auto;padding:2px 7px;font-size:11px">×</button>
+        </div>
+        <div class="gt3d-chk-pick-list">
+          <button type="button" class="gt3d-chk-pick-row ${isStopped ? "active" : ""}" data-choose-item="${escapeHtml(itemId)}" data-choose-stop="1">
+            <div class="meta"><b>视为原料</b></div>
+            <div class="sub">从库存取用，停止拆解</div>
+          </button>
+          ${candidates.slice(0, 30).map(rowHtml).join("")}
+        </div>
+      </div>
+    `;
+      this.pickerOverlayEl.classList.add("open");
+    }
+    /** 机器选择器（多台同类机器时，直观展示每台机器内的流体溶液、电路号、命名与运行状态，匹配所需流体的自动置顶标绿） */
+    openMachineChooser(recipeId, action, batches2) {
+      if (this.visiting()) return;
+      const r = this.bridge.RECIPE_BY_ID?.[recipeId];
+      if (!r) return;
+      const dim = this.currentDim();
+      const ids = findDeployedMachinesForRecipe(this.bridge, dim, r);
+      if (!ids.length) {
+        this.bridge.notify?.("当前维度没有已部署且可运行此配方的机器");
+        return;
+      }
+      if (ids.length === 1) {
+        this.dispatchMachineAction(ids[0], recipeId, action, batches2);
+        return;
+      }
+      const reqFluids = new Set(
+        Object.entries(recipeInputsMap(r, false)).filter(([k, v]) => v > 0 && this.bridge.ITEMS[k]?.fluid).map(([k]) => k)
+      );
+      const rowsHtml = ids.map((id) => {
+        const dev = this.bridge.Game.state.devices.find((d) => d.id === id);
+        if (!dev) return "";
+        const base = this.itemLabel(dev.type);
+        const num = this.bridge.Game.containerNumber ? this.bridge.Game.containerNumber(dev) : id.slice(1);
+        const title = dev.label?.trim() ? `${dev.label.trim()} (${base} #${num})` : `${base} #${num}`;
+        const fluids = readDeviceFluids(this.bridge, dev);
+        const matchedFluid = fluids.some((f) => reqFluids.has(f.fluidId));
+        const circuit = dev.config?.circuit;
+        const circuitMatch = r.circuit !== void 0 && circuit === r.circuit;
+        const orderCnt = (dev.queue?.length ?? 0) + (dev.order ? 1 : 0);
+        const fluidChips = fluids.length ? fluids.slice(0, 4).map((f) => {
+          const hit = reqFluids.has(f.fluidId);
+          return `<span class="gt3d-mfluid-pill ${hit ? "hit" : ""}" data-gt3d-item="${escapeHtml(f.fluidId)}" data-recipe-item="${escapeHtml(f.fluidId)}" ${hint(this.itemLabel(f.fluidId) + " · R/U 查配方")}>${this.itemIcon(f.fluidId)}<span>${escapeHtml(this.itemLabel(f.fluidId))}</span><b>${formatCount(Math.round(f.n))} mB</b></span>`;
+        }).join("") : '<span class="sub">内部无流体</span>';
+        return `<div class="gt3d-chk-pick-row ${matchedFluid ? "active" : ""}" data-gt3d-item="${escapeHtml(dev.type)}" data-recipe-item="${escapeHtml(dev.type)}" data-mchoose-id="${escapeHtml(id)}" data-mchoose-rid="${escapeHtml(recipeId)}" data-mchoose-act="${action}" data-mchoose-n="${batches2}">
+        <div class="meta">
+          ${this.itemIcon(dev.type)}
+          <b>${escapeHtml(title)}</b>
+          ${matchedFluid ? '<span class="gt3d-step-st ready">含所需流体</span>' : ""}
+          ${circuit !== void 0 && circuit !== null ? `<span class="gt3d-recipe-pill" style="${circuitMatch ? "border-color:var(--ca-accent);color:var(--ca-accent);background:var(--ca-well)" : ""}">电路 ${circuit}</span>` : ""}
+          <span class="sub" style="margin-left:auto">${dev.paused ? "已暂停" : dev.status || "待机"} · 订单 ${orderCnt}</span>
+        </div>
+        <div class="flow">${fluidChips}</div>
+        <div class="ca-row">
+          <button type="button" class="gt3d-mini-btn ${action === "order" ? "primary" : ""}" data-mbtn-act="order">下单</button>
+          <button type="button" class="gt3d-mini-btn ${action === "locate" ? "primary" : ""}" data-mbtn-act="locate">定位</button>
+        </div>
+      </div>`;
+      }).join("");
+      const reqDesc = reqFluids.size ? ` · 配方需要：${[...reqFluids].map((f) => this.itemLabel(f)).join("、")}` : "";
+      this.pickerOverlayEl.innerHTML = `
+      <div class="gt3d-chk-pick-box">
+        <div class="gt3d-chk-pick-head">
+          ${this.itemIcon(r.out)}
+          <strong>选择机器（${ids.length} 台${escapeHtml(reqDesc)}）</strong>
+          <button type="button" class="gt3d-btn" data-pick-close="1" ${hint("关闭选择器")} style="margin-left:auto">×</button>
+        </div>
+        <div class="gt3d-chk-pick-list">${rowsHtml}</div>
+      </div>
+    `;
+      this.pickerOverlayEl.classList.add("open");
+    }
+    dispatchMachineAction(nodeId, recipeId, action, batches2) {
+      if (action === "locate") {
+        focusBoard2D(this.bridge, nodeId);
+        return;
+      }
+      if (typeof this.bridge.factoryRecipePicker === "function") {
+        this.bridge.factoryRecipePicker(nodeId, false, false, { recipe: recipeId, batches: Math.min(999, Math.max(1, batches2)) });
+        const dlg = document.getElementById("dialog");
+        if (dlg) {
+          dlg.addEventListener("close", () => {
+            this.refresh(true);
+          }, { once: true });
+        }
+      } else {
+        this.bridge.openCatalogOrder?.(recipeId);
+      }
+    }
+    stopExpansion(id) {
+      const plan = this.activePlan;
+      if (!plan.stopItems.includes(id)) plan.stopItems.push(id);
+      delete plan.recipeOverrides[id];
+      const target = plan.targets.find((t) => t.itemId === id);
+      if (target) delete target.recipeId;
+    }
+    handlePickerClick(e) {
+      const t = e.target;
+      if (!t) return;
+      if (t === this.pickerOverlayEl || t.closest("[data-pick-close]")) {
+        this.pickerOverlayEl.classList.remove("open");
+        return;
+      }
+      const mRow = t.closest("[data-mchoose-id]");
+      if (mRow) {
+        const btnAct = t.closest("[data-mbtn-act]")?.dataset.mbtnAct;
+        const act = btnAct || mRow.dataset.mchooseAct || "order";
+        const id = mRow.dataset.mchooseId;
+        const rid = mRow.dataset.mchooseRid;
+        const n = Math.max(1, Math.floor(Number(mRow.dataset.mchooseN) || 1));
+        this.pickerOverlayEl.classList.remove("open");
+        this.dispatchMachineAction(id, rid, act, n);
+        return;
+      }
+      const row = t.closest("[data-choose-item]");
+      if (!row) return;
+      const itemId = row.dataset.chooseItem;
+      const plan = this.activePlan;
+      if (row.dataset.chooseStop) {
+        this.stopExpansion(itemId);
+      } else if (row.dataset.chooseRid) {
+        plan.stopItems = plan.stopItems.filter((x) => x !== itemId);
+        plan.recipeOverrides[itemId] = row.dataset.chooseRid;
+        const tgt = plan.targets.find((x) => x.itemId === itemId);
+        if (tgt) tgt.recipeId = row.dataset.chooseRid;
+      }
+      this.saveStore();
+      this.pickerOverlayEl.classList.remove("open");
+      this.refresh(true);
+    }
+    /** 供外部测试或诊断读取最近一次求解结果 */
+    getSolvedSnapshot() {
+      return this.lastSolved;
+    }
+  }
+  const margin = 8;
+  function tipPosition(x, top, bottom, width, height, viewportWidth, viewportHeight) {
+    const clamp = (value, limit) => Math.max(margin, Math.min(value, limit - margin));
+    const below = bottom + 12;
+    return {
+      left: clamp(x, viewportWidth - width),
+      top: clamp(below + height + margin <= viewportHeight ? below : top - height - 12, viewportHeight - height)
+    };
+  }
+  function installCraftTooltip() {
+    const tip = document.createElement("div");
+    tip.className = "gtidle-craft-tip";
+    tip.setAttribute("role", "tooltip");
+    let owner;
+    let width = 0, height = 0;
+    let pressing = false;
+    const target = (el) => el instanceof Element ? el.closest("[data-craft-tip]") : null;
+    const hide = () => {
+      observer.disconnect();
+      owner = void 0;
+      tip.remove();
+    };
+    const observer = new MutationObserver(() => {
+      if (!owner?.isConnected || !owner.getClientRects().length || getComputedStyle(owner).visibility !== "visible" || owner.dataset.craftTip !== tip.textContent) hide();
+    });
+    function show(el, pointer) {
+      if (owner !== el) {
+        hide();
+        owner = el;
+        tip.textContent = el.dataset.craftTip;
+        document.body.append(tip);
+        ({ width, height } = tip.getBoundingClientRect());
+        for (let node = el; node; node = node.parentElement) {
+          observer.observe(node, { childList: true, attributeFilter: ["class", "hidden", "data-view", "data-active-pane", "data-craft-tip"] });
+        }
+      }
+      const rect = pointer ? { left: pointer.clientX + 12, top: pointer.clientY, bottom: pointer.clientY } : el.getBoundingClientRect();
+      const pos = tipPosition(rect.left, rect.top, rect.bottom, width, height, innerWidth, innerHeight);
+      tip.style.left = pos.left + "px";
+      tip.style.top = pos.top + "px";
+    }
+    function hover(e) {
+      if (e.pointerType === "touch" || e.buttons) return;
+      const el = target(e.target);
+      if (el) show(el, e);
+      else if (owner) hide();
+    }
+    window.addEventListener("pointerover", hover, true);
+    window.addEventListener("pointermove", hover, true);
+    window.addEventListener("pointerout", (e) => {
+      if (owner && target(e.relatedTarget) !== owner) hide();
+    }, true);
+    window.addEventListener("pointerdown", () => {
+      pressing = true;
+      hide();
+    }, true);
+    window.addEventListener("pointerup", () => {
+      pressing = false;
+    }, true);
+    window.addEventListener("pointercancel", () => {
+      pressing = false;
+      hide();
+    }, true);
+    window.addEventListener("focusin", (e) => {
+      const el = target(e.target);
+      if (!pressing && el) show(el);
+    }, true);
+    window.addEventListener("focusout", (e) => {
+      if (owner === e.target) hide();
+    }, true);
+    window.addEventListener("keydown", (e) => {
+      pressing = false;
+      if (e.key === "Escape") hide();
+    }, true);
+    window.addEventListener("scroll", hide, true);
+    window.addEventListener("resize", hide);
+    window.addEventListener("blur", hide);
+  }
+  const CRAFT_CSS = `
+.gtidle-craft-tip {
+  position: fixed; z-index: 100030; pointer-events: none; box-sizing: border-box;
+  width: max-content; max-width: min(300px, calc(100vw - 16px)); padding: 5px 9px;
+  font: 13px/1.45 system-ui, sans-serif; white-space: normal; overflow-wrap: anywhere;
+  color: #f1f6fb; background: #19222c; border: 1px solid #63877e; border-radius: 5px;
+  box-shadow: 0 3px 10px #0005;
+}
+html[data-ui-theme="ae"] .gtidle-craft-tip { background: #33394b; border-color: #25a4bc; border-radius: 0; }
+html[data-ui-theme="endfield"] .gtidle-craft-tip { background: #161616; border-color: #fffa00; border-radius: 0; }
+#app .topbar #gtidle-craft-launch {
+  padding: 6px 11px; min-height: 34px; font: 700 14px/1.2 monospace; white-space: nowrap;
+}
+#app .topbar .gtos-launch { letter-spacing: normal; }
+@media (max-width: 760px) {
+  #app .topbar #gtidle-craft-launch { padding-inline: 6px; }
+}
+#gtidle-craft-launch.floating {
+  position: fixed; bottom: 78px; right: 18px; z-index: 99990;
+  padding: 8px 16px; background: #19222c; color: #83dcc5; border: 1px solid #47766c;
+  border-radius: 6px; cursor: pointer;
+}
+.gt3d-chk .gt3d-btn {
+  font: inherit;
+  font-size: 12px;
+  color: #d6dce6;
+  background: #1b212a;
+  border: 1px solid #2a3340;
+  border-radius: 4px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.gt3d-chk .gt3d-btn:hover { background: #242d39; border-color: #3f4e60; }
+.gt3d-chk .gt3d-btn.active { background: #293848; border-color: #e0a13c; color: #fff; }
+.gt3d-chk .gt3d-btn.ov-active { background: #233344; border-color: #4aa8d8; color: #e8f6ff; }
+.gt3d-chk .gt3d-btn.danger { border-color: #633131; color: #f2a8a8; }
+.gt3d-chk .gt3d-btn.danger:hover { background: #3b1c1c; }
+.gt3d-chk .gt3d-hint { font-size: 11px; color: #6c7686; margin: 5px 0 10px; }
+.gt3d-chk .gt3d-search {
+  flex: 1;
+  min-width: 0;
+  background: #0d1218;
+  color: #e6eef8;
+  border: 1px solid #2b3746;
+  border-radius: 4px;
+  padding: 4px 8px;
+  font: 12px/1.3 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  outline: none;
+}
+.gt3d-chk .gt3d-search:focus { border-color: #e0a13c; }
+.gt3d-chk .gt3d-search::placeholder { color: #677589; }
+.gt3d-chk .gt3d-num-input {
+  width: 64px;
+  background: #0c1015;
+  color: #eef3fa;
+  border: 1px solid #2b3644;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font: 12px ui-monospace, Consolas, monospace;
+}
+
+.gt3d-chk .gt3d-recipe-pill {
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: #1a2430;
+  border: 1px solid #304154;
+  color: #e6c072;
+  font-size: 10.5px;
+}
+.gt3d-chk .gt3d-recipe-arrow {
+  color: #e0a13c;
+  font-weight: 700;
+  font-size: 14px;
+  padding: 0 3px;
+}
+html[data-ui-theme="ae"] .gt3d-chk .gt3d-btn {
+  border-radius: 0;
+  background: #9fa5bc;
+  color: #22293d;
+  border-color: #61677e;
+  box-shadow: inset 2px 2px #eceef8, inset -2px -2px #74788f;
+  text-shadow: 0 1px #ffffff55;
+}
+html[data-ui-theme="ae"] .gt3d-chk .gt3d-btn:hover { background: #b5bbcf; border-color: #467b94; }
+html[data-ui-theme="ae"] .gt3d-chk .gt3d-btn.active,
+html[data-ui-theme="ae"] .gt3d-chk .gt3d-btn.ov-active {
+  background: #bbcbd6;
+  border-color: #007d97;
+  color: #064d60;
+  box-shadow: inset 2px 2px #7a7e95, inset -2px -2px #e9ebf5, inset 0 0 0 2px #25a3bd;
+}
+html[data-ui-theme="ae"] .gt3d-chk .gt3d-btn.danger { background: #c29ca4; border-color: #8c4c57; color: #52131d; }
+html[data-ui-theme="ae"] .gt3d-chk .gt3d-btn.danger:hover { background: #cfadb4; }
+html[data-ui-theme="ae"] .gt3d-chk .gt3d-hint { color: #4d536a; }
+html[data-ui-theme="ae"] .gt3d-chk .gt3d-search,
+html[data-ui-theme="ae"] .gt3d-chk .gt3d-num-input,
+html[data-ui-theme="ae"] .gt3d-chk input[type="number"] {
+  border-radius: 0;
+  background: #9299b0;
+  color: #1c2235;
+  border-color: #62697f;
+  box-shadow: inset 2px 2px #7a7e95, inset -2px -2px #e9ebf5;
+}
+html[data-ui-theme="ae"] .gt3d-chk .gt3d-search::placeholder,
+html[data-ui-theme="ae"] .gt3d-chk input[type="number"]::placeholder { color: #404860; }
+html[data-ui-theme="ae"] .gt3d-chk .gt3d-recipe-pill { border-radius: 0; background: #a7adc2; border-color: #6c7288; color: #194d5e; }
+html[data-ui-theme="ae"] .gt3d-chk .gt3d-recipe-arrow { color: #05677c; }
+html[data-ui-theme="endfield"] .gt3d-chk .gt3d-btn {
+  border-radius: 0;
+  background: #f0f0ec;
+  color: #161616;
+  border-color: #bdbdb7;
+}
+html[data-ui-theme="endfield"] .gt3d-chk .gt3d-btn:hover { background: #e3e3dd; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-chk .gt3d-btn.active,
+html[data-ui-theme="endfield"] .gt3d-chk .gt3d-btn.ov-active {
+  background: #161616;
+  color: #fffa00;
+  border-color: #161616;
+  font-weight: 600;
+}
+html[data-ui-theme="endfield"] .gt3d-chk .gt3d-btn.danger { background: #fff0ef; border-color: #b3261e; color: #b3261e; }
+html[data-ui-theme="endfield"] .gt3d-chk .gt3d-btn.danger:hover { background: #b3261e; color: #fff; }
+html[data-ui-theme="endfield"] .gt3d-chk .gt3d-hint { color: #5c5c58; }
+html[data-ui-theme="endfield"] .gt3d-chk .gt3d-search,
+html[data-ui-theme="endfield"] .gt3d-chk .gt3d-num-input,
+html[data-ui-theme="endfield"] .gt3d-chk input[type="number"] {
+  border-radius: 0;
+  background: #ffffff;
+  color: #161616;
+  border-color: #9e9e98;
+}
+html[data-ui-theme="endfield"] .gt3d-chk .gt3d-search:focus,
+html[data-ui-theme="endfield"] .gt3d-chk input[type="number"]:focus { border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-chk .gt3d-recipe-pill { border-radius: 0; background: #161616; border-color: #161616; color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-chk .gt3d-recipe-arrow { color: #161616; }
+.gt3d-chk {
+  position: fixed;
+  right: 18px;
+  top: 56px;
+  width: 520px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 90px);
+  z-index: 100005;
+  display: none;
+  flex-direction: column;
+  background: #0f141b;
+  color: #dbe3ef;
+  border: 1px solid #3c4d62;
+  border-radius: 8px;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.72);
+  font: 12.5px/1.45 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  overflow: hidden;
+}
+.gt3d-chk.open { display: flex; }
+.gt3d-chk.mini { width: 340px; max-height: min(480px, 100dvh - 68px); }
+.gt3d-chk.mini .gt3d-chk-hide-mini { display: none !important; }
+.gt3d-chk * { box-sizing: border-box; }
+/* 屏蔽 GTIdle 全局 button/input/select { min-height: 43px; padding: 8px 13px } 对紧凑悬浮窗的撑高污染 */
+.gt3d-chk button, .gt3d-chk input, .gt3d-chk select {
+  min-height: 0 !important;
+  line-height: 1.2;
+  margin: 0;
+}
+.gt3d-chk .gt3d-btn { padding: 3px 7px; font-size: 11px; white-space: nowrap; flex: none; }
+.gt3d-chk .gt3d-search, .gt3d-chk .gt3d-num-input { padding: 4px 7px; font-size: 12px; height: 26px; }
+.gt3d-chk input[type="checkbox"] { width: 14px; height: 14px; padding: 0; flex: none; cursor: pointer; }
+.gt3d-chk-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  background: linear-gradient(180deg, #1b232e, #131922);
+  border-bottom: 1px solid #2a3545;
+  cursor: move;
+  user-select: none;
+}
+.gt3d-chk-head strong { font-size: 12.5px; color: #f2f6fc; white-space: nowrap; flex: none; }
+.gt3d-chk-sel {
+  min-width: 0;
+  max-width: 130px;
+  height: 24px;
+  background: #0d1218;
+  color: #e6eef8;
+  border: 1px solid #354457;
+  border-radius: 4px;
+  padding: 1px 4px;
+  font: 11.5px system-ui, "Microsoft YaHei", sans-serif;
+}
+.gt3d-chk-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  background: #10151d;
+  border-bottom: 1px solid #222c38;
+}
+.gt3d-chk-search-box { position: relative; flex: 1; min-width: 0; }
+.gt3d-chk-search-box .gt3d-search { width: 100%; }
+.gt3d-chk-drop {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  display: none;
+  flex-direction: column;
+  max-height: 250px;
+  overflow-y: auto;
+  background: #121821;
+  border: 1px solid #44576d;
+  border-radius: 6px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.72);
+  padding: 4px;
+}
+.gt3d-chk-drop.open { display: flex; }
+.gt3d-chk-drop-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 7px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #e2eaf6;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.gt3d-chk-drop-row:hover { background: #1e2a38; }
+.gt3d-chk-drop-row img { width: 20px; height: 20px; image-rendering: pixelated; flex: none; }
+.gt3d-chk-drop-row .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gt3d-chk-drop-row .sub { font: 11px ui-monospace, Consolas, monospace; color: #8c9bb0; }
+.gt3d-chk-body {
+  padding: 7px 8px 9px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gt3d-chk-empty { padding: 18px 10px; text-align: center; color: #9eb0c6; }
+.gt3d-chk-body { font-variant-numeric: tabular-nums; scrollbar-width: thin; overflow-wrap: anywhere; }
+.gt3d-chk-sec { display: grid; grid-template-columns: minmax(0,1fr); gap: 5px; }
+.gt3d-chk-sec-h, .gt3d-chk-target, .gt3d-chk-mat, .gt3d-chk-step-main, .gt3d-chk-feed, .gt3d-chk-byp, .ca-step-actions {
+  display: flex; align-items: center; gap: 5px;
+}
+.gt3d-chk-sec-h { justify-content: space-between; font-weight: 650; min-height: 30px; }
+.gt3d-chk-sec-h progress { flex: 1; min-width: 34px; width: 0; height: 7px; accent-color: var(--ca-accent); }
+.gt3d-chk-body button, .gt3d-chk-picker .gt3d-mini-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 5px 7px;
+  max-width: 100%; min-width: 0; min-height: 30px !important; cursor: pointer; font: inherit; color: inherit;
+  background: var(--ca-well); border: 1px solid var(--ca-edge); border-radius: 4px; text-shadow: none; box-shadow: none;
+}
+.gt3d-chk-body button:hover, .gt3d-chk-picker .gt3d-mini-btn:hover { border-color: var(--ca-accent); }
+.gt3d-chk-body button.primary, .gt3d-chk-picker .gt3d-mini-btn.primary {
+  background: var(--ca-accent); color: var(--ca-ink); border-color: var(--ca-accent); font-weight: 700; white-space: nowrap;
+}
+.gt3d-chk-body :is(.ca-section, .ca-link, [data-toggle-feed]) {
+  padding: 2px; background: transparent; border-color: transparent; justify-content: start; text-align: left;
+}
+.gt3d-chk-body .ca-section { font-weight: 700; gap: 8px; }
+.gt3d-chk-body .ca-link, .gt3d-chk-body [data-toggle-feed] { flex: 1; min-width: 0; }
+.gt3d-chk-body img { width: 24px; height: 24px; flex: none; object-fit: contain; image-rendering: pixelated; }
+.gt3d-chk-body .ca-preview > span { display: inline-flex; align-items: center; gap: 3px; color: var(--ca-low); }
+.gt3d-chk-body .ca-preview, .gt3d-chk-body .ca-section { flex-wrap: wrap; }
+.gt3d-chk-body .ca-stock-toggle { margin-left: auto; }
+.gt3d-chk-body .ca-stock-toggle[aria-pressed=true] { color: var(--ca-accent); border-color: currentColor; }
+.gt3d-chk-body .ca-stock-info { flex-basis: 100%; }
+.gt3d-chk-body .gt3d-chk-mat { flex-wrap: wrap; }
+.gt3d-chk-body .ca-preview { display: flex; align-items: center; gap: 4px; }
+.gt3d-chk-body .ca-preview img { width: 21px; height: 21px; }
+.gt3d-chk-targets, .gt3d-chk-mat-grid, .gt3d-chk-steps { display: grid; grid-template-columns: minmax(0,1fr); gap: 5px; }
+.gt3d-chk-mat-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,215px),1fr)); }
+.gt3d-chk-target, .gt3d-chk-mat, .gt3d-chk-step {
+  padding: 5px 7px; border-radius: 5px; background: var(--ca-well); border: 1px solid var(--ca-edge);
+}
+.ca-owned { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.ca-mat-info { flex: 1; min-width: 0; }
+.ca-mat-info b { display: block; color: var(--ca-text); }
+.gt3d-chk-body button[data-trem] { color: var(--ca-low); }
+.gt3d-chk-step { border-left: 3px solid var(--ca-accent); }
+.gt3d-chk-step.st-machine { border-left-color: var(--ca-machine); }
+.gt3d-chk .st-machine .ca-badge { color: var(--ca-machine); }
+.gt3d-chk-step.st-blocked { border-left-color: var(--ca-low); }
+.gt3d-chk .st-blocked .ca-badge { color: var(--ca-low); }
+.gt3d-chk-step.st-done [data-toggle-feed] b { text-decoration: line-through; }
+.gt3d-chk-step-main strong { margin-right: auto; }
+.gt3d-chk-step-main input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--ca-accent); }
+.gt3d-chk-feed, .gt3d-chk-byp, .ca-step-actions { flex-wrap: wrap; }
+.gt3d-chk-feed { margin-top: 6px; border-top: 1px dashed var(--ca-edge); padding: 8px 2px 2px; gap: 7px; }
+.ca-step-facts, .ca-step-actions { flex-basis: 100%; }
+.gt3d-chk-feed img { width: 20px; height: 20px; }
+.gt3d-chk .gt3d-chk-feed button.ca-lack { color: var(--ca-low); }
+.gt3d-chk-body :is([data-loc-step],[data-trem],[data-find-item],[data-pick-rec]) { flex: none; padding-inline: 6px; }
+.gt3d-chk-body [data-toggle-feed] { flex-wrap: wrap; }
+.gt3d-chk-body [data-toggle-feed] b { flex: 0 1 auto; }
+.gt3d-chk-body .ca-badge img { width: 18px; height: 18px; }
+.gt3d-chk.mini[data-view=plan] { height: 480px; }
+.gt3d-chk.mini .gt3d-chk-body { gap: 6px; }
+.gt3d-chk.mini .gt3d-chk-sec { gap: 3px; }
+.gt3d-chk.mini :is(.gt3d-chk-target,.gt3d-chk-mat,.gt3d-chk-step) { padding: 4px; }
+.gt3d-chk.mini .gt3d-chk-step-main, .gt3d-chk.mini [data-toggle-feed] { gap: 3px; }
+.gt3d-chk.mini [data-toggle-feed] b { max-width: 100%; }
+.gt3d-chk.mini .gt3d-chk-target { flex-wrap: wrap; }
+.gt3d-chk .gt3d-chk-target .ca-link { min-width: 70px; }
+.gt3d-chk .gt3d-chk-target input { width: 71px; padding-inline: 3px; }
+.gt3d-chk .gt3d-chk-sec-h { flex-wrap: wrap; }
+.gt3d-chk.mini .ca-badge { padding-inline: 4px; }
+.gt3d-chk.mini .gt3d-chk-sec-h { gap: 4px; }
+.gt3d-chk-picker {
+  position: absolute; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center;
+  background: rgba(6, 9, 14, 0.72); padding: 14px;
+}
+.gt3d-chk-picker.open { display: flex; }
+.gt3d-chk-pick-box {
+  width: 100%; max-height: 100%; display: flex; flex-direction: column;
+  background: #141b24; border: 1px solid #44576d; border-radius: 7px; overflow: hidden;
+}
+.gt3d-chk-pick-head { display: flex; align-items: center; gap: 7px; padding: 8px 10px; background: #1a2330; border-bottom: 1px solid #2a3646; }
+.gt3d-chk-pick-head img { width: 20px; height: 20px; image-rendering: pixelated; }
+.gt3d-chk-pick-list { padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.gt3d-chk-pick-row {
+  display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; text-align: left;
+  border-radius: 5px; border: 1px solid #2c394a; background: #10161e; color: #e2eaf6; cursor: pointer;
+}
+.gt3d-chk-pick-row:hover { border-color: #e0a13c; background: #182230; }
+.gt3d-chk-pick-row.active { border-color: #4fc98a; background: rgba(79,201,138,0.14); }
+.gt3d-chk-pick-row .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 11.5px; }
+.gt3d-chk-pick-row .sub { font-size: 11px; color: #8c9eb4; }
+.gt3d-chk-pick-row .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.gt3d-chk-pick-row .p-chip { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px; border-radius: 3px; background: #18222e; font: 10.5px ui-monospace, Consolas, monospace; }
+.gt3d-chk-pick-row .p-chip img { width: 16px; height: 16px; image-rendering: pixelated; }
+.gt3d-chk-pick-row .meta > img { width: 18px; height: 18px; image-rendering: pixelated; flex: none; }
+.gt3d-mfluid-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #172230;
+  border: 1px solid #304258;
+  font: 11px/1.25 ui-monospace, Consolas, monospace;
+  color: #cfe0f2;
+}
+.gt3d-mfluid-pill img { width: 14px; height: 14px; image-rendering: pixelated; }
+.gt3d-mfluid-pill.hit { background: rgba(79, 201, 138, 0.2); border-color: #4fc98a; color: #b8fbd4; font-weight: 600; }
+.gt3d-mach-fluids {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  color: #93d6c8;
+  opacity: 0.92;
+}
+.gt3d-add-chk-btn {
+  margin-left: 6px;
+  padding: 2px 7px;
+  font: 600 11px/1.3 system-ui, "Microsoft YaHei", sans-serif;
+  border-radius: 4px;
+  border: 1px solid #4fc98a;
+  background: rgba(22, 54, 40, 0.88);
+  color: #bdf7d7;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.gt3d-add-chk-btn:hover { filter: brightness(1.15); }
+html[data-ui-theme="ae"] .gt3d-chk { border-radius: 0; background: #c6c8d3; color: #252c40; border: 2px solid #63677c; box-shadow: inset 2px 2px #eceef8, inset -2px -2px #7a7e95, 0 14px 32px rgba(0,0,0,0.45); }
+html[data-ui-theme="ae"] .gt3d-chk-head { background: #aeb3c6; border-bottom-color: #777c94; }
+html[data-ui-theme="ae"] .gt3d-chk-head strong { color: #1b2236; }
+html[data-ui-theme="ae"] .gt3d-chk-add { background: #b9bece; border-bottom-color: #8489a0; }
+html[data-ui-theme="ae"] .gt3d-chk-sel { border-radius: 0; background: #9299b0; color: #1b2236; border-color: #62697f; }
+html[data-ui-theme="ae"] .gt3d-chk-pick-row { border-radius: 0; background: #b7bdce; border-color: #7d839b; color: #1e2538; }
+html[data-ui-theme="ae"] .gt3d-chk-drop, html[data-ui-theme="ae"] .gt3d-chk-pick-box { border-radius: 0; background: #c6c8d3; border-color: #63677c; }
+html[data-ui-theme="ae"] .gt3d-chk-drop-row { color: #1c2235; }
+html[data-ui-theme="ae"] .gt3d-chk-drop-row:hover { background: #aeb6cc; }
+html[data-ui-theme="ae"] .gt3d-add-chk-btn { border-radius: 0; background: #bbcbd6; border-color: #007d97; color: #054d5f; }
+html[data-ui-theme="endfield"] .gt3d-chk { border-radius: 0; background: #ffffff; color: #161616; border: 2px solid #161616; box-shadow: 6px 6px 0 rgba(22,22,22,0.24); }
+html[data-ui-theme="endfield"] .gt3d-chk-head { background: #161616; color: #ededed; border-bottom: 2px solid #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-chk-head .ca-lack { color: #ffab92; }
+html[data-ui-theme="endfield"] .gt3d-chk-head strong { color: #ffffff; }
+html[data-ui-theme="endfield"] .gt3d-chk-head .gt3d-btn { background: #2b2b2b; color: #ededed; border-color: #555; }
+html[data-ui-theme="endfield"] .gt3d-chk-head .gt3d-btn.active { background: #fffa00; color: #161616; border-color: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-chk-sel { border-radius: 0; background: #242424; color: #fff; border-color: #4f4f4b; }
+html[data-ui-theme="endfield"] .gt3d-chk-add { background: #f2f2ee; border-bottom-color: #d0d0ca; }
+html[data-ui-theme="endfield"] .gt3d-chk-pick-row { border-radius: 0; background: #f4f4f0; border-color: #c8c8c2; color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-chk-drop, html[data-ui-theme="endfield"] .gt3d-chk-pick-box { border-radius: 0; background: #ffffff; border: 2px solid #161616; }
+html[data-ui-theme="endfield"] .gt3d-chk-pick-head { background: #161616; color: #fff; }
+html[data-ui-theme="endfield"] .gt3d-chk-drop-row { color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-chk-drop-row:hover { background: #fffa00; }
+html[data-ui-theme="endfield"] .gt3d-add-chk-btn { border-radius: 0; background: #161616; border-color: #161616; color: #fffa00; }
+
+@media (max-width: 820px) {
+  .gt3d-chk {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-width: none !important;
+    max-height: 100dvh !important;
+    transform: none !important;
+    border-radius: 0 !important;
+    border: none !important;
+    z-index: 48 !important;
+  }
+}
+
+/* 配方图鉴与计划共用窗口，复用宿主主题的文字色。 */
+.gt3d-chk { --ca-text: #dbe3ef; --ca-machine: #92caff; --ca-accent: #83dcc5; --ca-ink: #0f2429; --ca-low: #ffab92; --ca-edge: color-mix(in srgb,currentColor 18%,transparent); --ca-well: color-mix(in srgb,currentColor 5%,transparent); }
+html[data-ui-theme="ae"] .gt3d-chk { --ca-text: #1b2236; --ca-machine: #102f73; --ca-accent: #003e51; --ca-ink: white; --ca-low: #72182b; }
+html[data-ui-theme="endfield"] .gt3d-chk { --ca-text: #161616; --ca-machine: #124498; --ca-accent: #075c4f; --ca-ink: white; --ca-low: #982619; }
+.gt3d-chk { box-sizing: border-box; }
+.gt3d-chk[data-view="atlas"]:not(.mini) {
+  width: var(--atlas-width,960px);
+  height: var(--atlas-height,670px);
+  max-height: calc(100dvh - 24px);
+  top: clamp(12px, 100dvh - var(--atlas-height,670px) - 12px, 56px);
+}
+.gt3d-chk.mini[data-view="atlas"] { height: 480px; }
+.gt3d-chk-head, .gt3d-chk .ca-resize { touch-action: none; }
+.gt3d-chk .ca-resize {
+  display: none; position: absolute; bottom: 0; right: 0; width: 24px; height: 24px;
+  padding: 0; cursor: nwse-resize; border: none; box-shadow: none;
+  color: var(--ca-accent); background: transparent;
+}
+.ca-resize::after {
+  content: ""; position: absolute; inset: 4px; opacity: .8;
+  background: repeating-linear-gradient(135deg,transparent 0 3px,currentColor 3px 5px);
+  clip-path: polygon(100% 0,100% 100%,0 100%);
+}
+@media (width > 820px) {
+  .gt3d-chk[data-view="atlas"]:not(.mini) .ca-resize { display: block; }
+}
+.gt3d-chk:not(.mini) .gt3d-chk-body { padding: 10px 12px; gap: 10px; font-size: 13px; }
+.gt3d-chk .gt3d-chk-drop { max-height: min(250px, 100dvh - 175px); }
+.gt3d-chk .gt3d-hint, .gt3d-chk .gt3d-chk-empty, .gt3d-chk .gt3d-chk-drop-row .sub { color: inherit; }
+.gt3d-chk .gt3d-chk-pick-row { flex: none; }
+.gt3d-chk .gt3d-chk-pick-box { overflow-wrap: anywhere; }
+.gt3d-chk .gt3d-chk-pick-head, .gt3d-chk .gt3d-chk-pick-row .p-chip, .gt3d-chk .gt3d-mfluid-pill { background: var(--ca-well); color: inherit; border-color: var(--ca-edge); }
+.gt3d-chk .gt3d-chk-pick-row .sub { color: inherit; }
+.gt3d-chk .gt3d-chk-pick-row.active, .gt3d-chk .gt3d-chk-pick-row:hover { border-color: var(--ca-accent); }
+.gt3d-chk .gt3d-step-st.ready, .gt3d-chk .gt3d-mfluid-pill.hit { color: var(--ca-accent); }
+.gt3d-chk .ca-row button:is([data-bookmark-item],[data-bookmark-recipe]) { font-size: 18px; line-height: 1; padding: 5px; }
+.gt3d-chk .ca-row button:is([data-bookmark-item],[data-bookmark-recipe])[aria-pressed=true] { color: #f9bd42; background: #42331b; border-color: #ba8531; }
+.gt3d-chk[data-view="atlas"] :is(.gt3d-plan-bar,.gt3d-chk-add,.gt3d-chk-body), .gt3d-chk[data-view="plan"] .gt3d-atlas { display: none; }
+.gt3d-chk-head { flex: none; gap: 7px; padding: 9px 10px; }
+.gt3d-chk-head .gt3d-btn { font-size: 12px; padding: 6px 10px; }
+.gt3d-chk-head strong { margin-right: 6px; font-size: 14px; }
+.gt3d-feedback { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gt3d-plan-bar { display: flex; padding: 8px; gap: 6px; align-items: center; }
+.gt3d-chk-body { min-height: 0; overscroll-behavior: contain; }
+.gt3d-chk-body > * { flex: none; }
+.gt3d-atlas { container-type: inline-size; display: grid; grid-template-columns: max(268px,35%) minmax(0,1fr); grid-template-rows: minmax(0,1fr); flex: 1; min-height: 0; font-variant-numeric: tabular-nums; }
+.ca-index, .ca-detail { min-width: 0; min-height: 0; padding: 12px; overflow: hidden; overscroll-behavior: contain; scrollbar-width: thin; }
+.ca-index { display: flex; flex-direction: column; gap: 9px; border-right: 1px solid var(--ca-edge); }
+.ca-detail { overflow: auto; overflow-wrap: anywhere; padding: 14px 18px 24px; background: var(--ca-well); }
+.ca-row { display: flex; align-items: center; gap: 6px; }
+.gt3d-atlas :is(input,select,button) { min-width: 0; padding: 6px 9px; font: inherit; color: inherit; background: var(--ca-well); border: 1px solid var(--ca-edge); border-radius: 4px; box-shadow: none; height: auto; }
+.gt3d-atlas button { cursor: pointer; line-height: 1.25; }
+.gt3d-atlas button:is(:hover,:focus-visible):enabled { border-color: var(--ca-accent); }
+.gt3d-atlas button[aria-pressed=true] { border-color: var(--ca-accent); color: var(--ca-accent); background: color-mix(in srgb,var(--ca-accent) 12%,transparent); }
+.gt3d-atlas button.ca-primary { background: var(--ca-accent); color: var(--ca-ink); font-weight: 700; min-width: 74px; }
+.gt3d-atlas button.ca-primary:hover:enabled { filter: brightness(1.12); }
+.gt3d-atlas button:disabled { opacity: .46; cursor: default; }
+.gt3d-atlas img { object-fit: contain; width: 28px; height: 28px; flex: none; image-rendering: pixelated; }
+.ca-index input, .ca-filters button, .ca-row > b { flex: 1; }
+.ca-index select { max-width: 40%; }
+.ca-index option { background: Canvas; color: CanvasText; }
+.ca-pages { font-size: 12px; margin-bottom: 9px; }
+.ca-pages > span { margin-right: auto; opacity: .8; }
+.ca-pages button { padding: 4px 9px; }
+.ca-index > .ca-row { flex: none; }
+.ca-index .ca-pages { margin: 0; white-space: nowrap; }
+.ca-grid { display: grid; grid-auto-rows: 60px; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; }
+.ca-grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; padding: 3px 2px; font-size: 11px; text-align: center; }
+.ca-grid button > span:last-of-type { max-width: 100%; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: 4px; }
+.ca-grid small { position: absolute; right: 3px; top: 2px; font-size: 10px; padding: 1px 3px; color: white; background: #101821de; border-radius: 3px; }
+.ca-grid button > i { position: absolute; left: 2px; top: 2px; font: 12px/1 sans-serif; color: #f9bd42; text-shadow: 0 0 2px #42331b; }
+.ca-list { min-height: 0; overflow: clip; flex: 1; }
+.ca-list .ca-empty { padding: 4px; line-height: 1.5; }
+.ca-row.ca-switch { display: none; }
+.ca-switch button { flex: 1; }
+.ca-detail .ca-pages { flex-wrap: wrap; }
+.ca-heading b, .ca-card b, .ca-slot span { min-width: 0; }
+.ca-tip, .ca-empty { text-align: center; font-size: 12px; opacity: .8; }
+.ca-empty { padding: 32px 4px; line-height: 2.4; }
+.ca-heading { margin-bottom: 12px; }
+.ca-heading button { flex: none; }
+.ca-heading b { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+.ca-glyph { width: 16px; height: 16px; flex: none; vertical-align: middle; pointer-events: none; }
+.ca-stock, .ca-time, .ca-actions button, .ca-facts button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.ca-stock { margin-left: 6px; font-weight: 600; }
+.ca-card { padding: 9px 12px 12px; margin-top: 10px; border: 1px solid var(--ca-edge); border-radius: 6px; background: var(--ca-well); display: grid; gap: 9px; grid-template-columns: minmax(0,1fr); }
+.ca-meta button[data-facts] { display: flex; align-items: center; gap: 7px; text-align: left; flex: 1; padding: 3px; background: transparent; }
+.ca-meta b { flex: 1; font-size: 14px; }
+.ca-meta img, .ca-facts img { width: 22px; height: 22px; }
+.ca-meta .ca-time { margin-right: 5px; }
+.ca-meta button[data-facts]:not(:hover,:focus-visible,[aria-expanded=true]) { border-color: transparent; }
+[aria-expanded=true] > .ca-glyph:last-child { transform: rotate(180deg); }
+.gt3d-chk .ca-badge { display: inline-flex; gap: 4px; align-items: center; padding: 3px 7px; border-radius: 4px; font-weight: 650; color: var(--ca-accent); background: color-mix(in srgb,currentColor 10%,transparent); white-space: nowrap; }
+.gt3d-chk .ca-lack { color: var(--ca-low); }
+.ca-facts { display: grid; gap: 5px; padding: 8px; background: var(--ca-well); border-left: 3px solid var(--ca-edge); }
+.ca-facts button { justify-self: start; }
+.ca-flow { display: grid; grid-template-columns: minmax(0,1.65fr) 22px minmax(0,1fr); gap: 8px; align-items: center; }
+.ca-flow strong { color: var(--ca-accent); font-size: 19px; }
+.ca-flow > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,115px),1fr)); gap: 5px; }
+.gt3d-atlas .ca-slot { display: flex; gap: 8px; align-items: center; text-align: left; padding: 6px 9px; }
+.ca-slot > span { flex: 1; }
+.ca-slot-name { margin-right: 6px; }
+.ca-slot b { font-size: 14px; display: inline-block; }
+.ca-flow > div:last-child .ca-slot { color: var(--ca-accent); background: color-mix(in srgb,var(--ca-accent) 8%,transparent); }
+.ca-flow > div:last-child .ca-slot > span { flex: initial; }
+.ca-flow > div:last-child .ca-slot { justify-content: center; }
+.ca-meter { display: block; height: 4px; margin-top: 4px; border-radius: 2px; background: var(--ca-edge); }
+.ca-meter i { display: block; height: 100%; border-radius: inherit; background: var(--ca-accent); }
+.ca-lack .ca-meter i { background: var(--ca-low); }
+.ca-footer { justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.ca-controls, .ca-actions, .ca-presets { flex-wrap: wrap; gap: 4px; }
+.ca-controls label { white-space: nowrap; margin-right: 4px; }
+.ca-controls input { width: 58px; padding-inline: 4px; }
+.ca-presets button { padding-inline: 6px; min-width: 28px; }
+.ca-actions { margin-left: auto; }
+.ca-actions button { min-height: 31px !important; }
+.ca-filters { gap: 3px; flex-wrap: wrap; }
+.ca-filters button { padding-inline: 0; white-space: nowrap; flex: 1 0 auto; }
+.gt3d-chk :is(input,select,button):focus-visible { outline: 2px solid var(--ca-accent); outline-offset: -2px; }
+.gt3d-chk input::placeholder { color: inherit; opacity: .78; }
+@media (max-width: 820px) {
+  .gt3d-chk.open { z-index: 100005 !important; }
+  .gt3d-chk-head { padding: 8px; gap: 4px; }
+  .gt3d-chk-head .gt3d-btn { padding: 7px; }
+  .gt3d-plan-bar { flex-wrap: wrap; }
+  .gt3d-atlas { grid-template-columns: 40% minmax(0,1fr); }
+  .ca-index, .ca-detail, .ca-card { padding: 8px; }
+  .ca-tip { display: none; }
+}
+@media (max-width: 650px) {
+  .gt3d-atlas { grid-template-columns: minmax(0,1fr); grid-template-rows: max(255px,40%) minmax(0,1fr); }
+  .ca-index { border-right: none; border-bottom: 1px solid var(--ca-edge); gap: 6px; }
+  .ca-grid { grid-template-columns: repeat(5,minmax(0,1fr)); }
+  .gt3d-chk-mat-grid { grid-template-columns: 1fr; }
+  .gt3d-chk-target { flex-wrap: wrap; }
+  .gt3d-chk-head:has(.gt3d-feedback:not(:empty)) { flex-wrap: wrap; }
+  .gt3d-feedback:not(:empty) { order: 2; flex-basis: 100%; }
+  #gt3d-chk-mini { margin-left: auto; }
+}
+.gt3d-chk.mini .gt3d-chk-head { padding: 7px; gap: 4px; flex-wrap: wrap; }
+.gt3d-chk.mini .gt3d-chk-head .gt3d-btn { padding: 6px; }
+.gt3d-chk.mini .gt3d-feedback:not(:empty) { order: 2; flex-basis: 100%; }
+.gt3d-chk.mini #gt3d-chk-mini { margin-left: auto; }
+.gt3d-chk.mini .gt3d-atlas { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); }
+.mini .ca-row.ca-switch { display: flex; padding: 0 8px; margin-top: 6px; }
+.mini .ca-index, .mini .ca-detail { grid-area: 2 / 1; border: 0; padding: 8px; }
+.mini .ca-index { gap: 6px; }
+.mini .ca-tip { display: none; }
+.mini .ca-heading { margin-bottom: 6px; }
+.mini .ca-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini .ca-flow > div { grid-template-columns: repeat(auto-fit,minmax(min(100%,76px),1fr)); }
+.mini .ca-flow .ca-slot-name { display: block; font-size: 12px; }
+.mini .ca-slot img { width: 24px; height: 24px; }
+.mini .ca-detail .ca-card { margin-top: 7px; }
+.mini .gt3d-atlas[data-active-pane="index"] .ca-detail,
+.mini .gt3d-atlas[data-active-pane="detail"] .ca-index { visibility: hidden; }
+@media (max-width: 650px) and (max-height: 540px) {
+  .gt3d-atlas { grid-template-rows: auto minmax(0,1fr); }
+  .ca-row.ca-switch { display: flex; padding: 0 8px; margin-top: 6px; }
+  .ca-index, .ca-detail { grid-area: 2 / 1; }
+  .gt3d-atlas[data-active-pane="index"] .ca-detail, .gt3d-atlas[data-active-pane="detail"] .ca-index { visibility: hidden; }
+}
+@media (max-height: 480px) {
+  .ca-index { padding: 5px; gap: 4px; }
+  .ca-index :is(button:not([data-gt3d-item]),input,select) { padding-block: 3px; }
+  .ca-tip { display: none; }
+}
+@container (max-width: 650px) {
+  .ca-card { padding: 8px; }
+  .ca-meta button[data-facts] { gap: 4px; flex-wrap: wrap; }
+  .ca-meta .ca-time { display: none; }
+  .ca-footer:has([data-plan]:only-child) .ca-actions button { padding-inline: 6px; }
+  .ca-meta b { font-size: 13px; }
+  .ca-controls, .ca-actions { width: 100%; }
+  .ca-presets { flex: 1; }
+  .ca-presets button { padding-inline: 3px; flex: 1 0 auto; }
+  .ca-actions button:first-child { margin-right: auto; }
+  .ca-actions button.ca-primary { flex: 1; }
+  .ca-footer:has([data-plan]:only-child) .ca-actions { width: auto; }
+  .ca-footer:has([data-plan]:only-child) .ca-controls { width: auto; flex: 1 0 212px; }
+  .ca-footer:has([data-plan]:only-child) .ca-presets button { min-width: 24px; }
+  .ca-footer:has([data-plan]:only-child) .ca-controls input { width: 47px; appearance: textfield; }
+  .ca-footer:has([data-plan]:only-child) input::-webkit-inner-spin-button { appearance: none; }
+  .gt3d-atlas .ca-slot { padding: 5px; gap: 5px; }
+  .ca-card { gap: 7px; }
+  .ca-flow { grid-template-columns: minmax(0,1.3fr) 18px minmax(0,1fr); gap: 4px; }
+  .ca-heading b { font-size: 14px; }
+  .ca-detail .ca-pages { gap: 4px; }
+  .ca-detail .ca-pages button { padding-inline: 6px; }
+}
+`;
+  function mountLauncher(ui) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.id = "gtidle-craft-launch";
+    button.textContent = "合成";
+    setHint(button, "合成中心（Shift+C）");
+    button.setAttribute("aria-keyshortcuts", "Shift+C");
+    let gtos;
+    const place = () => {
+      gtos = document.querySelector("#app .topbar .gtos-launch");
+      button.classList.toggle("floating", !gtos);
+      if (gtos) {
+        if (button.parentElement !== gtos.parentElement) gtos.before(button);
+      } else if (button.parentElement !== document.body) document.body.append(button);
+    };
+    place();
+    const app = document.getElementById("app");
+    new MutationObserver(() => {
+      if (!button.isConnected || !gtos?.isConnected) place();
+    }).observe(app ?? document.body, { childList: true, subtree: true });
+    window.addEventListener("click", (e) => {
+      if (e.target !== button) return;
+      e.stopImmediatePropagation();
+      ui.toggle();
+    }, true);
+  }
+  function bindKeys(ui) {
+    let pointer;
+    window.addEventListener("pointermove", (e) => {
+      pointer = { x: e.clientX, y: e.clientY };
+    }, true);
+    window.addEventListener("keydown", (e) => {
+      if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey || document.querySelector("dialog[open]")) return;
+      const key = e.key.toLowerCase();
+      const editing = e.target instanceof HTMLElement && (e.target.matches("input,select,textarea") || e.target.isContentEditable);
+      if (ui.open && key === "escape") ui.escape();
+      else if (editing) return;
+      else if (e.shiftKey && key === "c") {
+        if (!e.repeat) ui.toggle();
+      } else if (ui.open && pointer && (key === "r" || key === "u")) {
+        const target = document.elementFromPoint(pointer.x, pointer.y);
+        if (!target?.closest("#gt3d-checklist")) return;
+        const id = target.closest("[data-gt3d-item]")?.dataset.gt3dItem;
+        if (id) ui.lookup(id, key === "u");
+      } else return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+  }
+  async function main() {
+    const bridge = await waitForGtIdleBridge();
+    if (!bridge || document.getElementById("gt3d-checklist")) return;
+    const style = document.createElement("style");
+    style.textContent = CRAFT_CSS;
+    document.head.append(style);
+    const page = getPageWindow();
+    const ui = new CraftingChecklistUI(bridge, () => !!page.__GTIDLE_MP_ADAPTER__?.getVisitingBanner?.());
+    installCraftTooltip();
+    mountLauncher(ui);
+    bindKeys(ui);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", main, { once: true });
+  else void main();
+})();

@@ -142,7 +142,7 @@ async function checkLayout(page, width) {
   });
   console.log(width + 'px', JSON.stringify(metrics));
   assert.deepEqual(metrics, {
-    host: 43, buttons: [24, 28, 32, 24], heights: [24, 24, 24, 24, 24], gaps: [4, 4, 4, 4], indent: 22, overflow: 0,
+    host: 43, buttons: [34, 28, 32, 24], heights: [24, 24, 24, 24, 24], gaps: [4, 4, 4, 4], indent: 22, overflow: 0,
   });
   const detail = group.locator('.gtag-process').nth(1);
   const replies = await group.locator('.gtag-tool-call .gtag-tool-pre:last-child').allTextContents();
@@ -490,14 +490,17 @@ try {
     await panel.locator('.gtag-turn').getByText('长任务完成', { exact: true }).waitFor();
     assert.equal(requests.length, 82);
     const last = requests.at(-1).messages;
-    assert.ok(last.some(m => m.role === 'user' && m.content.includes('本轮检查点') && m.content.includes('长任务')));
+    // 81 steps exceed the old character budget but still fit the model.
+    assert.ok(last.some(m => m.role === 'user' && m.content.includes('长任务')));
+    assert.deepEqual(ids(requests.at(-1)).filter(id => /^step\d+$/.test(id)),
+      Array.from({ length: 81 }, (_, i) => 'step' + (i + 1)));
     assert.equal(last.at(-1).tool_call_id, 'step81');
     assert.ok(last.at(-2).reasoning_content.endsWith('81'));
     for (const { messages } of requests) {
       const calls = messages.flatMap(m => m.tool_calls?.map(tc => tc.id) ?? []);
       assert.deepEqual(calls, messages.filter(m => m.role === 'tool').map(m => m.tool_call_id));
     }
-    console.log('81 tool batches, compacted context, 82 requests, natural stop OK');
+    console.log('81 tool batches retained, 82 requests, natural stop OK');
 
     const find = call('find1', 'gtos_execute', { commands: ['find'] });
     await send('截断', () => sse({ content: '未完', tool_calls: [find] }, 'length'));

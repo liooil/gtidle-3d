@@ -41,7 +41,7 @@ export class Workshop {
       </div>
       <div class="gt3d-panel-toolbar">
         <input id="gt3d-build-search" type="search" class="gt3d-search" placeholder="名称 / 拼音 / ID" aria-label="搜索" />
-        <label class="gt3d-chk-toggle"><input id="gt3d-build-only-ready" type="checkbox" />仅看可用</label>
+        <label class="gt3d-build-toggle"><input id="gt3d-build-only-ready" type="checkbox" />仅看可用</label>
       </div>
       <div id="gt3d-build-body" class="gt3d-diag-body"></div>`;
     stage.append(this.panel);

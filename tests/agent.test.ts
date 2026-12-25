@@ -5,6 +5,7 @@ import {
   GtosSnapshotManager,
   isAllReadOnlyGtos,
 } from '../src/agent/gtos';
+import { classifyGtosCommand as classifyPlusGtos } from '../src/gtos/policy';
 import {
   buildDeepSeekMessages,
   buildDeepSeekRequestBody,
@@ -150,6 +151,50 @@ describe('GTOS classification & snapshot rollback', () => {
     expect(classifyGtosCommand('/give iron 64').category).toBe('sandbox');
     expect(isAllReadOnlyGtos([classifyGtosCommand('find'), classifyGtosCommand('ports d10')])).toBe(true);
     expect(isAllReadOnlyGtos([classifyGtosCommand('find'), classifyGtosCommand('pause d10')])).toBe(false);
+  });
+
+  it('auto-approves live GTOS+ queries but keeps write, UI and unknown approval', async () => {
+    const bridge = makeMockBridge();
+    const approvalSpy = vi.fn(async req => ({
+      approvedCommands: req.commands.map((c: any) => c.raw),
+      rejectedCommands: [],
+    }));
+    const ctx: any = {
+      bridge,
+      sourceLoader: new LiveSourceIndexLoader(() => '0.13.8'),
+      snapshots: new GtosSnapshotManager(3),
+      autoApproveReadOnlyGtos: true,
+      requestGtosApproval: approvalSpy,
+    };
+    const run = vi.fn((line: string) => ({ text: 'GTOS+ ' + line, changed: line.startsWith('speed ') }));
+    const page = { __GTIDLE_GTOS_PLUS__: { Game: bridge.Game, runGTOS: run, commandPolicy: { version: 1, classify: classifyPlusGtos } } };
+    vi.stubGlobal('window', page);
+    try {
+      const reads = ['status', 'progress', 'inventory', 'recipe bench', 'speed', 'jobs'];
+      const ro = JSON.parse(await executeAgentTool('gtos_execute', JSON.stringify({ commands: reads }), ctx));
+      expect(ro.autoApprovedReadOnly).toBe(true);
+      expect(ro.anyChanged).toBe(false);
+      expect(ro.snapshotId).toBeUndefined();
+      expect(approvalSpy).not.toHaveBeenCalled();
+      expect(run.mock.calls.map(c => c[0])).toEqual(reads);
+
+      const wr = JSON.parse(await executeAgentTool('gtos_execute', JSON.stringify({ commands: ['speed 5x'] }), ctx));
+      expect(wr.autoApprovedReadOnly).toBe(false);
+      expect(wr.anyChanged).toBe(true);
+      expect(wr.snapshotId).toBeTruthy();
+      expect(approvalSpy).toHaveBeenCalledTimes(1);
+      expect(approvalSpy.mock.calls[0][0].commands[0]).toMatchObject({ raw: 'speed 5x', verb: 'speed', category: 'write' });
+
+      const ui = JSON.parse(await executeAgentTool('gtos_execute', JSON.stringify({ commands: ['dim moon'] }), ctx));
+      expect(ui.autoApprovedReadOnly).toBe(false);
+      expect(approvalSpy).toHaveBeenCalledTimes(2);
+      expect(approvalSpy.mock.calls[1][0].commands[0]).toMatchObject({ verb: 'dim', category: 'ui' });
+
+      const unknown = JSON.parse(await executeAgentTool('gtos_execute', JSON.stringify({ commands: ['not-a-command'] }), ctx));
+      expect(unknown.autoApprovedReadOnly).toBe(false);
+      expect(approvalSpy).toHaveBeenCalledTimes(3);
+      expect(approvalSpy.mock.calls[2][0].commands[0]).toMatchObject({ category: 'unknown' });
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it('captures pre-write snapshot and rolls back Game.state cleanly', () => {

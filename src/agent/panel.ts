@@ -1537,7 +1537,7 @@ export class GtIdleAgentWidget {
       live.appendChild(status);
       const timeline = this.createTimeline(live, status);
       this.messagesEl.appendChild(live);
-      // Keep overflow recovery for the rest of this task without rewriting stored messages.
+      // Keep the successful request projection for the rest of this task without rewriting stored messages.
       let requestHistory = this.messages.slice();
       let savedCost = sessionCostCny(this.messages);
       while (true) {
@@ -1603,6 +1603,7 @@ export class GtIdleAgentWidget {
           reasoning_content: turn.reasoning_content || undefined,
           tool_calls: turn.tool_calls.length ? turn.tool_calls : undefined,
           usage: turn.usage,
+          promptKey: turn.promptKey,
           requestedAt: turn.requestedAt,
           createdAt: Date.now(),
         };
