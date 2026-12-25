@@ -15,6 +15,7 @@ import {
   type MaterialSummaryRow,
   type SolvedChecklist,
 } from './checklist-engine';
+import { escapeHtml as esc, glyph, hint, recipeFacts, stockBar } from './presentation';
 import { formatCount } from '../gtidle/format';
 
 const SIZE_KEY = 'gtidle.craft.atlasSize.v1';
@@ -35,10 +36,6 @@ function makeDefaultPlan(name = '默认清单'): CraftingPlanSpec {
     checkedSteps: [],
     deductStock: true,
   };
-}
-
-function esc(s: string): string {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 /** 全局可用的 AE2 风格手工合成 Checklist 悬浮窗（实时同步库存） */
@@ -62,6 +59,8 @@ export class CraftingChecklistUI {
   private lastRenderSig = '';
   private lastSolved: SolvedChecklist | null = null;
   private expandedStepFeeds = new Set<string>();
+  private sections = new Map<string, boolean>();
+  private showStock = false;
   private showOkMats = false;
 
   open = false;
@@ -111,13 +110,13 @@ export class CraftingChecklistUI {
         <button class="gt3d-btn" data-view="plan">清单 <span id="gt3d-target-count"></span></button>
         <span class="gt3d-feedback" role="status"></span>
         <button type="button" class="gt3d-btn" id="gt3d-chk-mini" title="切换迷你模式">迷你</button>
-        <button type="button" class="gt3d-btn" id="gt3d-chk-close">×</button>
+        <button type="button" class="gt3d-btn" id="gt3d-chk-close" aria-label="关闭合成中心">×</button>
       </div>
       <div class="gt3d-atlas"></div>
       <button class="ca-resize" type="button" aria-label="调整窗口大小，方向键缩放" title="拖动或按方向键调整大小"></button>
       <div class="gt3d-plan-bar gt3d-chk-hide-mini">
-        <select class="gt3d-chk-sel" id="gt3d-chk-plan-sel" title="切换合成计划"></select>
-        <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-new" title="新建一份合成计划">+</button>
+        <select class="gt3d-chk-sel" id="gt3d-chk-plan-sel" aria-label="切换合成计划" title="切换合成计划"></select>
+        <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-new" aria-label="新建计划" title="新建一份合成计划">+</button>
         <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-ren" title="重命名当前计划">改名</button>
         <button type="button" class="gt3d-btn danger gt3d-chk-hide-mini" id="gt3d-chk-del" title="删除当前计划">删</button>
         <span style="flex:1"></span>
@@ -125,10 +124,10 @@ export class CraftingChecklistUI {
       </div>
       <div class="gt3d-chk-add" id="gt3d-chk-add">
         <div class="gt3d-chk-search-box">
-          <input type="search" class="gt3d-search" id="gt3d-chk-search" placeholder="添加目标：搜物品 / 机器名 / 拼音首字母…" autocomplete="off" />
+          <input type="search" class="gt3d-search" id="gt3d-chk-search" placeholder="＋ 搜索目标" aria-label="搜索目标物品、机器名或拼音" autocomplete="off" />
           <div class="gt3d-chk-drop" id="gt3d-chk-drop"></div>
         </div>
-        <input type="number" class="gt3d-num-input" id="gt3d-chk-qty" min="1" max="99999" value="1" title="目标数量" style="width:58px" />
+        <input type="number" class="gt3d-num-input" id="gt3d-chk-qty" min="1" max="99999" value="1" title="目标数量" aria-label="目标数量" />
       </div>
       <div class="gt3d-chk-body" id="gt3d-chk-body"></div>
       <div class="gt3d-chk-picker" id="gt3d-chk-picker"></div>
@@ -189,7 +188,10 @@ export class CraftingChecklistUI {
     this.rootEl.classList.toggle('mini', mini);
     this.miniBtnEl.textContent = mini ? '展开' : '迷你';
     this.rootEl.dataset.view = view;
-    this.rootEl.querySelectorAll<HTMLElement>('button[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+    this.rootEl.querySelectorAll<HTMLElement>('button[data-view]').forEach(b => {
+      b.classList.toggle('active', b.dataset.view === view);
+      b.setAttribute('aria-pressed', String(b.dataset.view === view));
+    });
     this.pickerOverlayEl.classList.remove('open');
     this.addDropEl.classList.remove('open');
     this.clampPosition();
@@ -267,6 +269,12 @@ export class CraftingChecklistUI {
     this.bridge.notify?.(message);
   }
 
+  escape(): void {
+    if (this.pickerOverlayEl.classList.contains('open')) this.pickerOverlayEl.classList.remove('open');
+    else if (this.addDropEl.classList.contains('open')) this.addDropEl.classList.remove('open');
+    else this.toggle(false);
+  }
+
   toggle(force?: boolean): void {
     this.open = force !== undefined ? force : !this.open;
     this.rootEl.classList.toggle('open', this.open);
@@ -311,7 +319,7 @@ export class CraftingChecklistUI {
     this.setView('plan');
     if (!this.open) this.toggle(true);
     else this.refresh(true);
-    this.feedback(`已加入合成清单：${this.itemLabel(normId)} × ${count}`, true);
+    this.feedback(`＋ ${this.itemLabel(normId)} × ${count}`, true);
   }
 
   private bindEvents(): void {
@@ -514,7 +522,8 @@ export class CraftingChecklistUI {
     if (this.view === 'atlas') { this.atlas.refresh(force); return; }
     const dim = this.currentDim();
     this.deductBtnEl.classList.toggle('active', plan.deductStock);
-    this.deductBtnEl.textContent = plan.deductStock ? '扣库存：开' : '扣库存：关';
+    this.deductBtnEl.textContent = plan.deductStock ? '✓ 扣库存' : '理论用量';
+    this.deductBtnEl.setAttribute('aria-pressed', String(plan.deductStock));
     if (force) this.syncPlanSelector();
 
     const solved = solveCraftingChecklist(this.bridge, plan, dim);
@@ -523,8 +532,9 @@ export class CraftingChecklistUI {
     const sig = JSON.stringify([
       this.mini, this.showOkMats, dim, getBookmarkedRecipeIds(this.bridge), plan.id, plan.deductStock, [...this.expandedStepFeeds],
       solved.targets.map(t => [t.itemId, t.targetQty, t.owned]),
-      solved.materials.map(m => [m.itemId, m.needed, m.owned, m.missing, m.stopped]),
-      solved.steps.map(s => [s.recipeId, s.batches, s.status, s.craftableBatches, s.ownedOutput, s.deployedMachineIds.length]),
+      solved.materials.map(m => [m.itemId, m.needed, m.owned, m.missing, m.stopped, m.machineOwned, m.stockNodeIds.length]),
+      solved.steps.map(s => [s.recipeId, s.batches, s.status, s.craftableBatches, s.ownedOutput, s.deployedMachineIds.length, this.expandedStepFeeds.has(s.recipeId) && s.inputs]),
+      solved.byproducts,
     ]);
     if (!force && (sig === this.lastRenderSig || this.bodyEl.matches(':active') || this.bodyEl.querySelector('input[type=number]:focus'))) return;
     this.lastRenderSig = sig;
@@ -533,172 +543,131 @@ export class CraftingChecklistUI {
       this.bodyEl.innerHTML = `<div class="gt3d-chk-empty">
         <p>还没有合成目标</p>
         <button class="gt3d-btn active" data-browse>从配方选择目标 →</button>
-        <p class="gt3d-hint">默认优先按你的 <b>原版收藏配方（${getBookmarkedRecipeIds(this.bridge).length} 条）</b> 自动展开整棵合成树。</p>
+        <p class="gt3d-hint">优先使用收藏配方 · ${getBookmarkedRecipeIds(this.bridge).length} 条</p>
       </div>`;
       return;
     }
 
-    if (this.mini) {
-      this.bodyEl.innerHTML = this.renderMiniHtml(solved);
-      return;
-    }
-
-    const targetsHtml = solved.targets.map(t => {
-      const unit = this.bridge.ITEMS[t.itemId]?.fluid ? ' mB' : '';
-      return `<div class="gt3d-chk-target ${t.done ? 'done' : ''}" data-gt3d-item="${esc(t.itemId)}" data-recipe-item="${esc(t.itemId)}">
-        ${this.itemIcon(t.itemId)}
-        <button class="nm ca-link" data-lookup="${esc(t.itemId)}" title="${esc(this.itemLabel(t.itemId))}">${esc(this.itemLabel(t.itemId))}</button>
-        <span class="own">已有 ${formatCount(t.owned)}${unit}</span>
-        <input type="number" class="gt3d-num-input" data-tqty="${esc(t.itemId)}" min="1" max="999999" value="${t.targetQty}" style="width:58px" />
-        ${t.recipeId ? `<button type="button" class="gt3d-btn" data-pick-rec="${esc(t.itemId)}" title="切换该目标所用配方" style="padding:1px 6px;font-size:10.5px">换配方</button>` : ''}
-        <button type="button" class="gt3d-btn danger" data-trem="${esc(t.itemId)}" title="移除目标" style="padding:1px 6px;font-size:10.5px">×</button>
-      </div>`;
-    }).join('');
-
-    const missMats = solved.materials.filter(m => m.missing > 0);
-    const okMats = solved.materials.filter(m => m.missing <= 0);
-    const visibleMats = (this.showOkMats || missMats.length === 0) ? solved.materials : missMats;
-    const matsHtml = visibleMats.length
-      ? `<div class="gt3d-chk-mat-grid">${visibleMats.map(m => this.renderMaterialChip(m)).join('')}</div>`
-      : '<div class="gt3d-hint">目标已全部拥有，无需额外原料！</div>';
-
-    const stepsHtml = solved.steps.length
-      ? solved.steps.map(s => this.renderStepRow(s)).join('')
-      : '<div class="gt3d-hint">当前库存已满足全部目标（关闭「扣库存」可查看完整理论步骤）。</div>';
-
-    const bypHtml = solved.byproducts.length
-      ? `<div class="gt3d-chk-sec"><div class="gt3d-chk-sec-h"><span>副产物（${solved.byproducts.length}）</span></div>
-          <div class="gt3d-chk-byp">${solved.byproducts.map(b => `<span class="gt3d-chk-byp-pill" data-gt3d-item="${esc(b.itemId)}" data-recipe-item="${esc(b.itemId)}">${this.itemIcon(b.itemId)}${esc(this.itemLabel(b.itemId))} × ${formatCount(b.qty)}${b.isFluid ? ' mB' : ''}</span>`).join('')}</div>
-        </div>`
-      : '';
-
-    const readyCount = solved.counts.readyManualSteps;
-    const finished = solved.targets.filter(t => t.done).length;
+    const { targets, materials, steps, byproducts, counts } = solved;
+    const finished = targets.filter(t => t.done).length;
+    const missing = materials.filter(m => m.missing > 0);
+    const stocked = materials.length - missing.length;
+    const visible = this.showOkMats || !missing.length ? materials : missing;
+    const targetOpen = this.isExpanded('targets');
+    const matOpen = this.isExpanded('materials');
+    const section = (key: string, label: string, preview = '') => {
+      const open = this.isExpanded(key);
+      return `<button class="ca-section" data-section="${key}" aria-expanded="${open}">${label}${open ? '' : preview}${glyph('down')}</button>`;
+    };
+    const preview = (rows: { itemId: string }[]) => `<span class="ca-preview">${rows.slice(0, 4).map(t => this.itemIcon(t.itemId)).join('')}${rows.length > 4 ? '+' + (rows.length - 4) : ''}</span>`;
+    const shortage = `<span class="ca-preview">${missing.slice(0, 3).map(m =>
+      `<span title="${esc(this.itemLabel(m.itemId))}">${this.itemIcon(m.itemId)}${formatCount(m.missing)}</span>`).join('')}</span>`;
     this.bodyEl.innerHTML = `
-      <div class="ca-progress">
-        <div class="ca-row"><b>已达成 ${finished} / ${solved.targets.length} 个目标</b><span>${plan.deductStock ? `缺 ${missMats.length} 种原料 · ${readyCount} 步可合成` : '理论用量 · 仅可逐步合成'}</span></div>
-        <progress max="${solved.targets.length}" value="${finished}"></progress>
-      </div>
-      <div class="gt3d-chk-sec">
-        <div class="gt3d-chk-sec-h">
-          <span>目标（${solved.targets.length}）</span>
-          <span class="gt3d-hint">持有 / 目标数量</span>
+      <section class="gt3d-chk-sec">
+        <div class="gt3d-chk-sec-h ${this.mini ? 'gt3d-chk-mini-bar' : ''}">
+          ${section('targets', `目标 ${finished}/${targets.length}`, preview(targets))}
+          <progress aria-label="目标进度" max="${targets.length}" value="${finished}"></progress>
         </div>
-        <div class="gt3d-chk-targets">${targetsHtml}</div>
-      </div>
-      <div class="gt3d-chk-sec">
+        ${targetOpen ? `<div class="gt3d-chk-targets">${targets.map(t => {
+          const id = esc(t.itemId), name = this.itemLabel(t.itemId);
+          const unit = this.bridge.ITEMS[t.itemId]?.fluid ? ' mB' : '';
+          return `<div class="gt3d-chk-target" data-gt3d-item="${id}" data-recipe-item="${id}">
+            <button class="ca-link" data-lookup="${id}" ${hint(name + ' · 查配方')}>${this.itemIcon(t.itemId)}<b>${esc(name)}</b></button>
+            <span class="ca-owned" ${hint(`持有 ${t.owned}${unit}`)}>${t.done ? glyph('done') : glyph('stock')}${formatCount(t.owned)}${unit} /</span>
+            <input type="number" class="gt3d-num-input" data-tqty="${id}" min="1" max="999999" value="${t.targetQty}" ${hint(name + ' · 目标数量' + unit)}>
+            ${t.recipeId ? `<button data-pick-rec="${id}" ${hint(name + ' · 换配方')}>${glyph('swap')}</button>` : ''}
+            <button data-trem="${id}" ${hint('移除目标 · ' + name)}>${glyph('remove')}</button>
+          </div>`;
+        }).join('')}</div>` : ''}
+      </section>
+      ${materials.length ? `<section class="gt3d-chk-sec">
         <div class="gt3d-chk-sec-h">
-          <span>原料总览（缺 ${missMats.length} · 已齐 ${okMats.length}）</span>
-          ${missMats.length > 0 && okMats.length > 0
-            ? `<button type="button" class="gt3d-mini-btn" data-toggle-ok-mats="1">${this.showOkMats ? '收起已备齐' : `展开已备齐 (${okMats.length})`}</button>`
-            : '<span class="gt3d-hint" style="margin:0;font-size:10.5px">点原料查配方 · 展开拆解</span>'}
+          ${section('materials', `原料 <span class="ca-badge ${missing.length ? 'ca-lack' : ''}">${missing.length ? '缺 ' + missing.length : '齐备'}</span>`, missing.length ? shortage : preview(visible))}
+          ${matOpen ? `<button class="ca-stock-toggle" data-stock aria-pressed="${this.showStock}" ${hint('原料库存与需求明细')}>${glyph('stock')}明细</button>` : ''}
+          ${matOpen && missing.length && stocked ? `<button data-toggle-ok-mats="1" aria-expanded="${this.showOkMats}">已齐 ${stocked} ${glyph('down')}</button>` : ''}
         </div>
-        ${matsHtml}
-      </div>
-      <div class="gt3d-chk-sec">
+        ${matOpen ? `<div class="gt3d-chk-mat-grid">${visible.map(m => this.renderMaterialChip(m)).join('')}</div>` : ''}
+      </section>` : ''}
+      <section class="gt3d-chk-sec">
         <div class="gt3d-chk-sec-h">
-          <span>合成顺序（${solved.steps.length}）</span>
-          ${plan.deductStock && readyCount > 0 ? `<button type="button" class="gt3d-btn active" data-craft-all-ready="1" style="padding:2px 8px;font-size:11px">合成就绪步骤 (${readyCount})</button>` : ''}
+          <span>工序　${counts.doneSteps}/${steps.length}</span>
+          ${plan.deductStock && counts.readyManualSteps ? `<button class="primary" data-craft-all-ready="1" ${hint('连续合成就绪的手工工序')}>合成就绪 · ${counts.readyManualSteps}</button>` : ''}
         </div>
-        <div class="gt3d-chk-steps">${stepsHtml}</div>
-      </div>
-      ${bypHtml}
-    `;
+        <div class="gt3d-chk-steps">${steps.map(s => this.renderStepRow(s)).join('') ||
+          `<div class="gt3d-hint">${finished === targets.length ? '目标达成' : '直接备料'}</div>`}</div>
+      </section>
+      ${byproducts.length ? `<section class="gt3d-chk-sec">
+        ${section('byproducts', '副产物 ' + byproducts.length, preview(byproducts))}
+        ${this.isExpanded('byproducts') ? `<div class="gt3d-chk-byp">${byproducts.map(b =>
+          `<button data-lookup="${esc(b.itemId)}" data-gt3d-item="${esc(b.itemId)}" ${hint(this.itemLabel(b.itemId) + ' × ' + b.qty)}>${this.itemIcon(b.itemId)}${esc(this.itemLabel(b.itemId))} ×${formatCount(b.qty)}${b.isFluid ? ' mB' : ''}</button>`).join('')}</div>` : ''}
+      </section>` : ''}`;
   }
 
-  private renderMiniHtml(solved: SolvedChecklist): string {
-    const missing = solved.materials.filter(m => m.missing > 0).slice(0, 6);
-    const nextSteps = solved.steps.filter(s => s.status !== 'done').slice(0, 5);
-    return `
-      <div class="gt3d-chk-mini-bar">
-        <span>缺料 <b>${solved.counts.missingMaterials}</b></span>
-        <span>工序 <b>${solved.counts.doneSteps}/${solved.counts.totalSteps}</b></span>
-        ${this.activePlan.deductStock && solved.counts.readyManualSteps > 0 ? `<button type="button" class="gt3d-btn active" data-craft-all-ready="1" style="margin-left:auto;padding:1px 7px;font-size:11px">合成就绪 (${solved.counts.readyManualSteps})</button>` : ''}
-      </div>
-      ${missing.length ? `<div class="gt3d-chk-sec"><div class="gt3d-chk-sec-h"><span>当前缺料</span></div>
-        <div class="gt3d-chk-mat-grid compact">${missing.map(m => this.renderMaterialChip(m)).join('')}</div></div>` : ''}
-      <div class="gt3d-chk-sec"><div class="gt3d-chk-sec-h"><span>下一步工序</span></div>
-        <div class="gt3d-chk-steps">${nextSteps.length ? nextSteps.map(s => this.renderStepRow(s)).join('') : '<div class="gt3d-hint" style="color:#7ee2a8">全部目标已完成！</div>'}</div>
-      </div>
-    `;
+  // 迷你默认只预览图标。两种布局分别记忆用户展开的区域。
+  private isExpanded(key: string) {
+    return this.sections.get(this.mini + key) ?? (!this.mini && key !== 'byproducts');
   }
 
   private renderMaterialChip(m: MaterialSummaryRow): string {
-    const unit = m.isTool ? '耐久' : m.isFluid ? 'mB' : '';
-    const label = m.isTool && m.toolKind && this.bridge.Catalog?.toolLabel
-      ? this.bridge.Catalog.toolLabel(m.toolKind)
-      : this.itemLabel(m.itemId);
-    const stateCls = m.missing > 0 ? 'miss' : 'ok';
-    const hasBox = m.stockNodeIds.length > 0;
-    const machTag = m.machineOwned > 0 ? ` <span class="gt3d-mach-tag" title="其中 ${formatCount(m.machineOwned)}${unit} 位于本维度机器内部缓存">含机缓</span>` : '';
-    return `<div class="gt3d-chk-mat ${stateCls}" data-gt3d-item="${esc(m.itemId)}" data-recipe-item="${esc(m.itemId)}">
-      <div class="gt3d-chk-mat-top" data-lookup="${esc(m.itemId)}" title="${esc(label)}${m.machineOwned > 0 ? `（含机器缓存 ${formatCount(m.machineOwned)}${unit}）` : ''}${hasBox ? ` · 本维度 ${m.stockNodeIds.length} 处库存位置` : ''}">
-        ${this.itemIcon(m.itemId)}
-        <div class="gt3d-chk-mat-info">
-          <div class="nm">${esc(label)}</div>
-          <div class="qty">
-            <b class="${stateCls}-txt">${formatCount(m.owned)}/${formatCount(m.needed)}${unit}</b>${machTag}
-          </div>
-        </div>
-      </div>
-      <div class="gt3d-chk-mat-acts">
-        ${hasBox ? `<button type="button" class="gt3d-mini-btn" data-find-item="${esc(m.itemId)}" title="在地图中高亮本维度 ${m.stockNodeIds.length} 处含该原料的箱子">找(${m.stockNodeIds.length})</button>` : ''}
-        ${!m.isTool && m.expandable ? `<button type="button" class="gt3d-mini-btn" data-pick-rec="${esc(m.itemId)}" title="${m.stopped ? '取消停展并选择配方继续拆解' : '选择配方展开该原料的下游工序'}">${m.stopped ? '重展' : `展开(${m.recipeCount})`}</button>` : ''}
-      </div>
+    const unit = m.isTool ? ' 耐久' : m.isFluid ? ' mB' : '';
+    const id = esc(m.itemId);
+    const label = m.isTool && m.toolKind ? this.bridge.Catalog?.toolLabel?.(m.toolKind) || this.itemLabel(m.itemId) : this.itemLabel(m.itemId);
+    const locations = m.stockNodeIds.length;
+    const info = `${label} · 持有 ${m.owned}/需求 ${m.needed}${unit} · 机器缓存 ${m.machineOwned}${unit} · ${locations} 处库存`;
+    return `<div class="gt3d-chk-mat" data-gt3d-item="${id}" data-recipe-item="${id}">
+      <button class="ca-link" data-lookup="${id}" ${hint(info + ' · 查配方')}>
+        ${this.itemIcon(m.itemId)}<span class="ca-mat-info ${m.missing ? 'ca-lack' : ''}">
+          <b>${esc(label)}</b>
+          <span>${m.missing ? '缺 ' + formatCount(m.missing) : '✓ ' + formatCount(m.needed)}${unit}</span>
+          ${stockBar(m.owned, m.needed)}
+        </span>
+      </button>
+      ${locations ? `<button data-find-item="${id}" ${hint(`查库存 · ${locations} 处`)}>${glyph('locate')}</button>` : ''}
+      ${!m.isTool && m.expandable ? `<button data-pick-rec="${id}" ${hint(`${m.stopped ? '重展' : '展开'} · ${m.recipeCount} 条配方`)}>${m.stopped ? '重展' : glyph('split')}</button>` : ''}
+      ${this.showStock ? `<span class="ca-stock-info">持有 / 需求　${m.owned}/${m.needed}${unit}${m.machineOwned ? ` · 机内 ${m.machineOwned}${unit}` : ''}${locations ? ` · ${locations} 处` : ''}</span>` : ''}
     </div>`;
   }
 
   private renderStepRow(s: ChecklistStep): string {
     const unit = this.bridge.ITEMS[s.itemId]?.fluid ? ' mB' : '';
-    const statusBadge = s.status === 'done'
-      ? '<span class="gt3d-step-st done">✓ 已完成</span>'
-      : s.status === 'ready'
-        ? `<span class="gt3d-step-st ready">可合成 (${s.craftableBatches}/${s.batches}批)</span>`
-        : s.status === 'machine'
-          ? '<span class="gt3d-step-st mach">机器加工</span>'
-          : '<span class="gt3d-step-st wait">缺前置料</span>';
+    const id = esc(s.itemId), rid = esc(s.recipeId), name = this.itemLabel(s.itemId);
     const feedOpen = this.expandedStepFeeds.has(s.recipeId);
-    const circuitPill = s.recipe.circuit !== undefined ? `<span class="gt3d-recipe-pill">电路 ${s.recipe.circuit}</span>` : '';
-    const heatPill = s.recipe.heat ? `<span class="gt3d-recipe-pill">${s.recipe.heat}K</span>` : '';
-    return `<div class="gt3d-chk-step st-${s.status}" data-step-rid="${esc(s.recipeId)}" data-gt3d-item="${esc(s.itemId)}" data-recipe-item="${esc(s.itemId)}">
+    const devices = s.deployedMachineIds.length;
+    const machine = s.status === 'machine' && s.recipe.machine;
+    const machineIcon = machine && this.bridge.ITEMS[machine] ? this.itemIcon(machine) : '';
+    const state = { done: '完成', ready: '可做', blocked: '缺料', machine: devices ? '机器' : '无设备' }[s.status];
+    const facts = [s.machineLabel, `${s.batches} 批`, ...recipeFacts(s.recipe), `持有 ${s.ownedOutput}${unit}`];
+    if (s.status === 'blocked') {
+      const reason = this.bridge.Game.craftError?.(s.recipe, 1, this.currentDim());
+      if (reason) facts.push(reason);
+    }
+    if (s.isManual) facts.push(`可做 ${s.craftableBatches}/${s.batches} 批`);
+    else facts.push(`${devices} 台设备`);
+    const n = Math.min(999, s.craftableBatches);
+    return `<div class="gt3d-chk-step st-${s.status}" data-step-rid="${rid}" data-gt3d-item="${id}" data-recipe-item="${id}">
       <div class="gt3d-chk-step-main">
-        <input type="checkbox" data-step-check="${esc(s.recipeId)}" ${s.manualChecked ? 'checked' : ''} title="手动标记此步完成" />
-        ${this.itemIcon(s.itemId)}
-        <div class="gt3d-chk-step-info">
-          <div class="top">
-            <b class="nm">${esc(this.itemLabel(s.itemId))} × ${formatCount(s.outputQty)}${unit}</b>
-            ${statusBadge}
-          </div>
-          <div class="sub">
-            <span>${esc(s.machineLabel)} · ${s.batches} 批</span>
-            ${circuitPill}${heatPill}
-            <span>现有 ${formatCount(s.ownedOutput)}${unit}</span>
-          </div>
+        <input type="checkbox" data-step-check="${rid}" ${s.manualChecked ? 'checked' : ''} ${hint('标记完成 · ' + name)}>
+        <button data-toggle-feed="${rid}" aria-expanded="${feedOpen}" ${hint(`${name} ×${s.outputQty}${unit} · ${state} · 喂料与详情 · ${facts.join(' · ')}`)}>
+          ${this.itemIcon(s.itemId)}<b>${esc(name)}</b><strong>×${formatCount(s.outputQty)}${unit}</strong>
+          <span class="ca-badge">${machineIcon}${state}</span>${glyph('down')}
+        </button>
+        ${s.isManual && s.canCraftNow ? `<button class="primary" data-craft-step="${rid}" data-craft-n="${n}" ${hint(`合成 ${name} × ${n} 批`)}>合成 ${n}批</button>` : ''}
+        ${devices ? `<button data-loc-step="${rid}" ${hint(`定位机器 · ${devices} 台`)}>${glyph('locate')}</button>` : ''}
+        ${devices && (this.bridge.factoryRecipePicker || this.bridge.openCatalogOrder) ? `<button class="primary" data-order-rec="${rid}" data-order-batches="${s.batches}" ${hint(`下单 ${name} · ${s.batches} 批`)}>下单</button>` : ''}
+      </div>
+      ${feedOpen ? `<div class="gt3d-chk-feed">
+        <div class="ca-step-facts">${esc(facts.join(' · '))}</div>
+        ${s.inputs.length ? '<b>喂料</b>' : ''}${s.inputs.map(inp => {
+          const u = inp.isFluid ? ' mB' : '';
+          return `<button class="${inp.owned < inp.needed ? 'ca-lack' : ''}" data-find-item="${esc(inp.itemId)}" data-gt3d-item="${esc(inp.itemId)}" ${hint(`查库存 · ${this.itemLabel(inp.itemId)} · 持有 ${inp.owned}/需要 ${inp.needed}${u}`)}>
+            ${this.itemIcon(inp.itemId)}${esc(this.itemLabel(inp.itemId))} ${formatCount(inp.owned)}/${formatCount(inp.needed)}${u}
+          </button>`;
+        }).join('')}
+        <div class="ca-step-actions">
+          ${s.altRecipeCount > 1 ? `<button data-pick-rec="${id}">${glyph('swap')}换配方 ${s.altRecipeCount}</button>` : ''}
+          <button data-stop-item="${id}" title="停止拆解上游">视为原料</button>
         </div>
-      </div>
-      <div class="gt3d-chk-step-acts">
-        ${s.isManual && s.canCraftNow
-          ? `<button type="button" class="gt3d-mini-btn primary" data-craft-step="${esc(s.recipeId)}" data-craft-n="${s.craftableBatches}">合成 ×${s.craftableBatches}批</button>`
-          : ''}
-        ${!s.isManual && s.deployedMachineIds.length > 0
-          ? `<button type="button" class="gt3d-mini-btn primary" data-loc-step="${esc(s.recipeId)}" title="定位到本维度可运行此配方的机器（共 ${s.deployedMachineIds.length} 台；多台时展开带流体详情的选择列表）">定位机器(${s.deployedMachineIds.length})</button>`
-          : ''}
-        ${!s.isManual && (this.bridge.factoryRecipePicker || this.bridge.openCatalogOrder) && s.deployedMachineIds.length > 0
-          ? `<button type="button" class="gt3d-mini-btn" data-order-rec="${esc(s.recipeId)}" data-order-batches="${s.batches}" title="选择具体机器（显示内部溶液、电路与订单）并下单">下单</button>`
-          : ''}
-        <button type="button" class="gt3d-mini-btn" data-toggle-feed="${esc(s.recipeId)}" title="查看本步所需原料与库存去向">${feedOpen ? '收起料单' : '喂料清单'}</button>
-        ${s.altRecipeCount > 1 ? `<button type="button" class="gt3d-mini-btn" data-pick-rec="${esc(s.itemId)}" title="原地切换该物品的配方路线">换配方(${s.altRecipeCount})</button>` : ''}
-        <button type="button" class="gt3d-mini-btn" data-stop-item="${esc(s.itemId)}" title="将此中间品视为底层原料（不再继续展开上游）">视为原料</button>
-      </div>
-      ${feedOpen ? `<div class="gt3d-chk-feed">${s.inputs.map(inp => {
-        const ok = inp.owned >= inp.needed;
-        const u = inp.isFluid ? ' mB' : '';
-        return `<button type="button" class="gt3d-chk-feed-pill ${ok ? 'ok' : 'miss'}" data-find-item="${esc(inp.itemId)}" data-gt3d-item="${esc(inp.itemId)}" data-recipe-item="${esc(inp.itemId)}" title="点击高亮含该原料的箱子/机器 · R/U 查配方">
-          ${this.itemIcon(inp.itemId)}
-          <span>${esc(this.itemLabel(inp.itemId))}</span>
-          <b>${formatCount(inp.owned)}/${formatCount(inp.needed)}${u}</b>
-        </button>`;
-      }).join('')}</div>` : ''}
+      </div>` : ''}
     </div>`;
   }
 
@@ -725,6 +694,18 @@ export class CraftingChecklistUI {
   }
 
   private handleBodyClick(e: Event): void {
+    if ((e.target as Element).closest('[data-stock]')) {
+      this.showStock = !this.showStock;
+      this.refresh(true);
+      return;
+    }
+    const key = (e.target as Element).closest<HTMLElement>('[data-section]')?.dataset.section;
+    if (key) {
+      this.sections.set(this.mini + key, !this.isExpanded(key));
+      this.refresh(true);
+      this.bodyEl.querySelector<HTMLButtonElement>('[data-section="' + key + '"]')?.focus({ preventScroll: true });
+      return;
+    }
     const item = (e.target as HTMLElement).closest<HTMLElement>('[data-lookup]')?.dataset.lookup;
     if (item) { this.lookup(item, false); return; }
     if ((e.target as HTMLElement).closest('[data-browse]')) { this.setView('atlas'); this.refresh(true); return; }
@@ -749,8 +730,7 @@ export class CraftingChecklistUI {
     }
     if (el.dataset.stopItem) {
       const id = el.dataset.stopItem;
-      if (!this.activePlan.stopItems.includes(id)) this.activePlan.stopItems.push(id);
-      delete this.activePlan.recipeOverrides[id];
+      this.stopExpansion(id);
       this.saveStore();
       this.refresh(true);
       this.bridge.notify?.(`已将「${this.itemLabel(id)}」设为底层原料（可随时点「重展」恢复）`);
@@ -769,6 +749,8 @@ export class CraftingChecklistUI {
       if (this.expandedStepFeeds.has(rid)) this.expandedStepFeeds.delete(rid);
       else this.expandedStepFeeds.add(rid);
       this.refresh(true);
+      Array.from(this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-toggle-feed]'))
+        .find(button => button.dataset.toggleFeed === rid)?.focus({ preventScroll: true });
       return;
     }
     if (el.dataset.craftStep) {
@@ -794,7 +776,7 @@ export class CraftingChecklistUI {
   }
 
   private executeCraftStep(rid: string, batches: number): void {
-    if (!this.activePlan.deductStock || this.visiting()) return;
+    if (this.visiting()) return;
     const r = this.bridge.RECIPE_BY_ID?.[rid];
     if (!r || typeof this.bridge.Game.craft !== 'function') {
       this.bridge.notify?.('当前版本未暴露 Game.craft 接口');
@@ -809,7 +791,7 @@ export class CraftingChecklistUI {
     }
     const result = liveCraftRecipe(this.bridge, dim, rid, batches);
     this.refresh(true);
-    this.feedback(result.ok ? `已合成 ${this.itemLabel(r.out)} × ${batches * (recipeOutputsMap(r)[r.out] || r.n || 1)}` : result.msg || '合成失败', result.ok);
+    this.feedback(result.ok ? `✓ ${this.itemLabel(r.out)} × ${batches * (recipeOutputsMap(r)[r.out] || r.n || 1)}` : result.msg || '合成失败', result.ok);
   }
 
   /** 按自底向上拓扑顺序循环执行所有当前原料已齐的手工步骤（最多 16 轮，防死循环） */
@@ -829,7 +811,7 @@ export class CraftingChecklistUI {
       if (!this.activePlan.deductStock) break;
     }
     this.refresh(true);
-    this.feedback(totalOps > 0 ? `已连续完成 ${totalOps} 道就绪手工工序` : '当前没有可直接合成的就绪步骤', totalOps > 0);
+    this.feedback(totalOps > 0 ? `✓ 完成 ${totalOps} 步` : '暂无就绪工序', totalOps > 0);
   }
 
   private openRecipePicker(itemId: string): void {
@@ -865,13 +847,13 @@ export class CraftingChecklistUI {
       <div class="gt3d-chk-pick-box">
         <div class="gt3d-chk-pick-head">
           ${this.itemIcon(itemId)}
-          <strong>选择「${esc(this.itemLabel(itemId))}」配方路线（${candidates.length}）</strong>
-          <button type="button" class="gt3d-btn" data-pick-close="1" style="margin-left:auto;padding:2px 7px;font-size:11px">×</button>
+          <strong>${esc(this.itemLabel(itemId))} · 路线 ${candidates.length}</strong>
+          <button type="button" class="gt3d-btn" data-pick-close="1" aria-label="关闭选择器" style="margin-left:auto;padding:2px 7px;font-size:11px">×</button>
         </div>
         <div class="gt3d-chk-pick-list">
           <button type="button" class="gt3d-chk-pick-row ${isStopped ? 'active' : ''}" data-choose-item="${esc(itemId)}" data-choose-stop="1">
-            <div class="meta"><b>视为底层原料（不再继续展开）</b></div>
-            <div class="sub">适合已有自动化产线或准备直接从库存取用的中间品</div>
+            <div class="meta"><b>视为原料</b></div>
+            <div class="sub">从库存取用，停止拆解</div>
           </button>
           ${candidates.slice(0, 30).map(rowHtml).join('')}
         </div>
@@ -925,13 +907,13 @@ export class CraftingChecklistUI {
           ${this.itemIcon(dev.type)}
           <b>${esc(title)}</b>
           ${matchedFluid ? '<span class="gt3d-step-st ready">含所需流体</span>' : ''}
-          ${circuit !== undefined && circuit !== null ? `<span class="gt3d-recipe-pill" style="${circuitMatch ? 'border-color:#4fc98a;color:#7ef0b1' : ''}">电路 ${circuit}</span>` : ''}
+          ${circuit !== undefined && circuit !== null ? `<span class="gt3d-recipe-pill" style="${circuitMatch ? 'border-color:var(--ca-accent);color:var(--ca-accent);background:var(--ca-well)' : ''}">电路 ${circuit}</span>` : ''}
           <span class="sub" style="margin-left:auto">${dev.paused ? '已暂停' : (dev.status || '待机')} · 订单 ${orderCnt}</span>
         </div>
         <div class="flow">${fluidChips}</div>
-        <div class="gt3d-chk-mat-acts" style="margin-top:2px">
-          <button type="button" class="gt3d-mini-btn ${action === 'order' ? 'primary' : ''}" data-mbtn-act="order">在此机下单</button>
-          <button type="button" class="gt3d-mini-btn ${action === 'locate' ? 'primary' : ''}" data-mbtn-act="locate">定位此机</button>
+        <div class="ca-row">
+          <button type="button" class="gt3d-mini-btn ${action === 'order' ? 'primary' : ''}" data-mbtn-act="order">下单</button>
+          <button type="button" class="gt3d-mini-btn ${action === 'locate' ? 'primary' : ''}" data-mbtn-act="locate">定位</button>
         </div>
       </div>`;
     }).join('');
@@ -944,7 +926,7 @@ export class CraftingChecklistUI {
         <div class="gt3d-chk-pick-head">
           ${this.itemIcon(r.out)}
           <strong>选择机器（${ids.length} 台${esc(reqDesc)}）</strong>
-          <button type="button" class="gt3d-btn" data-pick-close="1" style="margin-left:auto">×</button>
+          <button type="button" class="gt3d-btn" data-pick-close="1" aria-label="关闭选择器" style="margin-left:auto">×</button>
         </div>
         <div class="gt3d-chk-pick-list">${rowsHtml}</div>
       </div>
@@ -970,6 +952,14 @@ export class CraftingChecklistUI {
     }
   }
 
+  private stopExpansion(id: string) {
+    const plan = this.activePlan;
+    if (!plan.stopItems.includes(id)) plan.stopItems.push(id);
+    delete plan.recipeOverrides[id];
+    const target = plan.targets.find(t => t.itemId === id);
+    if (target) delete target.recipeId;
+  }
+
   private handlePickerClick(e: Event): void {
     const t = e.target as HTMLElement | null;
     if (!t) return;
@@ -993,8 +983,7 @@ export class CraftingChecklistUI {
     const itemId = row.dataset.chooseItem!;
     const plan = this.activePlan;
     if (row.dataset.chooseStop) {
-      if (!plan.stopItems.includes(itemId)) plan.stopItems.push(itemId);
-      delete plan.recipeOverrides[itemId];
+      this.stopExpansion(itemId);
     } else if (row.dataset.chooseRid) {
       plan.stopItems = plan.stopItems.filter(x => x !== itemId);
       plan.recipeOverrides[itemId] = row.dataset.chooseRid;

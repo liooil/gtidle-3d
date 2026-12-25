@@ -12,6 +12,96 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH || ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/chromium'].find(existsSync),
 });
 
+async function auditPanel(panel) {
+  const problems = await panel.evaluate(root => {
+    const issues = [];
+    for (const el of root.querySelectorAll('.gt3d-chk-body,.gt3d-chk-sec,.gt3d-chk-step-main,.gt3d-chk-mat,.gt3d-chk-target,.ca-card,.ca-flow,.ca-row,.ca-index,.ca-detail,button')) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || getComputedStyle(el).visibility !== 'visible') continue;
+      if (el.scrollWidth > el.clientWidth + 1) issues.push(['overflow', el.className, el.outerHTML.slice(0, 100)]);
+      if (el.tagName !== 'BUTTON') continue;
+      if (!(el.innerText.trim() || el.getAttribute('aria-label'))) issues.push(['name', el.outerHTML.slice(0, 100)]);
+      const x = r.left + r.width / 2;
+      const clip = el.closest('.ca-detail,.gt3d-chk-body,.gt3d-chk-pick-list')?.getBoundingClientRect();
+      // The last card can straddle the viewport. Test a physical pixel inside the visible part.
+      const top = Math.max(0, r.top, clip?.top ?? 0);
+      const bottom = Math.min(innerHeight, r.bottom, clip?.bottom ?? innerHeight);
+      if (bottom - top < 2) continue;
+      const y = Math.floor((top + bottom) / 2);
+      if (root.querySelector('.gt3d-chk-picker.open') && !el.closest('.gt3d-chk-picker')) continue;
+      if (!el.disabled && !el.contains(document.elementFromPoint(x, y))) issues.push(['covered', x, y, clip?.bottom, document.elementFromPoint(x, y)?.outerHTML.slice(0, 100), el.outerHTML.slice(0, 100)]);
+    }
+    return issues;
+  });
+  assert.deepEqual(problems, []);
+}
+
+async function checkPlan(page, panel) {
+  const find = s => panel.locator(s);
+  const click = s => find(s).first().click();
+  const search = find('#gt3d-chk-search');
+  const mini = () => click('#gt3d-chk-mini');
+  await click('button[data-view=plan]');
+  await find('#gt3d-chk-qty').fill('128');
+  await search.fill('木板');
+  await click('[data-add-item=plank]');
+  await click('[data-section=targets]');
+  assert.equal(await find('[data-tqty=plank]').inputValue(), '144');
+  await click('[data-section=materials]');
+  await click('[data-stock]');
+  assert.match(await find('.ca-stock-info').first().innerText(), /持有.*需求/);
+  await click('[data-toggle-feed=plank]');
+  const feed = '[data-step-rid=plank] .gt3d-chk-feed';
+  await click(feed + ' [data-find-item]');
+  assert.equal(await page.evaluate(() => ui.inventoryQuery), '原木');
+  await mini();
+  assert.ok(await find(feed).isVisible());
+  await mini();
+  assert.ok(await find('.ca-stock-info').first().isVisible());
+  await click('[data-step-check=plank]');
+  assert.ok(await find('.st-done [data-step-check=plank]').isChecked());
+  await click('[data-step-check=plank]');
+  await click(feed + ' [data-pick-rec]');
+  await page.keyboard.press('Escape');
+  assert.ok(await panel.isVisible() && !await find('.gt3d-chk-picker').isVisible());
+  await click(feed + ' [data-pick-rec]');
+  const alt = find('[data-choose-item=plank][data-choose-rid]:not([data-choose-rid=plank])').first();
+  const rid = await alt.getAttribute('data-choose-rid');
+  await alt.click();
+  assert.ok(await find('[data-step-rid="' + rid + '"]').isVisible());
+  await click('[data-tqty=plank] ~ [data-pick-rec]');
+  await click('[data-choose-rid=plank]');
+  await click(feed + ' [data-stop-item]');
+  assert.equal(await find('[data-step-rid=plank]').count(), 0);
+  await click('.gt3d-chk-mat [data-pick-rec=plank]');
+  await click('[data-choose-rid=plank]');
+  const before = await page.evaluate(() => Game.count('plank'));
+  await click('[data-craft-step=plank]');
+  assert.ok(await page.evaluate(() => Game.count('plank')) > before);
+  await search.fill('铁锭');
+  await click('[data-add-item=iron]');
+  await click('[data-order-rec=iron]');
+  const chooser = find('[data-mchoose-rid=iron]');
+  if (await chooser.count()) await chooser.first().locator('[data-mbtn-act=order]').click();
+  await page.locator('#dialog[open]').waitFor();
+  assert.equal(await page.locator('#factory-order-n').inputValue(), '64');
+  await page.keyboard.press('Escape');
+  await page.locator('#dialog[open]').waitFor({ state: 'detached' });
+  await click('[data-loc-step=iron]');
+  if (await chooser.count() && await chooser.first().isVisible()) await chooser.first().locator('[data-mbtn-act=locate]').click();
+  assert.equal(await page.evaluate(() => ui.factorySub), '连接');
+  await click('[data-trem=iron]');
+  assert.equal(await find('[data-tqty=iron]').count(), 0);
+  // Coke produces a creosote byproduct in the 0.13.12 fixture.
+  await find('#gt3d-chk-qty').fill('9999');
+  await search.fill('焦煤');
+  await click('[data-add-item=coke]');
+  await click('[data-section=byproducts]');
+  await click('.gt3d-chk-byp [data-lookup=creosote]');
+  assert.equal(await find('.ca-heading b').getAttribute('data-gt3d-item'), 'creosote');
+  console.log('OK mini plan: add, stock, feed, check, switch, stop, expand, craft, order, locate, remove, byproduct');
+}
+
 async function checkLayout(page) {
   const panel = page.locator('#gt3d-checklist');
   const find = selector => panel.locator(selector);
@@ -208,7 +298,30 @@ async function checkLayout(page) {
   await click('.ca-grid [data-gt3d-item=plank]');
   await click('[data-bookmark-item=plank]');
   await click('[data-bookmark-recipe=plank]');
-  await click('[data-rid=plank] [data-n="8"]');
+  await click('[data-rid=plank] [data-facts]');
+  const batch = find('[data-batch=plank]');
+  const mode = await page.evaluate(() => {
+    const original = Game.state.mode;
+    Game.state.mode = 'normal';
+    return original;
+  });
+  await batch.fill('999');
+  assert.ok(await find('[data-rid=plank] [data-make]').isDisabled());
+  assert.match(await find('[data-rid=plank] .ca-facts').innerText(), /材料不足/);
+  assert.equal(await find('[data-rid=plank] .ca-badge').innerText(), '缺料');
+  await page.evaluate(mode => { Game.state.mode = mode; }, mode);
+  await batch.fill('3');
+  assert.ok(await find('[data-rid=plank] [data-make]').isEnabled());
+  assert.equal(await find('[data-rid=plank] .ca-flow > div:last-child b').innerText(), '×6');
+  await click('[data-rid=plank] .ca-presets button:last-child');
+  assert.equal(Number(await batch.inputValue()), await page.evaluate(() => Math.min(999, Game.craftMax('plank', ui.dim))));
+  for (const n of [16, 32, 64, 8]) {
+    await click('[data-rid=plank] [data-n="' + n + '"]');
+    assert.equal(await find('[data-batch=plank]').inputValue(), String(n));
+    assert.match(await find('[data-rid=plank] .ca-facts').innerText(), /持有.*需要/);
+    assert.equal(await find('[data-rid=plank] .ca-flow > div:last-child b').innerText(), '×' + (n * 2));
+  }
+  await auditPanel(panel);
   await mini();
   assert.equal(await find('.ca-index input').inputValue(), '木板');
   assert.equal(await find('.ca-index select').inputValue(), group);
@@ -238,8 +351,83 @@ async function checkLayout(page) {
   await inspect('after-plan-drag');
   assert.equal(await selected(), 'plank');
   assert.equal(await find('#gt3d-chk-mini').textContent(), '展开');
+  await checkPlan(page, panel);
   await page.keyboard.press('Escape');
   await panel.waitFor({ state: 'hidden' });
+}
+
+async function captureViews(page) {
+  const root = page.locator('#gt3d-checklist');
+  const click = s => root.locator(s).first().click();
+  const mini = () => click('#gt3d-chk-mini');
+  const snap = async name => {
+    await page.mouse.move(0, 0);
+    await root.evaluate(async el => {
+      await Promise.all([...el.querySelectorAll('img')].map(img => img.decode().catch(() => {})));
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    });
+    await root.screenshot({ path: join(process.env.CRAFT_SHOTS, name + '.png') });
+    await auditPanel(root);
+    console.log('OK screenshot', name);
+  };
+  await page.locator('#gtidle-craft-launch').waitFor();
+  await page.evaluate(() => {
+    Game.sandbox({ powerGrid: false });
+    Game.setDimension(ui.dim = 'overworld');
+    Game.discard('plank', 64, ui.dim);
+  });
+  await page.locator('#gtidle-craft-launch').click();
+  await snap('default');
+  await mini();
+  await snap('mini-detail');
+  await click('.ca-card:nth-of-type(2) [data-facts]');
+  await snap('mini-facts');
+  assert.match(await root.locator('.ca-facts').innerText(), /催化剂/);
+  await click('.ca-card:nth-of-type(2) [data-facts]');
+  await root.locator('.ca-detail').evaluate(el => { el.scrollTop = 0; });
+  await click('button[data-pane=index]');
+  await snap('mini-index');
+  await click('button[data-pane=detail]');
+  await mini();
+  for (const name of ['工作台','铁锭','木板']) {
+    await click('button[data-view=plan]');
+    await root.locator('#gt3d-chk-qty').fill('128');
+    await root.locator('#gt3d-chk-search').fill(name);
+    await click('[data-add-item]');
+  }
+  await page.waitForFunction(() => !document.querySelector('.gt3d-feedback').textContent);
+  for (const theme of ['classic','ae','endfield']) {
+    await page.evaluate(t => { Game.state.settings.uiTheme = t; applyUITheme(); }, theme);
+    for (const [width, height] of [[1440,900],[390,844]]) {
+      await page.setViewportSize({width,height});
+      for (const view of ['atlas','plan']) {
+        await click('button[data-view=' + view + ']');
+        await snap(theme + '-' + width + '-' + view);
+        if (width === 390 && view === 'atlas') {
+          const detail = root.locator('.ca-detail');
+          const rid = await detail.locator('.ca-card').last().getAttribute('data-rid');
+          const last = detail.locator('[data-rid="' + rid + '"]');
+          await last.locator('[data-facts]').click();
+          assert.ok(await detail.evaluate(el => el.scrollTop > 0));
+          await last.locator('[data-bookmark-recipe]').click();
+          assert.equal(await last.locator('[data-bookmark-recipe]').getAttribute('aria-pressed'), 'true');
+          await last.locator('[data-bookmark-recipe]').click();
+          await last.locator('[data-facts]').click();
+          await detail.evaluate(el => { el.scrollTop = 0; });
+        }
+        if (width === 1440) {
+          await mini();
+          await snap(theme + '-mini-' + view);
+          if (view === 'plan') {
+            await click('[data-toggle-feed=plank]');
+            await snap(theme + '-feed');
+            await click('[data-toggle-feed=plank]');
+          }
+          await mini();
+        }
+      }
+    }
+  }
 }
 
 async function check(plugins) {
@@ -258,6 +446,12 @@ async function check(plugins) {
     return existsSync(path) ? route.fulfill({ path }) : route.abort();
   });
   await page.goto('http://localhost/');
+  if (process.env.CRAFT_SHOTS && plugins.length === 1) {
+    await captureViews(page);
+    assert.deepEqual(errors, []);
+    await page.close();
+    return;
+  }
   if (plugins.length === 1 && process.argv.includes('--layout')) {
     await page.locator('#gtidle-craft-launch').waitFor();
     await checkLayout(page);

@@ -37,7 +37,7 @@ function bindKeys(ui: CraftingChecklistUI) {
     if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey || document.querySelector('dialog[open]')) return;
     const key = e.key.toLowerCase();
     const editing = e.target instanceof HTMLElement && (e.target.matches('input,select,textarea') || e.target.isContentEditable);
-    if (ui.open && key === 'escape') ui.toggle(false);
+    if (ui.open && key === 'escape') ui.escape();
     else if (editing) return;
     else if (e.shiftKey && key === 'c') {
       if (!e.repeat) ui.toggle();
