@@ -207,7 +207,8 @@ export class GtIdleAgentWidget {
           btn.type = 'button';
           btn.className = 'gtag-launch-btn';
           btn.title = '打开 GTIdle AI 助手 (DeepSeek) [F8]';
-          btn.innerHTML = `<span class="gtag-launch-ico">${ICON.sparkle}</span>AI<kbd>F8</kbd>`;
+          btn.setAttribute('aria-keyshortcuts', 'F8');
+          btn.innerHTML = `<span class="gtag-launch-ico">${ICON.sparkle}</span>AI`;
           btn.addEventListener('click', e => {
             e.stopPropagation();
             this.toggle();
