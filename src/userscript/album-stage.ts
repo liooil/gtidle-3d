@@ -71,21 +71,6 @@ export function paintStage(ctx: CanvasRenderingContext2D, skyline: HTMLImageElem
     ctx.fillRect(0, start, w, base - start - edge);
     ctx.fillStyle = '#507389';
     ctx.fillRect(0, base - edge, w, Math.max(1, edge / 4));
-    ctx.fillStyle = '#ffc76b';
-    for (const x of [w * .008, w * .992]) {
-      for (let j = 0; j < 3; j++) ctx.fillRect(x - edge / 2, base - (2 + j) * edge, edge, edge * .45);
-    }
-    for (const slot of tier) {
-      const x = slot.x + slot.width / 2, r = Math.min(slot.width, height) * .46;
-      const cy = base - r * .54 - edge;
-      ctx.fillStyle = '#08162299';
-      ctx.beginPath();
-      ctx.moveTo(x, cy - r * .49);
-      ctx.lineTo(x + r, cy);
-      ctx.lineTo(x, cy + r * .5);
-      ctx.lineTo(x - r, cy);
-      ctx.fill();
-    }
   });
   return tiers.flat();
 }

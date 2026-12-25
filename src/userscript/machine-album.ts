@@ -135,16 +135,17 @@ export class MachineAlbum {
     }
     // Idle exhibits are snapshots. Don't wake the renderer for passive inventory
     // changes (e.g. an idle rain collector gaining a few mB every tick).
-    const next = states.map(s => JSON.stringify([s.lit, s.running, s.instance?.id, s.emittingSteam, s.residualHeat]));
+    const next: string[] = [];
     const views = states.map(({ id, lit, running, emittingSteam, residualHeat, instance }, i): Exhibit => {
-      if (!resized && !running && next[i] === this.signatures[i]) return this.views[i];
       const slot = this.slots[i];
       const def = { ...this.visual(id, instance), emittingSteam, residualHeat };
-      if (running && def.liquid) next[i] += JSON.stringify(def.liquid);
+      next[i] = JSON.stringify([lit, running, instance?.id, emittingSteam, residualHeat,
+        def.tileKey, def.w, def.d, def.h, running ? def.liquid : null]);
+      if (!resized && next[i] === this.signatures[i]) return this.views[i];
       const span = (def.w + def.d) * Math.SQRT1_2;
       const ratio = span / (span / 2 + (def.h + (emittingSteam ? 1.2 : 0)) * Math.sqrt(.75));
       const height = Math.max(1, Math.round(Math.min(slot.height * .96, slot.width / ratio)));
-      return { id, slot, def, running, lit, x: 0, y: 0, height,
+      return { id, slot, def, running, lit, shadow: true, x: 0, y: 0, height,
         width: Math.max(1, Math.min(slot.width, Math.round(height * ratio))) };
     });
     const changed = views.filter((_, i) => resized || next[i] !== this.signatures[i]);

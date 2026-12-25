@@ -254,6 +254,29 @@ export interface PortraitView {
   x: number; y: number; width: number; height: number;
   def: RenderVisual;
   running: boolean;
+  shadow?: boolean;
+}
+
+// Flip Y for readPixels and reserve headroom for steam above the boiler.
+export function portraitProjection({ w, d, h }: Pick<RenderVisual, 'w' | 'd' | 'h'>,
+  width: number, height: number, rise: number): Mat4 {
+  const span = (w + d) * Math.SQRT1_2;
+  const ppu = .92 * Math.min(width / span, height / (span / 2 + (h + rise) * Math.sqrt(.75)));
+  const halfW = width / (2 * ppu), halfH = height / (2 * ppu);
+  const offset = (h + rise) * Math.sqrt(.375);
+  const view = mat4IsoView([w / 2 - offset, d / 2 - offset, 0]);
+  return mat4Multiply(mat4Ortho(-halfW, halfW, halfH, -halfH, .1, 1000), view);
+}
+
+type Point3 = [number, number, number];
+
+export function portraitFootprint({ w, d }: Pick<RenderVisual, 'w' | 'd'>,
+  layer: 'contact' | 'outer'): [Point3, Point3, Point3, Point3] {
+  // Expanding all four sides adds 4 * pad to the projected span (w + d).
+  // Even a single block must fit the same 92% framing as its model.
+  const outer = Math.min(.16, (w + d) * .02);
+  const p = layer === 'contact' ? outer * .6 : outer;
+  return [[-p, -p, 0], [w + p, -p, 0], [w + p, d + p, 0], [-p, d + p, 0]];
 }
 
 export class Renderer {
@@ -1533,12 +1556,18 @@ export class Renderer {
     if (!ctx || !width || !height || gl.isContextLost()) return;
 
     const mesh = new MeshBuilder();
-    const ranges: { first: number; count: number; vp: Mat4 }[] = [];
+    const ranges: { shadowStart: number; first: number; count: number; vp: Mat4 }[] = [];
     const sceneEffects = this.effects, sceneFrame = this.animFrame;
     try {
       this.effects = [];
       if (seconds !== undefined) this.animFrame = Math.floor(seconds / .26) % 4;
-      for (const { def, running, width, height } of views) {
+      for (const { def, running, width, height, shadow } of views) {
+        const shadowStart = mesh.count;
+        if (shadow) {
+          const white = this.atlas.uvOf('__white');
+          mesh.quad(...portraitFootprint(def, 'outer'), white, [.03, .06, .09], 1);
+          mesh.quad(...portraitFootprint(def, 'contact'), white, [.03, .06, .09], 1);
+        }
         const first = mesh.count;
         const m: SceneNode = { id: '', type: def.tileKey, x: 0, y: 0, rot: 0,
           status: running ? 'running' : 'idle', progress: 0 };
@@ -1546,16 +1575,9 @@ export class Renderer {
         this.drawMachine(mesh, def, m, [1, 1, 1], this.machineModel(def, m), seconds === undefined ? 'portrait' : 'scene');
         if (seconds !== undefined && this.effects.length) this.drawIndustry(mesh, seconds);
 
-        // Flip Y for readPixels and reserve headroom for steam above the boiler.
-        const { w, d, h } = def;
         const rise = this.effects.some(e => e.kind === 'steam') ? 1.2 : 0;
-        const span = (w + d) * Math.SQRT1_2;
-        const ppu = .92 * Math.min(width / span, height / (span / 2 + (h + rise) * Math.sqrt(.75)));
-        const halfW = width / (2 * ppu), halfH = height / (2 * ppu);
-        const offset = (h + rise) * Math.sqrt(.375);
-        const view = mat4IsoView([w / 2 - offset, d / 2 - offset, 0]);
-        const vp = mat4Multiply(mat4Ortho(-halfW, halfW, halfH, -halfH, .1, 1000), view);
-        ranges.push({ first, count: mesh.count - first, vp });
+        const vp = portraitProjection(def, width, height, rise);
+        ranges.push({ shadowStart, first, count: mesh.count - first, vp });
       }
     } finally {
       this.effects = sceneEffects;
@@ -1591,9 +1613,20 @@ export class Renderer {
       gl.uniform1f(this.uAlpha, 1);
       buf = this.upload(null, mesh.data, mesh.count);
       views.forEach(({ x, y, width, height }, i) => {
-        const { vp, first, count } = ranges[i];
+        const { vp, shadowStart, first, count } = ranges[i];
         gl.viewport(x, y, width, height);
         gl.uniformMatrix4fv(this.uVP, false, vp);
+        if (shadowStart < first) {
+          // Straight RGBA: the tighter quad replaces the outer one. Leave depth
+          // untouched so neither shadow can paint over the machine's own base.
+          gl.depthMask(false);
+          gl.uniform1f(this.uAlpha, .23);
+          gl.drawArrays(gl.TRIANGLES, shadowStart, 6);
+          gl.uniform1f(this.uAlpha, .51);
+          gl.drawArrays(gl.TRIANGLES, shadowStart + 6, 6);
+          gl.uniform1f(this.uAlpha, 1);
+          gl.depthMask(true);
+        }
         gl.drawArrays(gl.TRIANGLES, first, count);
       });
       gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(image.data.buffer));

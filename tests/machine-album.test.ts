@@ -1,11 +1,51 @@
 import { describe, expect, it } from 'vitest';
 import type { GtIdleRawDevice } from '../src/gtidle/importer';
+import { transformPoint } from '../src/render/math';
+import { portraitFootprint, portraitProjection } from '../src/render/renderer';
 import { albumLayout, albumStates } from '../src/userscript/album-stage';
 import { machineRoster, ownedMachineIds } from '../src/userscript/machine-roster';
 import type { GtIdleLiveBridge } from '../src/userscript/bridge';
 
 const turbine = (patch: Partial<GtIdleRawDevice> = {}): GtIdleRawDevice => ({
   id: 'd', type: 'turbine', dim: 'overworld', deployed: true, ...patch,
+});
+
+describe('album contact shadows', () => {
+  it.each([
+    [1, 1, 1, 0, 36, 40], [3, 3, 4, 0, 135, 178], [4, 1, 5, 0, 120, 200],
+    [1, 4, 5, 0, 120, 200], [9, 9, 7, 0, 200, 198], [3, 3, 5, 1.2, 104, 184],
+  ])('centres both layers on the %i × %i × %i base with %f steam clearance', (w, d, h, rise, width, height) => {
+    const def = { w, d, h };
+    const vp = portraitProjection(def, width, height, rise);
+    const project = (v: [number, number, number]) => transformPoint(vp, v);
+    const centre = project([w / 2, d / 2, 0]);
+    const front = project([w, d, 0]);
+    const right = project([w, 0, 0]);
+    let lastY = front[1];
+    for (const layer of ['contact', 'outer'] as const) {
+      const corners = portraitFootprint(def, layer).map(project);
+      const [back, east, near, west] = corners;
+      for (const [x, y] of corners) {
+        expect(Math.max(Math.abs(x), Math.abs(y))).toBeLessThan(1);
+      }
+      expect((east[0] + west[0]) / 2).toBeCloseTo(centre[0], 5);
+      expect((near[1] + back[1]) / 2).toBeCloseTo(centre[1], 5);
+      // Equal padding in world X and Y preserves the front corner's X
+      // and the side corners' Y, even for a long, thin portal.
+      expect(near[0]).toBeCloseTo(front[0], 5);
+      expect(east[1]).toBeCloseTo(right[1], 5);
+      expect(east[0]).toBeGreaterThan(right[0]);
+      expect(near[1]).toBeGreaterThan(lastY);
+      lastY = near[1];
+    }
+  });
+
+  it('scales the shadow down with a taller model inside the same viewport', () => {
+    const def = { w: 3, d: 3 };
+    const right = portraitFootprint(def, 'outer')[1];
+    const extent = (h: number) => transformPoint(portraitProjection({ ...def, h }, 160, 160, 0), right)[0];
+    expect(extent(8)).toBeLessThan(extent(3));
+  });
 });
 
 function portrait(devices: GtIdleRawDevice[], inventory = {}) {

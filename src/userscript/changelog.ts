@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.20.4';
+export const PLUGIN_VERSION = '0.20.5';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.20.5',
+    date: '2026-12-25',
+    highlights: ['移除全家福平台两侧的黄色装饰点。机器底部的阴影按实际占地尺寸绘制，与主视图使用相同的等距投影，紧贴各自的底座。'],
+  },
   {
     version: '0.20.4',
     date: '2026-12-25',

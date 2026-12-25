@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.20.4
+// @version      0.20.5
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -2182,21 +2182,6 @@
       ctx.fillRect(0, start, w, base - start - edge);
       ctx.fillStyle = "#507389";
       ctx.fillRect(0, base - edge, w, Math.max(1, edge / 4));
-      ctx.fillStyle = "#ffc76b";
-      for (const x of [w * 8e-3, w * 0.992]) {
-        for (let j = 0; j < 3; j++) ctx.fillRect(x - edge / 2, base - (2 + j) * edge, edge, edge * 0.45);
-      }
-      for (const slot of tier) {
-        const x = slot.x + slot.width / 2, r = Math.min(slot.width, height) * 0.46;
-        const cy = base - r * 0.54 - edge;
-        ctx.fillStyle = "#08162299";
-        ctx.beginPath();
-        ctx.moveTo(x, cy - r * 0.49);
-        ctx.lineTo(x + r, cy);
-        ctx.lineTo(x, cy + r * 0.5);
-        ctx.lineTo(x - r, cy);
-        ctx.fill();
-      }
     });
     return tiers.flat();
   }
@@ -2338,12 +2323,23 @@
         this.slots = paintStage(this.stage.getContext("2d"), this.skyline);
         this.canvas.getContext("2d").drawImage(this.stage, 0, 0);
       }
-      const next = states.map((s) => JSON.stringify([s.lit, s.running, s.instance?.id, s.emittingSteam, s.residualHeat]));
+      const next = [];
       const views = states.map(({ id, lit, running, emittingSteam, residualHeat, instance }, i) => {
-        if (!resized && !running && next[i] === this.signatures[i]) return this.views[i];
         const slot = this.slots[i];
         const def = { ...this.visual(id, instance), emittingSteam, residualHeat };
-        if (running && def.liquid) next[i] += JSON.stringify(def.liquid);
+        next[i] = JSON.stringify([
+          lit,
+          running,
+          instance?.id,
+          emittingSteam,
+          residualHeat,
+          def.tileKey,
+          def.w,
+          def.d,
+          def.h,
+          running ? def.liquid : null
+        ]);
+        if (!resized && next[i] === this.signatures[i]) return this.views[i];
         const span = (def.w + def.d) * Math.SQRT1_2;
         const ratio = span / (span / 2 + (def.h + (emittingSteam ? 1.2 : 0)) * Math.sqrt(0.75));
         const height2 = Math.max(1, Math.round(Math.min(slot.height * 0.96, slot.width / ratio)));
@@ -2353,6 +2349,7 @@
           def,
           running,
           lit,
+          shadow: true,
           x: 0,
           y: 0,
           height: height2,
@@ -2831,6 +2828,19 @@ void main() {
     if (dimId === "end") return "end";
     if (dimId === "moon") return "moon";
     return "overworld";
+  }
+  function portraitProjection({ w, d, h }, width, height, rise) {
+    const span = (w + d) * Math.SQRT1_2;
+    const ppu = 0.92 * Math.min(width / span, height / (span / 2 + (h + rise) * Math.sqrt(0.75)));
+    const halfW = width / (2 * ppu), halfH = height / (2 * ppu);
+    const offset = (h + rise) * Math.sqrt(0.375);
+    const view = mat4IsoView([w / 2 - offset, d / 2 - offset, 0]);
+    return mat4Multiply(mat4Ortho(-halfW, halfW, halfH, -halfH, 0.1, 1e3), view);
+  }
+  function portraitFootprint({ w, d }, layer) {
+    const outer = Math.min(0.16, (w + d) * 0.02);
+    const p = layer === "contact" ? outer * 0.6 : outer;
+    return [[-p, -p, 0], [w + p, -p, 0], [w + p, d + p, 0], [-p, d + p, 0]];
   }
   class Renderer {
     constructor(canvas, atlas) {
@@ -4061,7 +4071,13 @@ void main() {
       try {
         this.effects = [];
         if (seconds !== void 0) this.animFrame = Math.floor(seconds / 0.26) % 4;
-        for (const { def, running, width: width2, height: height2 } of views) {
+        for (const { def, running, width: width2, height: height2, shadow } of views) {
+          const shadowStart = mesh.count;
+          if (shadow) {
+            const white = this.atlas.uvOf("__white");
+            mesh.quad(...portraitFootprint(def, "outer"), white, [0.03, 0.06, 0.09], 1);
+            mesh.quad(...portraitFootprint(def, "contact"), white, [0.03, 0.06, 0.09], 1);
+          }
           const first = mesh.count;
           const m = {
             id: "",
@@ -4075,15 +4091,9 @@ void main() {
           this.effects.length = 0;
           this.drawMachine(mesh, def, m, [1, 1, 1], this.machineModel(def, m), seconds === void 0 ? "portrait" : "scene");
           if (seconds !== void 0 && this.effects.length) this.drawIndustry(mesh, seconds);
-          const { w, d, h } = def;
           const rise = this.effects.some((e) => e.kind === "steam") ? 1.2 : 0;
-          const span = (w + d) * Math.SQRT1_2;
-          const ppu = 0.92 * Math.min(width2 / span, height2 / (span / 2 + (h + rise) * Math.sqrt(0.75)));
-          const halfW = width2 / (2 * ppu), halfH = height2 / (2 * ppu);
-          const offset = (h + rise) * Math.sqrt(0.375);
-          const view = mat4IsoView([w / 2 - offset, d / 2 - offset, 0]);
-          const vp = mat4Multiply(mat4Ortho(-halfW, halfW, halfH, -halfH, 0.1, 1e3), view);
-          ranges.push({ first, count: mesh.count - first, vp });
+          const vp = portraitProjection(def, width2, height2, rise);
+          ranges.push({ shadowStart, first, count: mesh.count - first, vp });
         }
       } finally {
         this.effects = sceneEffects;
@@ -4116,9 +4126,18 @@ void main() {
         gl.uniform1f(this.uAlpha, 1);
         buf = this.upload(null, mesh.data, mesh.count);
         views.forEach(({ x, y, width: width2, height: height2 }, i) => {
-          const { vp, first, count } = ranges[i];
+          const { vp, shadowStart, first, count } = ranges[i];
           gl.viewport(x, y, width2, height2);
           gl.uniformMatrix4fv(this.uVP, false, vp);
+          if (shadowStart < first) {
+            gl.depthMask(false);
+            gl.uniform1f(this.uAlpha, 0.23);
+            gl.drawArrays(gl.TRIANGLES, shadowStart, 6);
+            gl.uniform1f(this.uAlpha, 0.51);
+            gl.drawArrays(gl.TRIANGLES, shadowStart + 6, 6);
+            gl.uniform1f(this.uAlpha, 1);
+            gl.depthMask(true);
+          }
           gl.drawArrays(gl.TRIANGLES, first, count);
         });
         gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(image.data.buffer));
@@ -5413,8 +5432,13 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.20.4";
+  const PLUGIN_VERSION = "0.20.5";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.20.5",
+      date: "2026-12-25",
+      highlights: ["移除全家福平台两侧的黄色装饰点。机器底部的阴影按实际占地尺寸绘制，与主视图使用相同的等距投影，紧贴各自的底座。"]
+    },
     {
       version: "0.20.4",
       date: "2026-12-25",
