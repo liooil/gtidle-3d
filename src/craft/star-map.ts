@@ -1,7 +1,8 @@
 import type { GtIdleLiveBridge } from '../gtidle/bridge';
 import { craftIcon, escapeHtml as esc, glyph, hint } from './presentation';
 import { isManualCraftRecipe, recipeOutputsMap } from './checklist-engine';
-import { starTree, type Star } from './star-tree';
+import { readBookmarks } from './bookmarks';
+import { starFavorites, starTree, type Star } from './star-tree';
 import { paintSky } from './star-sky';
 
 const round = Math.round;
@@ -51,7 +52,7 @@ const delay = (s: Star) => s.depth ? 225 + s.depth * 242 + s.index % 8 * 17 : 0;
 type View = { id: string; selected: number; zoom: number; x: number; y: number };
 const view = (id: string): View => ({ id, selected: 0, zoom: 1, x: 0, y: 0 });
 
-export function openStarMap(bridge: GtIdleLiveBridge, target: string, saved: ReadonlySet<string>,
+export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   trigger: HTMLElement, leave: (id?: string) => void) {
   const dialog = document.createElement('dialog');
   dialog.id = 'craft-stars';
@@ -68,9 +69,14 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string, saved: Rea
     <div class="cs-exit">${action('skip', '跳过展开')}${action('close', '关闭星图', glyph('remove'))}</div>
     <div class="cs-branches"></div>
     <div class="cs-note"><div class="cs-caption" aria-live="polite"></div>
+      <div class="cs-pins">
+        <button type="button" class="cs-crown"></button>
+        <button type="button" class="cs-ribbon"></button>
+      </div>
       <div class="cs-actions">${action('root','以此为中心')}${action('lookup','查看配方')}</div>
     </div>
     <div class="cs-poem">循着微光，回到造物诞生之前。<div></div></div>
+    <div class="cs-legend"><span class="cs-crown">收藏物品</span><span class="cs-ribbon">收藏配方</span></div>
     <div class="cs-tools">${action('out','缩小','−')}<span></span>${action('in','放大','＋')}${action('reset','重置视角',glyph('locate'))}</div>
     <div class="cs-help">拖动平移　滚轮缩放　双击换星心</div>`;
   const el = <T extends HTMLElement = HTMLElement>(selector: string) => dialog.querySelector<T>(selector)!;
@@ -80,7 +86,8 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string, saved: Rea
   const unit = (id: string) => bridge.ITEMS[id]?.fluid ? ' mB' : '';
   const amount = (s: Star) => '× ' + s.count.toLocaleString(undefined, { maximumSignificantDigits: 15 }) + unit(s.id);
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const trail: View[] = [];
+  const trail: { view: View; stars: Star[] }[] = [];
+  let marks = readBookmarks(bridge);
   let state = view(target);
   let stars: Star[] = [], buttons: HTMLButtonElement[];
   let timer = 0;
@@ -122,6 +129,42 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string, saved: Rea
       world.querySelector(`[data-ray="${p.index}"]`)?.classList.add('lit');
     }
   }
+  function markStar(s: Star) {
+    const b = buttons[s.index];
+    const { item, recipe } = starFavorites(s, marks);
+    b.toggleAttribute('data-favorite-item', item);
+    b.toggleAttribute('data-favorite-recipe', recipe);
+    const status = (item ? '，已收藏物品' : '') + (recipe ? '，已收藏配方' : '');
+    b.dataset.craftTip = label(s.id) + '　' + amount(s) + status;
+    b.setAttribute('aria-label', label(s.id) + '，第 ' + s.depth + ' 层，' + amount(s) + status);
+  }
+  function showPins(s: Star) {
+    const { item, recipe } = starFavorites(s, marks);
+    const pin = (button: HTMLElement, kind: string, saved: boolean) => {
+      button.textContent = (saved ? '已收藏' : '收藏') + kind;
+      button.setAttribute('aria-pressed', String(saved));
+      button.dataset.craftTip = saved ? '取消' + kind + '收藏' : '收藏' + kind;
+    };
+    const crown = el('.cs-pins .cs-crown'), ribbon = el('.cs-pins .cs-ribbon');
+    crown.dataset.bookmarkItem = s.id;
+    pin(crown, '物品', item);
+    ribbon.hidden = !s.recipe;
+    if (s.recipe) {
+      ribbon.dataset.bookmarkRecipe = s.recipe.id;
+      pin(ribbon, '配方', recipe);
+    } else delete ribbon.dataset.bookmarkRecipe;
+  }
+  function refreshBookmarks() {
+    const next = readBookmarks(bridge);
+    if (marks.signature === next.signature) return;
+    const previous = marks;
+    marks = next;
+    for (const s of stars) {
+      const old = starFavorites(s, previous), now = starFavorites(s, marks);
+      if (old.item !== now.item || old.recipe !== now.recipe) markStar(s);
+    }
+    showPins(stars[state.selected]);
+  }
   function select(s: Star) {
     const prev = buttons[state.selected];
     prev.tabIndex = -1;
@@ -144,6 +187,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string, saved: Rea
       <div>${s.parent ? '用于 ' + esc(label(s.parent.id)) : ''}</div>
       ${note ? '<div class="cs-stop">' + note + '</div>' : ''}`;
     el('[data-cs=root]').hidden = !s.parent || s.id === stars[0].id;
+    showPins(s);
   }
   function focusStar(s: Star) {
     const b = buttons[s.index];
@@ -155,9 +199,10 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string, saved: Rea
     }
     b.focus({ preventScroll: true });
   }
-  function draw(grow: boolean) {
+  function draw(grow: boolean, previous?: Star[]) {
     settle();
-    stars = starTree(bridge, state.id, saved);
+    // 返回时保留原枝条与选中索引；新星心才按最新收藏重新选配方。
+    stars = previous ?? starTree(bridge, state.id, marks.savedRecipes);
     const root = stars[0];
     el('.cs-poem div').textContent = '本图 ' + stars.length + ' 颗星' +
       (stars.some(s => s.stop === 'limit') ? '　·　部分枝条未展开' : '');
@@ -167,9 +212,9 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string, saved: Rea
       root.children.map(s => `<button data-branch="${s.index}" style="--light:${s.color}" ${hint(label(s.id))}>
         <i>${icon(s.id)}</i><span>${esc(label(s.id))}</span></button>`).join('') : '';
     world.innerHTML = orbits(stars) + stars.map(s => `<button type="button" data-star="${s.index}" tabindex="-1"
-      style="--light:${s.color};--delay:${delay(s)}ms;left:${550+s.x}px;top:${550+s.y}px;width:${s.size}px;height:${s.size}px"
-      ${hint(label(s.id) + '　' + amount(s), label(s.id) + '，第 ' + s.depth + ' 层，' + amount(s))}>${icon(s.id)}</button>`).join('');
+      style="--light:${s.color};--delay:${delay(s)}ms;left:${550+s.x}px;top:${550+s.y}px;width:${s.size}px;height:${s.size}px">${icon(s.id)}</button>`).join('');
     buttons = [...world.querySelectorAll('button')];
+    stars.forEach(markStar);
     select(stars[state.selected]);
     move();
     if (grow && !motion.matches && !document.hidden) {
@@ -179,16 +224,17 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string, saved: Rea
   }
   function travel(s: Star) {
     if (stars[0].id === s.id) return;
-    trail.push(state);
+    trail.push({ view: state, stars });
     state = view(s.id);
     draw(true);
     focusStar(stars[0]);
   }
   function back(home = false) {
     if (!trail.length) return;
-    state = home ? trail[0] : trail[trail.length - 1];
+    const previous = home ? trail[0] : trail[trail.length - 1];
+    state = previous.view;
     trail.length = home ? 0 : trail.length - 1;
-    draw(false);
+    draw(false, previous.stars);
     focusStar(stars[state.selected]);
   }
   dialog.oncancel = e => { e.preventDefault(); close(); };
@@ -253,8 +299,10 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string, saved: Rea
   };
   dialog.onpointerup = dialog.onpointercancel = () => { drag = undefined; };
   dialog.onclick = e => {
-    e.stopPropagation();
     const b = (e.target as Element).closest('button');
+    // 只放行原版收藏委托，包括键盘激活。存档、上限与重绘均由原版处理。
+    if (b?.matches('[data-bookmark-item],[data-bookmark-recipe]')) return;
+    e.stopPropagation();
     if (!b || moved && e.detail) return;
     const s = stars[state.selected];
     if (b.dataset.star && Number(b.dataset.star) !== state.selected) select(stars[Number(b.dataset.star)]);
@@ -279,5 +327,5 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string, saved: Rea
   window.addEventListener('resize', resize);
   document.addEventListener('visibilitychange', settle);
   motion.addEventListener('change', settle);
-  return () => close();
+  return { close, refreshBookmarks };
 }

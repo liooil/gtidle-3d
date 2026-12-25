@@ -69,6 +69,40 @@ export const STAR_CSS = `
 }
 #craft-stars [data-star="0"]:focus-visible { outline:none; }
 #craft-stars [data-star="0"] :is(img,svg), #craft-stars .cs-portrait :is(img,svg) { filter:brightness(1.25) drop-shadow(0 2px 5px #000b); }
+/* 上缘的金色星冠与下缘的双弧。图例和星注沿用星体上的同一对刻纹。 */
+#craft-stars {
+  --crown:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 30'><path fill='%23ffbe43' d='M1 25Q10 16 19 16L24 1L29 16Q38 16 47 25Q35 19 29 20L24 29L19 20Q13 19 1 25Z'/><path fill='%23fff6b5' d='M24 2L27 14L39 17L27 19L24 27L21 19L9 17L21 14Z'/></svg>");
+  --ribbon:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 26'><path fill='%23ff83c2' d='M0 0Q27 28 54 0Q27 36 0 0Z'/><path fill='%23ffdfef' d='M6 0Q27 15 48 0Q27 22 6 0Z'/><path fill='%23ffb4df' d='M21 18L27 12L33 18L27 25L21 18M24 18L27 21L30 18L27 15Z'/></svg>");
+}
+#craft-stars [data-favorite-item]::before, #craft-stars [data-favorite-recipe]::after {
+  content:""; position:absolute; inset:auto; left:50%; transform:translateX(-50%); border:0;
+  border-radius:0; opacity:1; pointer-events:none; z-index:1;
+  filter:drop-shadow(0 1px 1px #030b1f) drop-shadow(0 0 4px var(--glint));
+}
+#craft-stars .cs-crown, #craft-stars [data-favorite-item]::before { --glint:#ffc44d; --mark:var(--crown); }
+#craft-stars .cs-ribbon, #craft-stars [data-favorite-recipe]::after { --glint:#ff91ce; --mark:var(--ribbon); }
+#craft-stars [data-favorite-item]::before {
+  width:clamp(23px,73%,45px); aspect-ratio:48/30; bottom:89%; background:var(--mark) center/contain no-repeat;
+}
+#craft-stars [data-favorite-recipe]::after {
+  width:clamp(26px,99%,62px); aspect-ratio:54/26; top:83%; background:var(--mark) center/contain no-repeat;
+}
+#craft-stars :is(.cs-legend,.cs-pins) { display:flex; align-items:center; justify-content:center; gap:16px; }
+#craft-stars .cs-legend {
+  position:absolute; left:var(--pad); bottom:3.8%; color:#cfdfef; font-size:12px; letter-spacing:1px; pointer-events:none;
+}
+#craft-stars :is(.cs-legend span,.cs-pins button) { display:flex; align-items:center; gap:5px; white-space:nowrap; }
+#craft-stars :is(.cs-legend span,.cs-pins button)::before {
+  content:""; width:23px; height:17px; background:var(--mark) center/contain no-repeat;
+  filter:drop-shadow(0 0 4px color-mix(in srgb,var(--glint) 56%,transparent)); pointer-events:none;
+}
+#craft-stars .cs-pins { margin-top:9px; gap:8px; }
+#craft-stars .cs-pins button {
+  min-height:34px; min-width:96px; justify-content:center; border-radius:18px; color:#c4d7e7;
+}
+#craft-stars .cs-pins button[aria-pressed=false]::before { filter:grayscale(1); opacity:.65; }
+#craft-stars .cs-pins button[aria-pressed=true] { color:color-mix(in srgb,var(--glint) 72%,white); }
+#craft-stars .cs-pins button:is(:hover,:focus-visible) { background:#194560; color:white; }
 #craft-stars .cs-title, #craft-stars .cs-trail, #craft-stars .cs-exit, #craft-stars .cs-tools,
 #craft-stars .cs-poem, #craft-stars .cs-help, #craft-stars .cs-branches, #craft-stars .cs-note {
   position:absolute; text-shadow:0 2px 6px #020920;
@@ -116,10 +150,10 @@ export const STAR_CSS = `
 #craft-stars .cs-actions button { padding-inline:11px; }
 #craft-stars .cs-tools { right:var(--pad); bottom:5%; }
 #craft-stars .cs-tools span { font:14px monospace; width:44px; text-align:center; }
-#craft-stars .cs-poem { left:var(--pad); bottom:6%; letter-spacing:2px; font-family:SimSun,serif; color:#bfd7ea; }
+#craft-stars .cs-poem { left:var(--pad); bottom:7.5%; letter-spacing:2px; font-family:SimSun,serif; color:#bfd7ea; }
 #craft-stars .cs-poem div { color:#93b6ce; font:12px/2.4 system-ui; letter-spacing:1px; }
 #craft-stars .cs-help { bottom:1.6%; left:50%; transform:translateX(-50%); color:#a1bfd4; font-size:12px; letter-spacing:2px; white-space:nowrap; }
-#craft-stars .gtidle-craft-tip { color:#eaffff; background:#071627ed; border-color:#80d2e483; }
+#craft-stars .gtidle-craft-tip { color:#eaffff; background:#071627ed; border-color:#80d2e483; text-wrap:balance; }
 #craft-stars .cs-caption [data-craft-tip] { cursor:help; }
 @media (prefers-reduced-motion:no-preference) {
   #craft-stars.growing [data-star] { animation:cs-bloom .42s var(--delay) backwards; }
@@ -138,6 +172,8 @@ export const STAR_CSS = `
 @media (max-width:1160px) {
   #craft-stars { --disc:min(90vh,59vw); --pad:2.3vw; }
   #craft-stars .cs-note { width:20%; right:1%; }
+  #craft-stars .cs-pins { gap:3px; font-size:12px; }
+  #craft-stars .cs-pins button { min-width:86px; gap:2px; }
   #craft-stars .cs-actions { gap:5px; }
   #craft-stars .cs-actions button { padding:6px 8px; font-size:12px; }
   #craft-stars .cs-branches { width:18%; }
@@ -146,14 +182,17 @@ export const STAR_CSS = `
   #craft-stars .cs-poem { font-size:12px; }
 }
 @media (max-width:890px), (max-aspect-ratio:6/5) {
-  #craft-stars { --disc:min(99vw,max(180px,100dvh - 370px)); --pad:5vw; }
+  #craft-stars { --disc:min(99vw,max(160px,100dvh - 430px)); --pad:5vw; }
+  #craft-stars .cs-legend { top:125px; bottom:auto; left:50%; transform:translateX(-50%); }
+  #craft-stars .cs-pins { gap:20px; margin-top:3px; }
+  #craft-stars .cs-pins button { gap:5px; min-width:96px; }
   #craft-stars :is(.cs-branches,.cs-help) { display:none; }
   #craft-stars .cs-poem { bottom:auto; top:83px; font-size:0; pointer-events:none; }
   #craft-stars:has(.cs-trail:not([hidden])) .cs-poem, #craft-stars.growing .cs-poem { display:none; }
   #craft-stars .cs-stage { top:calc(50% - 68px); }
   #craft-stars.panned .cs-window {
-    clip-path:inset(96px 0 225px);
-    mask-image:linear-gradient(transparent 96px,black 144px,black calc(100% - 270px),transparent calc(100% - 225px));
+    clip-path:inset(146px 0 268px);
+    mask-image:linear-gradient(transparent 146px,black 180px,black calc(100% - 300px),transparent calc(100% - 268px));
   }
   #craft-stars .cs-title { top:20px; max-width:calc(90% - 52px); }
   #craft-stars #cs-title { margin-top:5px; gap:7px; }
@@ -172,7 +211,7 @@ export const STAR_CSS = `
   #craft-stars .cs-layer::before, #craft-stars .cs-layer::after { display:none; }
   #craft-stars .cs-portrait { position:absolute; left:15px; top:5px; margin:0; width:64px; }
   #craft-stars .cs-caption strong { margin:3px 0; }
-  #craft-stars .cs-actions { gap:15px; margin-top:14px; }
+  #craft-stars .cs-actions { gap:15px; margin-top:6px; }
   #craft-stars .cs-actions button { padding:8px 17px; font-size:14px; }
 }
 @media (max-height:570px) and (min-aspect-ratio:6/5) {
@@ -181,6 +220,8 @@ export const STAR_CSS = `
   #craft-stars.panned .cs-window { clip-path:inset(0 22% 0 18%); mask-image:linear-gradient(90deg,transparent 18%,black 27%,black 73%,transparent 78%); }
   #craft-stars .cs-title { top:4%; max-width:38%; }
   #craft-stars .cs-trail { top:33%; display:grid; }
+  #craft-stars .cs-legend { left:2%; bottom:4%; top:auto; transform:none; display:grid; gap:4px; }
+  #craft-stars .cs-pins { flex-wrap:wrap; gap:0; margin-top:3px; }
   #craft-stars .cs-exit { top:3%; }
   #craft-stars .cs-tools { bottom:3%; right:2%; transform:none; gap:2px; }
   #craft-stars :is(.cs-branches,.cs-poem,.cs-help,.cs-portrait) { display:none; }

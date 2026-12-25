@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GtIdleLiveBridge, GtIdleRecipe } from '../src/gtidle/bridge';
-import { STAR_LIMIT, starTree, starlight } from '../src/craft/star-tree';
+import { STAR_LIMIT, starFavorites, starTree, starlight } from '../src/craft/star-tree';
 
 function recipe(out: string, input: Record<string, number>, extra: Partial<GtIdleRecipe> = {}): GtIdleRecipe {
   return { id: out, out, n: 1, input, ...extra };
@@ -22,6 +22,22 @@ describe('溯光 · 合成星图', () => {
     for (const s of stars.slice(1)) expect(Math.hypot(s.x, s.y)).toBeGreaterThan(s.parent!.radius);
     expect(tree(rows, 'c').map(s => s.count)).toEqual([1, 5]);
     expect(tree(rows, 'e')).toHaveLength(1);
+  });
+
+  it('lights every instance by item and by the actual recipe, including co-products and bare leaves', () => {
+    const rows = [recipe('a', { b: 1, c: 1, raw: 1 }), recipe('b', { d: 1 }), recipe('c', { d: 2 }),
+      recipe('d', {}, { id: 'shared', outputs: { d: 1, c: 1 } })];
+    const stars = tree(rows);
+    const marks = { savedItems: new Set(['b', 'd']), savedRecipes: new Set(['a', 'shared', 'raw']) };
+    expect(stars.map(s => [s.id, ...Object.values(starFavorites(s, marks))])).toEqual([
+      ['a', false, true], ['b', true, false], ['c', false, false], ['raw', false, false],
+      ['d', true, true], ['d', true, true],
+    ]);
+    marks.savedItems.clear();
+    expect(stars.slice(-2).map(s => starFavorites(s, marks))).toEqual([
+      { item: false, recipe: true }, { item: false, recipe: true },
+    ]);
+    expect(starFavorites(tree(rows, 'c', ['shared'])[0], marks)).toEqual({ item: false, recipe: true });
   });
 
   it('uses the selected co-product yield, machine catalog inputs, whole batches and favorite recipe', () => {

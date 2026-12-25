@@ -27,6 +27,14 @@ export interface Star {
   weight: number;
 }
 
+// 只看这条路径实际采用的配方，收藏候选配方并不代表此星已使用它。
+export function starFavorites(star: Star, marks: { savedItems: ReadonlySet<string>; savedRecipes: ReadonlySet<string> }) {
+  return {
+    item: marks.savedItems.has(star.id),
+    recipe: !!star.recipe && marks.savedRecipes.has(star.recipe.id),
+  };
+}
+
 // 每颗星是某一条路径上的一次需求。同种原料可分属不同分枝，只沿祖先链判环。
 export function starTree(bridge: GtIdleLiveBridge, target: string, saved: ReadonlySet<string>) {
   const strict = (bridge.Game.state.settings as { strict?: boolean } | undefined)?.strict;

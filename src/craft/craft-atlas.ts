@@ -46,7 +46,8 @@ export class CraftAtlas {
   private bookmarkSignature = '';
   private results: string[] = [];
   private timer = 0;
-  closeStars?: () => void;
+  private stars?: ReturnType<typeof openStarMap>;
+  closeStars() { this.stars?.close(); }
   private rendered = new WeakMap<HTMLElement, string>();
 
   // 500 ms 的库存刷新不应让内容未变的控件丢失焦点和悬浮提示。
@@ -178,7 +179,11 @@ export class CraftAtlas {
   }
 
   refresh(force: boolean, navigate = false) {
-    if (this.closeStars) return;
+    if (this.stars) {
+      // 原版已在 document 提交收藏，window 的点击委托会强制刷新。
+      if (force) this.stars.refreshBookmarks();
+      return;
+    }
     if (this.sync.pull()) {
       this.resetList();
       force = true;
@@ -357,16 +362,16 @@ export class CraftAtlas {
     const d = button.dataset;
     if (button.disabled) return;
     if ('starmap' in d) {
-      if (this.closeStars) return;
+      if (this.stars) return;
       window.clearTimeout(this.timer);
       this.timer = 0;
       this.group.close();
-      this.closeStars = openStarMap(this.bridge, this.selected.id, this.saved, button, id => {
-        this.closeStars = undefined;
+      this.stars = openStarMap(this.bridge, this.selected.id, button, id => {
+        this.stars = undefined;
         if (id) {
           this.lookup(id, false);
           this.detail.querySelector<HTMLElement>('[data-starmap]')?.focus({ preventScroll: true });
-        }
+        } else this.refresh(true);
       });
     } else if (d.pane) this.setPane(d.pane === 'detail' ? 'detail' : 'index');
     else if (d.filter) {

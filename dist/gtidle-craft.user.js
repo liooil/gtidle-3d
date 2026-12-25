@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 合成中心
 // @namespace    https://github.com/liooil/gtidle-3d/gtidle-craft
-// @version      1.1.0
+// @version      1.2.0
 // @description  独立配方图鉴与合成清单，支持原版物品和配方收藏、同步搜索、批量合成与机器下单（Shift+C）。
 // @author       liooil
 // @license      MIT
@@ -1070,6 +1070,12 @@
   const capacity = [1, 12, 26, 38, 55, 75, 90];
   const tau = Math.PI * 2;
   const starlight = ["#57ffe1", "#ffc36c", "#bf94ff"];
+  function starFavorites(star, marks) {
+    return {
+      item: marks.savedItems.has(star.id),
+      recipe: !!star.recipe && marks.savedRecipes.has(star.recipe.id)
+    };
+  }
   function starTree(bridge, target, saved) {
     const strict = bridge.Game.state.settings?.strict;
     const manual = (r) => !r.castingOnly && isManualCraftRecipe(bridge, r);
@@ -1264,7 +1270,7 @@
   }
   const delay = (s) => s.depth ? 225 + s.depth * 242 + s.index % 8 * 17 : 0;
   const view = (id) => ({ id, selected: 0, zoom: 1, x: 0, y: 0 });
-  function openStarMap(bridge, target, saved, trigger, leave) {
+  function openStarMap(bridge, target, trigger, leave) {
     const dialog = document.createElement("dialog");
     dialog.id = "craft-stars";
     dialog.setAttribute("role", "dialog");
@@ -1279,9 +1285,14 @@
     <div class="cs-exit">${action("skip", "跳过展开")}${action("close", "关闭星图", glyph("remove"))}</div>
     <div class="cs-branches"></div>
     <div class="cs-note"><div class="cs-caption" aria-live="polite"></div>
+      <div class="cs-pins">
+        <button type="button" class="cs-crown"></button>
+        <button type="button" class="cs-ribbon"></button>
+      </div>
       <div class="cs-actions">${action("root", "以此为中心")}${action("lookup", "查看配方")}</div>
     </div>
     <div class="cs-poem">循着微光，回到造物诞生之前。<div></div></div>
+    <div class="cs-legend"><span class="cs-crown">收藏物品</span><span class="cs-ribbon">收藏配方</span></div>
     <div class="cs-tools">${action("out", "缩小", "−")}<span></span>${action("in", "放大", "＋")}${action("reset", "重置视角", glyph("locate"))}</div>
     <div class="cs-help">拖动平移　滚轮缩放　双击换星心</div>`;
     const el = (selector) => dialog.querySelector(selector);
@@ -1292,6 +1303,7 @@
     const amount = (s) => "× " + s.count.toLocaleString(void 0, { maximumSignificantDigits: 15 }) + unit(s.id);
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const trail = [];
+    let marks = readBookmarks(bridge);
     let state = view(target);
     let stars = [], buttons;
     let timer = 0;
@@ -1333,6 +1345,42 @@
         world.querySelector(`[data-ray="${p.index}"]`)?.classList.add("lit");
       }
     }
+    function markStar(s) {
+      const b = buttons[s.index];
+      const { item, recipe } = starFavorites(s, marks);
+      b.toggleAttribute("data-favorite-item", item);
+      b.toggleAttribute("data-favorite-recipe", recipe);
+      const status = (item ? "，已收藏物品" : "") + (recipe ? "，已收藏配方" : "");
+      b.dataset.craftTip = label(s.id) + "　" + amount(s) + status;
+      b.setAttribute("aria-label", label(s.id) + "，第 " + s.depth + " 层，" + amount(s) + status);
+    }
+    function showPins(s) {
+      const { item, recipe } = starFavorites(s, marks);
+      const pin = (button, kind, saved) => {
+        button.textContent = (saved ? "已收藏" : "收藏") + kind;
+        button.setAttribute("aria-pressed", String(saved));
+        button.dataset.craftTip = saved ? "取消" + kind + "收藏" : "收藏" + kind;
+      };
+      const crown = el(".cs-pins .cs-crown"), ribbon = el(".cs-pins .cs-ribbon");
+      crown.dataset.bookmarkItem = s.id;
+      pin(crown, "物品", item);
+      ribbon.hidden = !s.recipe;
+      if (s.recipe) {
+        ribbon.dataset.bookmarkRecipe = s.recipe.id;
+        pin(ribbon, "配方", recipe);
+      } else delete ribbon.dataset.bookmarkRecipe;
+    }
+    function refreshBookmarks() {
+      const next = readBookmarks(bridge);
+      if (marks.signature === next.signature) return;
+      const previous = marks;
+      marks = next;
+      for (const s of stars) {
+        const old = starFavorites(s, previous), now = starFavorites(s, marks);
+        if (old.item !== now.item || old.recipe !== now.recipe) markStar(s);
+      }
+      showPins(stars[state.selected]);
+    }
     function select(s) {
       const prev = buttons[state.selected];
       prev.tabIndex = -1;
@@ -1354,6 +1402,7 @@
       <div>${s.parent ? "用于 " + escapeHtml(label(s.parent.id)) : ""}</div>
       ${note ? '<div class="cs-stop">' + note + "</div>" : ""}`;
       el("[data-cs=root]").hidden = !s.parent || s.id === stars[0].id;
+      showPins(s);
     }
     function focusStar(s) {
       const b = buttons[s.index];
@@ -1365,9 +1414,9 @@
       }
       b.focus({ preventScroll: true });
     }
-    function draw(grow) {
+    function draw(grow, previous) {
       settle();
-      stars = starTree(bridge, state.id, saved);
+      stars = previous ?? starTree(bridge, state.id, marks.savedRecipes);
       const root = stars[0];
       el(".cs-poem div").textContent = "本图 " + stars.length + " 颗星" + (stars.some((s) => s.stop === "limit") ? "　·　部分枝条未展开" : "");
       el("#cs-title").innerHTML = `${icon(root.id)}<strong>${escapeHtml(label(root.id))}</strong><span>${amount(root)}</span>`;
@@ -1375,9 +1424,9 @@
       el(".cs-branches").innerHTML = root.children.length ? `<div>主 枝　 /　${root.children.length}</div>` + root.children.map((s) => `<button data-branch="${s.index}" style="--light:${s.color}" ${hint(label(s.id))}>
         <i>${icon(s.id)}</i><span>${escapeHtml(label(s.id))}</span></button>`).join("") : "";
       world.innerHTML = orbits(stars) + stars.map((s) => `<button type="button" data-star="${s.index}" tabindex="-1"
-      style="--light:${s.color};--delay:${delay(s)}ms;left:${550 + s.x}px;top:${550 + s.y}px;width:${s.size}px;height:${s.size}px"
-      ${hint(label(s.id) + "　" + amount(s), label(s.id) + "，第 " + s.depth + " 层，" + amount(s))}>${icon(s.id)}</button>`).join("");
+      style="--light:${s.color};--delay:${delay(s)}ms;left:${550 + s.x}px;top:${550 + s.y}px;width:${s.size}px;height:${s.size}px">${icon(s.id)}</button>`).join("");
       buttons = [...world.querySelectorAll("button")];
+      stars.forEach(markStar);
       select(stars[state.selected]);
       move();
       if (grow && !motion.matches && !document.hidden) {
@@ -1387,16 +1436,17 @@
     }
     function travel(s) {
       if (stars[0].id === s.id) return;
-      trail.push(state);
+      trail.push({ view: state, stars });
       state = view(s.id);
       draw(true);
       focusStar(stars[0]);
     }
     function back(home = false) {
       if (!trail.length) return;
-      state = home ? trail[0] : trail[trail.length - 1];
+      const previous = home ? trail[0] : trail[trail.length - 1];
+      state = previous.view;
       trail.length = home ? 0 : trail.length - 1;
-      draw(false);
+      draw(false, previous.stars);
       focusStar(stars[state.selected]);
     }
     dialog.oncancel = (e) => {
@@ -1476,8 +1526,9 @@
       drag = void 0;
     };
     dialog.onclick = (e) => {
-      e.stopPropagation();
       const b = e.target.closest("button");
+      if (b?.matches("[data-bookmark-item],[data-bookmark-recipe]")) return;
+      e.stopPropagation();
       if (!b || moved && e.detail) return;
       const s = stars[state.selected];
       if (b.dataset.star && Number(b.dataset.star) !== state.selected) select(stars[Number(b.dataset.star)]);
@@ -1523,7 +1574,7 @@
     window.addEventListener("resize", resize);
     document.addEventListener("visibilitychange", settle);
     motion.addEventListener("change", settle);
-    return () => close();
+    return { close, refreshBookmarks };
   }
   const CARDS = 4;
   const BATCH_PRESETS = [1, 8, 16, 32, 64];
@@ -1631,7 +1682,10 @@
     bookmarkSignature = "";
     results = [];
     timer = 0;
-    closeStars;
+    stars;
+    closeStars() {
+      this.stars?.close();
+    }
     rendered = /* @__PURE__ */ new WeakMap();
     // 500 ms 的库存刷新不应让内容未变的控件丢失焦点和悬浮提示。
     updateContent(el, html) {
@@ -1681,7 +1735,10 @@
       this.refresh(true);
     }
     refresh(force, navigate = false) {
-      if (this.closeStars) return;
+      if (this.stars) {
+        if (force) this.stars.refreshBookmarks();
+        return;
+      }
       if (this.sync.pull()) {
         this.resetList();
         force = true;
@@ -1865,16 +1922,16 @@
       const d = button.dataset;
       if (button.disabled) return;
       if ("starmap" in d) {
-        if (this.closeStars) return;
+        if (this.stars) return;
         window.clearTimeout(this.timer);
         this.timer = 0;
         this.group.close();
-        this.closeStars = openStarMap(this.bridge, this.selected.id, this.saved, button, (id) => {
-          this.closeStars = void 0;
+        this.stars = openStarMap(this.bridge, this.selected.id, button, (id) => {
+          this.stars = void 0;
           if (id) {
             this.lookup(id, false);
             this.detail.querySelector("[data-starmap]")?.focus({ preventScroll: true });
-          }
+          } else this.refresh(true);
         });
       } else if (d.pane) this.setPane(d.pane === "detail" ? "detail" : "index");
       else if (d.filter) {
@@ -3700,6 +3757,40 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 }
 #craft-stars [data-star="0"]:focus-visible { outline:none; }
 #craft-stars [data-star="0"] :is(img,svg), #craft-stars .cs-portrait :is(img,svg) { filter:brightness(1.25) drop-shadow(0 2px 5px #000b); }
+/* 上缘的金色星冠与下缘的双弧。图例和星注沿用星体上的同一对刻纹。 */
+#craft-stars {
+  --crown:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 30'><path fill='%23ffbe43' d='M1 25Q10 16 19 16L24 1L29 16Q38 16 47 25Q35 19 29 20L24 29L19 20Q13 19 1 25Z'/><path fill='%23fff6b5' d='M24 2L27 14L39 17L27 19L24 27L21 19L9 17L21 14Z'/></svg>");
+  --ribbon:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 26'><path fill='%23ff83c2' d='M0 0Q27 28 54 0Q27 36 0 0Z'/><path fill='%23ffdfef' d='M6 0Q27 15 48 0Q27 22 6 0Z'/><path fill='%23ffb4df' d='M21 18L27 12L33 18L27 25L21 18M24 18L27 21L30 18L27 15Z'/></svg>");
+}
+#craft-stars [data-favorite-item]::before, #craft-stars [data-favorite-recipe]::after {
+  content:""; position:absolute; inset:auto; left:50%; transform:translateX(-50%); border:0;
+  border-radius:0; opacity:1; pointer-events:none; z-index:1;
+  filter:drop-shadow(0 1px 1px #030b1f) drop-shadow(0 0 4px var(--glint));
+}
+#craft-stars .cs-crown, #craft-stars [data-favorite-item]::before { --glint:#ffc44d; --mark:var(--crown); }
+#craft-stars .cs-ribbon, #craft-stars [data-favorite-recipe]::after { --glint:#ff91ce; --mark:var(--ribbon); }
+#craft-stars [data-favorite-item]::before {
+  width:clamp(23px,73%,45px); aspect-ratio:48/30; bottom:89%; background:var(--mark) center/contain no-repeat;
+}
+#craft-stars [data-favorite-recipe]::after {
+  width:clamp(26px,99%,62px); aspect-ratio:54/26; top:83%; background:var(--mark) center/contain no-repeat;
+}
+#craft-stars :is(.cs-legend,.cs-pins) { display:flex; align-items:center; justify-content:center; gap:16px; }
+#craft-stars .cs-legend {
+  position:absolute; left:var(--pad); bottom:3.8%; color:#cfdfef; font-size:12px; letter-spacing:1px; pointer-events:none;
+}
+#craft-stars :is(.cs-legend span,.cs-pins button) { display:flex; align-items:center; gap:5px; white-space:nowrap; }
+#craft-stars :is(.cs-legend span,.cs-pins button)::before {
+  content:""; width:23px; height:17px; background:var(--mark) center/contain no-repeat;
+  filter:drop-shadow(0 0 4px color-mix(in srgb,var(--glint) 56%,transparent)); pointer-events:none;
+}
+#craft-stars .cs-pins { margin-top:9px; gap:8px; }
+#craft-stars .cs-pins button {
+  min-height:34px; min-width:96px; justify-content:center; border-radius:18px; color:#c4d7e7;
+}
+#craft-stars .cs-pins button[aria-pressed=false]::before { filter:grayscale(1); opacity:.65; }
+#craft-stars .cs-pins button[aria-pressed=true] { color:color-mix(in srgb,var(--glint) 72%,white); }
+#craft-stars .cs-pins button:is(:hover,:focus-visible) { background:#194560; color:white; }
 #craft-stars .cs-title, #craft-stars .cs-trail, #craft-stars .cs-exit, #craft-stars .cs-tools,
 #craft-stars .cs-poem, #craft-stars .cs-help, #craft-stars .cs-branches, #craft-stars .cs-note {
   position:absolute; text-shadow:0 2px 6px #020920;
@@ -3747,10 +3838,10 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 #craft-stars .cs-actions button { padding-inline:11px; }
 #craft-stars .cs-tools { right:var(--pad); bottom:5%; }
 #craft-stars .cs-tools span { font:14px monospace; width:44px; text-align:center; }
-#craft-stars .cs-poem { left:var(--pad); bottom:6%; letter-spacing:2px; font-family:SimSun,serif; color:#bfd7ea; }
+#craft-stars .cs-poem { left:var(--pad); bottom:7.5%; letter-spacing:2px; font-family:SimSun,serif; color:#bfd7ea; }
 #craft-stars .cs-poem div { color:#93b6ce; font:12px/2.4 system-ui; letter-spacing:1px; }
 #craft-stars .cs-help { bottom:1.6%; left:50%; transform:translateX(-50%); color:#a1bfd4; font-size:12px; letter-spacing:2px; white-space:nowrap; }
-#craft-stars .gtidle-craft-tip { color:#eaffff; background:#071627ed; border-color:#80d2e483; }
+#craft-stars .gtidle-craft-tip { color:#eaffff; background:#071627ed; border-color:#80d2e483; text-wrap:balance; }
 #craft-stars .cs-caption [data-craft-tip] { cursor:help; }
 @media (prefers-reduced-motion:no-preference) {
   #craft-stars.growing [data-star] { animation:cs-bloom .42s var(--delay) backwards; }
@@ -3769,6 +3860,8 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 @media (max-width:1160px) {
   #craft-stars { --disc:min(90vh,59vw); --pad:2.3vw; }
   #craft-stars .cs-note { width:20%; right:1%; }
+  #craft-stars .cs-pins { gap:3px; font-size:12px; }
+  #craft-stars .cs-pins button { min-width:86px; gap:2px; }
   #craft-stars .cs-actions { gap:5px; }
   #craft-stars .cs-actions button { padding:6px 8px; font-size:12px; }
   #craft-stars .cs-branches { width:18%; }
@@ -3777,14 +3870,17 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   #craft-stars .cs-poem { font-size:12px; }
 }
 @media (max-width:890px), (max-aspect-ratio:6/5) {
-  #craft-stars { --disc:min(99vw,max(180px,100dvh - 370px)); --pad:5vw; }
+  #craft-stars { --disc:min(99vw,max(160px,100dvh - 430px)); --pad:5vw; }
+  #craft-stars .cs-legend { top:125px; bottom:auto; left:50%; transform:translateX(-50%); }
+  #craft-stars .cs-pins { gap:20px; margin-top:3px; }
+  #craft-stars .cs-pins button { gap:5px; min-width:96px; }
   #craft-stars :is(.cs-branches,.cs-help) { display:none; }
   #craft-stars .cs-poem { bottom:auto; top:83px; font-size:0; pointer-events:none; }
   #craft-stars:has(.cs-trail:not([hidden])) .cs-poem, #craft-stars.growing .cs-poem { display:none; }
   #craft-stars .cs-stage { top:calc(50% - 68px); }
   #craft-stars.panned .cs-window {
-    clip-path:inset(96px 0 225px);
-    mask-image:linear-gradient(transparent 96px,black 144px,black calc(100% - 270px),transparent calc(100% - 225px));
+    clip-path:inset(146px 0 268px);
+    mask-image:linear-gradient(transparent 146px,black 180px,black calc(100% - 300px),transparent calc(100% - 268px));
   }
   #craft-stars .cs-title { top:20px; max-width:calc(90% - 52px); }
   #craft-stars #cs-title { margin-top:5px; gap:7px; }
@@ -3803,7 +3899,7 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   #craft-stars .cs-layer::before, #craft-stars .cs-layer::after { display:none; }
   #craft-stars .cs-portrait { position:absolute; left:15px; top:5px; margin:0; width:64px; }
   #craft-stars .cs-caption strong { margin:3px 0; }
-  #craft-stars .cs-actions { gap:15px; margin-top:14px; }
+  #craft-stars .cs-actions { gap:15px; margin-top:6px; }
   #craft-stars .cs-actions button { padding:8px 17px; font-size:14px; }
 }
 @media (max-height:570px) and (min-aspect-ratio:6/5) {
@@ -3812,6 +3908,8 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   #craft-stars.panned .cs-window { clip-path:inset(0 22% 0 18%); mask-image:linear-gradient(90deg,transparent 18%,black 27%,black 73%,transparent 78%); }
   #craft-stars .cs-title { top:4%; max-width:38%; }
   #craft-stars .cs-trail { top:33%; display:grid; }
+  #craft-stars .cs-legend { left:2%; bottom:4%; top:auto; transform:none; display:grid; gap:4px; }
+  #craft-stars .cs-pins { flex-wrap:wrap; gap:0; margin-top:3px; }
   #craft-stars .cs-exit { top:3%; }
   #craft-stars .cs-tools { bottom:3%; right:2%; transform:none; gap:2px; }
   #craft-stars :is(.cs-branches,.cs-poem,.cs-help,.cs-portrait) { display:none; }
