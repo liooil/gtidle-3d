@@ -531,6 +531,29 @@ async function checkPlanLayout(page) {
       console.log('OK plan layout', name, 'new', Math.round(primary.width), 'x', primary.height);
     }
   }
+  // 状态徽标同时包含 img 和 SVG 机器图标，二者都必须限制为 18px，不能把徽标撑高。
+  await page.setViewportSize({ width: 390, height: 844 });
+  await find('#gt3d-chk-search').fill('多晶硅');
+  await click('[data-add-item=siliconSGHotIngot]');
+  const svgBadge = find('.gt3d-chk-step .ca-badge svg').first();
+  await svgBadge.waitFor();
+  const checkBadgeIcons = async mode => {
+    const rows = await find('.gt3d-chk-step .ca-badge').evaluateAll(nodes => nodes.map(el => {
+      const icon = el.querySelector('img,svg');
+      const rect = icon?.getBoundingClientRect(), box = el.getBoundingClientRect();
+      return { text: el.textContent, tag: icon?.tagName, icon: rect ? [rect.width, rect.height] : null, height: box.height };
+    }));
+    const badge = rows.find(row => row.tag === 'svg');
+    assert.ok(badge, mode + ': expected an SVG machine badge: ' + JSON.stringify(rows));
+    assert.deepEqual(badge.icon, [18, 18], mode + ': svg icon');
+    assert.ok(badge.height <= 27, mode + ': badge height ' + badge.height);
+    for (const row of rows) if (row.icon) assert.ok(row.icon[0] <= 18.01 && row.icon[1] <= 18.01, JSON.stringify(row));
+    console.log('OK step badge icons', mode, JSON.stringify(badge));
+  };
+  await checkBadgeIcons('normal');
+  await click('#gt3d-chk-mini');
+  assert.ok(await find('.gt3d-plan-bar').isHidden());
+  await checkBadgeIcons('mini');
 }
 
 async function checkPlan(page, panel) {
@@ -1443,24 +1466,26 @@ async function check(plugins, planTest) {
     await page.waitForFunction(() => window.__GTIDLE_3D_WIDGET__.open);
     await page.locator('#gt3d-btn-guide').click();
     const album = page.locator('.ma-album');
-    await album.getByText(/黑色为未拥有/).waitFor();
-    assert.equal(await album.locator('input,button,select,[tabindex]').count(), 1);
-    // Observe an actual inventory change in the disposable sandbox and the next repaint.
-    await page.evaluate(() => {
-      const context = document.querySelector('.ma-album canvas').getContext('2d');
-      window.furnacePixel = () => Array.from(context.getImageData(1345, 1323, 1, 1).data).slice(0, 3).join(',');
-      if (window.furnacePixel() === '0,0,0') throw Error('Expected a lit furnace');
-      Game.state.devices = Game.state.devices.filter(d => !['furnace', 'autoFurnace'].includes(d.type));
-    });
-    await page.waitForFunction(() => window.furnacePixel() === '0,0,0');
-    await page.evaluate(() => { Game.state.inventory.furnace = 1; });
-    await page.waitForFunction(() => window.furnacePixel() !== '0,0,0');
+    await album.waitFor({ state: 'visible' });
+    assert.equal(await album.getAttribute('role'), 'button');
+    assert.equal(await album.getAttribute('tabindex'), '0');
+    assert.match(await album.getAttribute('aria-label'), /机器全家福.*黑色剪影为未收集/);
+    assert.equal(await album.locator('canvas').count(), 1);
+    assert.equal(await album.locator('input,button,select,[tabindex]').count(), 0);
+    // 3D 0.20.3 起全家福为铺满视口的沉浸式 canvas，不再有文字图例或固定像素采样。
     for (const [width, height] of [[1440, 900], [390, 844], [844, 390]]) {
       await page.setViewportSize({ width, height });
-      const rect = await album.locator('canvas').boundingBox();
+      await page.waitForFunction(({ width, height }) => {
+        const box = document.querySelector('.ma-album')?.getBoundingClientRect();
+        return box && Math.abs(box.width - width) < 2 && Math.abs(box.height - height) < 2;
+      }, { width, height });
+      const rect = await album.locator('canvas').evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return { x: r.x, y: r.y, width: r.width, height: r.height, bitmap: [el.width, el.height] };
+      });
       assert.ok(rect.width > 0 && rect.height > 0 && rect.x >= 0 && rect.y >= 0 &&
-        rect.x + rect.width <= width && rect.y + rect.height <= height);
-      assert.equal(await album.locator('canvas').evaluate(el => getComputedStyle(el).objectFit), 'contain');
+        rect.x + rect.width <= width + 0.5 && rect.y + rect.height <= height + 0.5, JSON.stringify(rect));
+      assert.ok(rect.bitmap[0] > 0 && rect.bitmap[1] > 0, JSON.stringify(rect));
     }
     await key('Escape');
     await album.waitFor({ state: 'hidden' });

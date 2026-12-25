@@ -1,2 +1,2 @@
-// 清单新增计划管理菜单和面板内对话框，删除或清空前需确认。
-export const CRAFT_VERSION = '1.0.9';
+// 修正机器状态徽标里的 SVG 图标尺寸，徽标不再被撑大。
+export const CRAFT_VERSION = '1.0.10';

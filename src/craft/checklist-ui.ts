@@ -640,7 +640,7 @@ export class CraftingChecklistUI {
     const n = Math.min(999, s.craftableBatches);
     return `<div class="gt3d-chk-step st-${s.status}" data-step-rid="${rid}" data-gt3d-item="${id}" data-recipe-item="${id}">
       <div class="gt3d-chk-step-main">
-        <input type="checkbox" data-step-check="${rid}" ${s.manualChecked ? 'checked' : ''} ${hint('标记完成 · ' + name)}>
+        <input type="checkbox" data-step-check="${rid}" ${s.manualChecked ? 'checked' : ''} ${hint('标记完成（仅记录进度，不消耗材料）· ' + name)}>
         <button data-toggle-feed="${rid}" aria-expanded="${feedOpen}" ${hint(`${name} · 喂料与详情`, `${name} ×${s.outputQty}${unit} · ${state} · 喂料与详情 · ${facts.join(' · ')}`)}>
           ${this.itemIcon(s.itemId)}<b>${esc(name)}</b><strong>×${formatCount(s.outputQty)}${unit}</strong>
           <span class="ca-badge">${machineIcon}${state}</span>${glyph('down')}
