@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 合成中心
 // @namespace    https://github.com/liooil/gtidle-3d/gtidle-craft
-// @version      1.0.9
+// @version      1.0.10
 // @description  独立配方图鉴与合成清单，支持原版物品和配方收藏、同步搜索、批量合成与机器下单（Shift+C）。
 // @author       liooil
 // @license      MIT
@@ -2050,7 +2050,7 @@
       const n = Math.min(999, s.craftableBatches);
       return `<div class="gt3d-chk-step st-${s.status}" data-step-rid="${rid}" data-gt3d-item="${id}" data-recipe-item="${id}">
       <div class="gt3d-chk-step-main">
-        <input type="checkbox" data-step-check="${rid}" ${s.manualChecked ? "checked" : ""} ${hint("标记完成 · " + name)}>
+        <input type="checkbox" data-step-check="${rid}" ${s.manualChecked ? "checked" : ""} ${hint("标记完成（仅记录进度，不消耗材料）· " + name)}>
         <button data-toggle-feed="${rid}" aria-expanded="${feedOpen}" ${hint(`${name} · 喂料与详情`, `${name} ×${s.outputQty}${unit} · ${state} · 喂料与详情 · ${facts.join(" · ")}`)}>
           ${this.itemIcon(s.itemId)}<b>${escapeHtml(name)}</b><strong>×${formatCount(s.outputQty)}${unit}</strong>
           <span class="ca-badge">${machineIcon}${state}</span>${glyph("down")}
@@ -2772,7 +2772,7 @@ html[data-ui-theme="endfield"] .gt3d-chk .gt3d-recipe-arrow { color: #161616; }
 .gt3d-chk-body :is([data-loc-step],[data-trem],[data-find-item],[data-pick-rec]) { flex: none; padding-inline: 6px; }
 .gt3d-chk-body [data-toggle-feed] { flex-wrap: wrap; }
 .gt3d-chk-body [data-toggle-feed] b { flex: 0 1 auto; }
-.gt3d-chk-body .ca-badge img { width: 18px; height: 18px; }
+.gt3d-chk-body .ca-badge :is(img,svg) { width: 18px; height: 18px; flex: none; }
 .gt3d-chk.mini[data-view=plan] { height: 480px; }
 .gt3d-chk.mini .gt3d-chk-body { gap: 6px; }
 .gt3d-chk.mini .gt3d-chk-sec { gap: 3px; }
