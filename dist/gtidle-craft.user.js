@@ -65,6 +65,7 @@
             fluidDiscardDialog: typeof fluidDiscardDialog === 'function' ? fluidDiscardDialog : undefined,
             discardDialog: typeof discardDialog === 'function' ? discardDialog : undefined,
             itemImage: typeof itemImage === 'function' ? itemImage : undefined,
+            customTitles: typeof customTitles === 'function' ? customTitles : undefined,
             tabItemIcon: typeof tabItemIcon === 'function' ? tabItemIcon : undefined,
             dimensionBlockIcon: typeof dimensionBlockIcon === 'function' ? dimensionBlockIcon : undefined,
             assetURL: typeof assetURL === 'function' ? assetURL : (typeof nativeAssetURL === 'function' ? nativeAssetURL : undefined),
