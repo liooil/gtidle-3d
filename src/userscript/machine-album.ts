@@ -56,7 +56,7 @@ export class MachineAlbum {
     this.root.hidden = true;
     this.root.tabIndex = 0;
     this.root.setAttribute('role', 'button');
-    this.root.setAttribute('aria-label', '机器全家福。黑色剪影为未收集，亮灯为运行中。点击任意位置或按 Esc 关闭');
+    this.root.setAttribute('aria-label', '机器全家福。黑色剪影为未收集，有运行动效的机器为运行中。点击任意位置或按 Esc 关闭');
     this.root.innerHTML = `<style>${albumStyle}</style>`;
     this.root.append(this.canvas);
     this.root.onclick = e => { e.stopPropagation(); this.close(); };
@@ -180,28 +180,13 @@ export class MachineAlbum {
   private draw(renderer: Renderer, views: Exhibit[], now: number) {
     renderer.drawPortraits(this.sheet, views, now / 1000);
     const ctx = this.canvas.getContext('2d')!;
-    for (const { slot: s, x, y, width, height, lit, running } of views) {
+    for (const { slot: s, x, y, width, height, lit } of views) {
       const cx = s.x + Math.floor(s.width / 2), bottom = s.y + s.height;
       ctx.drawImage(this.stage, s.x, s.y, s.width, s.height, s.x, s.y, s.width, s.height);
       if (!lit) ctx.filter = 'brightness(0)';
       ctx.drawImage(this.sheet, x, y, width, height, cx - Math.floor(width / 2),
         bottom - Math.round(s.height * .04) - height, width, height);
       if (!lit) ctx.filter = 'none';
-      // A moving three-segment pilot light also marks machines with a static active texture.
-      if (running) {
-        const unit = Math.max(1, Math.round(Math.min(s.width, s.height) / 60));
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(s.x, s.y, s.width, s.height);
-        ctx.clip();
-        ctx.shadowColor = '#29ffc4';
-        ctx.shadowBlur = unit * 2;
-        for (let j = 0; j < 3; j++) {
-          ctx.fillStyle = j === Math.floor(now / 220) % 3 ? '#ecfff3' : '#42efa8';
-          ctx.fillRect(cx + (j * 5 - 7) * unit, bottom - 3 * unit, 4 * unit, 2 * unit);
-        }
-        ctx.restore();
-      }
     }
   }
 }

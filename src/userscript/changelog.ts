@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.20.3';
+export const PLUGIN_VERSION = '0.20.4';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.20.4',
+    date: '2026-12-25',
+    highlights: ['移除全家福底部的绿色运行指示灯；运行中的机器只由自身 3D 运行动效表现。'],
+  },
   {
     version: '0.20.3',
     date: '2026-12-25',
