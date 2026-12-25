@@ -1,4 +1,4 @@
-import type { GtIdleLiveBridge } from '../gtidle/bridge';
+import type { CraftView } from '../gtidle/bridge';
 
 type Field = { value: string };
 type CatalogField = Field & { dispatchEvent(event: Event): boolean };
@@ -9,7 +9,7 @@ export class CatalogQuery {
   private composing = false;
 
   constructor(
-    private bridge: Pick<GtIdleLiveBridge, 'craftView'>,
+    private bridge: { craftView?: Pick<CraftView, 'query' | 'itemPage' | 'recipePage'> },
     private field: Field,
     private catalog: () => CatalogField | null,
   ) {}

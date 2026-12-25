@@ -63,6 +63,25 @@ export interface GtIdleDismantleResult {
   heat?: number;
 }
 
+export interface CatalogHistoryEntry {
+  id: string;
+  mode: 'makes' | 'uses' | 'runs' | 'mineral';
+  flowRoot: string;
+}
+
+export interface CraftView {
+  query: string;
+  itemPage: number;
+  recipePage: number;
+  selected: string;
+  mode: CatalogHistoryEntry['mode'];
+  flowRoot: string;
+  flowPage: number;
+  flowStep: string;
+  history: CatalogHistoryEntry[];
+  future: CatalogHistoryEntry[];
+}
+
 export interface GtIdleLiveBridge {
   Game: {
     state: GtIdleSave;
@@ -173,7 +192,7 @@ export interface GtIdleLiveBridge {
   GTOS_GUIDE?: Array<[string, Array<[string, string, string]>]>;
   FLUID_TEXTURES?: Record<string, { asset?: string; width?: number; height?: number; frame?: [number, number, number, number]; tint?: [number, number, number] }>;
   BUCKET_FLUID_COLORS?: Record<string, string>;
-  selectCatalogItem?: (id: string, mode?: 'makes' | 'uses' | 'runs' | 'mineral') => void;
+  selectCatalogItem?: (id: string, mode?: CatalogHistoryEntry['mode'], push?: boolean, flowRoot?: string) => void;
   assetURL?: (iconId: string) => string;
   storageDisplayCells?: (storage: string, dim: string) => DisplayStorageCell[];
   storageItemName?: (cell: StorageCell, entity?: Record<string, any> | null) => string;
@@ -181,7 +200,7 @@ export interface GtIdleLiveBridge {
   bucketContentLabel?: (entity: Record<string, any>) => string;
   fluidSurfaceTexture?: (fluidId: string, scope: string) => string;
   Search?: { score?: (query: string, ...fields: unknown[]) => number };
-  craftView?: { query: string; itemPage: number; recipePage: number };
+  craftView?: CraftView;
   Catalog?: {
     itemDocument?: (id: string) => unknown;
     recipes?: (id: string, mode?: 'makes' | 'uses') => GtIdleRecipe[];

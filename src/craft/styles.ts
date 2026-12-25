@@ -483,6 +483,7 @@ html[data-ui-theme="endfield"] .gt3d-chk { --ca-text: #161616; --ca-machine: #12
 .ca-tip, .ca-empty { text-align: center; font-size: 12px; opacity: .8; }
 .ca-empty { padding: 32px 4px; line-height: 2.4; }
 .ca-heading { margin-bottom: 12px; }
+.ca-heading button { flex: none; }
 .ca-heading b { display: flex; align-items: center; gap: 8px; font-size: 16px; }
 .ca-glyph { width: 16px; height: 16px; flex: none; vertical-align: middle; pointer-events: none; }
 .ca-stock, .ca-time, .ca-actions button, .ca-facts button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
