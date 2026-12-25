@@ -95,6 +95,7 @@ export interface GtIdleLiveBridge {
     autoRecipeEnabled?: (d: unknown) => boolean;
     containerNumber?: (d: unknown) => number | string;
     containerSlots?: (c: unknown) => number;
+    drawerUnits?: (c: unknown) => number;
     drawerCapacity?: (c: unknown, item?: string) => number;
     configureContainer?: (id: string, label?: string, bookmark?: boolean) => unknown;
     storage?: (id: string, dim?: string) => { used: number; capacity?: number };
@@ -126,6 +127,17 @@ export interface GtIdleLiveBridge {
     useFluidCellOnContainer?: (storage: string, index: number, containerId: string, dim?: string, options?: { direction?: 'take' | 'pour' }) => unknown;
     count?: (itemId: string, dim?: string) => number;
     machineRecipes?: (type: string) => GtIdleRecipe[];
+    machineRecipeStats?: (machine: unknown, recipe: GtIdleRecipe) => { seconds: number; eut: number };
+    automaticOnlyMachine?: (type: string) => boolean;
+    isForestryFarm?: (device: unknown) => boolean;
+    isTrash?: (device: unknown) => boolean;
+    isSmeltery?: (device: unknown) => boolean;
+    minerSpec?: (type: string) => unknown;
+    orderSlots?: () => number;
+    cancel?: (id: string) => void;
+    prioritizeMachineOrder?: (id: string, index: number) => void;
+    removeMachineQueue?: (id: string, index: number) => void;
+    redirectOrderToMachine?: (id: string, expectedOutput: string, queueId?: string) => void;
     recipeForMachine?: (r: GtIdleRecipe, type: string) => GtIdleRecipe;
     recipeMachineTypes?: (r: GtIdleRecipe) => string[];
     recipeMachineLabel?: (r: GtIdleRecipe) => string;
@@ -207,6 +219,7 @@ export interface GtIdleLiveBridge {
   fluidDiscardDialog?: (fluidId: string, containerId: string) => void;
   discardDialog?: (id: string, containerId?: string | null, storageId?: string | null) => void;
   itemImage?: (id: string) => string;
+  customTitles?: (root: Element) => void;
   tabItemIcon?: (id: string) => string;
   dimensionBlockIcon?: (id: string) => string;
   __agentPatched?: boolean;
@@ -273,6 +286,7 @@ export function probeGtIdleBridge(): GtIdleLiveBridge | null {
             fluidDiscardDialog: typeof fluidDiscardDialog === 'function' ? fluidDiscardDialog : undefined,
             discardDialog: typeof discardDialog === 'function' ? discardDialog : undefined,
             itemImage: typeof itemImage === 'function' ? itemImage : undefined,
+            customTitles: typeof customTitles === 'function' ? customTitles : undefined,
             tabItemIcon: typeof tabItemIcon === 'function' ? tabItemIcon : undefined,
             dimensionBlockIcon: typeof dimensionBlockIcon === 'function' ? dimensionBlockIcon : undefined,
             assetURL: typeof assetURL === 'function' ? assetURL : (typeof nativeAssetURL === 'function' ? nativeAssetURL : undefined),

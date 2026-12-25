@@ -16,6 +16,9 @@ import { PLUGIN_CHANGELOG, PLUGIN_VERSION } from './changelog';
 import { CraftingChecklistUI } from './checklist-ui';
 import { Workshop } from './workshop';
 import { DrawerFaceManager } from './drawer-faces';
+import { prioritizeContainerItems } from './port-filter';
+import { MachineOrderPanel } from './machine-order-panel';
+import type { OrderDevice } from './machine-orders';
 import { buildFloorZones, computeGroupBounds3D, findExactGroupForSelection, GROUP_COLOR_PRESETS, type GroupBounds3D } from './groups';
 import { HybridAtlasManager } from './hybrid-atlas';
 import type { GtIdle3DMultiplayerAdapter } from './mp-hooks';
@@ -82,6 +85,7 @@ type DiagTab = 'issues' | 'hubs' | 'network';
 
 interface NodeWindow {
   id: string;
+  orders?: MachineOrderPanel;
   el: HTMLElement;
   lastItemsSig: string;
   z: number;
@@ -792,6 +796,7 @@ export class GtIdle3DWidget {
         return;
       }
       if (!this.open) return;
+      if (document.querySelector('#dialog[open]')) return;
       if (this.hologram && e.key === 'Escape') { e.preventDefault(); this.clearHologram(); return; }
       if (e.key === 'Escape' && this.workshop.isOpen && !this.confirmOpen && !this.checklist.open) {
         e.preventDefault(); this.workshop.close(); return;
@@ -2718,10 +2723,12 @@ export class GtIdle3DWidget {
   }
 
   /** 将内部 recipeId（如 lv_distill_1128_10）渲染为图文配方条（含点击原料高亮 3D 箱子与 R/U 查配方） */
-  private renderRecipeBarHtml(recipeId: string | null | undefined): string {
+  private renderRecipeBarHtml(recipeId: string | null | undefined, title = '当前配方', machine?: Pick<OrderDevice, 'type' | 'config'>): string {
     if (!recipeId) return '';
-    const r = this.bridge.RECIPE_BY_ID?.[recipeId];
-    if (!r) return `<div class="gt3d-sub" style="margin-top:4px;word-break:break-all">配方：${this.esc(recipeId)}</div>`;
+    const base = this.bridge.RECIPE_BY_ID?.[recipeId];
+    if (!base) return `<div class="gt3d-sub" style="margin-top:4px;word-break:break-all">配方：${this.esc(recipeId)}</div>`;
+    const r = machine ? this.bridge.Game.recipeForMachine?.(base, machine.type) ?? base : base;
+    const stats = machine && this.bridge.Game.machineRecipeStats?.(machine, r);
 
     const chip = (itemId: string, qty: number, isCatalyst = false): string => {
       const def = this.bridge.ITEMS[itemId];
@@ -2739,14 +2746,16 @@ export class GtIdle3DWidget {
       : (r.out ? [[r.out, r.n || 1] as [string, number]] : []);
 
     const pills: string[] = [];
-    if (r.eut) pills.push(`${r.eut} EU/t`);
-    if (r.seconds) pills.push(`${r.seconds}s`);
+    const eut = stats?.eut ?? r.eut;
+    const seconds = stats?.seconds ?? r.seconds;
+    if (eut) pills.push(`${+eut.toFixed(4)} EU/t`);
+    if (seconds) pills.push(`${+seconds.toFixed(4)}s`);
     if (r.circuit !== undefined) pills.push(`电路 ${r.circuit}`);
     if (r.heat) pills.push(`${r.heat}K`);
 
     return `<div class="gt3d-recipe-box">
       <div class="gt3d-recipe-meta">
-        <span>当前配方</span>
+        <span>${this.esc(title)}</span>
         ${pills.map(p => `<span class="gt3d-recipe-pill">${this.esc(p)}</span>`).join('')}
       </div>
       <div class="gt3d-recipe-flow">
@@ -3095,6 +3104,41 @@ export class GtIdle3DWidget {
     window.addEventListener('pointercancel', finishDrag);
   }
 
+  private portFilterMarkup(ports: ReturnType<NonNullable<GtIdleLiveBridge['Game']['ports']>>): string {
+    if (!ports.length || !this.bridge.filterDialog) return '';
+    const groups = ['in', 'out'].map(direction => {
+      const group = ports.filter(p => p.direction === direction);
+      if (!group.length) return '';
+      const label = direction === 'in' ? '输入' : '输出';
+      const names = group.map(p => p.kind === 'item' ? '物品' : p.fluid ? this.itemLabel(p.fluid) : '流体');
+      // 同方向的同名接口按游戏顺序编号，触屏也能直接区分。
+      const counts = new Map<string, number>();
+      for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+      const seen = new Map<string, number>();
+      const chips = group.map((p, i) => {
+        const name = names[i];
+        const index = (seen.get(name) ?? 0) + 1;
+        seen.set(name, index);
+        const text = counts.get(name)! > 1 ? `${name} ${index}` : name;
+        const item = p.kind === 'item';
+        const tip = this.esc(`${label} · ${item ? '' : '流体 '}${text}（${p.key}）`);
+        const icon = item
+          ? '<path d="M8 1 14.5 4.5V11.5L8 15 1.5 11.5V4.5Z M1.5 4.5 8 8 14.5 4.5 M8 8V15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>'
+          : '<path fill="currentColor" d="M8 1C6 4 2.8 7.2 2.8 10a5.2 5.2 0 1 0 10.4 0C13.2 7.2 10 4 8 1ZM5 9a.7.7 0 0 1 1.4 0q0 1.7 1.4 2.4a.7.7 0 0 1-.6 1.3Q5 11.7 5 9Z" fill-rule="evenodd"/>';
+        return `<button type="button" class="gt3d-port-chip" data-pkey="${this.esc(p.key)}" data-kind="${p.kind}" title="${tip}" aria-label="${tip}">
+          <svg aria-hidden="true" viewBox="0 0 16 16">${icon}</svg><span>${this.esc(text)}</span>
+        </button>`;
+      }).join('');
+      return `<div class="gt3d-port-group" data-direction="${direction}" role="group" aria-label="${label}">
+        <span class="gt3d-port-label"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 10v3.5h12V10 M8 2v8 ${direction === 'in' ? 'M4.5 6.5 8 10l3.5-3.5' : 'M4.5 5.5 8 2l3.5 3.5'}"/>
+        </svg>${label}</span>
+        <div class="gt3d-port-list">${chips}</div>
+      </div>`;
+    });
+    return `<div class="gt3d-sec gt3d-ports"><h4>端口过滤</h4>${groups.join('')}</div>`;
+  }
+
   /**
    * 仅首次构建单个非遮罩可拖拽节点窗体 DOM 骨架（不再内置重复背包，直接与 B 键背包及其他节点窗体互通拖拽）。
    */
@@ -3118,6 +3162,7 @@ export class GtIdle3DWidget {
     const ports = this.bridge.Game.ports ? this.bridge.Game.ports(id) : [];
     const filterablePorts = ports.filter(p => p.kind === 'item' || p.kind === 'pipe');
     const isDrawer = /^oakDrawer/.test(nm.gtType);
+    const orderPanel = isDevice && !!this.bridge.Game.orderSlots;
     const hasCircuit = isDevice && rawNode?.config && typeof rawNode.config.circuit === 'number';
     const slotsCap = isDevice && rawNode && this.bridge.Game.itemSlots ? this.bridge.Game.itemSlots(rawNode) : { in: 0, out: 0 };
 
@@ -3154,7 +3199,7 @@ export class GtIdle3DWidget {
         <div class="gt3d-actions gt3d-win-acts">
           ${isDevice ? '<button type="button" class="gt3d-btn" data-role="pause">暂停机器</button>' : ''}
           ${isDevice && slotsCap.out > 0 ? '<button type="button" class="gt3d-btn" data-role="takeall">全部取出</button>' : ''}
-          ${nm.gtType === 'bench' ? '<button type="button" class="gt3d-btn active" data-role="bench">工作台合成</button>' : isDevice && (this.bridge.factoryRecipePicker || this.bridge.recipeDialog) ? '<button type="button" class="gt3d-btn" data-role="recipe">配方/下单</button>' : ''}
+          ${nm.gtType === 'bench' ? '<button type="button" class="gt3d-btn active" data-role="bench">工作台合成</button>' : isDevice && !orderPanel && (this.bridge.factoryRecipePicker || this.bridge.recipeDialog) ? '<button type="button" class="gt3d-btn" data-role="recipe">配方/下单</button>' : ''}
           ${isItemContainer ? '<button type="button" class="gt3d-btn" data-role="sort">整理容器</button>' : ''}
           ${this.bridge.configDialog ? '<button type="button" class="gt3d-btn" data-role="cfg">端口与配置</button>' : ''}
           ${isDrawer && this.bridge.drawerUpgradeDialog ? '<button type="button" class="gt3d-btn" data-role="drawer">抽屉升级</button>' : ''}
@@ -3199,18 +3244,21 @@ export class GtIdle3DWidget {
           </div>
         ` : ''}
 
-        ${filterablePorts.length && this.bridge.filterDialog ? `
-          <div class="gt3d-sec" style="margin-top:0">
-            <h4>端口过滤</h4>
-            <div class="gt3d-port-list">${filterablePorts.slice(0, 12).map(p => `
-              <button type="button" class="gt3d-port-chip" data-pkey="${p.key}">${p.kind === 'item' ? '物品' : (p.fluid ? this.itemLabel(p.fluid) : '流体')} · ${p.direction === 'in' ? '入' : '出'} (${p.key})</button>
-            `).join('')}</div>
-          </div>
-        ` : ''}
+        ${this.portFilterMarkup(filterablePorts)}
       </div>
     `;
 
     const q = (role: string) => win.el.querySelector(`[data-role="${role}"]`);
+    if (orderPanel) {
+      const root = q('recipe-txt') as HTMLElement;
+      root.style.display = '';
+      win.orders = new MachineOrderPanel(root, id, this.bridge, {
+        recipe: (rid, title, preview) => this.renderRecipeBarHtml(rid, title, preview),
+        dialog: trigger => this.openNativeDialog(trigger),
+        notify: message => this.toast(message, 'info'),
+        leave: () => this.close(),
+      });
+    }
 
     // 标题栏自由拖拽移动窗体
     q('head')?.addEventListener('pointerdown', e => {
@@ -3307,7 +3355,13 @@ export class GtIdle3DWidget {
     });
     win.el.querySelectorAll<HTMLButtonElement>('[data-pkey]').forEach(btn => {
       btn.addEventListener('click', () => {
-        this.openNativeDialog(() => this.bridge.filterDialog?.(id, btn.dataset.pkey!));
+        const key = btn.dataset.pkey!;
+        this.openNativeDialog(() => {
+          this.bridge.filterDialog?.(id, key);
+          if (nm.entityKind === 'container' && filterablePorts.some(p => p.key === key && p.kind === 'item')) {
+            prioritizeContainerItems(this.bridge, id);
+          }
+        });
       });
     });
   }
@@ -3340,8 +3394,10 @@ export class GtIdle3DWidget {
 
     if (isDevice) {
       let progressPct = 0;
-      if (rawNode?.active && rawNode.active.total > 0) {
-        progressPct = Math.max(0, Math.min(100, (1 - rawNode.active.remaining / rawNode.active.total) * 100));
+      const jobs = this.bridge.Game.state.jobs as { machines?: string[]; total: number; remaining: number }[] | undefined;
+      const active = jobs?.find(j => j.machines?.includes(id)) ?? rawNode?.active;
+      if (active && active.total > 0) {
+        progressPct = Math.max(0, Math.min(100, (1 - active.remaining / active.total) * 100));
       } else if (typeof rawNode?.progress === 'number') {
         progressPct = Math.max(0, Math.min(100, rawNode.progress * 100));
       }
@@ -3367,7 +3423,8 @@ export class GtIdle3DWidget {
         }
       }
       const recEl = q('recipe-txt') as HTMLElement | null;
-      if (recEl) this.syncRecipe(recEl, nm.lastRecipe);
+      if (win.orders && rawNode) win.orders.sync(rawNode as OrderDevice);
+      else if (recEl) this.syncRecipe(recEl, nm.lastRecipe);
       const pauseBtn = q('pause');
       if (pauseBtn) setText(pauseBtn, rawNode?.paused ? '启动机器' : '暂停机器');
     }

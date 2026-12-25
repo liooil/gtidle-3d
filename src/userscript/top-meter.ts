@@ -26,7 +26,7 @@ export interface NodeMeterData {
   overlayFluidId?: string;
   /** 是否具备物品槽（用于物流 Overlay 显示物品输出堆积/容器储量） */
   hasItem: boolean;
-  /** 物流 Overlay 填充比例 0..1（机器优先反映输出槽堆积度，无输出槽时回退输入槽） */
+  /** 物流 Overlay 填充比例 0..1（普通多格抽屉取最满一格，机器优先取输出槽） */
   itemRatio: number;
 }
 
@@ -187,26 +187,42 @@ export function computeNodeMeterData(
     }
   }
 
-  // 计算物流 Overlay 数据（容器取总占用率；机器优先取输出物品槽占用度，反映产物堆积程度，无输出槽时回退输入槽）
+  // 常规视图反映整机储量，物流视图突出独立隔间或机器输出槽的堆积。
   let hasItem = false;
+  let storageRatio = 0;
   let itemRatio = 0;
   if (nm.entityKind === 'container' || (typeof itemDef.slots === 'number' && itemDef.slots > 0)) {
     if (!(typeof itemDef.volume === 'number' && itemDef.volume > 0)) {
       hasItem = true;
       if (itemDef.drawer) {
-        const slotsTotal = rawEntity && bridge.Game.containerSlots
-          ? Number(bridge.Game.containerSlots(rawEntity)) || 0
-          : (Number(itemDef.slots) || 0);
-        const totalCap = slotsTotal * 64;
-        const totalItems = Object.values(nm.items).reduce((s, n) => s + (n > 0 ? n : 0), 0);
-        itemRatio = totalCap > 0 ? clamp01(totalItems / totalCap) : 0;
+        const inventory = (rawEntity && 'inventory' in rawEntity ? rawEntity.inventory : undefined) ?? nm.items ?? {};
+        let units: number;
+        let cap: number;
+        if (rawEntity && bridge.Game.drawerUnits && bridge.Game.drawerCapacity) {
+          // 压缩抽屉的用量和容量必须按同一形态链折算，缺少任一接口时一起回退到件数。
+          units = bridge.Game.drawerUnits(rawEntity);
+          cap = bridge.Game.drawerCapacity(rawEntity);
+        } else {
+          units = Object.values(inventory).reduce((s, n) => s + (n > 0 ? n : 0), 0);
+          const slots = rawEntity && bridge.Game.containerSlots ? bridge.Game.containerSlots(rawEntity) : itemDef.slots;
+          cap = Number(slots) * 64;
+        }
+        storageRatio = cap > 0 ? clamp01(units / cap) : 0;
+        itemRatio = storageRatio;
+        const compartments = Number(itemDef.compartments);
+        if (!itemDef.compacting && compartments > 1 && cap > 0) {
+          // 普通抽屉每种物品独占一格。用整机容量反推单格容量，包含升级和降级。
+          const fullest = Object.values(inventory).reduce((max, n) => n > max ? n : max, 0);
+          if (fullest > 0) itemRatio = clamp01(fullest / (cap / compartments));
+        }
       } else {
         const st = rawEntity && bridge.Game.storage ? bridge.Game.storage(nm.id, dim) : null;
         const cap = (rawEntity && bridge.Game.containerSlots ? Number(bridge.Game.containerSlots(rawEntity)) : 0)
           || st?.capacity
           || (Number(itemDef.slots) || 0);
         const used = st?.used ?? Object.keys(nm.items).length;
-        itemRatio = cap > 0 ? clamp01(used / cap) : 0;
+        storageRatio = cap > 0 ? clamp01(used / cap) : 0;
+        itemRatio = storageRatio;
       }
     }
   } else if (nm.entityKind === 'device' && rawEntity) {
@@ -251,7 +267,7 @@ export function computeNodeMeterData(
   // 3. 物品容器（木箱 / 大箱子 / 抽屉 / 压缩抽屉 / 模具箱）
   if (nm.entityKind === 'container' || (typeof itemDef.slots === 'number' && itemDef.slots > 0)) {
     return {
-      primaryKind: 'storage', primaryRatio: itemRatio,
+      primaryKind: 'storage', primaryRatio: storageRatio,
       hasEnergy, energyRatio,
       hasFluid, fluidRatio, overlayFluidId,
       hasItem, itemRatio,

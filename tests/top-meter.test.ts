@@ -30,6 +30,9 @@ function makeBridge(): Pick<GtIdleLiveBridge, 'Game' | 'ITEMS' | 'RECIPE_BY_ID'>
     portal: { name: '下界传送门', device: true, manual: true },
     chest: { name: '木箱', container: true, slots: 27 },
     oakDrawer: { name: '橡木抽屉', container: true, slots: 64, drawer: true },
+    oakDrawer2: { container: true, slots: 64, drawer: true, compartments: 2, compartmentSlots: 32 },
+    oakCompDrawer: { container: true, slots: 64, drawer: true, compacting: true, compartments: 1, compartmentSlots: 32 },
+    oakDrawer4: { container: true, slots: 64, drawer: true, compartments: 4, compartmentSlots: 16 },
     glassTank: { name: '玻璃储罐', container: true, volume: 16000 },
     boiler: { name: '小型燃煤锅炉', device: true, boiler: true },
     lvDistillery: { name: '基础蒸馏室', device: true, voltage: 1, electricMachine: true, capacity: 10000 },
@@ -77,6 +80,7 @@ function makeBridge(): Pick<GtIdleLiveBridge, 'Game' | 'ITEMS' | 'RECIPE_BY_ID'>
       containerSlots: (c: unknown) => {
         const cont = c as GtIdleRawContainer;
         if (cont.type === 'oakDrawer') return 128; // 带 2x 升级
+        if (cont.type === 'oakCompDrawer') return 64;
         return 27;
       },
       fluidStorageInfo: (c: unknown) => {
@@ -161,6 +165,7 @@ describe('3D 顶部迷你进度/电量/储量/流体条', () => {
     const drawerData = computeNodeMeterData(drawerNm, drawerRaw, bridge, 'overworld');
     expect(drawerData.primaryKind).toBe('storage');
     expect(drawerData.primaryRatio).toBeCloseTo(4096 / (128 * 64), 4);
+    expect(drawerData.itemRatio).toBe(drawerData.primaryRatio);
 
     const tankNm = makeMeta('c_tank', 'glassTank', 'container', { fluids: { lava: 12000 } });
     const tankRaw: GtIdleRawContainer = { id: 'c_tank', type: 'glassTank', dim: 'overworld', fluids: { lava: 12000 } };
@@ -178,6 +183,88 @@ describe('3D 顶部迷你进度/电量/储量/流体条', () => {
     expect(boilerData.fluidId).toBe('steam');
     expect(boilerData.primaryRatio).toBeCloseTo(0.5, 4);
     expect(hexToRgb01('#356ed1')?.[2]).toBeCloseTo(0xd1 / 255, 4);
+  });
+
+  it.each<[string, Record<string, number>, number, number, number]>([
+    ['oakDrawer4', { iron: 1024 }, 4096, 0.25, 1],
+    ['oakDrawer4', { iron: 256, coal: 256, tin: 256, gold: 256 }, 4096, 0.25, 0.25],
+    ['oakDrawer4', { iron: 256, coal: 768 }, 4096, 0.25, 0.75],
+    ['oakDrawer2', { iron: 1536, coal: 512 }, 4096, 0.5, 0.75],
+    ['oakDrawer4', { iron: 1024 }, 8192, 0.125, 0.5],
+    ['oakDrawer2', { iron: 32 }, 128, 0.25, 0.5],
+    ['oakDrawer4', {}, 4096, 0, 0],
+    ['oakDrawer4', { iron: 1280 }, 4096, 0.3125, 1],
+    ['oakDrawer4', { iron: 64 }, 0, 0, 0],
+    ['oakDrawer', { iron: 1024 }, 4096, 0.25, 0.25],
+  ])('%s 库存 %j、总容量 %i 时常规显示总量，物流显示最满一格', (type, inventory, cap, total, fullest) => {
+    const live = makeBridge();
+    live.Game.drawerUnits = () => Object.values(inventory).reduce((sum, n) => sum + n, 0);
+    live.Game.drawerCapacity = () => cap;
+    const nm = makeMeta('c_drawer', type, 'container', { items: { stale: 4096 } });
+    const raw = { id: nm.id, type, dim: nm.dim, inventory };
+    const data = computeNodeMeterData(nm, raw, live, nm.dim);
+    expect(data).toMatchObject({ primaryKind: 'storage', primaryRatio: total, hasItem: true, itemRatio: fullest });
+    expect(resolveTopMeter(data, 'idle', 'normal', fluidCol)?.ratio).toBe(total);
+    expect(resolveTopMeter(data, 'idle', 'item', fluidCol)?.ratio).toBe(fullest);
+  });
+
+  it('多格抽屉缺少原版 API 时使用实时库存和升级后槽位，缺失时回退到节点数据', () => {
+    const legacy = makeBridge();
+    legacy.Game.containerSlots = () => 128;
+    const nm = makeMeta('c_drawer', 'oakDrawer4', 'container', { items: { iron: 512 } });
+    const raw = { id: nm.id, type: nm.gtType, dim: nm.dim, inventory: { coal: 1536, tin: 512, iron: -3 } };
+    expect(computeNodeMeterData(nm, raw, legacy, nm.dim)).toMatchObject({ primaryRatio: 0.25, itemRatio: 0.75 });
+    expect(computeNodeMeterData(nm, undefined, legacy, nm.dim)).toMatchObject({ primaryRatio: 0.125, itemRatio: 0.5 });
+  });
+
+  it('压缩抽屉的常规和物流顶条按实时等价单位计算，容量升级后同步变化', () => {
+    const live = makeBridge();
+    const inventory = { nugget: 9, ingot: 8, block: 1023 };
+    const nm = makeMeta('c_comp', 'oakCompDrawer', 'container', { items: inventory });
+    const raw = { id: nm.id, type: nm.gtType, dim: nm.dim, inventory, multiplier: 1 };
+    live.Game.drawerUnits = c => {
+      expect(c).toBe(raw);
+      return 9 + 8 * 9 + 1023 * 81;
+    };
+    live.Game.drawerCapacity = c => {
+      expect(c).toBe(raw);
+      return 32 * 64 * 81 * raw.multiplier;
+    };
+
+    const data = computeNodeMeterData(nm, raw, live, nm.dim);
+    expect(data).toMatchObject({ primaryKind: 'storage', primaryRatio: 0.5, hasItem: true, itemRatio: 0.5 });
+    expect(resolveTopMeter(data, 'idle', 'normal', fluidCol)?.ratio).toBe(0.5);
+    expect(resolveTopMeter(data, 'idle', 'item', fluidCol)?.ratio).toBe(0.5);
+
+    raw.multiplier = 2;
+    expect(computeNodeMeterData(nm, raw, live, nm.dim)).toMatchObject({ primaryRatio: 0.25, itemRatio: 0.25 });
+  });
+
+  it.each([
+    ['oakCompDrawer', 0, 2048, 0],
+    ['oakCompDrawer', 165888, 165888, 1],
+    ['oakCompDrawer', 13, 0, 0],
+    ['oakDrawer4', 3072, 4096, 0.75],
+    ['oakDrawer4', 4097, 4096, 1],
+  ] as const)('%s 按原版用量 %i 和容量 %i 限制顶条范围', (type, units, capacity, expected) => {
+    const live = makeBridge();
+    live.Game.drawerUnits = () => units;
+    live.Game.drawerCapacity = () => capacity;
+    const nm = makeMeta('c_drawer', type, 'container');
+    const raw = { id: nm.id, type, dim: nm.dim };
+    const data = computeNodeMeterData(nm, raw, live, nm.dim);
+    expect(data).toMatchObject({ primaryRatio: expected, itemRatio: expected });
+  });
+
+  it('旧版缺少任一抽屉 API 时按原始件数和槽位回退，不混用两种单位', () => {
+    const legacy = makeBridge();
+    const nm = makeMeta('c_comp', 'oakCompDrawer', 'container', { items: { block: 1024, ingot: 0, nugget: -1 } });
+    const raw = { id: nm.id, type: nm.gtType, dim: nm.dim, inventory: nm.items };
+    for (const api of [{}, { drawerCapacity: () => 165888 }, { drawerUnits: () => 82944 }]) {
+      const game = { ...legacy.Game, ...api };
+      const data = computeNodeMeterData(nm, raw, { ...legacy, Game: game }, nm.dim);
+      expect(data).toMatchObject({ primaryRatio: 0.25, itemRatio: 0.25 });
+    }
   });
 
   it('流体 / 物流 Overlay：加工机优先显示流体/物品输出堆积度，无输出槽时回退输入槽', () => {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.19.1
+// @version      0.19.6
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -581,6 +581,7 @@
             fluidDiscardDialog: typeof fluidDiscardDialog === 'function' ? fluidDiscardDialog : undefined,
             discardDialog: typeof discardDialog === 'function' ? discardDialog : undefined,
             itemImage: typeof itemImage === 'function' ? itemImage : undefined,
+            customTitles: typeof customTitles === 'function' ? customTitles : undefined,
             tabItemIcon: typeof tabItemIcon === 'function' ? tabItemIcon : undefined,
             dimensionBlockIcon: typeof dimensionBlockIcon === 'function' ? dimensionBlockIcon : undefined,
             assetURL: typeof assetURL === 'function' ? assetURL : (typeof nativeAssetURL === 'function' ? nativeAssetURL : undefined),
@@ -5921,8 +5922,33 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.19.1";
+  const PLUGIN_VERSION = "0.19.6";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.19.6",
+      date: "2026-12-25",
+      highlights: ["机器浮窗新增可折叠的订单队列，可查看配方和下一批订单，直接下单、改配方、调整优先级、取消、移除或改送机器。"]
+    },
+    {
+      version: "0.19.5",
+      date: "2026-12-25",
+      highlights: ["重新设计机器和容器的端口过滤区。输入、输出分组排列，物品和流体用不同图标区分，紧凑布局可查看全部端口。"]
+    },
+    {
+      version: "0.19.4",
+      date: "2026-12-25",
+      highlights: ["普通多格抽屉的顶部储量条在物流视图中显示最满一格的占用率，常规视图仍显示整机总占用率。"]
+    },
+    {
+      version: "0.19.3",
+      date: "2026-12-24",
+      highlights: ["修正压缩抽屉的顶部储量条。常规视图和物流视图均按原版等价单位折算粒、锭、块，并计入容量升级。"]
+    },
+    {
+      version: "0.19.2",
+      date: "2026-12-24",
+      highlights: ["配置容器的物品输入或输出过滤时，候选列表和搜索结果都会优先显示该容器已有的物品。"]
+    },
     {
       version: "0.19.1",
       date: "2026-12-22",
@@ -8538,6 +8564,471 @@ void main() {
       this.dirty = true;
     }
   }
+  function filterItemIds(items, ids = Object.keys(items)) {
+    return ids.filter((id) => {
+      if (!Object.hasOwn(items, id)) return false;
+      const item = items[id];
+      return !item.fluid && !item.device && !item.container && !item.tool;
+    });
+  }
+  function inventoryFirst(ids, inventory) {
+    const stocked = [];
+    const rest = [];
+    for (const id of ids) {
+      if (inventory && inventory[id] > 0) stocked.push(id);
+      else rest.push(id);
+    }
+    return stocked.concat(rest);
+  }
+  function prioritizeContainerItems(bridge, nodeId) {
+    const dialog = document.querySelector("#dialog[open]");
+    if (!dialog) return;
+    const inventory = () => bridge.Game.node(nodeId)?.inventory;
+    const select = dialog.querySelector("#port-filter");
+    if (select) {
+      const stock = inventory();
+      const all = select.options[0];
+      if (!stock || all?.value !== "") return;
+      const stocked = Array.from(select.options).filter((option) => option.value && stock[option.value] > 0);
+      if (!stocked.length) return;
+      const value = select.value;
+      all.after(...stocked);
+      select.value = value;
+      return;
+    }
+    const grid = dialog.querySelector("#filter-item-grid");
+    const chips = dialog.querySelector("#filter-selected");
+    const search = dialog.querySelector("#filter-search");
+    const prev = dialog.querySelector("#filter-prev");
+    const next = dialog.querySelector("#filter-next");
+    const label = dialog.querySelector("#filter-page");
+    const { itemImage } = bridge;
+    const findItems = bridge.Catalog?.search?.bind(bridge.Catalog);
+    if (!grid || !chips || !search || !prev || !next || !label || !findItems || !itemImage) return;
+    const candidates = filterItemIds(bridge.ITEMS);
+    const pageSize = 96;
+    let query = "";
+    let matches = inventoryFirst(candidates, inventory());
+    let page = 0;
+    const syncSelection = () => {
+      const selected = new Set(Array.from(chips.querySelectorAll("[data-filter-item]"), (b) => b.dataset.filterItem));
+      for (const button of grid.querySelectorAll("[data-filter-item]")) {
+        const on = selected.has(button.dataset.filterItem);
+        button.classList.toggle("selected", on);
+        button.setAttribute("aria-pressed", String(on));
+      }
+    };
+    const paintPage = () => {
+      const pages = Math.max(1, Math.ceil(matches.length / pageSize));
+      const buttons = matches.slice(page * pageSize, (page + 1) * pageSize).map((id) => {
+        const button = document.createElement("button");
+        button.className = "item-choice";
+        button.dataset.filterItem = id;
+        button.setAttribute("aria-label", bridge.ITEMS[id].name ?? id);
+        button.innerHTML = itemImage(id);
+        return button;
+      });
+      grid.replaceChildren(...buttons);
+      if (!buttons.length) grid.innerHTML = '<p class="small muted">没有匹配的物品。</p>';
+      syncSelection();
+      bridge.customTitles?.(grid);
+      grid.scrollTop = 0;
+      prev.disabled = page === 0;
+      next.disabled = page === pages - 1;
+      label.textContent = `${page + 1} / ${pages} 页 · ${matches.length} 项`;
+    };
+    const updateSearch = () => {
+      const text2 = search.value.trim();
+      if (text2 === query) return;
+      query = text2;
+      const hits = query ? filterItemIds(bridge.ITEMS, findItems(query)) : candidates;
+      matches = inventoryFirst(hits, inventory());
+      page = 0;
+      paintPage();
+    };
+    grid.addEventListener("click", syncSelection);
+    chips.addEventListener("click", syncSelection);
+    search.oninput = (event) => {
+      if (!event.isComposing) updateSearch();
+    };
+    search.addEventListener("compositionend", updateSearch);
+    prev.onclick = () => {
+      page--;
+      paintPage();
+    };
+    next.onclick = () => {
+      page++;
+      paintPage();
+    };
+    if (matches.slice(0, pageSize).some((id, index) => id !== candidates[index])) paintPage();
+  }
+  function orderContext(d, bridge) {
+    const { Game, ITEMS } = bridge;
+    const item = ITEMS[d.type];
+    const state = Game.state;
+    const job = state.jobs?.find((j) => j.machines?.includes(d.id));
+    if (job) return { kind: "prepaid", job };
+    const group = state.groups?.find((g) => g.members.includes(d.id));
+    if (group || d.groupOrder) return { kind: "group", name: group?.name ?? d.groupOrder?.group };
+    if (Game.isSmeltery?.(d) || item?.machineType === "smeltery") return { kind: "smeltery" };
+    if (d.casting?.job || Game.minerSpec?.(d.type) || Game.isTrash?.(d) || Game.isForestryFarm?.(d) || item?.forestryHive || item?.manual || item?.manualOnly || d.type === "bench") {
+      return { kind: "special" };
+    }
+    const recipes = Game.machineRecipes?.(d.type);
+    if (item?.boiler || Game.automaticOnlyMachine?.(d.type)) {
+      return { kind: "auto", canView: !item?.boiler && !!recipes?.length };
+    }
+    const limit = Game.orderSlots?.();
+    if (!limit || !Number.isInteger(limit) || limit < 1 || !recipes?.length) {
+      return { kind: "special" };
+    }
+    return { kind: "manual", limit };
+  }
+  function orderSummary(order) {
+    const mode = order.automatic ? "自动匹配" : { finite: "定量", cycle: "循环", infinite: "无限" }[order.mode];
+    const left = order.mode === "infinite" ? "持续执行" : `剩 ${order.remaining}/${order.batch} 次`;
+    return `${mode} · ${left} · 已完成 ${order.done}`;
+  }
+  function orderSlots(d, limit) {
+    const slots = Array.from({ length: limit }, (_, position) => {
+      const index = position - 1;
+      const order = position === 0 ? d.order : d.queue?.[index];
+      const status2 = !order ? "空槽" : position === 0 ? d.paused ? "已暂停" : d.active ? "执行中" : "当前" : order.runNext ? "下一批优先" : `排队 ${position}`;
+      return { position, index, order, status: status2 };
+    });
+    const count = Number(!!d.order) + (d.queue?.length ?? 0);
+    return { slots, count, full: count >= limit, pending: d.pendingOrder?.recipe };
+  }
+  function orderTarget(d, position) {
+    const order = position === 0 ? d.order : d.queue?.[position - 1];
+    if (!order) return null;
+    const output = position === 0 ? d.output : order.output;
+    const stamp = JSON.stringify([
+      order.recipe,
+      order.mode,
+      order.batch,
+      order.automatic,
+      order.runNext,
+      output,
+      position === 0 ? d.pendingOrder?.recipe : order.remaining
+    ]);
+    return { position, index: position - 1, order, output, stamp };
+  }
+  function matchesOrder(d, target) {
+    const live = orderTarget(d, target.position);
+    return live?.order === target.order && live.stamp === target.stamp;
+  }
+  function orderHint(d, order, current) {
+    if (!current) {
+      if (order.runNext) return "已设为下一批优先";
+      return d.active ? "优先后将在当前批次完成后切换，保留未完成的原订单。" : "尚未投料，设为优先后立即切换。";
+    }
+    return order.mode === "cycle" ? "每轮完成后回到队尾。" : "";
+  }
+  let panelId = 0;
+  function markup(el, html) {
+    if (html === fragments.get(el)) return;
+    fragments.set(el, html);
+    el.innerHTML = html;
+  }
+  const fragments = /* @__PURE__ */ new WeakMap();
+  class MachineOrderPanel {
+    constructor(root, id, bridge, host) {
+      this.root = root;
+      this.id = id;
+      this.bridge = bridge;
+      this.host = host;
+      root.className = "gt3d-orders";
+      root.innerHTML = `
+      <div class="oq-head">
+        <button type="button" data-oq="toggle" aria-controls="${this.prefix}"></button>
+        <button type="button" data-oq="add">＋ 添加</button>
+      </div>
+      <div class="oq-list" id="${this.prefix}"></div>
+      <div class="oq-next"></div>
+      <div class="oq-notice"></div>
+      <div class="oq-special"></div>`;
+      root.addEventListener("click", (e) => {
+        const button = e.target.closest("button[data-oq]");
+        if (!button || button.disabled) return;
+        const row = button.closest("[data-row-key]");
+        this.act(button.dataset.oq, Number(row?.dataset.rowKey ?? 0));
+      });
+      root.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape" || !this.menu && !this.expanded) return;
+        e.stopPropagation();
+        e.preventDefault();
+        this.act(this.menu ? "back" : "toggle", this.selected);
+      });
+    }
+    prefix = `gt3d-orders-${++panelId}`;
+    expanded = false;
+    selected = 0;
+    menu = null;
+    confirming = false;
+    displayed = [];
+    lastSignature = "";
+    name(recipe) {
+      const output = this.bridge.RECIPE_BY_ID?.[recipe]?.out;
+      return output ? this.bridge.ITEMS[output]?.name || output : recipe;
+    }
+    destination(output) {
+      if (!output || output === "machine") return "机器输出格";
+      if (output === "inventory") return "随身库存";
+      const c = this.bridge.Game.state.containers.find((c2) => c2.id === output);
+      return c ? c.label || `${this.bridge.ITEMS[c.type]?.name ?? c.type} #${this.bridge.Game.containerNumber?.(c) ?? c.id}` : output;
+    }
+    resetMenu() {
+      this.menu = null;
+      this.confirming = false;
+    }
+    stale() {
+      this.resetMenu();
+      this.host.notify("订单已变化，请重新选择。");
+    }
+    sync(d) {
+      const ctx = orderContext(d, this.bridge);
+      const manual = ctx.kind === "manual";
+      if (this.menu && (!manual || !matchesOrder(d, this.menu))) this.stale();
+      const selectedOrder = this.selected && this.displayed[this.selected]?.order;
+      if (selectedOrder) this.selected = (d.queue?.indexOf(selectedOrder) ?? -1) + 1;
+      if (!this.expanded) this.selected = 0;
+      const job = ctx.kind === "prepaid" ? ctx.job : null;
+      const signature = JSON.stringify([
+        job ? [job.recipe, job.n, job.completed, job.blocked, job.stopAt, job.machineOutput] : ctx,
+        d.order,
+        d.queue,
+        d.pendingOrder,
+        d.output,
+        d.paused,
+        d.config,
+        d.active?.recipe,
+        d.active?.total,
+        d.active?.euRate,
+        this.expanded,
+        this.selected,
+        this.menu?.position,
+        this.confirming,
+        this.menu && this.destination(this.menu.output)
+      ]);
+      if (signature === this.lastSignature && this.displayed.every((t) => !t || t.order === (t.position ? d.queue?.[t.index] : d.order))) return;
+      this.lastSignature = signature;
+      const get = (selector) => this.root.querySelector(selector);
+      const focus = this.root.contains(document.activeElement);
+      get(".oq-head").hidden = get(".oq-list").hidden = !manual;
+      const notice = get(".oq-notice");
+      const special = get(".oq-special");
+      const next = get(".oq-next");
+      next.hidden = !manual || this.expanded || !d.queue?.length;
+      if (!manual) {
+        this.displayed = [];
+        get(".oq-list").replaceChildren();
+        let message = "", link = "", recipe = d.active?.recipe || d.order?.recipe;
+        if (ctx.kind === "prepaid") {
+          const j = ctx.job;
+          recipe = j.recipe;
+          message = `制造任务 · ${this.name(j.recipe)} · 已完成 ${j.completed ?? 0}/${j.n} 次 · ${j.machineOutput ? "机器输出格" : "送库存"}`;
+          if (j.stopAt) message += " · 本次后停止";
+          if (j.blocked) message += ` · ${j.blocked}`;
+          message += " · 任务期间不可下单";
+        } else if (ctx.kind === "group") {
+          message = `由设备组 ${ctx.name ?? ""} 分配订单 · 工厂 / 设备`;
+          link = '<button type="button" data-oq="group">查看设备组</button>';
+        } else if (ctx.kind === "auto") {
+          message = d.paused ? "自动运行已暂停" : "按输入自动运行 · 无手动订单";
+          if (ctx.canView && this.bridge.factoryRecipePicker) link = '<button type="button" data-oq="view">查看配方</button>';
+        } else if (ctx.kind === "smeltery" && this.bridge.factoryRecipePicker) {
+          link = '<button type="button" data-oq="smeltery">匠魂熔炼与浇铸</button>';
+        }
+        text(notice, message);
+        markup(special, link + (recipe && recipe !== "boil" ? this.host.recipe(recipe, "当前配方", ctx.kind === "prepaid" ? void 0 : d) : ""));
+        this.root.hidden = !message && !special.childElementCount;
+        return;
+      }
+      this.root.hidden = false;
+      markup(special, "");
+      const model = orderSlots(d, ctx.limit);
+      const toggle = get("[data-oq=toggle]");
+      text(toggle, `${this.expanded ? "▾" : "▸"} 订单队列  ${model.count}/${ctx.limit}`);
+      toggle.setAttribute("aria-expanded", String(this.expanded));
+      const add = get("[data-oq=add]");
+      add.disabled = model.full || !this.bridge.factoryRecipePicker;
+      text(add, model.full ? "队列已满" : add.disabled ? "下单不可用" : "＋ 添加");
+      text(notice, model.pending ? `待切换配方 · ${this.name(model.pending)}（当前批次完成后生效）` : "");
+      const first = d.queue?.[0];
+      if (first && !next.hidden) {
+        const more = (d.queue?.length ?? 0) - 1;
+        text(next, `${first.runNext ? "下一批优先" : "排队首位"} · ${this.name(first.recipe)}${more ? " · 另有 " + more + " 单" : ""}`);
+      }
+      this.displayed = model.slots.map((s) => orderTarget(d, s.position));
+      const visible = this.expanded ? model.slots : model.slots.filter((s) => !s.position && s.order);
+      rows(get(".oq-list"), visible, (s) => String(s.position), (s) => {
+        const el = document.createElement("div");
+        const key = this.prefix + "-" + s.position;
+        el.innerHTML = `<div class="oq-row">
+        <button type="button" data-oq="select" aria-controls="${key}">
+          <b></b><i></i><strong></strong><small></small>
+        </button>
+        <button type="button" data-oq="more" aria-controls="${key}-actions">•••</button>
+      </div>
+      <div class="oq-detail" id="${key}"></div>
+      <div class="oq-actions" id="${key}-actions"></div>`;
+        return el;
+      }, (el, s) => {
+        const { order, position, status: status2 } = s;
+        const selected = !!order && position === this.selected;
+        const activeMenu = position === this.menu?.position;
+        const main2 = el.querySelector("[data-oq=select]");
+        const more = el.querySelector("[data-oq=more]");
+        const out = order && this.bridge.RECIPE_BY_ID?.[order.recipe]?.out;
+        const name = order ? this.name(order.recipe) : "空槽 · 添加订单";
+        el.dataset.state = !order ? "empty" : !position ? "current" : order.runNext ? "priority" : "queued";
+        main2.disabled = !order && add.disabled;
+        main2.setAttribute("aria-expanded", String(selected));
+        text(main2.querySelector("b"), order ? status2 : "＋");
+        const icon = main2.querySelector("i");
+        if (icon.dataset.out !== (out ?? "")) {
+          icon.dataset.out = out ?? "";
+          icon.innerHTML = out ? this.bridge.itemImage?.(out) ?? "" : "";
+        }
+        text(main2.querySelector("strong"), name);
+        text(main2.querySelector("small"), order ? orderSummary(order) : "");
+        more.hidden = !order;
+        more.setAttribute("aria-label", `${status2} · ${name} · 订单操作`);
+        more.setAttribute("aria-expanded", String(activeMenu));
+        const detail = el.querySelector(".oq-detail");
+        const preview = position ? { type: d.type, config: d.config } : d;
+        markup(detail, selected ? this.host.recipe(order.recipe, position ? "排队配方" : "当前配方", preview) : "");
+        const actions = el.querySelector(".oq-actions");
+        if (activeMenu && order) this.renderMenu(actions, d, this.menu);
+        else markup(actions, "");
+      });
+      if (focus && !this.root.contains(document.activeElement)) this.focusRow(this.selected);
+    }
+    focusRow(position) {
+      const row = this.root.querySelector(`[data-row-key="${position}"] [data-oq=select]`);
+      (row ?? this.root.querySelector("[data-oq=toggle]"))?.focus({ preventScroll: true });
+    }
+    renderMenu(el, d, target) {
+      const { Game, factoryRecipePicker } = this.bridge;
+      const { position, order, output } = target;
+      const button = (action, label, disabled = false) => `<button type="button" data-oq="${action}" ${disabled ? "disabled" : ""}>${label}</button>`;
+      let buttons = "";
+      let hint = orderHint(d, order, !position);
+      if (this.confirming) {
+        const action = position ? "移除" : "取消";
+        hint = `${action}「${this.name(order.recipe)}」？${orderSummary(order)}。`;
+        if (!position) hint += d.active ? "已投料，将解除暂停并完成当前批次；后续排队订单保留。" : "尚未投料，立即取消并保留后续排队订单。";
+        if (!position && d.pendingOrder) hint += "待切换配方也会取消。";
+        buttons = button("back", "返回") + button("confirm", "确认" + action);
+      } else if (position) {
+        buttons = button("priority", "下一批优先", !!order.runNext || !Game.prioritizeMachineOrder) + button("remove", "移除订单", !Game.removeMachineQueue);
+      } else {
+        buttons = button("edit", "修改配方", !factoryRecipePicker);
+        if (output && output !== "machine" && !order.automatic && Game.redirectOrderToMachine) {
+          buttons += button("redirect", "改送机器");
+        }
+        buttons += button("cancel", "取消当前", !Game.cancel);
+      }
+      markup(el, "<div></div><small></small>" + buttons);
+      text(el.firstElementChild, this.confirming ? "" : "输出至 " + this.destination(output));
+      text(el.querySelector("small"), hint);
+    }
+    act(action, position) {
+      const { Game, factoryRecipePicker } = this.bridge;
+      const d = Game.node(this.id);
+      if (!d) return this.stale();
+      const ctx = orderContext(d, this.bridge);
+      if (action === "group" && ctx.kind === "group") {
+        this.host.leave();
+        Object.assign(this.bridge.ui, { tab: "factory", factorySub: "设备", dim: d.dim, boardExpanded: false });
+        this.bridge.render();
+        document.querySelector("#factory-groups-live")?.scrollIntoView({ block: "start" });
+        return;
+      }
+      if (action === "smeltery" && ctx.kind === "smeltery") {
+        this.host.leave();
+        factoryRecipePicker?.(this.id);
+        return;
+      }
+      if (action === "view" && ctx.kind === "auto" && ctx.canView) {
+        this.host.dialog(() => factoryRecipePicker?.(this.id));
+        return;
+      }
+      const refresh = () => this.sync(d);
+      const reject = () => {
+        this.stale();
+        refresh();
+      };
+      if (ctx.kind !== "manual") return reject();
+      if (action === "toggle" || action === "back") {
+        this.resetMenu();
+        if (action === "toggle") this.expanded = !this.expanded;
+        refresh();
+        return;
+      }
+      const target = this.displayed[position];
+      if (action === "add" || action === "select" && !target) {
+        if (orderSlots(d, ctx.limit).full || !factoryRecipePicker) return reject();
+        this.pickRecipe(factoryRecipePicker);
+        return;
+      }
+      if (!target || !matchesOrder(d, target)) return reject();
+      if (action === "select" || action === "more") {
+        const show = action === "more" && this.menu?.position !== position;
+        this.resetMenu();
+        if (action === "select") this.expanded = true;
+        this.selected = position;
+        if (show) this.menu = target;
+        refresh();
+        return;
+      }
+      const menu = this.menu;
+      if (!menu || menu.position !== position || !matchesOrder(d, menu)) return reject();
+      if (action === "edit" && !position && factoryRecipePicker) {
+        this.resetMenu();
+        refresh();
+        this.pickRecipe(factoryRecipePicker, menu);
+        return;
+      }
+      if (action === "cancel" || action === "remove") {
+        this.confirming = true;
+        refresh();
+        this.root.querySelector("[data-oq=back]")?.focus();
+        return;
+      }
+      const { index } = menu;
+      let apply;
+      if (action === "confirm" && this.confirming) {
+        if (position && Game.removeMachineQueue) apply = () => Game.removeMachineQueue(d.id, index);
+        if (!position && Game.cancel) apply = () => Game.cancel(d.id);
+      } else if (action === "priority" && position && !target.order.runNext && Game.prioritizeMachineOrder) {
+        apply = () => Game.prioritizeMachineOrder(d.id, index);
+      } else if (action === "redirect" && !position && Game.redirectOrderToMachine && !menu.order.automatic && menu.output && menu.output !== "machine") {
+        apply = () => Game.redirectOrderToMachine(d.id, menu.output);
+      }
+      if (!apply) return reject();
+      this.resetMenu();
+      this.bridge.attempt(apply);
+      const live = Game.node(this.id);
+      if (live) this.sync(live);
+    }
+    pickRecipe(picker, edit) {
+      this.host.dialog(() => {
+        picker(this.id, !!edit, false);
+        const dialog = document.querySelector("#dialog[open]");
+        dialog?.querySelector("#factory-order-confirm")?.addEventListener("click", (event) => {
+          const live = this.bridge.Game.node(this.id);
+          const ctx = live && orderContext(live, this.bridge);
+          if (live && ctx?.kind === "manual" && (edit ? matchesOrder(live, edit) : !orderSlots(live, ctx.limit).full)) return;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          dialog.close();
+          this.stale();
+        }, true);
+      });
+    }
+  }
   const ENERGY_BAR_COLOR = [0.85, 0.58, 0.87];
   const ENERGY_LOW_COLOR = [0.95, 0.36, 0.36];
   const STORAGE_OK_COLOR = [0.68, 0.87, 0.48];
@@ -8670,20 +9161,36 @@ void main() {
       }
     }
     let hasItem = false;
+    let storageRatio = 0;
     let itemRatio = 0;
     if (nm.entityKind === "container" || typeof itemDef.slots === "number" && itemDef.slots > 0) {
       if (!(typeof itemDef.volume === "number" && itemDef.volume > 0)) {
         hasItem = true;
         if (itemDef.drawer) {
-          const slotsTotal = rawEntity && bridge.Game.containerSlots ? Number(bridge.Game.containerSlots(rawEntity)) || 0 : Number(itemDef.slots) || 0;
-          const totalCap = slotsTotal * 64;
-          const totalItems = Object.values(nm.items).reduce((s, n) => s + (n > 0 ? n : 0), 0);
-          itemRatio = totalCap > 0 ? clamp01(totalItems / totalCap) : 0;
+          const inventory = (rawEntity && "inventory" in rawEntity ? rawEntity.inventory : void 0) ?? nm.items ?? {};
+          let units;
+          let cap;
+          if (rawEntity && bridge.Game.drawerUnits && bridge.Game.drawerCapacity) {
+            units = bridge.Game.drawerUnits(rawEntity);
+            cap = bridge.Game.drawerCapacity(rawEntity);
+          } else {
+            units = Object.values(inventory).reduce((s, n) => s + (n > 0 ? n : 0), 0);
+            const slots = rawEntity && bridge.Game.containerSlots ? bridge.Game.containerSlots(rawEntity) : itemDef.slots;
+            cap = Number(slots) * 64;
+          }
+          storageRatio = cap > 0 ? clamp01(units / cap) : 0;
+          itemRatio = storageRatio;
+          const compartments = Number(itemDef.compartments);
+          if (!itemDef.compacting && compartments > 1 && cap > 0) {
+            const fullest = Object.values(inventory).reduce((max, n) => n > max ? n : max, 0);
+            if (fullest > 0) itemRatio = clamp01(fullest / (cap / compartments));
+          }
         } else {
           const st = rawEntity && bridge.Game.storage ? bridge.Game.storage(nm.id, dim) : null;
           const cap = (rawEntity && bridge.Game.containerSlots ? Number(bridge.Game.containerSlots(rawEntity)) : 0) || st?.capacity || (Number(itemDef.slots) || 0);
           const used = st?.used ?? Object.keys(nm.items).length;
-          itemRatio = cap > 0 ? clamp01(used / cap) : 0;
+          storageRatio = cap > 0 ? clamp01(used / cap) : 0;
+          itemRatio = storageRatio;
         }
       }
     } else if (nm.entityKind === "device" && rawEntity) {
@@ -8724,7 +9231,7 @@ void main() {
     if (nm.entityKind === "container" || typeof itemDef.slots === "number" && itemDef.slots > 0) {
       return {
         primaryKind: "storage",
-        primaryRatio: itemRatio,
+        primaryRatio: storageRatio,
         hasEnergy,
         energyRatio,
         hasFluid,
@@ -10034,17 +10541,60 @@ void main() {
 .gt3d-slot img { width: 18px; height: 18px; image-rendering: pixelated; flex: none; }
 .gt3d-slot .sn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gt3d-slot .sq { font: 11px ui-monospace, Consolas, monospace; color: #e0a13c; }
-.gt3d-port-list { display: flex; flex-wrap: wrap; gap: 6px; }
-.gt3d-port-chip {
-  font-size: 11px;
-  padding: 3px 8px;
-  border-radius: 4px;
-  border: 1px solid #2c3846;
-  background: #10161d;
-  color: #b7c4d4;
-  cursor: pointer;
+.gt3d-ports {
+  --port-height: 31px;
+  --port-in: #6ee2c1;
+  --port-out: #ffb875;
+  --port-box: #ffd083;
+  --port-drop: #76caff;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 0;
 }
-.gt3d-port-chip:hover { border-color: #e0a13c; color: #fff; }
+.gt3d-ports h4 { flex-basis: 100%; margin: 0; }
+.gt3d-port-group { display: flex; flex: 1 1 auto; align-items: flex-start; gap: 9px; min-width: 0; max-width: 100%; }
+.gt3d-port-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--port-height);
+  color: var(--port-in);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.gt3d-port-group[data-direction="out"] .gt3d-port-label { color: var(--port-out); }
+.gt3d-ports svg { width: 15px; height: 15px; flex: none; pointer-events: none; }
+.gt3d-port-list { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.gt3d-port-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: min(52px, 100%);
+  max-width: 100%;
+  min-height: var(--port-height);
+  padding: 4px 8px;
+  font: 500 12px/1.35 system-ui, "Microsoft YaHei", sans-serif;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 5px;
+  border: 1px solid #374659;
+  background: #1a2330;
+  color: #e3ebf6;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.gt3d-port-chip svg { color: var(--port-drop); }
+.gt3d-port-chip[data-kind="item"] svg { color: var(--port-box); }
+.gt3d-port-chip:hover { border-color: #8bb9e8; background: #26374a; color: #fff; }
+.gt3d-port-chip:focus-visible { outline: 2px solid var(--port-in); outline-offset: 1px; }
+.gt3d-port-chip:active { transform: translateY(1px); }
+@media (max-width: 820px), (pointer: coarse) {
+  .gt3d-ports { --port-height: 40px; }
+  .gt3d-port-chip { font-size: 13px; }
+}
 
 /* ── MC 风格格子网格（用于双击弹窗、悬浮背包、右侧检查器可拖拽格） ── */
 .gt3d-cell-grid {
@@ -10355,6 +10905,64 @@ void main() {
 .gt3d-tip-qstack { margin-top: 3px; font-size: 11px; color: #7ee2a8; }
 .gt3d-tip-keys { margin-top: 4px; font-size: 10.5px; color: #8c9ab0; border-top: 1px solid #222c38; padding-top: 4px; }
 
+/* 机器订单：槽位按钮保持固定，只有选中的一行展示配方。 */
+.gt3d-orders {
+  --oq-bg: #111923; --oq-line: #324052; --oq-sub: #adbdcf; --oq-accent: #77dcc2;
+  --oq-hot: #ffd184; --oq-selected: #1b3038; --oq-danger: #ffaba3; --oq-hit: 30px;
+  margin-top: 7px; background: var(--oq-bg); border: 1px solid var(--oq-line);
+  border-radius: 6px; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere;
+}
+html[data-ui-theme="ae"] .gt3d-orders {
+  --oq-bg: #dce1ed; --oq-line: #8a93ab; --oq-sub: #46506a; --oq-accent: #005a68;
+  --oq-hot: #803c00; --oq-selected: #c2d7e2; --oq-danger: #912123; border-radius: 0;
+}
+html[data-ui-theme="endfield"] .gt3d-orders {
+  --oq-bg: #fafaf7; --oq-line: #b7b7ae; --oq-sub: #515149; --oq-accent: #005e52;
+  --oq-hot: #894200; --oq-selected: #edeee1; --oq-danger: #982417; border-radius: 0;
+}
+.gt3d-orders [hidden], .gt3d-orders[hidden] { display: none !important; }
+.gt3d-orders :is(.oq-actions,.oq-next,.oq-notice):empty { display: none; }
+.gt3d-orders [data-oq] {
+  font: inherit; padding: 4px 8px; min-height: var(--oq-hit); color: inherit; background: transparent;
+  border: 1px solid transparent; border-radius: 4px; box-shadow: none; cursor: pointer;
+}
+.gt3d-orders [data-oq]:disabled { color: var(--oq-sub); cursor: default; opacity: .8; }
+.gt3d-orders button:focus-visible { outline: 2px solid var(--oq-accent); outline-offset: -2px; }
+.gt3d-orders [data-oq]:enabled:hover { background: var(--oq-selected); border-color: var(--oq-accent); }
+.gt3d-orders .oq-head, .gt3d-orders .oq-row { display: flex; align-items: stretch; gap: 3px; }
+.gt3d-orders .oq-head { padding: 3px 5px; }
+.gt3d-orders [data-oq=toggle] { text-align: left; font-weight: 700; flex: 1; }
+.gt3d-orders :is([data-oq=add],[data-oq=priority],[data-oq=view],[data-oq=group]) { color: var(--oq-accent); font-weight: 600; }
+.gt3d-orders [data-oq=more] { min-width: var(--oq-hit); padding: 0 6px; letter-spacing: 1px; }
+.gt3d-orders [data-oq=more][aria-expanded=true] { background: var(--oq-selected); color: var(--oq-accent); }
+.gt3d-orders [data-row-key] { border-top: 1px solid var(--oq-line); padding: 3px 5px; }
+.gt3d-orders [data-oq=select] {
+  flex: 1; min-width: 0; display: grid; align-items: center; gap: 5px;
+  grid-template-columns: auto auto minmax(0,1fr) auto; text-align: left; padding: 4px 6px;
+}
+.gt3d-orders [data-oq=select][aria-expanded=true] { background: var(--oq-selected); }
+.gt3d-orders .oq-row :is(b,small), .gt3d-orders .oq-actions small { font-size: 11.5px; color: var(--oq-sub); }
+.gt3d-orders [data-state=current] b { color: var(--oq-accent); }
+.gt3d-orders [data-state=priority] b, .gt3d-orders .oq-notice { color: var(--oq-hot); }
+.gt3d-orders [data-state=empty] strong { color: var(--oq-sub); font-weight: 400; }
+.gt3d-orders .oq-row i :is(img,svg) { display: block; width: 21px; height: 21px; image-rendering: pixelated; }
+.gt3d-orders :is(.oq-next,.oq-notice) { padding: 5px 10px; }
+.gt3d-orders .oq-next { color: var(--oq-sub); border-top: 1px solid var(--oq-line); }
+.gt3d-orders .gt3d-recipe-box { margin: 0; background: transparent; border: 0; box-shadow: none; padding: 6px; }
+.gt3d-orders .oq-actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 6px; }
+.gt3d-orders .oq-actions :is(div,small):not(:empty) { flex-basis: 100%; }
+.gt3d-orders .oq-actions :empty { display:none; }
+.gt3d-orders .oq-actions button { border-color: var(--oq-line); }
+.gt3d-orders :is([data-oq=cancel],[data-oq=remove],[data-oq=confirm]) { color: var(--oq-danger); }
+@media (max-width: 820px), (pointer: coarse) {
+  .gt3d-orders { --oq-hit: 40px; font-size: 13px; }
+  .gt3d-orders .gt3d-ritem { width: 40px; height: 40px; }
+}
+@media (max-width: 460px) {
+  .gt3d-orders [data-oq=select] { grid-template-columns: auto auto minmax(0,1fr); row-gap: 1px; }
+  .gt3d-orders .oq-row small:not(:empty) { grid-column: 1 / -1; }
+}
+
 /* ── 图文配方条（点击任意原料/产物一键高亮 3D 地图含该物品的箱子，悬停按 R/U 查配方） ── */
 .gt3d-recipe-box {
   margin-top: 6px;
@@ -10609,8 +11217,9 @@ html[data-ui-theme="ae"] .gt3d-drag-ghost {
   border: 2px solid #25a4bc;
   color: #f4f6fc;
 }
-html[data-ui-theme="ae"] .gt3d-port-chip { border-radius: 0; background: #a7adc2; color: #20263a; border-color: #6c7288; }
-html[data-ui-theme="ae"] .gt3d-port-chip:hover { border-color: #087f96; color: #054d5f; }
+html[data-ui-theme="ae"] .gt3d-ports { --port-in: #005963; --port-out: #773b11; --port-box: #764206; --port-drop: #115e98; }
+html[data-ui-theme="ae"] .gt3d-port-chip { border-radius: 0; background: #dce1ef; color: #20263a; border-color: #6c7288; }
+html[data-ui-theme="ae"] .gt3d-port-chip:hover { background: #eefaff; border-color: #087f96; color: #054d5f; }
 html[data-ui-theme="ae"] .gt3d-diag-badge { background: #087f96; color: #fff; border-radius: 0; }
 html[data-ui-theme="ae"] .gt3d-recipe-box { border-radius: 0; background: #b7bdce; border-color: #7d839b; box-shadow: inset 1px 1px #7a7e95; }
 html[data-ui-theme="ae"] .gt3d-recipe-meta { color: #3d445c; }
@@ -10805,8 +11414,9 @@ html[data-ui-theme="endfield"] .gt3d-drag-ghost {
   border: 2px solid #fffa00;
   color: #f4f4f0;
 }
+html[data-ui-theme="endfield"] .gt3d-ports { --port-in: #006854; --port-out: #934009; --port-box: #8a5000; --port-drop: #0062a5; }
 html[data-ui-theme="endfield"] .gt3d-port-chip { border-radius: 0; background: #f0f0ec; color: #161616; border-color: #a8a8a0; }
-html[data-ui-theme="endfield"] .gt3d-port-chip:hover { background: #161616; color: #fffa00; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-port-chip:hover { --port-box: #fffa00; --port-drop: #fffa00; background: #161616; color: #fffa00; border-color: #161616; }
 html[data-ui-theme="endfield"] .gt3d-diag-badge { background: #fffa00; color: #161616; border-radius: 0; }
 html[data-ui-theme="endfield"] .gt3d-recipe-box { border-radius: 0; background: #f4f4f0; border-color: #161616; }
 html[data-ui-theme="endfield"] .gt3d-recipe-meta { color: #464642; }
@@ -11428,6 +12038,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
   }
   .gt3d-win-acts {
     display: flex !important;
+    flex-shrink: 0;
     flex-wrap: nowrap;
     overflow-x: auto;
     overflow-y: hidden;
@@ -12289,6 +12900,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
           return;
         }
         if (!this.open) return;
+        if (document.querySelector("#dialog[open]")) return;
         if (this.hologram && e.key === "Escape") {
           e.preventDefault();
           this.clearHologram();
@@ -14126,10 +14738,12 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       this.tipEl?.classList.remove("show");
     }
     /** 将内部 recipeId（如 lv_distill_1128_10）渲染为图文配方条（含点击原料高亮 3D 箱子与 R/U 查配方） */
-    renderRecipeBarHtml(recipeId) {
+    renderRecipeBarHtml(recipeId, title = "当前配方", machine) {
       if (!recipeId) return "";
-      const r = this.bridge.RECIPE_BY_ID?.[recipeId];
-      if (!r) return `<div class="gt3d-sub" style="margin-top:4px;word-break:break-all">配方：${this.esc(recipeId)}</div>`;
+      const base = this.bridge.RECIPE_BY_ID?.[recipeId];
+      if (!base) return `<div class="gt3d-sub" style="margin-top:4px;word-break:break-all">配方：${this.esc(recipeId)}</div>`;
+      const r = machine ? this.bridge.Game.recipeForMachine?.(base, machine.type) ?? base : base;
+      const stats = machine && this.bridge.Game.machineRecipeStats?.(machine, r);
       const chip = (itemId, qty, isCatalyst = false) => {
         const def = this.bridge.ITEMS[itemId];
         const isFluid = !!def?.fluid;
@@ -14142,13 +14756,15 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       const catalysts = Object.entries(r.catalysts ?? {}).filter(([k, n]) => n > 0 && !this.bridge.ITEMS[k]?.device);
       const outputs = r.outputs && Object.keys(r.outputs).length ? Object.entries(r.outputs).filter(([, n]) => n > 0) : r.out ? [[r.out, r.n || 1]] : [];
       const pills = [];
-      if (r.eut) pills.push(`${r.eut} EU/t`);
-      if (r.seconds) pills.push(`${r.seconds}s`);
+      const eut = stats?.eut ?? r.eut;
+      const seconds = stats?.seconds ?? r.seconds;
+      if (eut) pills.push(`${+eut.toFixed(4)} EU/t`);
+      if (seconds) pills.push(`${+seconds.toFixed(4)}s`);
       if (r.circuit !== void 0) pills.push(`电路 ${r.circuit}`);
       if (r.heat) pills.push(`${r.heat}K`);
       return `<div class="gt3d-recipe-box">
       <div class="gt3d-recipe-meta">
-        <span>当前配方</span>
+        <span>${this.esc(title)}</span>
         ${pills.map((p) => `<span class="gt3d-recipe-pill">${this.esc(p)}</span>`).join("")}
       </div>
       <div class="gt3d-recipe-flow">
@@ -14476,6 +15092,37 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       window.addEventListener("pointerup", finishDrag);
       window.addEventListener("pointercancel", finishDrag);
     }
+    portFilterMarkup(ports) {
+      if (!ports.length || !this.bridge.filterDialog) return "";
+      const groups = ["in", "out"].map((direction) => {
+        const group = ports.filter((p) => p.direction === direction);
+        if (!group.length) return "";
+        const label = direction === "in" ? "输入" : "输出";
+        const names = group.map((p) => p.kind === "item" ? "物品" : p.fluid ? this.itemLabel(p.fluid) : "流体");
+        const counts = /* @__PURE__ */ new Map();
+        for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+        const seen = /* @__PURE__ */ new Map();
+        const chips = group.map((p, i) => {
+          const name = names[i];
+          const index = (seen.get(name) ?? 0) + 1;
+          seen.set(name, index);
+          const text2 = counts.get(name) > 1 ? `${name} ${index}` : name;
+          const item = p.kind === "item";
+          const tip = this.esc(`${label} · ${item ? "" : "流体 "}${text2}（${p.key}）`);
+          const icon = item ? '<path d="M8 1 14.5 4.5V11.5L8 15 1.5 11.5V4.5Z M1.5 4.5 8 8 14.5 4.5 M8 8V15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>' : '<path fill="currentColor" d="M8 1C6 4 2.8 7.2 2.8 10a5.2 5.2 0 1 0 10.4 0C13.2 7.2 10 4 8 1ZM5 9a.7.7 0 0 1 1.4 0q0 1.7 1.4 2.4a.7.7 0 0 1-.6 1.3Q5 11.7 5 9Z" fill-rule="evenodd"/>';
+          return `<button type="button" class="gt3d-port-chip" data-pkey="${this.esc(p.key)}" data-kind="${p.kind}" title="${tip}" aria-label="${tip}">
+          <svg aria-hidden="true" viewBox="0 0 16 16">${icon}</svg><span>${this.esc(text2)}</span>
+        </button>`;
+        }).join("");
+        return `<div class="gt3d-port-group" data-direction="${direction}" role="group" aria-label="${label}">
+        <span class="gt3d-port-label"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 10v3.5h12V10 M8 2v8 ${direction === "in" ? "M4.5 6.5 8 10l3.5-3.5" : "M4.5 5.5 8 2l3.5 3.5"}"/>
+        </svg>${label}</span>
+        <div class="gt3d-port-list">${chips}</div>
+      </div>`;
+      });
+      return `<div class="gt3d-sec gt3d-ports"><h4>端口过滤</h4>${groups.join("")}</div>`;
+    }
     /**
      * 仅首次构建单个非遮罩可拖拽节点窗体 DOM 骨架（不再内置重复背包，直接与 B 键背包及其他节点窗体互通拖拽）。
      */
@@ -14495,6 +15142,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       const ports = this.bridge.Game.ports ? this.bridge.Game.ports(id) : [];
       const filterablePorts = ports.filter((p) => p.kind === "item" || p.kind === "pipe");
       const isDrawer = /^oakDrawer/.test(nm.gtType);
+      const orderPanel = isDevice && !!this.bridge.Game.orderSlots;
       const hasCircuit = isDevice && rawNode?.config && typeof rawNode.config.circuit === "number";
       const slotsCap = isDevice && rawNode && this.bridge.Game.itemSlots ? this.bridge.Game.itemSlots(rawNode) : { in: 0, out: 0 };
       win.el.innerHTML = `
@@ -14530,7 +15178,7 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
         <div class="gt3d-actions gt3d-win-acts">
           ${isDevice ? '<button type="button" class="gt3d-btn" data-role="pause">暂停机器</button>' : ""}
           ${isDevice && slotsCap.out > 0 ? '<button type="button" class="gt3d-btn" data-role="takeall">全部取出</button>' : ""}
-          ${nm.gtType === "bench" ? '<button type="button" class="gt3d-btn active" data-role="bench">工作台合成</button>' : isDevice && (this.bridge.factoryRecipePicker || this.bridge.recipeDialog) ? '<button type="button" class="gt3d-btn" data-role="recipe">配方/下单</button>' : ""}
+          ${nm.gtType === "bench" ? '<button type="button" class="gt3d-btn active" data-role="bench">工作台合成</button>' : isDevice && !orderPanel && (this.bridge.factoryRecipePicker || this.bridge.recipeDialog) ? '<button type="button" class="gt3d-btn" data-role="recipe">配方/下单</button>' : ""}
           ${isItemContainer ? '<button type="button" class="gt3d-btn" data-role="sort">整理容器</button>' : ""}
           ${this.bridge.configDialog ? '<button type="button" class="gt3d-btn" data-role="cfg">端口与配置</button>' : ""}
           ${isDrawer && this.bridge.drawerUpgradeDialog ? '<button type="button" class="gt3d-btn" data-role="drawer">抽屉升级</button>' : ""}
@@ -14575,17 +15223,20 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
           </div>
         ` : ""}
 
-        ${filterablePorts.length && this.bridge.filterDialog ? `
-          <div class="gt3d-sec" style="margin-top:0">
-            <h4>端口过滤</h4>
-            <div class="gt3d-port-list">${filterablePorts.slice(0, 12).map((p) => `
-              <button type="button" class="gt3d-port-chip" data-pkey="${p.key}">${p.kind === "item" ? "物品" : p.fluid ? this.itemLabel(p.fluid) : "流体"} · ${p.direction === "in" ? "入" : "出"} (${p.key})</button>
-            `).join("")}</div>
-          </div>
-        ` : ""}
+        ${this.portFilterMarkup(filterablePorts)}
       </div>
     `;
       const q = (role) => win.el.querySelector(`[data-role="${role}"]`);
+      if (orderPanel) {
+        const root = q("recipe-txt");
+        root.style.display = "";
+        win.orders = new MachineOrderPanel(root, id, this.bridge, {
+          recipe: (rid, title2, preview) => this.renderRecipeBarHtml(rid, title2, preview),
+          dialog: (trigger) => this.openNativeDialog(trigger),
+          notify: (message) => this.toast(message, "info"),
+          leave: () => this.close()
+        });
+      }
       q("head")?.addEventListener("pointerdown", (e) => {
         if (window.innerWidth <= 820) return;
         const pe = e;
@@ -14691,7 +15342,13 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       });
       win.el.querySelectorAll("[data-pkey]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          this.openNativeDialog(() => this.bridge.filterDialog?.(id, btn.dataset.pkey));
+          const key = btn.dataset.pkey;
+          this.openNativeDialog(() => {
+            this.bridge.filterDialog?.(id, key);
+            if (nm.entityKind === "container" && filterablePorts.some((p) => p.key === key && p.kind === "item")) {
+              prioritizeContainerItems(this.bridge, id);
+            }
+          });
         });
       });
     }
@@ -14721,8 +15378,10 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       if (subEl) text(subEl, `${id} · ${nm.gtType} · ${nm.spec.w}×${nm.spec.d}×${nm.spec.h} · ${nm.statusText}`);
       if (isDevice) {
         let progressPct = 0;
-        if (rawNode?.active && rawNode.active.total > 0) {
-          progressPct = Math.max(0, Math.min(100, (1 - rawNode.active.remaining / rawNode.active.total) * 100));
+        const jobs = this.bridge.Game.state.jobs;
+        const active = jobs?.find((j) => j.machines?.includes(id)) ?? rawNode?.active;
+        if (active && active.total > 0) {
+          progressPct = Math.max(0, Math.min(100, (1 - active.remaining / active.total) * 100));
         } else if (typeof rawNode?.progress === "number") {
           progressPct = Math.max(0, Math.min(100, rawNode.progress * 100));
         }
@@ -14745,7 +15404,8 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
           }
         }
         const recEl = q("recipe-txt");
-        if (recEl) this.syncRecipe(recEl, nm.lastRecipe);
+        if (win.orders && rawNode) win.orders.sync(rawNode);
+        else if (recEl) this.syncRecipe(recEl, nm.lastRecipe);
         const pauseBtn = q("pause");
         if (pauseBtn) text(pauseBtn, rawNode?.paused ? "启动机器" : "暂停机器");
       }
@@ -15484,11 +16144,11 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
       return { dim: targetDim, dimLabel, wx: localCell.x + off.gx, wy: localCell.y + off.gy, isGarden: targetDim === "garden" || /^garden\d+$/.test(targetDim) };
     }
     /** Only switch the inspector body when its structure changes. Keep the mobile handle mounted. */
-    mountInspector(signature, markup) {
+    mountInspector(signature, markup2) {
       for (const child of Array.from(this.inspectorEl.childNodes)) {
         if (!(child instanceof Element && child.classList.contains("gt3d-mob-sheet-bar"))) child.remove();
       }
-      this.inspectorEl.insertAdjacentHTML("beforeend", markup);
+      this.inspectorEl.insertAdjacentHTML("beforeend", markup2);
       this.lastInspectorSig = signature;
     }
     updateInspectorReadings(status2, energy, recipe) {
