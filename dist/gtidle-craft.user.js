@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 合成中心
 // @namespace    https://github.com/liooil/gtidle-3d/gtidle-craft
-// @version      1.0.2
+// @version      1.0.3
 // @description  独立配方图鉴与合成清单，支持原版物品和配方收藏、同步搜索、批量合成与机器下单（Shift+C）。
 // @author       liooil
 // @license      MIT
@@ -684,7 +684,20 @@
       }
     }
   }
-  const PAGE = 32, CARDS = 4;
+  const natural = (n) => Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
+  function itemCapacity(height, columns, rowHeight, gap) {
+    const cols = Math.max(1, natural(columns));
+    if (!Number.isFinite(rowHeight) || rowHeight <= 0) return cols;
+    const space = Number.isFinite(gap) ? Math.max(0, gap) : 0;
+    return cols * Math.max(1, natural((height + space) / (rowHeight + space)));
+  }
+  function itemPage(total, capacity, anchor) {
+    const size = Math.max(1, natural(capacity));
+    const pages = Math.max(1, Math.ceil(natural(total) / size));
+    const page = Math.min(pages - 1, Math.floor(natural(anchor) / size));
+    return { page, pages, start: page * size, end: (page + 1) * size };
+  }
+  const CARDS = 4;
   const BATCH_PRESETS = [1, 8, 16, 32, 64];
   const esc$1 = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const batches = (value) => Math.min(999, Math.max(1, Math.floor(Number(value)) || 1));
@@ -694,17 +707,26 @@
       this.bridge = bridge;
       this.host = host;
       root.innerHTML = `
+      <div class="ca-row ca-switch"><button data-pane="index">物品列表</button><button data-pane="detail">配方详情</button></div>
       <aside class="ca-index">
         <div class="ca-row"><input type="search" placeholder="物品名 / 拼音 / ID" aria-label="搜索物品" autocomplete="off"><select aria-label="物品分类"></select></div>
         <div class="ca-row ca-filters"><button data-filter="all">全部</button><button data-filter="manual">手工</button><button data-filter="ready">可合成</button></div>
         <div class="ca-row ca-filters"><button data-filter="items">物品收藏</button><button data-filter="recipes">配方收藏</button></div>
-        <div class="ca-list"></div>
+        <div class="ca-row ca-pages"></div>
+        <div class="ca-list"><div class="ca-grid"></div><div class="ca-empty" hidden></div></div>
         <div class="ca-tip">点击 / R 查配方 · 右键 / U 查用途</div>
       </aside><div class="ca-detail"></div>`;
       this.query = root.querySelector("input");
       this.group = root.querySelector("select");
       this.list = root.querySelector(".ca-list");
       this.detail = root.querySelector(".ca-detail");
+      this.grid = this.list.querySelector(".ca-grid");
+      this.empty = this.list.querySelector(".ca-empty");
+      this.pagerEl = root.querySelector(".ca-index .ca-pages");
+      this.setPane("detail");
+      new ResizeObserver(() => {
+        if (this.measure()) this.showList();
+      }).observe(this.list);
       this.sync = new CatalogQuery(bridge, this.query, () => document.querySelector("#catalog-search"));
       const submit = (composing) => {
         if (!this.sync.fromCraft(composing)) return;
@@ -761,7 +783,11 @@
     list;
     detail;
     filter = "all";
-    page = 0;
+    grid;
+    pagerEl;
+    empty;
+    capacity = 1;
+    anchor = 0;
     selected = { id: "", uses: false, page: 0 };
     history = [];
     drafts = /* @__PURE__ */ new Map();
@@ -772,6 +798,20 @@
     bookmarkSignature = "";
     results = [];
     timer = 0;
+    setPane(pane) {
+      this.root.dataset.activePane = pane;
+      this.root.querySelectorAll("button[data-pane]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.pane === pane)));
+    }
+    measure() {
+      const height = this.list.getBoundingClientRect().height;
+      if (!height) return false;
+      const css = getComputedStyle(this.grid);
+      const columns = css.gridTemplateColumns.split(" ").length;
+      const capacity = itemCapacity(height, columns, parseFloat(css.gridAutoRows), parseFloat(css.rowGap));
+      if (capacity === this.capacity) return false;
+      this.capacity = capacity;
+      return true;
+    }
     initialize() {
       if (this.group.options.length) return;
       const groups = new Set(Object.values(this.bridge.ITEMS).map((i) => String(i.group || "")).filter(Boolean));
@@ -789,7 +829,9 @@
         this.history.push(this.selected);
         if (this.history.length > 40) this.history.shift();
       }
+      this.setPane("detail");
       this.selected = { id, uses, page: 0 };
+      this.anchorSelection();
       this.showList();
       this.showRecipes();
       this.detail.scrollTop = 0;
@@ -797,7 +839,8 @@
     resetSelection() {
       window.clearTimeout(this.timer);
       this.timer = 0;
-      this.page = 0;
+      this.anchor = 0;
+      this.setPane("index");
       this.selected = { id: "", uses: false, page: 0 };
       this.detail.scrollTop = 0;
       this.list.scrollTop = 0;
@@ -838,7 +881,12 @@
           return this.max(r) > 0;
         }));
       }
-      if (!this.selected.id) this.selected.id = (!q && !group && this.results.includes("bench") ? "bench" : this.results[0]) || "";
+      this.measure();
+      if (!this.selected.id) {
+        this.selected.id = (!q && !group && this.results.slice(0, this.capacity).includes("bench") ? "bench" : this.results[0]) || "";
+        if (!this.selected.id) this.setPane("index");
+      }
+      this.anchorSelection();
       this.showList();
       this.showRecipes();
     }
@@ -857,16 +905,23 @@
     pager(kind, page, pages) {
       return `<button data-${kind}="-1" aria-label="上一页" ${page ? "" : "disabled"}>‹</button> ${page + 1} / ${pages} <button data-${kind}="1" aria-label="下一页" ${page + 1 < pages ? "" : "disabled"}>›</button>`;
     }
+    // 查材料时若物品不在筛选结果中，仍保留此前浏览的位置。
+    anchorSelection() {
+      const index = this.results.indexOf(this.selected.id);
+      if (index >= 0) this.anchor = index;
+      else if (this.anchor >= this.results.length) this.anchor = Math.max(0, this.results.length - 1);
+    }
     showList() {
       this.root.querySelectorAll("[data-filter]").forEach((el) => el.setAttribute("aria-pressed", String(el.dataset.filter === this.filter)));
-      const pages = Math.max(1, Math.ceil(this.results.length / PAGE));
-      this.page = Math.min(pages - 1, Math.max(0, this.page));
-      const grid = this.results.slice(this.page * PAGE, (this.page + 1) * PAGE).map((id) => {
+      const { page, pages, start, end } = itemPage(this.results.length, this.capacity, this.anchor);
+      this.pagerEl.innerHTML = `<span>${this.results.length} 种物品</span>${this.pager("items", page, pages)}`;
+      this.grid.innerHTML = this.results.slice(start, end).map((id) => {
         const name = esc$1(this.label(id)), owned = this.owned(id);
         return `<button data-gt3d-item="${esc$1(id)}" aria-pressed="${this.selected.id === id}" title="${name} · 持有 ${owned}">${this.icon(id)}<span>${name}</span>${owned ? `<small>${formatCount(owned)}</small>` : ""}</button>`;
       }).join("");
-      this.list.innerHTML = `<div class="ca-row ca-pages"><span>${this.results.length} 种物品</span>${this.pager("items", this.page, pages)}</div>
-      ${grid ? `<div class="ca-grid">${grid}</div>` : `<div class="ca-empty">${this.filter === "items" ? "暂无匹配的物品收藏。点物品名称旁的 ☆ 即可收藏。" : this.filter === "recipes" ? "暂无匹配的配方收藏。点配方卡上的 ☆ 即可收藏。" : "没有符合条件的物品"}<br><button data-reset>查看全部</button></div>`}`;
+      this.list.scrollTop = 0;
+      this.empty.hidden = !!this.results.length;
+      if (!this.results.length) this.empty.innerHTML = `${this.filter === "items" ? "暂无匹配的物品收藏。点物品名称旁的 ☆ 即可收藏。" : this.filter === "recipes" ? "暂无匹配的配方收藏。点配方卡上的 ☆ 即可收藏。" : "没有符合条件的物品"}<br><button data-reset>查看全部</button>`;
     }
     showRecipes() {
       const { id, uses } = this.selected;
@@ -936,7 +991,9 @@
       const button = e.target.closest("button");
       if (!button) return;
       const d = button.dataset;
-      if (d.filter || "reset" in d) {
+      if (button.disabled) return;
+      if (d.pane) this.setPane(d.pane === "detail" ? "detail" : "index");
+      else if (d.filter || "reset" in d) {
         this.filter = d.filter || "all";
         if (!d.filter) {
           this.group.value = this.query.value = "";
@@ -944,14 +1001,22 @@
         }
         this.search();
       } else if (d.items) {
-        this.page += Number(d.items);
+        const { start } = itemPage(this.results.length, this.capacity, this.anchor);
+        const next = start + Number(d.items) * this.capacity;
+        if (!this.results[next]) return;
+        this.anchor = next;
+        this.selected = { id: this.results[next], uses: false, page: 0 };
         this.showList();
-        this.list.scrollTop = 0;
+        this.showRecipes();
+        this.detail.scrollTop = 0;
       } else if (d.gt3dItem) this.lookup(d.gt3dItem, false);
       else if (d.mode) this.lookup(this.selected.id, d.mode === "uses");
       else if ("back" in d || d.recipes) {
         if (d.recipes) this.selected.page += Number(d.recipes);
-        else this.selected = this.history.pop() ?? this.selected;
+        else {
+          this.selected = this.history.pop() ?? this.selected;
+          this.anchorSelection();
+        }
         this.showList();
         this.showRecipes();
         this.detail.scrollTop = 0;
@@ -972,6 +1037,7 @@
       }
     }
   }
+  const SIZE_KEY = "gtidle.craft.atlasSize.v1";
   const STORAGE_KEY = "gtidle3d.checklists.v1";
   function makeDefaultPlan(name = "默认清单") {
     return {
@@ -1012,6 +1078,13 @@
         make: (rid, n) => this.executeCraftStep(rid, n),
         machine: (rid, action, n) => this.openMachineChooser(rid, action, n)
       });
+      try {
+        const size = JSON.parse(localStorage.getItem(SIZE_KEY) || "null");
+        if (size && Number.isFinite(size.width) && Number.isFinite(size.height) && size.width > 0 && size.height > 0) {
+          this.setSize(size.width, size.height);
+        }
+      } catch {
+      }
       this.bindEvents();
       this.syncPlanSelector();
       this.install2DRecipeButtons();
@@ -1030,7 +1103,7 @@
     addQtyEl;
     addDropEl;
     pickerOverlayEl;
-    drag = null;
+    size = { width: 960, height: 670 };
     refreshTimer = 0;
     injectObserver = null;
     lastRenderSig = "";
@@ -1043,13 +1116,14 @@
       return `
       <div class="gt3d-chk-head" id="gt3d-chk-head">
         <strong>合成中心</strong>
-        <button class="gt3d-btn gt3d-chk-hide-mini" data-view="atlas">配方</button>
+        <button class="gt3d-btn" data-view="atlas">配方</button>
         <button class="gt3d-btn" data-view="plan">清单 <span id="gt3d-target-count"></span></button>
         <span class="gt3d-feedback" role="status"></span>
-        <button type="button" class="gt3d-btn" id="gt3d-chk-mini" title="切换迷你悬浮清单模式">迷你</button>
+        <button type="button" class="gt3d-btn" id="gt3d-chk-mini" title="切换迷你模式">迷你</button>
         <button type="button" class="gt3d-btn" id="gt3d-chk-close">×</button>
       </div>
       <div class="gt3d-atlas"></div>
+      <button class="ca-resize" type="button" aria-label="调整窗口大小，方向键缩放" title="拖动或按方向键调整大小"></button>
       <div class="gt3d-plan-bar gt3d-chk-hide-mini">
         <select class="gt3d-chk-sel" id="gt3d-chk-plan-sel" title="切换合成计划"></select>
         <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-new" title="新建一份合成计划">+</button>
@@ -1114,7 +1188,7 @@
       this.refresh(true);
       this.atlas.lookup(itemId, uses);
     }
-    setView(view, mini = false) {
+    setView(view, mini = this.mini) {
       this.view = view;
       this.mini = mini;
       this.rootEl.classList.toggle("mini", mini);
@@ -1123,10 +1197,68 @@
       this.rootEl.querySelectorAll("button[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
       this.pickerOverlayEl.classList.remove("open");
       this.addDropEl.classList.remove("open");
-      if (this.rootEl.style.left) {
-        this.rootEl.style.left = `${Math.max(0, Math.min(this.rootEl.offsetLeft, innerWidth - this.rootEl.offsetWidth))}px`;
-        this.rootEl.style.top = `${Math.max(0, Math.min(this.rootEl.offsetTop, innerHeight - this.rootEl.offsetHeight))}px`;
+      this.clampPosition();
+    }
+    clampPosition() {
+      const el = this.rootEl;
+      if (!this.open || !el.style.left || matchMedia("(max-width: 820px)").matches) return;
+      this.position(el.offsetLeft, el.offsetTop);
+    }
+    position(x, y) {
+      const el = this.rootEl;
+      el.style.right = "auto";
+      el.style.left = `${Math.max(6, Math.min(x, innerWidth - el.offsetWidth - 6))}px`;
+      el.style.top = `${Math.max(6, Math.min(y, innerHeight - el.offsetHeight - 6))}px`;
+    }
+    setSize(width, height) {
+      this.size = { width: Math.max(760, Math.round(width)), height: Math.max(420, Math.round(height)) };
+      this.rootEl.style.setProperty("--atlas-width", this.size.width + "px");
+      this.rootEl.style.setProperty("--atlas-height", this.size.height + "px");
+    }
+    bindWindowControls(head) {
+      const el = this.rootEl;
+      const grip = el.querySelector(".ca-resize");
+      const save = () => {
+        try {
+          localStorage.setItem(SIZE_KEY, JSON.stringify(this.size));
+        } catch {
+        }
+      };
+      const resize = (width, height, x, y) => {
+        this.setSize(Math.min(width, innerWidth - 24), Math.min(height, innerHeight - 24));
+        this.position(x, y);
+      };
+      for (const target of [head, grip]) {
+        target.onpointerdown = (e) => {
+          if (!e.isPrimary || e.button !== 0 || matchMedia("(max-width: 820px)").matches) return;
+          if (target === head && e.target.closest("button,select,input")) return;
+          const rect = el.getBoundingClientRect();
+          target.setPointerCapture(e.pointerId);
+          target.onpointermove = (move) => {
+            if (move.pointerId !== e.pointerId) return;
+            const dx = move.clientX - e.clientX, dy = move.clientY - e.clientY;
+            if (target === grip) resize(rect.width + dx, rect.height + dy, rect.left, rect.top);
+            else this.position(rect.left + dx, rect.top + dy);
+          };
+          target.onlostpointercapture = (lost) => {
+            if (lost.pointerId !== e.pointerId) return;
+            target.onpointermove = null;
+            if (target === grip) save();
+          };
+          e.preventDefault();
+        };
       }
+      grip.onkeydown = (e) => {
+        const dx = Number(e.key === "ArrowRight") - Number(e.key === "ArrowLeft");
+        const dy = Number(e.key === "ArrowDown") - Number(e.key === "ArrowUp");
+        if (!dx && !dy) return;
+        e.preventDefault();
+        e.stopPropagation();
+        resize(el.offsetWidth + dx * 20, el.offsetHeight + dy * 20, el.offsetLeft, el.offsetTop);
+        save();
+      };
+      window.addEventListener("resize", () => this.clampPosition());
+      new ResizeObserver(() => this.clampPosition()).observe(el);
     }
     feedback(message, ok) {
       const el = this.rootEl.querySelector(".gt3d-feedback");
@@ -1184,27 +1316,7 @@
     }
     bindEvents() {
       const head = this.rootEl.querySelector("#gt3d-chk-head");
-      head.addEventListener("pointerdown", (e) => {
-        const pe = e;
-        if (pe.button !== 0 || pe.target.closest("button,select,input")) return;
-        const r = this.rootEl.getBoundingClientRect();
-        this.rootEl.style.left = `${r.left}px`;
-        this.rootEl.style.top = `${r.top}px`;
-        this.rootEl.style.right = "auto";
-        this.rootEl.style.bottom = "auto";
-        this.drag = { startX: pe.clientX, startY: pe.clientY, left: r.left, top: r.top };
-        pe.preventDefault();
-      });
-      window.addEventListener("pointermove", (e) => {
-        if (!this.drag) return;
-        const nx = Math.max(6, Math.min(window.innerWidth - this.rootEl.offsetWidth - 6, this.drag.left + e.clientX - this.drag.startX));
-        const ny = Math.max(6, Math.min(window.innerHeight - this.rootEl.offsetHeight - 6, this.drag.top + e.clientY - this.drag.startY));
-        this.rootEl.style.left = `${nx}px`;
-        this.rootEl.style.top = `${ny}px`;
-      });
-      window.addEventListener("pointerup", () => {
-        this.drag = null;
-      });
+      this.bindWindowControls(head);
       this.rootEl.querySelector("#gt3d-chk-close").addEventListener("click", () => this.toggle(false));
       head.querySelectorAll("button[data-view]").forEach((button) => {
         button.onclick = () => {
@@ -1213,7 +1325,7 @@
         };
       });
       this.miniBtnEl.onclick = () => {
-        this.setView("plan", !this.mini);
+        this.setView(this.view, !this.mini);
         this.refresh(true);
       };
       this.deductBtnEl.addEventListener("click", () => {
@@ -2009,7 +2121,7 @@ html[data-ui-theme="endfield"] .gt3d-chk .gt3d-recipe-arrow { color: #161616; }
   overflow: hidden;
 }
 .gt3d-chk.open { display: flex; }
-.gt3d-chk.mini { width: 340px; max-height: 480px; }
+.gt3d-chk.mini { width: 340px; max-height: min(480px, 100dvh - 68px); }
 .gt3d-chk.mini .gt3d-chk-add { display: none; }
 .gt3d-chk.mini .gt3d-chk-hide-mini { display: none !important; }
 .gt3d-chk * { box-sizing: border-box; }
@@ -2326,7 +2438,28 @@ html[data-ui-theme="endfield"] .gt3d-add-chk-btn { border-radius: 0; background:
 /* 配方图鉴与计划共用窗口，复用宿主主题的文字色。 */
 .gt3d-chk { --ca-accent: #83dcc5; --ca-ink: #0f2429; --ca-low: #ffab92; --ca-edge: color-mix(in srgb,currentColor 18%,transparent); --ca-well: color-mix(in srgb,currentColor 5%,transparent); }
 html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent: #146557; --ca-ink: white; --ca-low: #a43519; }
-.gt3d-chk[data-view="atlas"] { width: 960px; height: 670px; }
+.gt3d-chk { box-sizing: border-box; }
+.gt3d-chk[data-view="atlas"]:not(.mini) {
+  width: var(--atlas-width,960px);
+  height: var(--atlas-height,670px);
+  max-height: calc(100dvh - 24px);
+  top: clamp(12px, 100dvh - var(--atlas-height,670px) - 12px, 56px);
+}
+.gt3d-chk.mini[data-view="atlas"] { height: 480px; }
+.gt3d-chk-head, .gt3d-chk .ca-resize { touch-action: none; }
+.gt3d-chk .ca-resize {
+  display: none; position: absolute; bottom: 0; right: 0; width: 24px; height: 24px;
+  padding: 0; cursor: nwse-resize; border: none; box-shadow: none;
+  color: var(--ca-accent); background: transparent;
+}
+.ca-resize::after {
+  content: ""; position: absolute; inset: 4px; opacity: .8;
+  background: repeating-linear-gradient(135deg,transparent 0 3px,currentColor 3px 5px);
+  clip-path: polygon(100% 0,100% 100%,0 100%);
+}
+@media (width > 820px) {
+  .gt3d-chk[data-view="atlas"]:not(.mini) .ca-resize { display: block; }
+}
 .ca-progress { padding: 10px; background: var(--ca-well); border-radius: 5px; }
 .ca-progress progress { display: block; width: 100%; height: 6px; margin-top: 7px; accent-color: var(--ca-accent); }
 .gt3d-chk .ca-link { color: inherit; text-align: left; background: none; border: none; padding: 4px 0; font-size: 13px; }
@@ -2345,10 +2478,10 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
 .gt3d-plan-bar { display: flex; padding: 8px; gap: 6px; align-items: center; }
 .gt3d-chk-body { min-height: 0; overscroll-behavior: contain; }
 .gt3d-chk-body > * { flex: none; }
-.gt3d-atlas { display: grid; grid-template-columns: 35% minmax(0,1fr); flex: 1; min-height: 0; font-variant-numeric: tabular-nums; }
-.ca-index, .ca-detail { min-width: 0; min-height: 0; padding: 12px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.gt3d-atlas { container-type: inline-size; display: grid; grid-template-columns: max(268px,35%) minmax(0,1fr); grid-template-rows: minmax(0,1fr); flex: 1; min-height: 0; font-variant-numeric: tabular-nums; }
+.ca-index, .ca-detail { min-width: 0; min-height: 0; padding: 12px; overflow: hidden; overscroll-behavior: contain; scrollbar-width: thin; }
 .ca-index { display: flex; flex-direction: column; gap: 9px; border-right: 1px solid var(--ca-edge); }
-.ca-detail { padding: 14px 18px; background: var(--ca-well); }
+.ca-detail { overflow: auto; overflow-wrap: anywhere; padding: 14px 18px 24px; background: var(--ca-well); }
 .ca-row { display: flex; align-items: center; gap: 6px; }
 .gt3d-atlas :is(input,select,button) { min-width: 0; padding: 6px 9px; font: inherit; color: inherit; background: var(--ca-well); border: 1px solid var(--ca-edge); border-radius: 4px; box-shadow: none; height: auto; }
 .gt3d-atlas button { cursor: pointer; line-height: 1.25; }
@@ -2364,11 +2497,18 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
 .ca-pages { font-size: 12px; margin-bottom: 9px; }
 .ca-pages > span { margin-right: auto; opacity: .8; }
 .ca-pages button { padding: 4px 9px; }
-.ca-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; }
-.ca-grid button { position: relative; padding: 6px 2px; font-size: 11px; text-align: center; }
-.ca-grid button > span:last-of-type { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: 4px; }
+.ca-index > .ca-row { flex: none; }
+.ca-index .ca-pages { margin: 0; white-space: nowrap; }
+.ca-grid { display: grid; grid-auto-rows: 60px; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; }
+.ca-grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; padding: 3px 2px; font-size: 11px; text-align: center; }
+.ca-grid button > span:last-of-type { max-width: 100%; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: 4px; }
 .ca-grid small { position: absolute; right: 3px; top: 2px; font-size: 10px; padding: 1px 3px; color: white; background: #101821de; border-radius: 3px; }
-.ca-list { min-height: 0; overflow-y: auto; flex: 1; scrollbar-width: thin; }
+.ca-list { min-height: 0; overflow: clip; flex: 1; }
+.ca-list .ca-empty { padding: 4px; line-height: 1.5; }
+.ca-row.ca-switch { display: none; }
+.ca-switch button { flex: 1; }
+.ca-detail .ca-pages { flex-wrap: wrap; }
+.ca-heading b, .ca-card b, .ca-slot span { min-width: 0; }
 .ca-tip, .ca-empty { text-align: center; font-size: 12px; opacity: .8; }
 .ca-empty { padding: 32px 4px; line-height: 2.4; }
 .ca-heading { margin-bottom: 12px; }
@@ -2394,27 +2534,48 @@ html:is([data-ui-theme="ae"],[data-ui-theme="endfield"]) .gt3d-chk { --ca-accent
   .gt3d-atlas { grid-template-columns: 40% minmax(0,1fr); }
   .ca-index, .ca-detail, .ca-card { padding: 8px; }
   .ca-filters button { padding-inline: 2px; }
-  .ca-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
   .ca-tip { display: none; }
 }
 @media (max-width: 650px) {
-  .gt3d-atlas { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); }
-  .ca-index { border-right: none; border-bottom: 1px solid var(--ca-edge); gap: 6px; max-height: 39dvh; }
-  .ca-index .ca-list { flex: auto; }
-  .ca-list .ca-pages { justify-content: center; margin-bottom: 4px; }
-  .ca-list .ca-pages span { display: none; }
-  .ca-filters { gap: 3px; }
-  .ca-filters button { font-size: 11px; flex: auto; }
-  .ca-grid { grid-template-columns: repeat(5,minmax(0,1fr)); max-height: 128px; }
-  .ca-controls > span { flex-basis: 100%; }
-  .ca-flow { grid-template-columns: minmax(0,1.3fr) 18px minmax(0,1fr); gap: 4px; }
-  .ca-heading b { font-size: 14px; }
+  .gt3d-atlas { grid-template-columns: minmax(0,1fr); grid-template-rows: max(255px,40%) minmax(0,1fr); }
+  .ca-index { border-right: none; border-bottom: 1px solid var(--ca-edge); gap: 6px; }
+  .ca-grid { grid-template-columns: repeat(5,minmax(0,1fr)); }
   .gt3d-chk-mat-grid { grid-template-columns: 1fr; }
   .gt3d-chk-target { flex-wrap: wrap; }
   .gt3d-chk-target .nm { min-width: 65px; }
   .gt3d-chk-head:has(.gt3d-feedback:not(:empty)) { flex-wrap: wrap; }
   .gt3d-feedback:not(:empty) { order: 2; flex-basis: 100%; }
   #gt3d-chk-mini { margin-left: auto; }
+}
+.gt3d-chk.mini .gt3d-chk-head { padding: 7px; gap: 4px; flex-wrap: wrap; }
+.gt3d-chk.mini .gt3d-chk-head .gt3d-btn { padding: 6px; }
+.gt3d-chk.mini .gt3d-feedback:not(:empty) { order: 2; flex-basis: 100%; }
+.gt3d-chk.mini #gt3d-chk-mini { margin-left: auto; }
+.gt3d-chk.mini .gt3d-atlas { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); }
+.mini .ca-row.ca-switch { display: flex; padding: 0 8px; margin-top: 6px; }
+.mini .ca-index, .mini .ca-detail { grid-area: 2 / 1; border: 0; padding: 8px; }
+.mini .ca-index { gap: 6px; }
+.mini .ca-tip { display: none; }
+.mini .gt3d-atlas[data-active-pane="index"] .ca-detail,
+.mini .gt3d-atlas[data-active-pane="detail"] .ca-index { visibility: hidden; }
+@media (max-width: 650px) and (max-height: 540px) {
+  .gt3d-atlas { grid-template-rows: auto minmax(0,1fr); }
+  .ca-row.ca-switch { display: flex; padding: 0 8px; margin-top: 6px; }
+  .ca-index, .ca-detail { grid-area: 2 / 1; }
+  .gt3d-atlas[data-active-pane="index"] .ca-detail, .gt3d-atlas[data-active-pane="detail"] .ca-index { visibility: hidden; }
+}
+@media (max-height: 480px) {
+  .ca-index { padding: 5px; gap: 4px; }
+  .ca-index :is(button:not([data-gt3d-item]),input,select) { padding-block: 3px; }
+  .ca-tip { display: none; }
+}
+@container (max-width: 650px) {
+  .ca-card { padding: 8px; }
+  .ca-controls > span { flex-basis: 100%; }
+  .ca-flow { grid-template-columns: minmax(0,1.3fr) 18px minmax(0,1fr); gap: 4px; }
+  .ca-heading b { font-size: 14px; }
+  .ca-detail .ca-pages { gap: 4px; }
+  .ca-detail .ca-pages button { padding-inline: 6px; }
 }
 `;
   function mountLauncher(ui) {
