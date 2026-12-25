@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 合成中心
 // @namespace    https://github.com/liooil/gtidle-3d/gtidle-craft
-// @version      1.0.8
+// @version      1.0.9
 // @description  独立配方图鉴与合成清单，支持原版物品和配方收藏、同步搜索、批量合成与机器下单（Shift+C）。
 // @author       liooil
 // @license      MIT
@@ -646,56 +646,6 @@
     }
     return favorites.concat(ready, manual, other);
   }
-  function formatCount(n) {
-    if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
-    if (n >= 1e4) return `${(n / 1e3).toFixed(1)}k`;
-    return String(Math.round(n));
-  }
-  class CatalogQuery {
-    constructor(bridge, field, catalog) {
-      this.bridge = bridge;
-      this.field = field;
-      this.catalog = catalog;
-    }
-    value = "";
-    composing = false;
-    fromCraft(composing) {
-      this.composing = composing;
-      if (composing) return false;
-      const q = this.field.value;
-      if (this.value === q) return false;
-      this.value = q;
-      const input = this.catalog();
-      if (input && (input.value !== q || this.bridge.craftView?.query !== q)) {
-        if (input.value !== q) input.value = q;
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-      }
-      this.commit(q);
-      return true;
-    }
-    fromCatalog(q, composing) {
-      if (composing || this.composing) return false;
-      this.commit(q);
-      return this.mirror(q);
-    }
-    pull() {
-      if (this.composing) return false;
-      return this.mirror(this.bridge.craftView?.query ?? this.catalog()?.value ?? this.value);
-    }
-    mirror(q) {
-      if (this.field.value !== q) this.field.value = q;
-      if (this.value === q) return false;
-      this.value = q;
-      return true;
-    }
-    commit(q) {
-      const view = this.bridge.craftView;
-      if (view && view.query !== q) {
-        view.query = q;
-        view.itemPage = view.recipePage = 0;
-      }
-    }
-  }
   const paths = {
     grid: "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z",
     stock: "M3 7l9-4 9 4v11l-9 4-9-4z M3 7l9 4 9-4 M12 11v11 M8 5l9 4",
@@ -751,6 +701,218 @@
   function stockBar(owned, needed) {
     const percent = needed > 0 ? Math.max(0, Math.min(100, owned / needed * 100)) : 0;
     return `<span class="ca-meter" aria-hidden="true"><i style="width:${percent}%"></i></span>`;
+  }
+  const planControlsHtml = `
+  <div class="gt3d-plan-bar gt3d-chk-hide-mini">
+    <div class="gt3d-chk-sel">
+      <strong aria-hidden="true"></strong><span aria-hidden="true"></span>${glyph("down")}
+      <select id="gt3d-chk-plan-sel" ${hint("切换合成计划")}></select>
+    </div>
+    <div class="gt3d-plan-manage">
+      <button type="button" class="gt3d-btn" id="gt3d-chk-manage" aria-expanded="false"
+        aria-controls="gt3d-plan-actions" ${hint("管理当前计划")}>管理 ${glyph("down")}</button>
+      <div class="gt3d-chk-pick-box" id="gt3d-plan-actions" role="group" aria-label="管理当前计划" hidden>
+        <button type="button" class="gt3d-btn" id="gt3d-chk-ren" aria-haspopup="dialog" ${hint("重命名当前计划")}>重命名</button>
+        <button type="button" class="gt3d-btn danger" id="gt3d-chk-del" aria-haspopup="dialog"></button>
+      </div>
+    </div>
+    <button type="button" class="gt3d-btn" id="gt3d-chk-new" aria-haspopup="dialog" ${hint("新建计划")}><b aria-hidden="true">＋</b> 新建计划</button>
+    <button type="button" class="gt3d-btn" id="gt3d-chk-deduct" ${hint("切换是否扣除当前维度库存", "扣库存")}>扣库存</button>
+  </div>
+  <dialog id="gt3d-plan-dialog" class="gt3d-chk-pick-box" aria-modal="true"
+    aria-labelledby="gt3d-plan-title" aria-describedby="gt3d-plan-description">
+    <h2 id="gt3d-plan-title"></h2>
+    <p id="gt3d-plan-description"></p>
+    <input type="text" aria-label="计划名称" autocomplete="off" aria-describedby="gt3d-plan-description gt3d-plan-error">
+    <div id="gt3d-plan-error" role="alert"></div>
+    <footer>
+      <button type="button" class="gt3d-btn" data-cancel>取消</button>
+      <button type="button" class="gt3d-btn" data-accept></button>
+    </footer>
+  </dialog>`;
+  class PlanControls {
+    constructor(root, switchPlan, apply) {
+      this.apply = apply;
+      this.select = root.querySelector("#gt3d-chk-plan-sel");
+      this.manage = root.querySelector("#gt3d-chk-manage");
+      this.actions = root.querySelector("#gt3d-plan-actions");
+      this.dialog = root.querySelector("#gt3d-plan-dialog");
+      this.remove = root.querySelector("#gt3d-chk-del");
+      this.select.onchange = () => {
+        this.close();
+        switchPlan(this.select.value);
+      };
+      const group = this.manage.parentElement;
+      const rename = root.querySelector("#gt3d-chk-ren");
+      this.manage.onclick = () => {
+        if (this.closeMenu()) return;
+        this.actions.hidden = false;
+        this.manage.setAttribute("aria-expanded", "true");
+        rename.focus();
+      };
+      this.dialog.addEventListener("compositionstart", () => {
+        this.composing = true;
+      });
+      this.dialog.addEventListener("compositionend", () => {
+        this.composing = false;
+      });
+      group.addEventListener("focusout", (e) => {
+        if (!group.contains(e.relatedTarget)) this.closeMenu();
+      });
+      document.addEventListener("pointerdown", (e) => {
+        if (!this.actions.hidden && !group.contains(e.target)) this.closeMenu();
+      }, true);
+      const create = root.querySelector("#gt3d-chk-new");
+      create.onclick = () => this.edit("new", create);
+      rename.onclick = () => this.edit("rename", this.manage);
+      this.remove.onclick = () => this.edit(this.plans.length === 1 ? "clear" : "delete", this.manage);
+    }
+    select;
+    manage;
+    actions;
+    dialog;
+    remove;
+    plans = [];
+    current;
+    composing = false;
+    sync(plans, active) {
+      this.current = active;
+      this.plans = plans;
+      this.select.replaceChildren(...plans.map((p) => new Option(`${p.name} (${p.targets.length})`, p.id, p === active, p === active)));
+      const box = this.select.parentElement;
+      box.querySelector("strong").textContent = active.name;
+      box.querySelector("span").textContent = `${active.targets.length} 项`;
+      this.remove.textContent = plans.length === 1 ? "清空清单" : "删除计划";
+      setHint(this.remove, plans.length === 1 ? "清空清单，保留计划" : "删除当前计划");
+    }
+    closeMenu(restore = false) {
+      if (this.actions.hidden) return false;
+      this.actions.hidden = true;
+      this.manage.setAttribute("aria-expanded", "false");
+      if (restore) this.manage.focus();
+      return true;
+    }
+    close() {
+      this.closeMenu();
+      this.dialog.close();
+    }
+    edit(action, trigger) {
+      this.closeMenu();
+      trigger.focus();
+      const dialog = this.dialog;
+      const input = dialog.querySelector("input");
+      const error = dialog.querySelector("[role=alert]");
+      const cancel = dialog.querySelector("[data-cancel]");
+      const accept = dialog.querySelector("[data-accept]");
+      const plan = this.current;
+      const destructive = action === "delete" || action === "clear";
+      const title = { new: "新建计划", rename: "重命名计划", delete: "删除计划", clear: "清空清单" }[action];
+      dialog.querySelector("h2").textContent = title;
+      dialog.querySelector("p").textContent = destructive ? `「${plan.name}」含 ${plan.targets.length} 个目标。` + (action === "clear" ? "将清空目标、配方设置和工序记录，保留计划名称和库存开关。此操作无法撤销。" : "将删除整个计划及其工序记录。此操作无法撤销。") : "请输入 1–32 个字符，名称不能与其他计划重复。";
+      accept.textContent = destructive ? title : action === "new" ? "创建" : "保存";
+      accept.classList.toggle("danger", destructive);
+      input.hidden = destructive;
+      input.autofocus = !destructive;
+      cancel.autofocus = destructive;
+      const names = new Set(this.plans.filter((p) => action === "new" || p !== plan).map((p) => p.name.trim()));
+      input.value = plan.name;
+      if (action === "new") {
+        let n = this.plans.length + 1;
+        while (names.has(`计划 ${n}`)) n++;
+        input.value = `计划 ${n}`;
+      }
+      const validate = () => {
+        const name = input.value.trim();
+        const message = destructive ? "" : !name ? "请输入计划名称" : [...name].length > 32 ? "计划名称最多 32 个字符" : names.has(name) ? "已有同名计划，请换个名称" : "";
+        error.textContent = message;
+        input.setAttribute("aria-invalid", String(!!message));
+        accept.disabled = !!message;
+      };
+      input.oninput = validate;
+      validate();
+      this.composing = false;
+      cancel.onclick = () => dialog.close();
+      accept.onclick = () => {
+        if (this.composing || !dialog.open) return;
+        validate();
+        if (accept.disabled) return;
+        dialog.close();
+        this.apply(action, input.value.trim());
+      };
+      dialog.onclick = (e) => {
+        if (e.target !== dialog) return;
+        const r = dialog.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
+      };
+      const first = destructive ? cancel : input;
+      dialog.onkeydown = (e) => {
+        e.stopPropagation();
+        if (e.isComposing || this.composing || e.keyCode === 229) return;
+        if (e.key === "Enter" && e.target === input) {
+          e.preventDefault();
+          accept.click();
+        } else if (e.key === "Tab") {
+          const last = accept.disabled ? cancel : accept;
+          if (e.target === (e.shiftKey ? first : last)) {
+            e.preventDefault();
+            (e.shiftKey ? last : first).focus();
+          }
+        }
+      };
+      dialog.showModal();
+      first.focus();
+      if (!destructive) input.select();
+    }
+  }
+  function formatCount(n) {
+    if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+    if (n >= 1e4) return `${(n / 1e3).toFixed(1)}k`;
+    return String(Math.round(n));
+  }
+  class CatalogQuery {
+    constructor(bridge, field, catalog) {
+      this.bridge = bridge;
+      this.field = field;
+      this.catalog = catalog;
+    }
+    value = "";
+    composing = false;
+    fromCraft(composing) {
+      this.composing = composing;
+      if (composing) return false;
+      const q = this.field.value;
+      if (this.value === q) return false;
+      this.value = q;
+      const input = this.catalog();
+      if (input && (input.value !== q || this.bridge.craftView?.query !== q)) {
+        if (input.value !== q) input.value = q;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      this.commit(q);
+      return true;
+    }
+    fromCatalog(q, composing) {
+      if (composing || this.composing) return false;
+      this.commit(q);
+      return this.mirror(q);
+    }
+    pull() {
+      if (this.composing) return false;
+      return this.mirror(this.bridge.craftView?.query ?? this.catalog()?.value ?? this.value);
+    }
+    mirror(q) {
+      if (this.field.value !== q) this.field.value = q;
+      if (this.value === q) return false;
+      this.value = q;
+      return true;
+    }
+    commit(q) {
+      const view = this.bridge.craftView;
+      if (view && view.query !== q) {
+        view.query = q;
+        view.itemPage = view.recipePage = 0;
+      }
+    }
   }
   const representatives = new Map(Object.entries({
     物品: "iron",
@@ -1316,7 +1478,11 @@
       this.rootEl.innerHTML = this.buildShellHtml();
       document.body.appendChild(this.rootEl);
       this.bodyEl = this.rootEl.querySelector("#gt3d-chk-body");
-      this.planSelectEl = this.rootEl.querySelector("#gt3d-chk-plan-sel");
+      this.controls = new PlanControls(this.rootEl, (id) => {
+        this.store.activeId = id;
+        this.saveStore();
+        this.refresh(true);
+      }, (action, name) => this.applyPlanAction(action, name));
       this.deductBtnEl = this.rootEl.querySelector("#gt3d-chk-deduct");
       this.miniBtnEl = this.rootEl.querySelector("#gt3d-chk-mini");
       this.addSearchEl = this.rootEl.querySelector("#gt3d-chk-search");
@@ -1347,7 +1513,7 @@
     feedbackTimer = 0;
     rootEl;
     bodyEl;
-    planSelectEl;
+    controls;
     deductBtnEl;
     miniBtnEl;
     addSearchEl;
@@ -1369,22 +1535,15 @@
       return `
       <div class="gt3d-chk-head" id="gt3d-chk-head">
         <strong>合成中心</strong>
-        <button class="gt3d-btn" data-view="atlas">配方</button>
-        <button class="gt3d-btn" data-view="plan">清单 <span id="gt3d-target-count"></span></button>
+        <button type="button" class="gt3d-btn" data-view="atlas">配方</button>
+        <button type="button" class="gt3d-btn" data-view="plan">清单 <span id="gt3d-target-count"></span></button>
         <span class="gt3d-feedback" role="status"></span>
         <button type="button" class="gt3d-btn" id="gt3d-chk-mini" ${hint("切换迷你模式")}>迷你</button>
         <button type="button" class="gt3d-btn" id="gt3d-chk-close" ${hint("关闭合成中心")}>×</button>
       </div>
       <div class="gt3d-atlas"></div>
       <button class="ca-resize" type="button" ${hint("拖动或按方向键调整大小", "调整窗口大小，方向键缩放")}></button>
-      <div class="gt3d-plan-bar gt3d-chk-hide-mini">
-        <select class="gt3d-chk-sel" id="gt3d-chk-plan-sel" ${hint("切换合成计划")}></select>
-        <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-new" ${hint("新建计划")}>+</button>
-        <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-ren" ${hint("重命名当前计划")}>改名</button>
-        <button type="button" class="gt3d-btn danger gt3d-chk-hide-mini" id="gt3d-chk-del" ${hint("删除当前计划")}>删</button>
-        <span style="flex:1"></span>
-        <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-deduct" ${hint("切换是否扣除当前维度库存")}>扣库存</button>
-      </div>
+      ${planControlsHtml}
       <div class="gt3d-chk-add" id="gt3d-chk-add">
         <div class="gt3d-chk-search-box">
           <input type="search" class="gt3d-search" id="gt3d-chk-search" placeholder="＋ 搜索目标" aria-label="搜索目标物品、机器名或拼音" autocomplete="off" />
@@ -1442,6 +1601,7 @@
       this.atlas.lookup(itemId, uses);
     }
     setView(view, mini = this.mini) {
+      this.controls.close();
       this.view = view;
       this.mini = mini;
       this.rootEl.classList.toggle("mini", mini);
@@ -1527,6 +1687,7 @@
       this.bridge.notify?.(message);
     }
     escape() {
+      if (this.controls.closeMenu(true)) return;
       if (this.atlas.group.close(true)) return;
       if (this.pickerOverlayEl.classList.contains("open")) this.pickerOverlayEl.classList.remove("open");
       else if (this.addDropEl.classList.contains("open")) this.addDropEl.classList.remove("open");
@@ -1545,6 +1706,7 @@
           }, 500);
         }
       } else {
+        this.controls.close();
         this.atlas.group.close();
         this.pickerOverlayEl.classList.remove("open");
         this.addDropEl.classList.remove("open");
@@ -1596,48 +1758,6 @@
         this.saveStore();
         this.refresh(true);
       });
-      this.planSelectEl.addEventListener("change", () => {
-        this.store.activeId = this.planSelectEl.value;
-        this.saveStore();
-        this.refresh(true);
-      });
-      this.rootEl.querySelector("#gt3d-chk-new").addEventListener("click", () => {
-        const name = window.prompt("新合成计划名称：", `计划 ${this.store.plans.length + 1}`);
-        if (!name || !name.trim()) return;
-        const p = makeDefaultPlan(name.trim().slice(0, 32));
-        this.store.plans.push(p);
-        this.store.activeId = p.id;
-        this.saveStore();
-        this.syncPlanSelector();
-        this.refresh(true);
-      });
-      this.rootEl.querySelector("#gt3d-chk-ren").addEventListener("click", () => {
-        const cur = this.activePlan;
-        const name = window.prompt("重命名当前合成计划：", cur.name);
-        if (!name || !name.trim()) return;
-        cur.name = name.trim().slice(0, 32);
-        this.saveStore();
-        this.syncPlanSelector();
-      });
-      this.rootEl.querySelector("#gt3d-chk-del").addEventListener("click", () => {
-        if (this.store.plans.length <= 1) {
-          this.activePlan.targets = [];
-          this.activePlan.recipeOverrides = {};
-          this.activePlan.stopItems = [];
-          this.activePlan.checkedSteps = [];
-          this.saveStore();
-          this.refresh(true);
-          this.bridge.notify?.("已清空当前合成清单");
-          return;
-        }
-        const idx = this.store.plans.findIndex((p) => p.id === this.store.activeId);
-        this.store.plans.splice(idx, 1);
-        this.store.activeId = this.store.plans[Math.max(0, idx - 1)].id;
-        this.saveStore();
-        this.syncPlanSelector();
-        this.refresh(true);
-        this.bridge.notify?.("已删除该合成计划");
-      });
       this.addSearchEl.addEventListener("input", () => this.renderAddDropdown());
       this.addSearchEl.addEventListener("focus", () => {
         if (this.addSearchEl.value.trim()) this.renderAddDropdown();
@@ -1670,7 +1790,31 @@
       this.pickerOverlayEl.addEventListener("click", (e) => this.handlePickerClick(e));
     }
     syncPlanSelector() {
-      this.planSelectEl.innerHTML = this.store.plans.map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === this.store.activeId ? "selected" : ""}>${escapeHtml(p.name)} (${p.targets.length})</option>`).join("");
+      this.controls.sync(this.store.plans, this.activePlan);
+    }
+    applyPlanAction(action, name) {
+      const current = this.activePlan;
+      const plans = this.store.plans;
+      if (action === "new") {
+        const plan = makeDefaultPlan(name);
+        plans.push(plan);
+        this.store.activeId = plan.id;
+      } else if (action === "rename") {
+        current.name = name;
+      } else if (action === "clear") {
+        current.targets = [];
+        current.recipeOverrides = {};
+        current.stopItems = [];
+        current.checkedSteps = [];
+      } else {
+        const index = plans.indexOf(current);
+        plans.splice(index, 1);
+        this.store.activeId = plans[Math.max(0, index - 1)].id;
+      }
+      this.saveStore();
+      this.refresh(true);
+      if (action === "clear") this.bridge.notify?.("已清空当前合成清单");
+      if (action === "delete") this.bridge.notify?.("已删除该合成计划");
     }
     renderAddDropdown() {
       const q = this.addSearchEl.value.trim();
@@ -1818,6 +1962,14 @@
       };
       const preview = (rows) => `<span class="ca-preview">${rows.slice(0, 4).map((t) => `<span ${hint(this.itemLabel(t.itemId))}>${this.itemIcon(t.itemId)}</span>`).join("")}${rows.length > 4 ? "+" + (rows.length - 4) : ""}</span>`;
       const shortage = `<span class="ca-preview">${missing.slice(0, 3).map((m) => `<span ${hint(this.itemLabel(m.itemId))}>${this.itemIcon(m.itemId)}${formatCount(m.missing)}</span>`).join("")}</span>`;
+      const focused = !force && this.bodyEl.querySelector(":focus");
+      let restore = "";
+      if (focused && focused.dataset.lookup) {
+        const section2 = [".gt3d-chk-mat", ".gt3d-chk-target", ".gt3d-chk-byp"].find((s) => focused.closest(s));
+        if (section2) restore = `${section2} [data-lookup="${CSS.escape(focused.dataset.lookup)}"]`;
+      } else if (focused && focused.dataset.trem) {
+        restore = `[data-trem="${CSS.escape(focused.dataset.trem)}"]`;
+      }
       this.bodyEl.innerHTML = `
       <section class="gt3d-chk-sec">
         <div class="gt3d-chk-sec-h ${this.mini ? "gt3d-chk-mini-bar" : ""}">
@@ -1855,6 +2007,7 @@
         ${section("byproducts", "副产物 " + byproducts.length, preview(byproducts))}
         ${this.isExpanded("byproducts") ? `<div class="gt3d-chk-byp">${byproducts.map((b) => `<button data-lookup="${escapeHtml(b.itemId)}" data-gt3d-item="${escapeHtml(b.itemId)}" ${hint(this.itemLabel(b.itemId) + " × " + b.qty)}>${this.itemIcon(b.itemId)}${escapeHtml(this.itemLabel(b.itemId))} ×${formatCount(b.qty)}${b.isFluid ? " mB" : ""}</button>`).join("")}</div>` : ""}
       </section>` : ""}`;
+      if (restore) this.bodyEl.querySelector(restore)?.focus({ preventScroll: true });
     }
     // 迷你默认只预览图标。两种布局分别记忆用户展开的区域。
     isExpanded(key) {
@@ -2277,7 +2430,7 @@
           observer.observe(node, { childList: true, attributeFilter: ["class", "hidden", "data-view", "data-active-pane", "data-craft-tip"] });
         }
       }
-      const menu = el.closest(".ca-category")?.querySelector("[role=listbox]:not([hidden])");
+      const menu = el.closest(".ca-category,.gt3d-plan-manage")?.querySelector(":is([role=listbox],#gt3d-plan-actions):not([hidden])");
       const rect = menu?.getBoundingClientRect() ?? (pointer ? { left: pointer.clientX + 12, top: pointer.clientY, bottom: pointer.clientY } : el.getBoundingClientRect());
       const pos = tipPosition(rect.left, rect.top, rect.bottom, width, height, innerWidth, innerHeight);
       tip.style.left = pos.left + "px";
@@ -2500,14 +2653,17 @@ html[data-ui-theme="endfield"] .gt3d-chk .gt3d-recipe-arrow { color: #161616; }
 .gt3d-chk-head strong { font-size: 12.5px; color: #f2f6fc; white-space: nowrap; flex: none; }
 .gt3d-chk-sel {
   min-width: 0;
-  max-width: 130px;
-  height: 24px;
+  min-height: 38px;
+  position: relative;
+  display: flex;
+  gap: 8px;
+  align-items: center;
   background: #0d1218;
   color: #e6eef8;
   border: 1px solid #354457;
   border-radius: 4px;
-  padding: 1px 4px;
-  font: 11.5px system-ui, "Microsoft YaHei", sans-serif;
+  padding: 7px 10px;
+  font-size: 13px;
 }
 .gt3d-chk-add {
   display: flex;
@@ -2767,7 +2923,66 @@ html[data-ui-theme="endfield"] .gt3d-chk { --ca-text: #161616; --ca-machine: #12
 .gt3d-chk-head .gt3d-btn { font-size: 12px; padding: 6px 10px; }
 .gt3d-chk-head strong { margin-right: 6px; font-size: 14px; }
 .gt3d-feedback { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gt3d-plan-bar { display: flex; padding: 8px; gap: 6px; align-items: center; }
+.gt3d-plan-bar {
+  flex: none; display: grid; grid-template-columns: minmax(0,1fr) auto auto auto;
+  padding: 10px; gap: 8px; align-items: center;
+}
+/* 原生选择器覆盖整个名称区，长名称换行时计数仍独立可见。 */
+.gt3d-chk-sel strong { overflow-wrap: anywhere; margin-right: auto; }
+.gt3d-chk-sel span { white-space: nowrap; font-size: 12px; opacity: .85; }
+.gt3d-chk-sel select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.gt3d-plan-bar .gt3d-btn, #gt3d-plan-dialog .gt3d-btn {
+  height: 38px; font-size: 13px; padding: 0 11px;
+}
+.gt3d-chk-sel:focus-within, .gt3d-plan-bar button:focus-visible, #gt3d-plan-dialog :focus-visible {
+  outline: 2px solid var(--ca-accent); outline-offset: 2px;
+}
+.gt3d-plan-manage { position: relative; }
+#gt3d-plan-actions {
+  position: absolute; top: calc(100% + 5px); right: 0; z-index: 25;
+  width: 134px; padding: 6px; gap: 6px; max-height: none; box-shadow: 0 6px 18px #0004;
+}
+#gt3d-plan-actions[hidden], #gt3d-plan-dialog:not([open]), #gt3d-plan-dialog input[hidden] { display: none; }
+#gt3d-chk-new, #gt3d-plan-dialog [data-accept]:not(.danger) {
+  background: var(--ca-accent); color: var(--ca-ink); border-color: var(--ca-accent); font-weight: 700;
+}
+#gt3d-chk-new b { font-size: 16px; vertical-align: middle; }
+#gt3d-chk-new:hover, #gt3d-plan-dialog [data-accept]:enabled:hover { filter: brightness(1.12); }
+#gt3d-chk-deduct { margin-left: 6px; min-width: 82px; }
+.gt3d-chk { anchor-name: --gt3d-panel; }
+#gt3d-plan-dialog {
+  position: fixed; margin: auto; padding: 18px; gap: 10px; color: inherit; font: inherit;
+  width: min(360px, 100vw - 32px); max-height: calc(100dvh - 32px); overflow: auto;
+  box-shadow: 0 14px 38px #0006;
+}
+@supports (top: anchor(center)) {
+  #gt3d-plan-dialog {
+    position-anchor: --gt3d-panel; inset: anchor(center) auto auto anchor(center);
+    transform: translate(-50%, -50%); margin: 0;
+  }
+}
+#gt3d-plan-dialog::backdrop { background: rgba(6,9,14,.68); }
+#gt3d-plan-dialog h2 { margin: 0; font-size: 17px; color: inherit; }
+#gt3d-plan-dialog p { margin: 0; font-size: 13px; color: inherit; }
+#gt3d-plan-dialog input {
+  width: 100%; height: 40px; padding: 8px; background: var(--ca-well); border: 1px solid var(--ca-edge);
+  color: inherit; font: inherit; font-size: 16px;
+}
+#gt3d-plan-error { color: var(--ca-low); }
+#gt3d-plan-error:empty { display: none; }
+#gt3d-plan-dialog footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; }
+#gt3d-plan-dialog button { min-width: 78px; }
+#gt3d-plan-dialog button:disabled { opacity: .5; cursor: default; }
+@media (max-width: 500px) {
+  .gt3d-plan-bar { position: relative; grid-template-columns: minmax(0,1fr) auto; }
+  .gt3d-plan-manage { position: static; }
+  #gt3d-plan-actions { top: calc(100% - 4px); right: 10px; width: calc(100% - 20px); flex-direction: row; }
+  #gt3d-plan-actions button { flex: 1; }
+  .gt3d-plan-bar .gt3d-btn, #gt3d-plan-dialog .gt3d-btn { height: 44px; }
+  .gt3d-chk-sel { min-height: 44px; }
+  #gt3d-chk-manage { width: 100%; }
+  #gt3d-chk-deduct { margin: 0; }
+}
 .gt3d-chk-body { min-height: 0; overscroll-behavior: contain; }
 .gt3d-chk-body > * { flex: none; }
 .gt3d-atlas { container-type: inline-size; display: grid; grid-template-columns: max(268px,35%) minmax(0,1fr); grid-template-rows: minmax(0,1fr); flex: 1; min-height: 0; font-variant-numeric: tabular-nums; }
@@ -2868,7 +3083,6 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   .gt3d-chk.open { z-index: 100005 !important; }
   .gt3d-chk-head { padding: 8px; gap: 4px; }
   .gt3d-chk-head .gt3d-btn { padding: 7px; }
-  .gt3d-plan-bar { flex-wrap: wrap; }
   .gt3d-atlas { grid-template-columns: 40% minmax(0,1fr); }
   .ca-index, .ca-detail, .ca-card { padding: 8px; }
   .ca-tip { display: none; }

@@ -40,8 +40,8 @@ export function installCraftTooltip() {
         observer.observe(node, { childList: true, attributeFilter: ['class', 'hidden', 'data-view', 'data-active-pane', 'data-craft-tip'] });
       }
     }
-    // 菜单内的提示贴在菜单外侧，避免挡住相邻分类。
-    const menu = el.closest('.ca-category')?.querySelector('[role=listbox]:not([hidden])');
+    // 菜单内的提示贴在菜单外侧，避免挡住相邻选项。
+    const menu = el.closest('.ca-category,.gt3d-plan-manage')?.querySelector(':is([role=listbox],#gt3d-plan-actions):not([hidden])');
     const rect = menu?.getBoundingClientRect() ?? (pointer
       ? { left: pointer.clientX + 12, top: pointer.clientY, bottom: pointer.clientY }
       : el.getBoundingClientRect());

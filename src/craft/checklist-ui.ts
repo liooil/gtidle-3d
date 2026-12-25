@@ -1,4 +1,5 @@
 import { ensureBookmarks } from './bookmarks';
+import { PlanControls, planControlsHtml, type PlanAction } from './plan-controls';
 import { CraftAtlas } from './craft-atlas';
 import { focusBoard2D, liveCraftRecipe, type GtIdleLiveBridge, type GtIdleRecipe } from '../gtidle/bridge';
 import {
@@ -46,7 +47,7 @@ export class CraftingChecklistUI {
   private feedbackTimer = 0;
   private rootEl: HTMLElement;
   private bodyEl: HTMLElement;
-  private planSelectEl: HTMLSelectElement;
+  private controls: PlanControls;
   private deductBtnEl: HTMLButtonElement;
   private miniBtnEl: HTMLButtonElement;
   private addSearchEl: HTMLInputElement;
@@ -76,7 +77,11 @@ export class CraftingChecklistUI {
     document.body.appendChild(this.rootEl);
 
     this.bodyEl = this.rootEl.querySelector('#gt3d-chk-body')!;
-    this.planSelectEl = this.rootEl.querySelector('#gt3d-chk-plan-sel')!;
+    this.controls = new PlanControls(this.rootEl, id => {
+      this.store.activeId = id;
+      this.saveStore();
+      this.refresh(true);
+    }, (action, name) => this.applyPlanAction(action, name));
     this.deductBtnEl = this.rootEl.querySelector('#gt3d-chk-deduct')!;
     this.miniBtnEl = this.rootEl.querySelector('#gt3d-chk-mini')!;
     this.addSearchEl = this.rootEl.querySelector('#gt3d-chk-search')!;
@@ -106,22 +111,15 @@ export class CraftingChecklistUI {
     return `
       <div class="gt3d-chk-head" id="gt3d-chk-head">
         <strong>合成中心</strong>
-        <button class="gt3d-btn" data-view="atlas">配方</button>
-        <button class="gt3d-btn" data-view="plan">清单 <span id="gt3d-target-count"></span></button>
+        <button type="button" class="gt3d-btn" data-view="atlas">配方</button>
+        <button type="button" class="gt3d-btn" data-view="plan">清单 <span id="gt3d-target-count"></span></button>
         <span class="gt3d-feedback" role="status"></span>
         <button type="button" class="gt3d-btn" id="gt3d-chk-mini" ${hint('切换迷你模式')}>迷你</button>
         <button type="button" class="gt3d-btn" id="gt3d-chk-close" ${hint('关闭合成中心')}>×</button>
       </div>
       <div class="gt3d-atlas"></div>
       <button class="ca-resize" type="button" ${hint('拖动或按方向键调整大小', '调整窗口大小，方向键缩放')}></button>
-      <div class="gt3d-plan-bar gt3d-chk-hide-mini">
-        <select class="gt3d-chk-sel" id="gt3d-chk-plan-sel" ${hint('切换合成计划')}></select>
-        <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-new" ${hint('新建计划')}>+</button>
-        <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-ren" ${hint('重命名当前计划')}>改名</button>
-        <button type="button" class="gt3d-btn danger gt3d-chk-hide-mini" id="gt3d-chk-del" ${hint('删除当前计划')}>删</button>
-        <span style="flex:1"></span>
-        <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-deduct" ${hint('切换是否扣除当前维度库存')}>扣库存</button>
-      </div>
+      ${planControlsHtml}
       <div class="gt3d-chk-add" id="gt3d-chk-add">
         <div class="gt3d-chk-search-box">
           <input type="search" class="gt3d-search" id="gt3d-chk-search" placeholder="＋ 搜索目标" aria-label="搜索目标物品、机器名或拼音" autocomplete="off" />
@@ -183,6 +181,7 @@ export class CraftingChecklistUI {
   }
 
   private setView(view: 'atlas' | 'plan', mini = this.mini): void {
+    this.controls.close();
     this.view = view;
     this.mini = mini;
     this.rootEl.classList.toggle('mini', mini);
@@ -270,6 +269,7 @@ export class CraftingChecklistUI {
   }
 
   escape(): void {
+    if (this.controls.closeMenu(true)) return;
     if (this.atlas.group.close(true)) return;
     if (this.pickerOverlayEl.classList.contains('open')) this.pickerOverlayEl.classList.remove('open');
     else if (this.addDropEl.classList.contains('open')) this.addDropEl.classList.remove('open');
@@ -289,6 +289,7 @@ export class CraftingChecklistUI {
         }, 500);
       }
     } else {
+      this.controls.close();
       this.atlas.group.close();
       this.pickerOverlayEl.classList.remove('open');
       this.addDropEl.classList.remove('open');
@@ -338,48 +339,6 @@ export class CraftingChecklistUI {
       this.saveStore();
       this.refresh(true);
     });
-    this.planSelectEl.addEventListener('change', () => {
-      this.store.activeId = this.planSelectEl.value;
-      this.saveStore();
-      this.refresh(true);
-    });
-    this.rootEl.querySelector('#gt3d-chk-new')!.addEventListener('click', () => {
-      const name = window.prompt('新合成计划名称：', `计划 ${this.store.plans.length + 1}`);
-      if (!name || !name.trim()) return;
-      const p = makeDefaultPlan(name.trim().slice(0, 32));
-      this.store.plans.push(p);
-      this.store.activeId = p.id;
-      this.saveStore();
-      this.syncPlanSelector();
-      this.refresh(true);
-    });
-    this.rootEl.querySelector('#gt3d-chk-ren')!.addEventListener('click', () => {
-      const cur = this.activePlan;
-      const name = window.prompt('重命名当前合成计划：', cur.name);
-      if (!name || !name.trim()) return;
-      cur.name = name.trim().slice(0, 32);
-      this.saveStore();
-      this.syncPlanSelector();
-    });
-    this.rootEl.querySelector('#gt3d-chk-del')!.addEventListener('click', () => {
-      if (this.store.plans.length <= 1) {
-        this.activePlan.targets = [];
-        this.activePlan.recipeOverrides = {};
-        this.activePlan.stopItems = [];
-        this.activePlan.checkedSteps = [];
-        this.saveStore();
-        this.refresh(true);
-        this.bridge.notify?.('已清空当前合成清单');
-        return;
-      }
-      const idx = this.store.plans.findIndex(p => p.id === this.store.activeId);
-      this.store.plans.splice(idx, 1);
-      this.store.activeId = this.store.plans[Math.max(0, idx - 1)].id;
-      this.saveStore();
-      this.syncPlanSelector();
-      this.refresh(true);
-      this.bridge.notify?.('已删除该合成计划');
-    });
 
     // 搜索物品加入目标（复用 GTIdle 原生 Catalog.search 拼音/标签/中英文索引）
     this.addSearchEl.addEventListener('input', () => this.renderAddDropdown());
@@ -412,9 +371,32 @@ export class CraftingChecklistUI {
   }
 
   private syncPlanSelector(): void {
-    this.planSelectEl.innerHTML = this.store.plans
-      .map(p => `<option value="${esc(p.id)}" ${p.id === this.store.activeId ? 'selected' : ''}>${esc(p.name)} (${p.targets.length})</option>`)
-      .join('');
+    this.controls.sync(this.store.plans, this.activePlan);
+  }
+
+  private applyPlanAction(action: PlanAction, name: string) {
+    const current = this.activePlan;
+    const plans = this.store.plans;
+    if (action === 'new') {
+      const plan = makeDefaultPlan(name);
+      plans.push(plan);
+      this.store.activeId = plan.id;
+    } else if (action === 'rename') {
+      current.name = name;
+    } else if (action === 'clear') {
+      current.targets = [];
+      current.recipeOverrides = {};
+      current.stopItems = [];
+      current.checkedSteps = [];
+    } else {
+      const index = plans.indexOf(current);
+      plans.splice(index, 1);
+      this.store.activeId = plans[Math.max(0, index - 1)].id;
+    }
+    this.saveStore();
+    this.refresh(true);
+    if (action === 'clear') this.bridge.notify?.('已清空当前合成清单');
+    if (action === 'delete') this.bridge.notify?.('已删除该合成计划');
   }
 
   private renderAddDropdown(): void {
@@ -564,6 +546,15 @@ export class CraftingChecklistUI {
     const preview = (rows: { itemId: string }[]) => `<span class="ca-preview">${rows.slice(0, 4).map(t => `<span ${hint(this.itemLabel(t.itemId))}>${this.itemIcon(t.itemId)}</span>`).join('')}${rows.length > 4 ? '+' + (rows.length - 4) : ''}</span>`;
     const shortage = `<span class="ca-preview">${missing.slice(0, 3).map(m =>
       `<span ${hint(this.itemLabel(m.itemId))}>${this.itemIcon(m.itemId)}${formatCount(m.missing)}</span>`).join('')}</span>`;
+    // 库存刷新会替换整份列表。按物品找回键盘焦点，不能把焦点从计划对话框抢走。
+    const focused = !force && this.bodyEl.querySelector<HTMLElement>(':focus');
+    let restore = '';
+    if (focused && focused.dataset.lookup) {
+      const section = ['.gt3d-chk-mat', '.gt3d-chk-target', '.gt3d-chk-byp'].find(s => focused.closest(s));
+      if (section) restore = `${section} [data-lookup="${CSS.escape(focused.dataset.lookup)}"]`;
+    } else if (focused && focused.dataset.trem) {
+      restore = `[data-trem="${CSS.escape(focused.dataset.trem)}"]`;
+    }
     this.bodyEl.innerHTML = `
       <section class="gt3d-chk-sec">
         <div class="gt3d-chk-sec-h ${this.mini ? 'gt3d-chk-mini-bar' : ''}">
@@ -603,6 +594,7 @@ export class CraftingChecklistUI {
         ${this.isExpanded('byproducts') ? `<div class="gt3d-chk-byp">${byproducts.map(b =>
           `<button data-lookup="${esc(b.itemId)}" data-gt3d-item="${esc(b.itemId)}" ${hint(this.itemLabel(b.itemId) + ' × ' + b.qty)}>${this.itemIcon(b.itemId)}${esc(this.itemLabel(b.itemId))} ×${formatCount(b.qty)}${b.isFluid ? ' mB' : ''}</button>`).join('')}</div>` : ''}
       </section>` : ''}`;
+    if (restore) this.bodyEl.querySelector<HTMLElement>(restore)?.focus({ preventScroll: true });
   }
 
   // 迷你默认只预览图标。两种布局分别记忆用户展开的区域。
