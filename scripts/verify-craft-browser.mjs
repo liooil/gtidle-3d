@@ -36,6 +36,59 @@ async function auditPanel(panel) {
   assert.deepEqual(problems, []);
 }
 
+async function chooseCategory(panel, group) {
+  const button = panel.locator('.ca-group');
+  await button.click();
+  await panel.getByRole('option', { name: group || '全部分类', exact: true }).click();
+  assert.equal(await button.getAttribute('aria-expanded'), 'false');
+  assert.equal(await button.getAttribute('value'), group);
+  assert.equal(await button.innerText(), group || '全部分类');
+}
+
+async function checkCategoryRow(panel) {
+  const button = panel.locator('.ca-group');
+  assert.equal(await button.getAttribute('aria-haspopup'), 'listbox');
+  await button.click();
+  assert.equal(await button.getAttribute('aria-expanded'), 'true');
+  const report = await panel.evaluate(async root => {
+    const row = root.querySelector('.ca-filters');
+    const controls = [...row.querySelectorAll('.ca-group,[data-filter]')];
+    const list = row.querySelector('[role=listbox]');
+    const options = [...list.querySelectorAll('[role=option]')];
+    await Promise.all(options.map(option => option.querySelector('img')?.decode()));
+    const groups = ['', ...new Set(Object.values(ITEMS).map(i => i.group).filter(Boolean))];
+    const fits = el => {
+      const r = el.getBoundingClientRect();
+      return r.width && r.height && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight &&
+        el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight &&
+        el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    };
+    const icon = el => {
+      const image = el.querySelector('span img,span svg');
+      return image?.getBoundingClientRect().width >= 16 && (image.src || image.outerHTML);
+    };
+    const selected = options.filter(o => o.getAttribute('aria-selected') === 'true');
+    const rect = row.getBoundingClientRect(), input = root.querySelector('.ca-index input').getBoundingClientRect();
+    return {
+      groups, values: options.map(o => o.value), labels: options.map(o => o.innerText),
+      icons: options.map(icon), current: selected.map(o => o.value), value: controls[0].value,
+      trigger: selected.length === 1 && icon(controls[0]) === icon(selected[0]),
+      aligned: controls.length === 4 && controls.every((el, i) => el.getBoundingClientRect().top === rect.top &&
+        (!i || el.getBoundingClientRect().left >= controls[i - 1].getBoundingClientRect().right)),
+      fullWidth: input.width === rect.width && input.bottom <= rect.top,
+      fits: [row, list, ...controls, ...options].every(fits),
+      forbidden: row.querySelectorAll('[title],[data-tooltip]').length,
+    };
+  });
+  assert.deepEqual(report.values, report.groups);
+  assert.deepEqual(report.labels, report.groups.map(g => g || '全部分类'));
+  assert.equal(new Set(report.icons.filter(Boolean)).size, report.groups.length);
+  assert.deepEqual(report.current, [report.value]);
+  assert.ok(report.trigger && report.aligned && report.fullWidth && report.fits && !report.forbidden, JSON.stringify(report));
+  await button.click();
+  assert.equal(await button.getAttribute('aria-expanded'), 'false');
+}
+
 async function checkTooltips(page) {
   const panel = page.locator('#gt3d-checklist');
   const first = s => panel.locator(s).first();
@@ -111,6 +164,18 @@ async function checkTooltips(page) {
           await click('button[data-pane=index]');
         }
         await search('沙砾');
+        await probe('.ca-group', /^物品分类 · 全部分类$/);
+        await click('.ca-group');
+        const option = first('.ca-category [role=option][value="工具"]');
+        await option.hover();
+        await verify(option, /^筛选 · 工具$/);
+        await option.focus();
+        await verify(option, /^筛选 · 工具$/);
+        const menu = await first('.ca-category [role=listbox]').boundingBox(), box = await tip.boundingBox();
+        assert.ok(box.y >= menu.y + menu.height || box.y + box.height <= menu.y);
+        await page.keyboard.press('Escape');
+        assert.equal(await first('.ca-group').getAttribute('aria-expanded'), 'false');
+        await probe('[data-filter=manual]', /手工/);
         const gravel = '.ca-grid [data-gt3d-item=gravel]';
         await probe(gravel, /^沙砾 · 持有 \d+$/, name + '-gravel');
         await first(gravel + ' img').hover();
@@ -307,10 +372,54 @@ async function checkHistory(page, panel, clickNative, craftOnly) {
   await back();
   await check('plank', 'uses', 1, 1);
   await click('[data-mode=makes]');
+  // Keep both stacks populated while filtering out the selected plank.
+  await query('');
+  const beforeCategory = await snapshot();
+  const trigger = panel.locator('.ca-group');
+  const currentPage = () => panel.locator('.ca-index .ca-pages').evaluate(el => Number(el.textContent.match(/\d+/g)[1]));
+  const focused = () => panel.locator('[role=option]:focus').getAttribute('value');
+  const press = key => page.keyboard.press(key);
+  await click('[data-items="1"]');
+  assert.equal(await currentPage(), 2);
+  await chooseCategory(panel, '流体');
+  assert.equal(await currentPage(), 1);
+  await checkCategoryRow(panel);
+  assert.ok(await panel.locator('.ca-grid button').evaluateAll(nodes => nodes.length > 0 &&
+    nodes.every(n => ITEMS[n.dataset.gt3dItem].group === '流体')));
+  await click('[data-items="1"]');
+  await chooseCategory(panel, '流体');
+  assert.equal(await currentPage(), 2);
+  await trigger.press('Space');
+  assert.equal(await focused(), '流体');
+  await press('ArrowDown');
+  assert.equal(await focused(), '工具');
+  await press('ArrowUp');
+  assert.equal(await focused(), '流体');
+  await press('End');
+  assert.equal(await focused(), '材料');
+  await press('Escape');
+  assert.ok(await trigger.evaluate(el => document.activeElement === el && el.ariaExpanded === 'false'));
+  assert.equal(await currentPage(), 2);
+  await press('Enter');
+  await press('Home');
+  await press('ArrowDown');
+  await press('Enter');
+  assert.equal(await trigger.getAttribute('value'), '物品');
+  assert.equal(await currentPage(), 1);
+  await trigger.click();
+  await click('.ca-index input');
+  assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+  assert.deepEqual(await snapshot(), beforeCategory);
   await query('zzzz-no-results');
   await click('[data-filter=manual]');
   await check('plank', 'makes', 1, 1);
-  await click('[data-filter=all]');
+  await click('[data-reset]');
+  assert.equal(await trigger.getAttribute('value'), '');
+  assert.equal(await panel.locator('[data-filter=all]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('#catalog-search').inputValue(), '');
+  assert.equal(await currentPage(), 1);
+  await check('plank', 'makes', 1, 1);
+  console.log('OK category icons, keyboard, dismiss, paging, history, reset');
   await query('铁锭');
   await check('plank', 'makes', 1, 1);
   await click('.ca-grid [data-gt3d-item=iron]');
@@ -433,6 +542,7 @@ async function checkLayout(page) {
   await launch();
   const initial = await inspect('default');
   assert.deepEqual(initial.size, [960, 670]);
+  assert.equal(initial.capacity, 32);
   const next = '[data-items="1"]';
   const beforePaging = await selected();
   const pos = await find(next).boundingBox();
@@ -522,11 +632,13 @@ async function checkLayout(page) {
       const regular = await inspect(theme + width);
       assert.deepEqual(regular.size, width === 390 ? [390, 844] : [960, 670]);
       assert.equal(await find('.ca-resize').isVisible(), width > 820);
+      await checkCategoryRow(panel);
       await click(next);
       await mini();
       assert.ok(!await find('.ca-resize').isVisible());
       await click('button[data-pane=index]');
       await inspect('mini-' + theme + width);
+      await checkCategoryRow(panel);
       await click('.ca-grid button');
       assert.ok(await find('.ca-detail').isVisible());
       await click('[data-mode=uses]');
@@ -555,7 +667,7 @@ async function checkLayout(page) {
     Game.discard('plank', 64, ui.dim);
   });
   const group = await page.evaluate(() => ITEMS.plank.group);
-  await find('.ca-index select').selectOption(group);
+  await chooseCategory(panel, group);
   const filtered = await inspect('category');
   assert.equal(filtered.total, await page.evaluate(g => Catalog.search('', g).length, group));
   await mini();
@@ -595,7 +707,7 @@ async function checkLayout(page) {
   await auditPanel(panel);
   await mini();
   assert.equal(await find('.ca-index input').inputValue(), '木板');
-  assert.equal(await find('.ca-index select').inputValue(), group);
+  assert.equal(await find('.ca-group').getAttribute('value'), group);
   assert.equal(await find('[data-filter=ready]').getAttribute('aria-pressed'), 'true');
   assert.equal(await selected(), 'plank');
   await mini();
@@ -668,7 +780,7 @@ async function checkFavorites(page, panel, snap) {
   assert.deepEqual(await cards(), unfiltered);
 
   const group = await page.evaluate(() => ITEMS.pipe.group);
-  await find('.ca-index select').selectOption(group);
+  await chooseCategory(panel, group);
   await query('管');
   for (const mode of filters) {
     await filter(mode);
@@ -678,7 +790,7 @@ async function checkFavorites(page, panel, snap) {
     await click(item);
     assert.deepEqual(await grid(), ['pipe', ...natural.filter(id => id !== 'pipe')]);
     assert.equal(await search.inputValue(), '管');
-    assert.equal(await find('.ca-index select').inputValue(), group);
+    assert.equal(await find('.ca-group').getAttribute('value'), group);
     assert.equal(await find('[data-filter=' + mode + ']').getAttribute('aria-pressed'), 'true');
     await click(item);
     assert.deepEqual(await grid(), natural);
@@ -712,7 +824,7 @@ async function checkFavorites(page, panel, snap) {
   await click(item);
   await click('#gt3d-chk-mini');
   await filter('all');
-  await find('.ca-index select').selectOption('');
+  await chooseCategory(panel, '');
   await query('wire');
   await click('.ca-grid button:first-child');
   const wire = await cards();

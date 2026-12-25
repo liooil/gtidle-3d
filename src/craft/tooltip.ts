@@ -40,9 +40,11 @@ export function installCraftTooltip() {
         observer.observe(node, { childList: true, attributeFilter: ['class', 'hidden', 'data-view', 'data-active-pane', 'data-craft-tip'] });
       }
     }
-    const rect = pointer
+    // 菜单内的提示贴在菜单外侧，避免挡住相邻分类。
+    const menu = el.closest('.ca-category')?.querySelector('[role=listbox]:not([hidden])');
+    const rect = menu?.getBoundingClientRect() ?? (pointer
       ? { left: pointer.clientX + 12, top: pointer.clientY, bottom: pointer.clientY }
-      : el.getBoundingClientRect();
+      : el.getBoundingClientRect());
     const pos = tipPosition(rect.left, rect.top, rect.bottom, width, height, innerWidth, innerHeight);
     tip.style.left = pos.left + 'px';
     tip.style.top = pos.top + 'px';

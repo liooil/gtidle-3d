@@ -2,6 +2,8 @@ import { expect, it } from 'vitest';
 import { itemCapacity, itemPage } from '../src/craft/atlas-layout';
 
 it.each([
+  [460, 4, 54, 4, 32],
+  [459.99, 4, 54, 4, 28],
   [385, 4, 60, 5, 24],
   [384.99, 4, 60, 5, 20],
   [125, 5, 60, 5, 10],
