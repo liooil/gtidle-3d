@@ -178,14 +178,17 @@ html[data-ui-theme="endfield"] .gt3d-chk .gt3d-recipe-arrow { color: #161616; }
 .gt3d-chk-head strong { font-size: 12.5px; color: #f2f6fc; white-space: nowrap; flex: none; }
 .gt3d-chk-sel {
   min-width: 0;
-  max-width: 130px;
-  height: 24px;
+  min-height: 38px;
+  position: relative;
+  display: flex;
+  gap: 8px;
+  align-items: center;
   background: #0d1218;
   color: #e6eef8;
   border: 1px solid #354457;
   border-radius: 4px;
-  padding: 1px 4px;
-  font: 11.5px system-ui, "Microsoft YaHei", sans-serif;
+  padding: 7px 10px;
+  font-size: 13px;
 }
 .gt3d-chk-add {
   display: flex;
@@ -445,7 +448,66 @@ html[data-ui-theme="endfield"] .gt3d-chk { --ca-text: #161616; --ca-machine: #12
 .gt3d-chk-head .gt3d-btn { font-size: 12px; padding: 6px 10px; }
 .gt3d-chk-head strong { margin-right: 6px; font-size: 14px; }
 .gt3d-feedback { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gt3d-plan-bar { display: flex; padding: 8px; gap: 6px; align-items: center; }
+.gt3d-plan-bar {
+  flex: none; display: grid; grid-template-columns: minmax(0,1fr) auto auto auto;
+  padding: 10px; gap: 8px; align-items: center;
+}
+/* 原生选择器覆盖整个名称区，长名称换行时计数仍独立可见。 */
+.gt3d-chk-sel strong { overflow-wrap: anywhere; margin-right: auto; }
+.gt3d-chk-sel span { white-space: nowrap; font-size: 12px; opacity: .85; }
+.gt3d-chk-sel select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.gt3d-plan-bar .gt3d-btn, #gt3d-plan-dialog .gt3d-btn {
+  height: 38px; font-size: 13px; padding: 0 11px;
+}
+.gt3d-chk-sel:focus-within, .gt3d-plan-bar button:focus-visible, #gt3d-plan-dialog :focus-visible {
+  outline: 2px solid var(--ca-accent); outline-offset: 2px;
+}
+.gt3d-plan-manage { position: relative; }
+#gt3d-plan-actions {
+  position: absolute; top: calc(100% + 5px); right: 0; z-index: 25;
+  width: 134px; padding: 6px; gap: 6px; max-height: none; box-shadow: 0 6px 18px #0004;
+}
+#gt3d-plan-actions[hidden], #gt3d-plan-dialog:not([open]), #gt3d-plan-dialog input[hidden] { display: none; }
+#gt3d-chk-new, #gt3d-plan-dialog [data-accept]:not(.danger) {
+  background: var(--ca-accent); color: var(--ca-ink); border-color: var(--ca-accent); font-weight: 700;
+}
+#gt3d-chk-new b { font-size: 16px; vertical-align: middle; }
+#gt3d-chk-new:hover, #gt3d-plan-dialog [data-accept]:enabled:hover { filter: brightness(1.12); }
+#gt3d-chk-deduct { margin-left: 6px; min-width: 82px; }
+.gt3d-chk { anchor-name: --gt3d-panel; }
+#gt3d-plan-dialog {
+  position: fixed; margin: auto; padding: 18px; gap: 10px; color: inherit; font: inherit;
+  width: min(360px, 100vw - 32px); max-height: calc(100dvh - 32px); overflow: auto;
+  box-shadow: 0 14px 38px #0006;
+}
+@supports (top: anchor(center)) {
+  #gt3d-plan-dialog {
+    position-anchor: --gt3d-panel; inset: anchor(center) auto auto anchor(center);
+    transform: translate(-50%, -50%); margin: 0;
+  }
+}
+#gt3d-plan-dialog::backdrop { background: rgba(6,9,14,.68); }
+#gt3d-plan-dialog h2 { margin: 0; font-size: 17px; color: inherit; }
+#gt3d-plan-dialog p { margin: 0; font-size: 13px; color: inherit; }
+#gt3d-plan-dialog input {
+  width: 100%; height: 40px; padding: 8px; background: var(--ca-well); border: 1px solid var(--ca-edge);
+  color: inherit; font: inherit; font-size: 16px;
+}
+#gt3d-plan-error { color: var(--ca-low); }
+#gt3d-plan-error:empty { display: none; }
+#gt3d-plan-dialog footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; }
+#gt3d-plan-dialog button { min-width: 78px; }
+#gt3d-plan-dialog button:disabled { opacity: .5; cursor: default; }
+@media (max-width: 500px) {
+  .gt3d-plan-bar { position: relative; grid-template-columns: minmax(0,1fr) auto; }
+  .gt3d-plan-manage { position: static; }
+  #gt3d-plan-actions { top: calc(100% - 4px); right: 10px; width: calc(100% - 20px); flex-direction: row; }
+  #gt3d-plan-actions button { flex: 1; }
+  .gt3d-plan-bar .gt3d-btn, #gt3d-plan-dialog .gt3d-btn { height: 44px; }
+  .gt3d-chk-sel { min-height: 44px; }
+  #gt3d-chk-manage { width: 100%; }
+  #gt3d-chk-deduct { margin: 0; }
+}
 .gt3d-chk-body { min-height: 0; overscroll-behavior: contain; }
 .gt3d-chk-body > * { flex: none; }
 .gt3d-atlas { container-type: inline-size; display: grid; grid-template-columns: max(268px,35%) minmax(0,1fr); grid-template-rows: minmax(0,1fr); flex: 1; min-height: 0; font-variant-numeric: tabular-nums; }
@@ -546,7 +608,6 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   .gt3d-chk.open { z-index: 100005 !important; }
   .gt3d-chk-head { padding: 8px; gap: 4px; }
   .gt3d-chk-head .gt3d-btn { padding: 7px; }
-  .gt3d-plan-bar { flex-wrap: wrap; }
   .gt3d-atlas { grid-template-columns: 40% minmax(0,1fr); }
   .ca-index, .ca-detail, .ca-card { padding: 8px; }
   .ca-tip { display: none; }
