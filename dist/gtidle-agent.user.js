@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle AI 助手 (DeepSeek)
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.2.10
+// @version      0.2.11
 // @description  为《放置格雷 GTIdle》提供内置 DeepSeek (deepseek-flash) 工程助手：支持读取同源逻辑源码、分析实时存档与拓扑、审批执行 GTOS 命令并自动快照回滚、图像输入与 IndexedDB 持久会话导出（BYOK）
 // @author       liooil
 // @license      MIT
@@ -341,7 +341,7 @@
   }
   const DEEPSEEK_API_BASE = "https://api.deepseek.com";
   const DEEPSEEK_DEFAULT_MODEL = "deepseek-flash";
-  const AGENT_VERSION = "0.2.10";
+  const AGENT_VERSION = "0.2.11";
   const SETTINGS_KEY = "gtidle_agent_settings_v1";
   const DEFAULT_SETTINGS = {
     apiKey: "",
@@ -3607,6 +3607,20 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
 }
 .gtag-disclosure.open > .gtag-disc-body, .gtag-turn.open .gtag-turn-process-wrap, .gtag-live .gtag-turn-process-wrap { grid-template-rows: 1fr; }
 .gtag-disclosure:not(.open) > .gtag-disc-body, .gtag-turn:not(.open) .gtag-turn-process-wrap { visibility: hidden; }
+/* Skip both levels so opening a turn still leaves its closed tool details cheap.
+   Keep the contents sized until the closing grid transition has finished. */
+@supports (content-visibility: hidden) and (transition-behavior: allow-discrete) {
+  .gtag-turn:not(.open) > .gtag-turn-process-wrap,
+  /* An expanded reasoning row can still reflow on each delta under a closed group. */
+  .gtag-process-group:not(.open) .gtag-process[data-streaming] > .gtag-disc-body,
+  .gtag-disclosure:not(.open) > .gtag-disc-body { content-visibility: hidden; }
+  @media (prefers-reduced-motion: no-preference) {
+    .gtag-disc-body, .gtag-turn-process-wrap {
+      transition: grid-template-rows 180ms cubic-bezier(0.4, 0, 0.2, 1),
+                  content-visibility 180ms allow-discrete;
+    }
+  }
+}
 .gtag-disc-inner, .gtag-turn-process-inner { min-height: 0; min-width: 0; overflow: hidden; }
 /* Child icons and details align with the parent title (16px icon + 6px gap). */
 .gtag-disc-inner { padding-left: 22px; }
@@ -5030,6 +5044,9 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
     if (!line2) return "";
     return line2.length > maxLen ? `${line2.slice(0, maxLen)}…` : line2;
   }
+  function reasoningAtEnd(body) {
+    return body.scrollHeight - body.scrollTop - body.clientHeight <= 1;
+  }
   function prettyJson(raw) {
     const text = String(raw ?? "").trim();
     if (!text) return "{}";
@@ -5448,8 +5465,15 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
         if (toggleEl) {
           const box = toggleEl.closest(".gtag-disclosure");
           if (box) {
+            const liveBody = box.closest(".gtag-live") ? box.querySelector("[data-streaming] .gtag-think-body") : null;
+            if (liveBody && !liveBody.closest(".gtag-disclosure:not(.open)")) {
+              liveBody.toggleAttribute("data-paused", !reasoningAtEnd(liveBody));
+            }
             const open = box.classList.toggle("open");
             toggleEl.setAttribute("aria-expanded", String(open));
+            if (open && liveBody && !liveBody.hasAttribute("data-paused") && !liveBody.closest(".gtag-disclosure:not(.open)")) {
+              liveBody.scrollTop = liveBody.scrollHeight;
+            }
           }
           return;
         }
@@ -6119,10 +6143,10 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
             if (settled) delete thinking.row.dataset.streaming;
             if (thinking.body.textContent !== reasoning) {
               const body = thinking.body;
-              const atEnd = body.scrollHeight - body.scrollTop - body.clientHeight <= 1;
+              const atEnd = !settled && this.isOpen && !body.closest(".gtag-disclosure:not(.open)") && reasoningAtEnd(body);
               thinking.summary.textContent = firstLineSnippet(reasoning);
               body.textContent = reasoning;
-              if (!settled && atEnd) body.scrollTop = body.scrollHeight;
+              if (atEnd) body.scrollTop = body.scrollHeight;
             }
           }
           if (!content?.trim()) return;

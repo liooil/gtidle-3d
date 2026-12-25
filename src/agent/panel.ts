@@ -79,6 +79,10 @@ function firstLineSnippet(text: string, maxLen = 76): string {
   return line.length > maxLen ? `${line.slice(0, maxLen)}…` : line;
 }
 
+function reasoningAtEnd(body: HTMLElement): boolean {
+  return body.scrollHeight - body.scrollTop - body.clientHeight <= 1;
+}
+
 function prettyJson(raw: string): string {
   const text = String(raw ?? '').trim();
   if (!text) return '{}';
@@ -510,8 +514,18 @@ export class GtIdleAgentWidget {
       if (toggleEl) {
         const box = toggleEl.closest('.gtag-disclosure');
         if (box) {
+          // A live reasoning pane follows on first reveal. Remember an inner
+          // reader's position when either the row or its group is closed.
+          const liveBody = box.closest('.gtag-live')
+            ? box.querySelector<HTMLElement>('[data-streaming] .gtag-think-body') : null;
+          if (liveBody && !liveBody.closest('.gtag-disclosure:not(.open)')) {
+            liveBody.toggleAttribute('data-paused', !reasoningAtEnd(liveBody));
+          }
           const open = box.classList.toggle('open');
           toggleEl.setAttribute('aria-expanded', String(open));
+          if (open && liveBody && !liveBody.hasAttribute('data-paused') && !liveBody.closest('.gtag-disclosure:not(.open)')) {
+            liveBody.scrollTop = liveBody.scrollHeight;
+          }
         }
         return;
       }
@@ -1203,10 +1217,12 @@ export class GtIdleAgentWidget {
           if (settled) delete thinking.row.dataset.streaming;
           if (thinking.body.textContent !== reasoning) {
             const body = thinking.body;
-            const atEnd = body.scrollHeight - body.scrollTop - body.clientHeight <= 1;
+            // Geometry reads would force layout inside a skipped disclosure.
+            const atEnd = !settled && this.isOpen && !body.closest('.gtag-disclosure:not(.open)')
+              && reasoningAtEnd(body);
             thinking.summary.textContent = firstLineSnippet(reasoning);
             body.textContent = reasoning;
-            if (!settled && atEnd) body.scrollTop = body.scrollHeight;
+            if (atEnd) body.scrollTop = body.scrollHeight;
           }
         }
         if (!content?.trim()) return;
