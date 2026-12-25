@@ -533,7 +533,22 @@ export class GtIdle3DWidget {
       changed: id => this.afterWorkshopAction(id),
       preview: (id, options) => this.previewStructure(id, options),
     });
-    this.album = new MachineAlbum(this.bridge, shell);
+    this.album = new MachineAlbum(this.bridge, shell, () => this.renderer,
+      (type, instance) => {
+        const def = this.machineVisual(type, specForGtIdle(type));
+        if (instance && (type === 'collector' || def.tileKey === 'power_reactor' || type.startsWith('rcTank_'))) {
+          const device = !type.startsWith('rcTank_');
+          const { id, dim, type: gtType } = instance;
+          const data = computeNodeMeterData({
+            id, dim, gtType, spec: specForGtIdle(gtType), entityKind: device ? 'device' : 'container',
+            statusText: instance.status ?? '', customLabel: '', energy: 0, items: {},
+            lastRecipe: 'active' in instance ? instance.active?.recipe ?? null : null,
+            fluids: { ...('buffer' in instance ? instance.buffer : {}), ...instance.fluids },
+          }, instance, this.bridge, dim);
+          if (data.hasFluid) def.liquid = { level: data.fluidRatio, color: this.fluidColors.colorOf(data.overlayFluidId) };
+        }
+        return def;
+      }, () => this.startLoop());
     shell.querySelector('#gt3d-btn-guide')!.addEventListener('click', () => {
       this.workshop.close(); this.clearHologram(); this.album.toggle();
     });
@@ -1169,12 +1184,21 @@ export class GtIdle3DWidget {
     }
   }
 
+  private machineVisual(type: string, sp: ReturnType<typeof specForGtIdle>): RenderVisual {
+    return {
+      w: sp.w, d: sp.d, h: sp.h, tier: sp.tier, gauges: sp.gauges,
+      tileKey: sp.modelKey ?? this.hybridAtlas?.tileKeyFor(type, sp.tileKey) ?? sp.tileKey,
+      textureKey: sp.tileKey, multiblock: sp.multiblock, coilKey: sp.coilKey,
+    };
+  }
+
   private resolveVisual(m: SceneNode): RenderVisual | null {
     if (!this.scene) return null;
     const nm = this.scene.meta.get(m.id);
     if (!nm) return null;
     const sp = nm.spec;
-    const tileKey = sp.modelKey ?? (this.hybridAtlas ? this.hybridAtlas.tileKeyFor(nm.gtType, sp.tileKey) : sp.tileKey);
+    const visual = this.machineVisual(nm.gtType, sp);
+    const { tileKey } = visual;
     const overlay = this.renderer?.overlay ?? 'normal';
     const meterData = this.nodeMeters.get(m.id);
     const topMeter = resolveTopMeter(
@@ -1184,13 +1208,8 @@ export class GtIdle3DWidget {
       fid => this.fluidColors.colorOf(fid),
     );
     return {
-      w: sp.w, d: sp.d, h: sp.h, tier: sp.tier,
-      tileKey,
-      gauges: sp.gauges,
-      textureKey: sp.tileKey,
-      multiblock: sp.multiblock,
+      ...visual,
       inspection: this.inspection?.id === m.id && this.selectedId === m.id ? this.inspection : undefined,
-      coilKey: sp.coilKey,
       emittingSteam: /产汽/.test(nm.statusText),
       residualHeat: /余热/.test(nm.statusText),
       liquid: (nm.gtType === 'collector' || tileKey === 'power_reactor' || tileKey.startsWith('rcTank_')) && meterData?.hasFluid ? {
@@ -1230,7 +1249,7 @@ export class GtIdle3DWidget {
   private startLoop(): void {
     if (this.raf) return;
     const tick = (now: number) => {
-      if (!this.open) { this.raf = 0; return; }
+      if (!this.open || this.album.isOpen) { this.raf = 0; return; }
       this.raf = requestAnimationFrame(tick);
 
       if (now - this.lastSync > 250) {

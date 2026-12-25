@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.20.2';
+export const PLUGIN_VERSION = '0.20.3';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.20.3',
+    date: '2026-12-25',
+    highlights: ['全家福改用与 3D 工厂相同的模型和渲染器，展示已部署机器的实际运行状态。移除标题栏和底部计数，全屏展示，点击任意位置即可关闭。'],
+  },
   {
     version: '0.20.2',
     date: '2026-12-25',

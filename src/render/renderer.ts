@@ -250,6 +250,12 @@ export interface RenderVisual {
 }
 export type VisualResolver = (m: SceneNode) => RenderVisual | null;
 
+export interface PortraitView {
+  x: number; y: number; width: number; height: number;
+  def: RenderVisual;
+  running: boolean;
+}
+
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
   readonly atlas: Atlas;
@@ -1480,7 +1486,13 @@ export class Renderer {
     const tick = Math.floor(seconds * 24);
     if (this.effectTick === tick) return;
     this.effectTick = tick;
-    const b = new MeshBuilder(), white = this.atlas.uvOf('__white');
+    const b = new MeshBuilder();
+    this.drawIndustry(b, seconds);
+    this.effectBuf = this.upload(this.effectBuf, b.data, b.count);
+  }
+
+  private drawIndustry(b: MeshBuilder, seconds: number): void {
+    const white = this.atlas.uvOf('__white');
     for (const { kind, x, y, z, side, level } of this.effects) {
       const t = seconds + x * .37 + y * .21;
       const point = (u: number, v: number): [number,number,number] => side
@@ -1506,28 +1518,49 @@ export class Renderer {
         }
       }
     }
-    this.effectBuf = this.upload(this.effectBuf, b.data, b.count);
   }
 
   /** 用独立的颜色、深度缓冲绘制透明图鉴，不切换游戏相机或重建场景。 */
   drawPortrait(canvas: HTMLCanvasElement, def: RenderVisual): void {
+    this.drawPortraits(canvas, [{ x: 0, y: 0, width: canvas.width, height: canvas.height, def, running: true }]);
+  }
+
+  /** One FBO and one readback for the whole batch. Without a clock, preserve the static preview API. */
+  drawPortraits(canvas: HTMLCanvasElement, views: PortraitView[], seconds?: number): void {
     const { width, height } = canvas;
     const ctx = canvas.getContext('2d');
     const gl = this.gl;
     if (!ctx || !width || !height || gl.isContextLost()) return;
 
     const mesh = new MeshBuilder();
-    const m: SceneNode = { id: '', type: def.tileKey, x: 0, y: 0, rot: 0, status: 'running', progress: 0 };
-    this.drawMachine(mesh, def, m, [1, 1, 1], this.machineModel(def, m), 'portrait');
+    const ranges: { first: number; count: number; vp: Mat4 }[] = [];
+    const sceneEffects = this.effects, sceneFrame = this.animFrame;
+    try {
+      this.effects = [];
+      if (seconds !== undefined) this.animFrame = Math.floor(seconds / .26) % 4;
+      for (const { def, running, width, height } of views) {
+        const first = mesh.count;
+        const m: SceneNode = { id: '', type: def.tileKey, x: 0, y: 0, rot: 0,
+          status: running ? 'running' : 'idle', progress: 0 };
+        this.effects.length = 0;
+        this.drawMachine(mesh, def, m, [1, 1, 1], this.machineModel(def, m), seconds === undefined ? 'portrait' : 'scene');
+        if (seconds !== undefined && this.effects.length) this.drawIndustry(mesh, seconds);
 
-    // 按等距包围盒缩放，给凸出的转子和管道留边。翻转投影 Y，使 readPixels 顺序与 ImageData 相同。
-    const { w, d, h } = def;
-    const span = (w + d) * Math.SQRT1_2;
-    const ppu = .92 * Math.min(width / span, height / (span / 2 + h * Math.sqrt(.75)));
-    const halfW = width / (2 * ppu), halfH = height / (2 * ppu);
-    const offset = h * Math.sqrt(.375);
-    const view = mat4IsoView([w / 2 - offset, d / 2 - offset, 0]);
-    const vp = mat4Multiply(mat4Ortho(-halfW, halfW, halfH, -halfH, .1, 1000), view);
+        // Flip Y for readPixels and reserve headroom for steam above the boiler.
+        const { w, d, h } = def;
+        const rise = this.effects.some(e => e.kind === 'steam') ? 1.2 : 0;
+        const span = (w + d) * Math.SQRT1_2;
+        const ppu = .92 * Math.min(width / span, height / (span / 2 + (h + rise) * Math.sqrt(.75)));
+        const halfW = width / (2 * ppu), halfH = height / (2 * ppu);
+        const offset = (h + rise) * Math.sqrt(.375);
+        const view = mat4IsoView([w / 2 - offset, d / 2 - offset, 0]);
+        const vp = mat4Multiply(mat4Ortho(-halfW, halfW, halfH, -halfH, .1, 1000), view);
+        ranges.push({ first, count: mesh.count - first, vp });
+      }
+    } finally {
+      this.effects = sceneEffects;
+      this.animFrame = sceneFrame;
+    }
     const image = ctx.createImageData(width, height);
 
     const viewport: Int32Array = gl.getParameter(gl.VIEWPORT);
@@ -1552,14 +1585,17 @@ export class Renderer {
       if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return;
 
       // 渲染器只使用一个程序和纹理单元 0；直接输出非预乘 RGBA，避免透明贴图被二次混合。
-      gl.viewport(0, 0, width, height);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.disable(gl.BLEND);
       gl.bindTexture(gl.TEXTURE_2D, this.tex);
-      gl.uniformMatrix4fv(this.uVP, false, vp);
       gl.uniform1f(this.uAlpha, 1);
       buf = this.upload(null, mesh.data, mesh.count);
-      this.draw(buf);
+      views.forEach(({ x, y, width, height }, i) => {
+        const { vp, first, count } = ranges[i];
+        gl.viewport(x, y, width, height);
+        gl.uniformMatrix4fv(this.uVP, false, vp);
+        gl.drawArrays(gl.TRIANGLES, first, count);
+      });
       gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(image.data.buffer));
     } finally {
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, drawFB);
