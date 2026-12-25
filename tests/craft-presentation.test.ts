@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { hint, issueLabel, recipeFacts, stockBar } from '../src/craft/presentation';
+import { tipPosition } from '../src/craft/tooltip';
 
 it('retains a zero circuit and fractional batch duration in expanded facts', () => {
   const r = { id: 'cut', out: 'plank', n: 2 };
@@ -17,7 +18,14 @@ it.each([
 
 it('preserves the full hint in accessible names and escapes host text', () => {
   expect(hint('切换 "A&B" <配方>')).toBe(
-    'title="切换 &quot;A&amp;B&quot; &lt;配方&gt;" aria-label="切换 &quot;A&amp;B&quot; &lt;配方&gt;"');
+    'data-craft-tip="切换 &quot;A&amp;B&quot; &lt;配方&gt;" aria-label="切换 &quot;A&amp;B&quot; &lt;配方&gt;"');
+  expect(hint('展开', '配方 "A"')).toBe('data-craft-tip="展开" aria-label="配方 &quot;A&quot;"');
+});
+
+it('keeps pointer and focus hints inside the viewport and flips above the control', () => {
+  expect(tipPosition(100, 30, 50, 120, 32, 390, 844)).toEqual({ left: 100, top: 62 });
+  expect(tipPosition(390, 844, 844, 120, 32, 390, 844)).toEqual({ left: 262, top: 800 });
+  expect(tipPosition(-3, 4, 830, 120, 32, 390, 844)).toEqual({ left: 8, top: 8 });
 });
 
 it('caps inventory coverage without dividing by zero', () => {

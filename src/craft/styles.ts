@@ -1,4 +1,13 @@
 export const CRAFT_CSS = `
+.gtidle-craft-tip {
+  position: fixed; z-index: 100030; pointer-events: none; box-sizing: border-box;
+  width: max-content; max-width: min(300px, calc(100vw - 16px)); padding: 5px 9px;
+  font: 13px/1.45 system-ui, sans-serif; white-space: normal; overflow-wrap: anywhere;
+  color: #f1f6fb; background: #19222c; border: 1px solid #63877e; border-radius: 5px;
+  box-shadow: 0 3px 10px #0005;
+}
+html[data-ui-theme="ae"] .gtidle-craft-tip { background: #33394b; border-color: #25a4bc; border-radius: 0; }
+html[data-ui-theme="endfield"] .gtidle-craft-tip { background: #161616; border-color: #fffa00; border-radius: 0; }
 #app .topbar #gtidle-craft-launch {
   padding: 6px 11px; min-height: 34px; font: 700 14px/1.2 monospace; white-space: nowrap;
 }

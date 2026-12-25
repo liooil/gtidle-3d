@@ -36,6 +36,134 @@ async function auditPanel(panel) {
   assert.deepEqual(problems, []);
 }
 
+async function checkTooltips(page) {
+  const panel = page.locator('#gt3d-checklist');
+  const first = s => panel.locator(s).first();
+  const click = s => first(s).click();
+  const launch = page.locator('#gtidle-craft-launch');
+  const tip = page.locator('body > .gtidle-craft-tip');
+  const hidden = async () => assert.equal(await tip.count(), 0);
+  const search = async query => {
+    const field = first('.ca-index input');
+    await field.fill(query);
+    await field.press('Enter');
+  };
+  const verify = async (control, pattern) => {
+    assert.equal(await page.locator('#item-tooltip').count(), 0);
+    assert.equal(await page.locator(':is(#gtidle-craft-launch,.gt3d-add-chk-btn,#gt3d-checklist,#gt3d-checklist *,.gtidle-craft-tip):is([title],[data-tooltip])').count(), 0);
+    assert.ok(await control.getAttribute('aria-label'));
+    const expected = await control.getAttribute('data-craft-tip');
+    assert.match(expected, pattern);
+    assert.equal(await tip.count(), 1, expected);
+    assert.equal(await tip.textContent(), expected);
+    const report = await tip.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      const hit = () => document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      const transparent = getComputedStyle(el).pointerEvents === 'none' && hit() !== el;
+      // Temporarily enable hit testing without changing stacking order.
+      el.style.pointerEvents = 'auto';
+      const onTop = hit() === el;
+      el.style.removeProperty('pointer-events');
+      return {
+        transparent, onTop,
+        inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+        fits: el.clientWidth > 0 && el.clientHeight > 0 && el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+      };
+    });
+    assert.deepEqual(report, { transparent: true, onTop: true, inside: true, fits: true }, expected);
+  };
+  const probe = async (selector, pattern, shot) => {
+    const control = first(selector);
+    await control.hover();
+    await verify(control, pattern);
+    if (shot && process.env.CRAFT_TIP_SHOTS) await page.screenshot({ path: join(process.env.CRAFT_TIP_SHOTS, shot + '.png') });
+    await first('.gt3d-chk-head strong').hover();
+    await hidden();
+    await control.focus();
+    await verify(control, pattern);
+    await control.blur();
+    await hidden();
+  };
+
+  await launch.waitFor();
+  await page.evaluate(() => {
+    Game.sandbox({ powerGrid: false });
+    Game.setDimension(ui.dim = 'overworld');
+    Game.discard('plank', 64, ui.dim);
+  });
+  await launch.hover();
+  await verify(launch, /Shift\+C/);
+  await launch.click();
+  await click('button[data-view=plan]');
+  await first('#gt3d-chk-qty').fill('128');
+  await first('#gt3d-chk-search').fill('木板');
+  await click('[data-add-item=plank]');
+  await click('button[data-view=atlas]');
+  for (const theme of ['classic', 'ae', 'endfield']) {
+    await page.evaluate(t => { Game.state.settings.uiTheme = t; applyUITheme(); }, theme);
+    assert.equal(await page.locator('html').getAttribute('data-ui-theme'), theme);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      for (const mini of [false, true]) {
+        const name = [theme, width, mini ? 'mini' : 'normal'].join('-');
+        if (mini) {
+          await click('#gt3d-chk-mini');
+          await click('button[data-pane=index]');
+        }
+        await search('沙砾');
+        const gravel = '.ca-grid [data-gt3d-item=gravel]';
+        await probe(gravel, /^沙砾 · 持有 \d+$/, name + '-gravel');
+        await first(gravel + ' img').hover();
+        await verify(first(gravel), /^沙砾 · 持有 \d+$/);
+        await search('铁锭');
+        assert.equal(await tip.filter({ hasText: '沙砾' }).count(), 0);
+        await click('.ca-grid [data-gt3d-item=iron]');
+        await probe('[data-rid=iron] .ca-slot', /需要 .*持有/, name + '-slot');
+        await probe('[data-rid=iron] [data-machine=locate]', /^定位机器$/);
+        await click('button[data-view=plan]');
+        if (await first('[data-section=targets]').getAttribute('aria-expanded') === 'false') await click('[data-section=targets]');
+        if (await first('[data-section=materials]').getAttribute('aria-expanded') === 'false') await click('[data-section=materials]');
+        await probe('[data-trem=plank]', /移除目标/);
+        await probe('.gt3d-chk-mat [data-lookup]', /持有 .*需求/, name + '-material');
+        await click('button[data-view=atlas]');
+        if (mini) await click('#gt3d-chk-mini');
+        console.log('OK hover + focus, host absent, on top, inside, fits', name);
+      }
+    }
+  }
+  const star = first('[data-bookmark-item=iron]');
+  await first('[data-mode=makes]').focus();
+  await page.keyboard.press('Shift+Tab');
+  assert.ok(await star.evaluate(el => document.activeElement === el));
+  // Exercise an entire 500 ms inventory refresh without losing keyboard focus.
+  await page.waitForTimeout(600);
+  assert.ok(await star.evaluate(el => document.activeElement === el));
+  await verify(star, /收藏/);
+  await page.setViewportSize({ width: 400, height: 844 });
+  await tip.waitFor({ state: 'detached' });
+  const detail = first('.ca-detail');
+  await star.hover();
+  await verify(star, /收藏/);
+  await detail.evaluate(el => { el.scrollTop = 50; });
+  await page.waitForFunction(() => document.querySelector('.ca-detail').scrollTop > 0 && !document.querySelector('.gtidle-craft-tip'));
+  await first('.gt3d-chk-head strong').hover();
+  await detail.evaluate(el => { el.scrollTop = 0; });
+  await star.hover();
+  await verify(star, /收藏/);
+  await page.keyboard.press('Escape');
+  await hidden();
+  assert.ok(!await panel.isVisible());
+  console.log('OK tooltip Tab, resize, scroll, Escape', browser.version());
+  if (await page.evaluate(() => !!window.__GTIDLE_3D_WIDGET__)) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.keyboard.press('F9');
+    await page.waitForFunction(() => window.__GTIDLE_3D_WIDGET__.open);
+    await page.keyboard.press('Shift+c');
+    await probe('.ca-grid button', /持有/);
+    console.log('OK tooltip over open 3D overlay');
+  }
+}
+
 async function checkPlan(page, panel) {
   const find = s => panel.locator(s);
   const click = s => find(s).first().click();
@@ -446,6 +574,13 @@ async function check(plugins) {
     return existsSync(path) ? route.fulfill({ path }) : route.abort();
   });
   await page.goto('http://localhost/');
+  if (process.argv.includes('--tooltip')) {
+    console.log('Checking tooltips', plugins.join(' + '));
+    await checkTooltips(page);
+    assert.deepEqual(errors, []);
+    await page.close();
+    return;
+  }
   if (process.env.CRAFT_SHOTS && plugins.length === 1) {
     await captureViews(page);
     assert.deepEqual(errors, []);
