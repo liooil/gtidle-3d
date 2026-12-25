@@ -1,6 +1,7 @@
 import type { GtIdleRecipe } from '../gtidle/bridge';
 
 const paths = {
+  grid: 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z',
   stock: 'M3 7l9-4 9 4v11l-9 4-9-4z M3 7l9 4 9-4 M12 11v11 M8 5l9 4',
   locate: 'M12 2v5m0 10v5M2 12h5m10 0h5 M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M11 12h2',
   swap: 'M3 7h17l-4-4M21 17H4l4 4',

@@ -2,6 +2,7 @@ import type { GtIdleLiveBridge, GtIdleRecipe } from '../gtidle/bridge';
 import { getCandidateRecipes, isManualCraftRecipe, recipeInputsMap, recipeOutputsMap, recipeToolsMap, findDeployedMachinesForRecipe } from './checklist-engine';
 import { formatCount } from '../gtidle/format';
 import { CatalogQuery } from './catalog-query';
+import { CategoryPicker, itemCategories } from './category-picker';
 import { navigateCatalog, switchCatalogMode } from './catalog-navigation';
 import { favoriteFirst, orderRecipes, readBookmarks } from './bookmarks';
 import { itemCapacity, itemPage } from './atlas-layout';
@@ -23,7 +24,7 @@ const batches = (value: string) => Math.min(999, Math.max(1, Math.floor(Number(v
 export class CraftAtlas {
   private query: HTMLInputElement;
   private sync: CatalogQuery;
-  private group: HTMLSelectElement;
+  readonly group: CategoryPicker;
   private list: HTMLElement;
   private detail: HTMLElement;
   private filter = 'all';
@@ -57,16 +58,19 @@ export class CraftAtlas {
     root.innerHTML = `
       <div class="ca-row ca-switch"><button data-pane="index">物品列表</button><button data-pane="detail">配方详情</button></div>
       <aside class="ca-index">
-        <div class="ca-row"><input type="search" placeholder="搜索 · 拼音 / ID" aria-label="搜索物品" autocomplete="off"><select aria-label="物品分类"></select></div>
+        <div class="ca-row"><input type="search" placeholder="搜索 · 拼音 / ID" aria-label="搜索物品" autocomplete="off"></div>
         <div class="ca-row ca-filters">
-          <button data-filter="all">全部</button><button data-filter="manual">手工</button><button data-filter="ready" aria-label="可合成">可做</button>
+          <div class="ca-category"></div>
+          <button data-filter="all" ${hint('全部物品', '全部')}>全部</button>
+          <button data-filter="manual" ${hint('可手工合成', '手工')}>手工</button>
+          <button data-filter="ready" ${hint('当前可合成', '可做')}>可做</button>
         </div>
         <div class="ca-row ca-pages"></div>
         <div class="ca-list"><div class="ca-grid"></div><div class="ca-empty" hidden></div></div>
         <div class="ca-tip">R 配方　 U 用途</div>
       </aside><div class="ca-detail"></div>`;
     this.query = root.querySelector('input')!;
-    this.group = root.querySelector('select')!;
+    this.group = new CategoryPicker(root.querySelector('.ca-category')!, itemCategories(bridge.ITEMS), id => this.icon(id), () => this.search());
     this.list = root.querySelector('.ca-list')!;
     this.detail = root.querySelector('.ca-detail')!;
     this.grid = this.list.querySelector('.ca-grid')!;
@@ -96,7 +100,6 @@ export class CraftAtlas {
     window.addEventListener('input', receive);
     window.addEventListener('compositionend', receive);
     this.query.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) this.search(); };
-    this.group.onchange = () => this.search();
     root.addEventListener('click', e => this.click(e));
     root.addEventListener('contextmenu', e => {
       const id = (e.target as HTMLElement).closest<HTMLElement>('[data-gt3d-item]')?.dataset.gt3dItem;
@@ -125,6 +128,7 @@ export class CraftAtlas {
   }
 
   private setPane(pane: 'index' | 'detail') {
+    if (pane === 'detail') this.group.close();
     this.root.dataset.activePane = pane;
     this.root.querySelectorAll<HTMLButtonElement>('button[data-pane]').forEach(button =>
       button.setAttribute('aria-pressed', String(button.dataset.pane === pane)));
@@ -142,10 +146,7 @@ export class CraftAtlas {
   }
 
   private initialize() {
-    if (this.group.options.length) return;
-    const groups = new Set(Object.values(this.bridge.ITEMS).map(i => String(i.group || '')).filter(Boolean));
-    this.group.add(new Option('全部分类', ''));
-    for (const group of groups) this.group.add(new Option(group, group));
+    if (this.manual.size) return;
     for (const r of this.bridge.RECIPES ?? Object.values(this.bridge.RECIPE_BY_ID ?? {})) {
       if (!r.out || r.blocked || r.buildingOnly || r.castingOnly || !isManualCraftRecipe(this.bridge, r)) continue;
       if (!this.manual.has(r.out)) this.manual.set(r.out, []);
@@ -355,7 +356,8 @@ export class CraftAtlas {
       this.search();
     } else if ('reset' in d) {
       this.filter = 'all';
-      this.group.value = this.query.value = '';
+      this.group.reset();
+      this.query.value = '';
       this.sync.fromCraft(false);
       this.search();
     } else if (d.items) {

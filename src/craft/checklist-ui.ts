@@ -270,6 +270,7 @@ export class CraftingChecklistUI {
   }
 
   escape(): void {
+    if (this.atlas.group.close(true)) return;
     if (this.pickerOverlayEl.classList.contains('open')) this.pickerOverlayEl.classList.remove('open');
     else if (this.addDropEl.classList.contains('open')) this.addDropEl.classList.remove('open');
     else this.toggle(false);
@@ -288,6 +289,7 @@ export class CraftingChecklistUI {
         }, 500);
       }
     } else {
+      this.atlas.group.close();
       this.pickerOverlayEl.classList.remove('open');
       this.addDropEl.classList.remove('open');
       if (this.refreshTimer) {

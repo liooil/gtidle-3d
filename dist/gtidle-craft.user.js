@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 合成中心
 // @namespace    https://github.com/liooil/gtidle-3d/gtidle-craft
-// @version      1.0.7
+// @version      1.0.8
 // @description  独立配方图鉴与合成清单，支持原版物品和配方收藏、同步搜索、批量合成与机器下单（Shift+C）。
 // @author       liooil
 // @license      MIT
@@ -695,44 +695,8 @@
       }
     }
   }
-  function switchCatalogMode(bridge, mode) {
-    const view = bridge.craftView;
-    if (!view) return;
-    view.mode = mode;
-    view.recipePage = 0;
-    view.flowPage = 0;
-    view.flowStep = "";
-    bridge.render();
-  }
-  function navigateCatalog(bridge, target) {
-    const view = bridge.craftView;
-    if (!view || !bridge.selectCatalogItem) return;
-    if (typeof target !== "string") {
-      bridge.selectCatalogItem(target.id, target.mode);
-      return;
-    }
-    const { history, future, selected, mode, flowRoot } = view;
-    const from = target === "back" ? history : future;
-    const to = target === "back" ? future : history;
-    const next = from.pop();
-    if (!next) return;
-    to.push({ id: selected, mode, flowRoot });
-    bridge.selectCatalogItem(next.id, next.mode, false, next.flowRoot);
-  }
-  const natural = (n) => Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
-  function itemCapacity(height, columns, rowHeight, gap) {
-    const cols = Math.max(1, natural(columns));
-    if (!Number.isFinite(rowHeight) || rowHeight <= 0) return cols;
-    const space = Number.isFinite(gap) ? Math.max(0, gap) : 0;
-    return cols * Math.max(1, natural((height + space) / (rowHeight + space)));
-  }
-  function itemPage(total, capacity, anchor) {
-    const size = Math.max(1, natural(capacity));
-    const pages = Math.max(1, Math.ceil(natural(total) / size));
-    const page = Math.min(pages - 1, Math.floor(natural(anchor) / size));
-    return { page, pages, start: page * size, end: (page + 1) * size };
-  }
   const paths = {
+    grid: "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z",
     stock: "M3 7l9-4 9 4v11l-9 4-9-4z M3 7l9 4 9-4 M12 11v11 M8 5l9 4",
     locate: "M12 2v5m0 10v5M2 12h5m10 0h5 M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M11 12h2",
     swap: "M3 7h17l-4-4M21 17H4l4 4",
@@ -787,6 +751,156 @@
     const percent = needed > 0 ? Math.max(0, Math.min(100, owned / needed * 100)) : 0;
     return `<span class="ca-meter" aria-hidden="true"><i style="width:${percent}%"></i></span>`;
   }
+  const representatives = new Map(Object.entries({
+    物品: "iron",
+    流体: "water",
+    工具: "wrench",
+    容器: "superTankLV",
+    农业: "wheat",
+    设备: "gardenPortal",
+    资源: "leaves",
+    材料: "book"
+  }));
+  function itemCategories(items) {
+    const groups = /* @__PURE__ */ new Map([["", ""]]);
+    for (const [id, item] of Object.entries(items)) {
+      const group = String(item.group || "");
+      if (group && (!groups.has(group) || representatives.get(group) === id)) groups.set(group, id);
+    }
+    return groups;
+  }
+  class CategoryPicker {
+    trigger;
+    list;
+    options;
+    rows;
+    constructor(root, groups, icon, change) {
+      root.innerHTML = `
+      <button class="ca-group" aria-haspopup="listbox" aria-expanded="false" aria-controls="ca-groups"></button>
+      <div id="ca-groups" role="listbox" aria-label="物品分类" hidden>${Array.from(groups, ([group, id]) => {
+        const label = group || "全部分类";
+        const image = id ? icon(id) || glyph("stock") : glyph("grid");
+        return `<button role="option" tabindex="-1" value="${escapeHtml(group)}" ${hint("筛选 · " + label, label)}>
+          <span aria-hidden="true">${image}</span>${escapeHtml(label)}${glyph("done")}</button>`;
+      }).join("")}</div>`;
+      this.trigger = root.querySelector(".ca-group");
+      this.list = root.querySelector("[role=listbox]");
+      this.options = Array.from(this.list.querySelectorAll("button"));
+      this.rows = Math.ceil((groups.size - 1) / 2);
+      this.list.style.gridTemplateRows = `repeat(${this.rows + 1}, auto)`;
+      this.reset();
+      this.trigger.onclick = () => {
+        if (!this.close()) this.open();
+      };
+      this.options.forEach((option) => {
+        option.onclick = () => {
+          const changed = option.value !== this.value;
+          if (changed) this.select(option);
+          this.close(true);
+          if (changed) change();
+        };
+      });
+      root.onkeydown = (e) => {
+        if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+        const index = this.options.indexOf(e.target);
+        let next;
+        switch (e.key) {
+          case "ArrowDown":
+            next = index + 1;
+            break;
+          case "ArrowUp":
+            next = index - 1;
+            break;
+          case "ArrowRight":
+            next = index + this.rows;
+            break;
+          case "ArrowLeft":
+            next = index - this.rows;
+            break;
+          case "Home":
+            next = 0;
+            break;
+          case "End":
+            next = this.options.length - 1;
+            break;
+          default:
+            return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        if (this.list.hidden) this.open();
+        else this.options[next]?.focus();
+      };
+      root.addEventListener("focusout", (e) => {
+        if (!root.contains(e.relatedTarget)) this.close();
+      });
+      window.addEventListener("pointerdown", (e) => {
+        if (!this.list.hidden && !root.contains(e.target)) this.close();
+      }, true);
+    }
+    get value() {
+      return this.trigger.value;
+    }
+    reset() {
+      this.select(this.options[0]);
+    }
+    select(option) {
+      this.trigger.value = option.value;
+      const label = option.value || "全部分类";
+      setHint(this.trigger, "物品分类 · " + label);
+      this.trigger.innerHTML = option.firstElementChild.outerHTML + escapeHtml(label) + glyph("down");
+      for (const button of this.options) button.setAttribute("aria-selected", String(button === option));
+    }
+    open() {
+      this.list.hidden = false;
+      this.trigger.setAttribute("aria-expanded", "true");
+      this.options.find((button) => button.value === this.value).focus();
+    }
+    close(restoreFocus = false) {
+      if (this.list.hidden) return false;
+      this.list.hidden = true;
+      this.trigger.setAttribute("aria-expanded", "false");
+      if (restoreFocus) this.trigger.focus();
+      return true;
+    }
+  }
+  function switchCatalogMode(bridge, mode) {
+    const view = bridge.craftView;
+    if (!view) return;
+    view.mode = mode;
+    view.recipePage = 0;
+    view.flowPage = 0;
+    view.flowStep = "";
+    bridge.render();
+  }
+  function navigateCatalog(bridge, target) {
+    const view = bridge.craftView;
+    if (!view || !bridge.selectCatalogItem) return;
+    if (typeof target !== "string") {
+      bridge.selectCatalogItem(target.id, target.mode);
+      return;
+    }
+    const { history, future, selected, mode, flowRoot } = view;
+    const from = target === "back" ? history : future;
+    const to = target === "back" ? future : history;
+    const next = from.pop();
+    if (!next) return;
+    to.push({ id: selected, mode, flowRoot });
+    bridge.selectCatalogItem(next.id, next.mode, false, next.flowRoot);
+  }
+  const natural = (n) => Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
+  function itemCapacity(height, columns, rowHeight, gap) {
+    const cols = Math.max(1, natural(columns));
+    if (!Number.isFinite(rowHeight) || rowHeight <= 0) return cols;
+    const space = Number.isFinite(gap) ? Math.max(0, gap) : 0;
+    return cols * Math.max(1, natural((height + space) / (rowHeight + space)));
+  }
+  function itemPage(total, capacity, anchor) {
+    const size = Math.max(1, natural(capacity));
+    const pages = Math.max(1, Math.ceil(natural(total) / size));
+    const page = Math.min(pages - 1, Math.floor(natural(anchor) / size));
+    return { page, pages, start: page * size, end: (page + 1) * size };
+  }
   const CARDS = 4;
   const BATCH_PRESETS = [1, 8, 16, 32, 64];
   const batches = (value) => Math.min(999, Math.max(1, Math.floor(Number(value)) || 1));
@@ -798,16 +912,19 @@
       root.innerHTML = `
       <div class="ca-row ca-switch"><button data-pane="index">物品列表</button><button data-pane="detail">配方详情</button></div>
       <aside class="ca-index">
-        <div class="ca-row"><input type="search" placeholder="搜索 · 拼音 / ID" aria-label="搜索物品" autocomplete="off"><select aria-label="物品分类"></select></div>
+        <div class="ca-row"><input type="search" placeholder="搜索 · 拼音 / ID" aria-label="搜索物品" autocomplete="off"></div>
         <div class="ca-row ca-filters">
-          <button data-filter="all">全部</button><button data-filter="manual">手工</button><button data-filter="ready" aria-label="可合成">可做</button>
+          <div class="ca-category"></div>
+          <button data-filter="all" ${hint("全部物品", "全部")}>全部</button>
+          <button data-filter="manual" ${hint("可手工合成", "手工")}>手工</button>
+          <button data-filter="ready" ${hint("当前可合成", "可做")}>可做</button>
         </div>
         <div class="ca-row ca-pages"></div>
         <div class="ca-list"><div class="ca-grid"></div><div class="ca-empty" hidden></div></div>
         <div class="ca-tip">R 配方　 U 用途</div>
       </aside><div class="ca-detail"></div>`;
       this.query = root.querySelector("input");
-      this.group = root.querySelector("select");
+      this.group = new CategoryPicker(root.querySelector(".ca-category"), itemCategories(bridge.ITEMS), (id) => this.icon(id), () => this.search());
       this.list = root.querySelector(".ca-list");
       this.detail = root.querySelector(".ca-detail");
       this.grid = this.list.querySelector(".ca-grid");
@@ -838,7 +955,6 @@
       this.query.onkeydown = (e) => {
         if (e.key === "Enter" && !e.isComposing) this.search();
       };
-      this.group.onchange = () => this.search();
       root.addEventListener("click", (e) => this.click(e));
       root.addEventListener("contextmenu", (e) => {
         const id = e.target.closest("[data-gt3d-item]")?.dataset.gt3dItem;
@@ -899,6 +1015,7 @@
       this.rendered.set(el, html);
     }
     setPane(pane) {
+      if (pane === "detail") this.group.close();
       this.root.dataset.activePane = pane;
       this.root.querySelectorAll("button[data-pane]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.pane === pane)));
     }
@@ -913,10 +1030,7 @@
       return true;
     }
     initialize() {
-      if (this.group.options.length) return;
-      const groups = new Set(Object.values(this.bridge.ITEMS).map((i) => String(i.group || "")).filter(Boolean));
-      this.group.add(new Option("全部分类", ""));
-      for (const group of groups) this.group.add(new Option(group, group));
+      if (this.manual.size) return;
       for (const r of this.bridge.RECIPES ?? Object.values(this.bridge.RECIPE_BY_ID ?? {})) {
         if (!r.out || r.blocked || r.buildingOnly || r.castingOnly || !isManualCraftRecipe(this.bridge, r)) continue;
         if (!this.manual.has(r.out)) this.manual.set(r.out, []);
@@ -1127,7 +1241,8 @@
         this.search();
       } else if ("reset" in d) {
         this.filter = "all";
-        this.group.value = this.query.value = "";
+        this.group.reset();
+        this.query.value = "";
         this.sync.fromCraft(false);
         this.search();
       } else if (d.items) {
@@ -1411,6 +1526,7 @@
       this.bridge.notify?.(message);
     }
     escape() {
+      if (this.atlas.group.close(true)) return;
       if (this.pickerOverlayEl.classList.contains("open")) this.pickerOverlayEl.classList.remove("open");
       else if (this.addDropEl.classList.contains("open")) this.addDropEl.classList.remove("open");
       else this.toggle(false);
@@ -1428,6 +1544,7 @@
           }, 500);
         }
       } else {
+        this.atlas.group.close();
         this.pickerOverlayEl.classList.remove("open");
         this.addDropEl.classList.remove("open");
         if (this.refreshTimer) {
@@ -2159,7 +2276,8 @@
           observer.observe(node, { childList: true, attributeFilter: ["class", "hidden", "data-view", "data-active-pane", "data-craft-tip"] });
         }
       }
-      const rect = pointer ? { left: pointer.clientX + 12, top: pointer.clientY, bottom: pointer.clientY } : el.getBoundingClientRect();
+      const menu = el.closest(".ca-category")?.querySelector("[role=listbox]:not([hidden])");
+      const rect = menu?.getBoundingClientRect() ?? (pointer ? { left: pointer.clientX + 12, top: pointer.clientY, bottom: pointer.clientY } : el.getBoundingClientRect());
       const pos = tipPosition(rect.left, rect.top, rect.bottom, width, height, innerWidth, innerHeight);
       tip.style.left = pos.left + "px";
       tip.style.top = pos.top + "px";
@@ -2653,7 +2771,7 @@ html[data-ui-theme="endfield"] .gt3d-chk { --ca-text: #161616; --ca-machine: #12
 .gt3d-chk-body > * { flex: none; }
 .gt3d-atlas { container-type: inline-size; display: grid; grid-template-columns: max(268px,35%) minmax(0,1fr); grid-template-rows: minmax(0,1fr); flex: 1; min-height: 0; font-variant-numeric: tabular-nums; }
 .ca-index, .ca-detail { min-width: 0; min-height: 0; padding: 12px; overflow: hidden; overscroll-behavior: contain; scrollbar-width: thin; }
-.ca-index { display: flex; flex-direction: column; gap: 9px; border-right: 1px solid var(--ca-edge); }
+.ca-index { position: relative; display: flex; flex-direction: column; gap: 6px; border-right: 1px solid var(--ca-edge); }
 .ca-detail { overflow: auto; overflow-wrap: anywhere; padding: 14px 18px 24px; background: var(--ca-well); }
 .ca-row { display: flex; align-items: center; gap: 6px; }
 .gt3d-atlas :is(input,select,button) { min-width: 0; padding: 6px 9px; font: inherit; color: inherit; background: var(--ca-well); border: 1px solid var(--ca-edge); border-radius: 4px; box-shadow: none; height: auto; }
@@ -2664,17 +2782,16 @@ html[data-ui-theme="endfield"] .gt3d-chk { --ca-text: #161616; --ca-machine: #12
 .gt3d-atlas button.ca-primary:hover:enabled { filter: brightness(1.12); }
 .gt3d-atlas button:disabled { opacity: .46; cursor: default; }
 .gt3d-atlas img { object-fit: contain; width: 28px; height: 28px; flex: none; image-rendering: pixelated; }
-.ca-index input, .ca-filters button, .ca-row > b { flex: 1; }
-.ca-index select { max-width: 40%; }
-.ca-index option { background: Canvas; color: CanvasText; }
+.ca-index input, .ca-row > b { flex: 1; }
+.ca-index input { padding-block: 5px; }
 .ca-pages { font-size: 12px; margin-bottom: 9px; }
 .ca-pages > span { margin-right: auto; opacity: .8; }
 .ca-pages button { padding: 4px 9px; }
 .ca-index > .ca-row { flex: none; }
 .ca-index .ca-pages { margin: 0; white-space: nowrap; }
-.ca-grid { display: grid; grid-auto-rows: 60px; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; }
+.ca-grid { display: grid; grid-auto-rows: 54px; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; }
 .ca-grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; padding: 3px 2px; font-size: 11px; text-align: center; }
-.ca-grid button > span:last-of-type { max-width: 100%; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: 4px; }
+.ca-grid button > span:last-of-type { max-width: 100%; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: 2px; }
 .ca-grid small { position: absolute; right: 3px; top: 2px; font-size: 10px; padding: 1px 3px; color: white; background: #101821de; border-radius: 3px; }
 .ca-grid button > i { position: absolute; left: 2px; top: 2px; font: 12px/1 sans-serif; color: #f9bd42; text-shadow: 0 0 2px #42331b; }
 .ca-list { min-height: 0; overflow: clip; flex: 1; }
@@ -2722,8 +2839,28 @@ html[data-ui-theme="endfield"] .gt3d-chk { --ca-text: #161616; --ca-machine: #12
 .ca-presets button { padding-inline: 6px; min-width: 28px; }
 .ca-actions { margin-left: auto; }
 .ca-actions button { min-height: 31px !important; }
-.ca-filters { gap: 3px; flex-wrap: wrap; }
-.ca-filters button { padding-inline: 0; white-space: nowrap; flex: 1 0 auto; }
+.ca-filters { gap: 4px; font-size: 12px; }
+.ca-filters button { white-space: nowrap; height: 30px; padding: 3px 6px; }
+.ca-filters [data-filter] { flex: 0 0 clamp(36px,16%,56px); padding-inline: 0; }
+.ca-category { flex: 1; margin-right: 3px; }
+.ca-category button { display: flex; align-items: center; gap: 6px; width: 100%; }
+.ca-category button > span { display: flex; pointer-events: none; }
+.ca-category button > span :is(img,svg) { width: 20px; height: 20px; }
+.ca-category button > svg { margin-left: auto; }
+/* 以索引栏为定位边界；两列按从上到下的键盘顺序排列。 */
+.ca-category [role=listbox]:not([hidden]) {
+  position: absolute; z-index: 2; inset-inline: 8px; margin-top: 4px; max-height: calc(100% - 96px);
+  display: grid; grid-auto-flow: column; grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 3px; padding: 5px; overflow-y: auto; overscroll-behavior: contain;
+  background: #141b24; border: 1px solid var(--ca-accent); border-radius: 6px; box-shadow: 0 5px 14px #0005;
+}
+html[data-ui-theme=ae] .ca-category [role=listbox] { background: #c6c8d3; border-radius: 0; }
+html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; border-radius: 0; }
+.ca-category [role=option] { height: 34px; border-color: transparent; }
+.ca-category [role=option]:first-child { grid-column: 1 / -1; }
+.ca-category [aria-selected=false] > svg { visibility: hidden; }
+.ca-category [aria-selected=true], .ca-group[aria-expanded=true] { background: var(--ca-accent); color: var(--ca-ink); }
+.ca-category [aria-selected=true]:focus-visible { outline-color: var(--ca-ink); outline-offset: -4px; }
 .gt3d-chk :is(input,select,button):focus-visible { outline: 2px solid var(--ca-accent); outline-offset: -2px; }
 .gt3d-chk input::placeholder { color: inherit; opacity: .78; }
 @media (max-width: 820px) {
