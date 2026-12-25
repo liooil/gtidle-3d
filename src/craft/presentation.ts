@@ -22,9 +22,25 @@ export function escapeHtml(s: string): string {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-export function hint(text: string) {
-  const label = escapeHtml(text);
-  return `title="${label}" aria-label="${label}"`;
+export function hint(text: string, label = text) {
+  return `data-craft-tip="${escapeHtml(text)}" aria-label="${escapeHtml(label)}"`;
+}
+
+export function setHint(el: HTMLElement, text: string) {
+  el.dataset.craftTip = text;
+  el.setAttribute('aria-label', text);
+}
+
+// itemImage 自带原版提示属性。仅清理合成中心使用的副本，保留 alt 和配方快捷键。
+export function craftIcon(html = '') {
+  if (!html) return '';
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  for (const el of template.content.querySelectorAll('[title],[data-tooltip]')) {
+    el.removeAttribute('title');
+    el.removeAttribute('data-tooltip');
+  }
+  return template.innerHTML;
 }
 
 export function recipeFacts(r: GtIdleRecipe): string[] {

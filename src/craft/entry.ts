@@ -1,5 +1,7 @@
 import { getPageWindow, waitForGtIdleBridge } from '../gtidle/bridge';
 import { CraftingChecklistUI } from './checklist-ui';
+import { setHint } from './presentation';
+import { installCraftTooltip } from './tooltip';
 import { CRAFT_CSS } from './styles';
 
 function mountLauncher(ui: CraftingChecklistUI) {
@@ -7,7 +9,7 @@ function mountLauncher(ui: CraftingChecklistUI) {
   button.type = 'button';
   button.id = 'gtidle-craft-launch';
   button.textContent = '合成';
-  button.title = '合成中心（Shift+C）';
+  setHint(button, '合成中心（Shift+C）');
   button.setAttribute('aria-keyshortcuts', 'Shift+C');
   let gtos: Element | null;
   const place = () => {
@@ -60,6 +62,7 @@ async function main() {
   document.head.append(style);
   const page = getPageWindow() as Window & { __GTIDLE_MP_ADAPTER__?: { getVisitingBanner?(): unknown } };
   const ui = new CraftingChecklistUI(bridge, () => !!page.__GTIDLE_MP_ADAPTER__?.getVisitingBanner?.());
+  installCraftTooltip();
   mountLauncher(ui);
   bindKeys(ui);
 }
