@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 合成中心
 // @namespace    https://github.com/liooil/gtidle-3d/gtidle-craft
-// @version      1.0.5
+// @version      1.0.6
 // @description  独立配方图鉴与合成清单，支持原版物品和配方收藏、同步搜索、批量合成与机器下单（Shift+C）。
 // @author       liooil
 // @license      MIT
@@ -627,12 +627,23 @@
     const { items, recipes } = ensureBookmarks(bridge.Game.state);
     const savedItems = new Set(items.map((id) => bridge.Catalog?.itemId?.(id) ?? id));
     const savedRecipes = new Set(getBookmarkedRecipeIds(bridge));
-    const products = /* @__PURE__ */ new Set();
-    for (const id of savedRecipes) {
-      const recipe = bridge.RECIPE_BY_ID?.[id] ?? bridge.RECIPES?.find((r) => r.id === id);
-      if (recipe) for (const key of Object.keys(recipeOutputsMap(recipe))) products.add(key);
+    return { savedItems, savedRecipes, signature: JSON.stringify([items, recipes]) };
+  }
+  function favoriteFirst(ids, saved) {
+    const favorites = [], rest = [];
+    for (const id of ids) (saved.has(id) ? favorites : rest).push(id);
+    return favorites.concat(rest);
+  }
+  function orderRecipes(rows, saved, uses, isManual, isReady) {
+    if (uses) return rows;
+    const favorites = [], ready = [], manual = [], other = [];
+    for (const row of rows) {
+      if (saved.has(row.id)) favorites.push(row);
+      else if (!isManual(row)) other.push(row);
+      else if (isReady?.(row)) ready.push(row);
+      else manual.push(row);
     }
-    return { savedItems, savedRecipes, products, signature: JSON.stringify([items, recipes]) };
+    return favorites.concat(ready, manual, other);
   }
   function formatCount(n) {
     if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
@@ -766,7 +777,6 @@
         <div class="ca-row"><input type="search" placeholder="搜索 · 拼音 / ID" aria-label="搜索物品" autocomplete="off"><select aria-label="物品分类"></select></div>
         <div class="ca-row ca-filters">
           <button data-filter="all">全部</button><button data-filter="manual">手工</button><button data-filter="ready" aria-label="可合成">可做</button>
-          <button data-filter="items" ${hint("物品收藏")}>★ 物品</button><button data-filter="recipes" ${hint("配方收藏")}>★ 配方</button>
         </div>
         <div class="ca-row ca-pages"></div>
         <div class="ca-list"><div class="ca-grid"></div><div class="ca-empty" hidden></div></div>
@@ -914,7 +924,7 @@
       this.resetSelection();
       this.refresh(true);
     }
-    refresh(force) {
+    refresh(force, filterChanged = false) {
       if (this.sync.pull()) {
         this.resetSelection();
         force = true;
@@ -927,33 +937,30 @@
       const changed = this.bookmarkSignature !== marks.signature;
       if (!force && !changed && stock && stock === this.stock) return;
       this.bookmarkSignature = marks.signature;
+      const previousRecipes = this.saved;
       this.saved = marks.savedRecipes;
       this.savedItems = marks.savedItems;
       this.stock = stock;
       const q = this.sync.value, group = this.group.value;
       const ids = Catalog?.search?.(q, group) ?? Object.keys(ITEMS).filter((id) => (!group || ITEMS[id].group === group) && (id + this.label(id)).toLowerCase().includes(q.trim().toLowerCase()));
-      if (this.filter === "items" || this.filter === "recipes") {
-        const saved = this.filter === "items" ? marks.savedItems : marks.products;
-        this.results = ids.filter((id) => saved.has(id));
-        if (changed && !this.results.includes(this.selected.id)) this.selected = { id: "", uses: false, page: 0 };
-      } else if (this.filter === "all") {
-        this.results = ids;
-      } else {
-        this.results = ids.filter((id) => this.manual.get(id)?.some((r) => {
-          if (Game.state.settings?.strict && !r.audited) return false;
-          if (this.filter !== "ready") return true;
-          if (stock && Game.state.mode !== "sandbox" && Object.entries(r.input ?? {}).some(([key, n]) => stock.owned(key) < n)) return false;
-          return this.max(r) > 0;
-        }));
-      }
+      const matches = this.filter === "all" ? ids : ids.filter((id) => this.manual.get(id)?.some((r) => {
+        if (Game.state.settings?.strict && !r.audited) return false;
+        if (this.filter !== "ready") return true;
+        if (stock && Game.state.mode !== "sandbox" && Object.entries(r.input ?? {}).some(([key, n]) => stock.owned(key) < n)) return false;
+        return this.max(r) > 0;
+      }));
+      this.results = favoriteFirst(matches, this.savedItems);
+      if (filterChanged && !this.results.includes(this.selected.id)) this.resetSelection();
       this.measure();
       if (!this.selected.id) {
-        this.selected.id = (!q && !group && this.results.slice(0, this.capacity).includes("bench") ? "bench" : this.results[0]) || "";
+        const first = this.results[0] || "";
+        const defaultBench = !q && !group && !this.savedItems.has(first) && this.results.slice(0, this.capacity).includes("bench");
+        this.selected.id = defaultBench ? "bench" : first;
         if (!this.selected.id) this.setPane("index");
       }
       this.anchorSelection();
       this.showList();
-      this.showRecipes();
+      this.showRecipes(changed ? previousRecipes : void 0);
     }
     label(id) {
       return this.bridge.ITEMS[id]?.name || id;
@@ -982,13 +989,15 @@
       this.updateContent(this.pagerEl, `<span>${this.results.length} 种</span>${this.pager("items", page, pages)}`);
       this.updateContent(this.grid, this.results.slice(start, end).map((id) => {
         const name = this.label(id), owned = this.owned(id);
-        return `<button data-gt3d-item="${escapeHtml(id)}" aria-pressed="${this.selected.id === id}" ${hint(`${name} · 持有 ${owned}${this.unit(id)}`)}>${this.icon(id)}<span>${escapeHtml(name)}</span>${owned ? `<small>${formatCount(owned)}</small>` : ""}</button>`;
+        const saved = this.savedItems.has(id);
+        const label = `${name}${saved ? " · 已收藏" : ""} · 持有 ${owned}${this.unit(id)}`;
+        return `<button data-gt3d-item="${escapeHtml(id)}" aria-pressed="${this.selected.id === id}" ${hint(label)}>${saved ? '<i aria-hidden="true">★</i>' : ""}${this.icon(id)}<span>${escapeHtml(name)}</span>${owned ? `<small>${formatCount(owned)}</small>` : ""}</button>`;
       }).join(""));
       this.list.scrollTop = 0;
       this.empty.hidden = !!this.results.length;
-      if (!this.results.length) this.empty.innerHTML = `${this.filter === "items" ? "暂无匹配的物品收藏。点物品名称旁的 ☆ 即可收藏。" : this.filter === "recipes" ? "暂无匹配的配方收藏。点配方卡上的 ☆ 即可收藏。" : "没有符合条件的物品"}<br><button data-reset>查看全部</button>`;
+      if (!this.results.length) this.empty.innerHTML = "没有符合条件的物品<br><button data-reset>查看全部</button>";
     }
-    showRecipes() {
+    showRecipes(previousRecipes) {
       const { id, uses } = this.selected;
       const saved = this.savedItems.has(id);
       if (!id) {
@@ -997,14 +1006,18 @@
       }
       const { Catalog, Game } = this.bridge;
       const strict = Game.state.settings?.strict;
-      const rows = (uses ? Catalog?.recipes?.(id, "uses") ?? [] : getCandidateRecipes(this.bridge, id)).filter((r) => !r.blocked && !r.buildingOnly && (!strict || r.audited));
-      const rank = (r) => {
-        const manual = !r.castingOnly && isManualCraftRecipe(this.bridge, r);
-        if (this.filter === "ready" && manual && this.max(r)) return 0;
-        if (this.filter === "manual" && manual) return 1;
-        return this.saved.has(r.id) ? 2 : manual ? 3 : 4;
-      };
-      if (!uses) rows.sort((a, b) => rank(a) - rank(b));
+      const candidates = (uses ? Catalog?.recipes?.(id, "uses") ?? [] : getCandidateRecipes(this.bridge, id)).filter((r) => !r.blocked && !r.buildingOnly && (!strict || r.audited));
+      const rows = orderRecipes(
+        candidates,
+        this.saved,
+        uses,
+        (r) => !r.castingOnly && isManualCraftRecipe(this.bridge, r),
+        this.filter === "ready" ? (r) => this.max(r) > 0 : void 0
+      );
+      if (!uses && previousRecipes && rows.some((r) => this.saved.has(r.id) && !previousRecipes.has(r.id))) {
+        this.selected.page = 0;
+        this.detail.scrollTop = 0;
+      }
       const pages = Math.max(1, Math.ceil(rows.length / CARDS));
       const page = this.selected.page = Math.min(pages - 1, Math.max(0, this.selected.page));
       const cards = rows.slice(page * CARDS, (page + 1) * CARDS).map((r) => this.card(r)).join("");
@@ -1083,12 +1096,13 @@
       const d = button.dataset;
       if (button.disabled) return;
       if (d.pane) this.setPane(d.pane === "detail" ? "detail" : "index");
-      else if (d.filter || "reset" in d) {
-        this.filter = d.filter || "all";
-        if (!d.filter) {
-          this.group.value = this.query.value = "";
-          this.sync.fromCraft(false);
-        }
+      else if (d.filter) {
+        this.filter = d.filter;
+        this.refresh(true, true);
+      } else if ("reset" in d) {
+        this.filter = "all";
+        this.group.value = this.query.value = "";
+        this.sync.fromCraft(false);
         this.search();
       } else if (d.items) {
         const { start } = itemPage(this.results.length, this.capacity, this.anchor);
@@ -2639,6 +2653,7 @@ html[data-ui-theme="endfield"] .gt3d-chk { --ca-text: #161616; --ca-machine: #12
 .ca-grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; padding: 3px 2px; font-size: 11px; text-align: center; }
 .ca-grid button > span:last-of-type { max-width: 100%; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: 4px; }
 .ca-grid small { position: absolute; right: 3px; top: 2px; font-size: 10px; padding: 1px 3px; color: white; background: #101821de; border-radius: 3px; }
+.ca-grid button > i { position: absolute; left: 2px; top: 2px; font: 12px/1 sans-serif; color: #f9bd42; text-shadow: 0 0 2px #42331b; }
 .ca-list { min-height: 0; overflow: clip; flex: 1; }
 .ca-list .ca-empty { padding: 4px; line-height: 1.5; }
 .ca-row.ca-switch { display: none; }
@@ -2685,7 +2700,6 @@ html[data-ui-theme="endfield"] .gt3d-chk { --ca-text: #161616; --ca-machine: #12
 .ca-actions button { min-height: 31px !important; }
 .ca-filters { gap: 3px; flex-wrap: wrap; }
 .ca-filters button { padding-inline: 0; white-space: nowrap; flex: 1 0 auto; }
-.ca-filters [data-filter=items] { margin-left: 4px; }
 .gt3d-chk :is(input,select,button):focus-visible { outline: 2px solid var(--ca-accent); outline-offset: -2px; }
 .gt3d-chk input::placeholder { color: inherit; opacity: .78; }
 @media (max-width: 820px) {

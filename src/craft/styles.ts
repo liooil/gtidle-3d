@@ -473,6 +473,7 @@ html[data-ui-theme="endfield"] .gt3d-chk { --ca-text: #161616; --ca-machine: #12
 .ca-grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; padding: 3px 2px; font-size: 11px; text-align: center; }
 .ca-grid button > span:last-of-type { max-width: 100%; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: 4px; }
 .ca-grid small { position: absolute; right: 3px; top: 2px; font-size: 10px; padding: 1px 3px; color: white; background: #101821de; border-radius: 3px; }
+.ca-grid button > i { position: absolute; left: 2px; top: 2px; font: 12px/1 sans-serif; color: #f9bd42; text-shadow: 0 0 2px #42331b; }
 .ca-list { min-height: 0; overflow: clip; flex: 1; }
 .ca-list .ca-empty { padding: 4px; line-height: 1.5; }
 .ca-row.ca-switch { display: none; }
@@ -519,7 +520,6 @@ html[data-ui-theme="endfield"] .gt3d-chk { --ca-text: #161616; --ca-machine: #12
 .ca-actions button { min-height: 31px !important; }
 .ca-filters { gap: 3px; flex-wrap: wrap; }
 .ca-filters button { padding-inline: 0; white-space: nowrap; flex: 1 0 auto; }
-.ca-filters [data-filter=items] { margin-left: 4px; }
 .gt3d-chk :is(input,select,button):focus-visible { outline: 2px solid var(--ca-accent); outline-offset: -2px; }
 .gt3d-chk input::placeholder { color: inherit; opacity: .78; }
 @media (max-width: 820px) {
