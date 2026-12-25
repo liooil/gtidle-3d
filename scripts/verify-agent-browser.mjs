@@ -24,7 +24,7 @@ const timelineOrder = ['检查基地', commentary, 'save_summary', '分析电源
 const readTimeline = root => root.locator('.gtag-think-body, .gtag-md, .gtag-tool-call-name').allTextContents();
 const timelineTurn = panel => panel.locator('.gtag-turn').filter({ hasText: '接下来应该做什么' });
 
-async function checkTimeline(page, panel, send, mp) {
+async function holdStream(page, mp) {
   // route.fulfill delivers the whole body at once. Hold the first response open
   // so we can check actual animation frames between deltas on both transports.
   await page.evaluate(mp => {
@@ -55,6 +55,13 @@ async function checkTimeline(page, panel, send, mp) {
       };
     }
   }, mp);
+  return (delta, done = false, reason = 'tool_calls') => page.evaluate(({ data, done }) => window.pushChunk(data, done), {
+    data: sse(delta, done ? reason : null).body, done,
+  });
+}
+
+async function checkTimeline(page, panel, send, mp) {
+  const push = await holdStream(page, mp);
   const finish = Promise.withResolvers();
   await send('接下来应该做什么', i => i === 1 ? sse({
     reasoning_content: '分析电源',
@@ -62,9 +69,6 @@ async function checkTimeline(page, panel, send, mp) {
   }) : finish.promise);
   const live = panel.locator('.gtag-live');
   await page.waitForFunction(() => !!window.pushChunk);
-  const push = (delta, done = false) => page.evaluate(({ data, done }) => window.pushChunk(data, done), {
-    data: sse(delta, done ? 'tool_calls' : null).body, done,
-  });
   await push({ reasoning_content: '检查基地' });
   const first = live.locator('.gtag-process').first();
   await first.locator('.gtag-disc-summary').filter({ hasText: '检查基地' }).waitFor();
@@ -176,7 +180,19 @@ async function sessionSnapshot(page, mp, seed = false) {
     const sessions = tx.objectStore('sessions');
     const messages = tx.objectStore('messages');
     const attachments = tx.objectStore('attachments');
-    if (seed) {
+    if (seed === 'scroll') {
+      for (const [id, count] of [['history', 58], ['other', 30]]) {
+        const updatedAt = Date.now() + count;
+        sessions.add({ id, title: id, createdAt: updatedAt, updatedAt, messageCount: count * 2 });
+        for (let i = 1; i <= count; i++) {
+          const key = id + '-' + i;
+          const row = { sessionId: id, createdAt: updatedAt };
+          messages.add({ ...row, id: key, seq: i * 2 - 1, role: 'user', content: key });
+          messages.add({ ...row, id: 'answer-' + key, seq: i * 2, role: 'assistant',
+            reasoning_content: '分析'.repeat(30), content: '完整答复 ' + key });
+        }
+      }
+    } else if (seed) {
       for (const [id, hours, attachmentIds] of [
         ['oldest', 96, ['private', 'private', 'pair', 'shared']],
         ['older', 48, ['pair']], ['keep', 2, ['shared']],
@@ -321,6 +337,188 @@ async function checkCleanup(page, mp, original, open, action, role) {
   assert.notEqual(await sessions.inputValue(), empty.sessions[0].id);
   await expectTotal(await sessionSnapshot(page, mp));
   console.log('Relative labels, byte totals, 320px cleanup, shared images, cancellation, multi-delete, stale selection, empty fallback and JSON round trip OK');
+}
+
+// The billing tests install page.clock. Wait for a real layout delivery
+// before sampling, even when the test clock advances rAF ahead of paint.
+async function scrollMetrics(port) {
+  return port.evaluate(async el => {
+    await new Promise(resolve => {
+      const observer = new ResizeObserver(() => {
+        observer.disconnect();
+        requestAnimationFrame(resolve);
+      });
+      observer.observe(el);
+    });
+    const { scrollTop: top, clientHeight: height, scrollHeight } = el;
+    const last = el.querySelector('.gtag-transcript').lastElementChild.getBoundingClientRect();
+    const view = el.getBoundingClientRect();
+    return { top, height, gap: scrollHeight - top - height, lastVisible: last.bottom > view.top && last.bottom <= view.bottom + 1 };
+  });
+}
+
+async function expectTail(port) {
+  const metrics = await scrollMetrics(port);
+  assert.ok(metrics.height > 0 && metrics.top > 0 && Math.abs(metrics.gap) <= 1 && metrics.lastVisible,
+    'expected visible tail: ' + JSON.stringify(metrics));
+  return metrics.top;
+}
+
+async function checkScroll(page, mp, action, role, send) {
+  const before = await sessionSnapshot(page, mp, 'scroll');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.reload();
+  if (mp) await page.evaluate(() => window.setScope('demo:A'));
+  const port = role('messages');
+  const turns = port.locator('.gtag-turn');
+  const last = port.getByText('完整答复 history-58', { exact: true });
+  await last.waitFor({ state: 'attached' });
+  assert.equal(await port.evaluate(el => el.clientHeight), 0);
+  if (mp) await page.keyboard.press('F8');
+  else await page.locator('.gtag-launch-btn').click();
+  await role('api-key').fill('test-only');
+  await action('save-settings').click();
+  const initial = await expectTail(port);
+  assert.ok(initial > 3 * (await scrollMetrics(port)).height);
+  assert.equal(await turns.count(), 24);
+  assert.equal(await port.getByText('history-1', { exact: true }).count(), 0);
+  console.log('Hidden history opened at tail', await scrollMetrics(port));
+
+  // Full exports must include turns which have never been mounted.
+  await action('settings').click();
+  const download = page.waitForEvent('download');
+  await action('export-json').click();
+  const bundle = JSON.parse(readFileSync(await (await download).path()));
+  assert.equal(bundle.messages.length, 116);
+  assert.equal(bundle.messages[0].content, 'history-1');
+  await action('close-settings').click();
+
+  const wheel = async dy => {
+    const box = await port.boundingBox();
+    await page.mouse.move(box.x + 12, box.y + box.height / 2);
+    await page.mouse.wheel(0, dy);
+  };
+  const up = async () => {
+    await wheel(-400);
+    await action('to-bottom').waitFor();
+    const pos = await scrollMetrics(port);
+    assert.ok(pos.gap > 300);
+    return pos.top;
+  };
+  await up();
+  await action('close').click();
+  await page.keyboard.press('F8');
+  await expectTail(port);
+  await up();
+  await role('session-select').selectOption('other');
+  await port.getByText('完整答复 other-30').waitFor();
+  await expectTail(port);
+  await up();
+  await action('new-session').click();
+  await port.locator('.gtag-empty').waitFor();
+  assert.equal(await action('to-bottom').isVisible(), false);
+  await role('session-select').selectOption('history');
+  await last.waitFor();
+  await expectTail(port);
+  await wheel(-12);
+  await action('to-bottom').waitFor();
+  const nearBottom = await scrollMetrics(port);
+  assert.ok(nearBottom.gap > 1 && nearBottom.gap < 24, 'small gesture pauses following');
+  await turns.last().locator('.gtag-turn-head').click();
+  assert.equal((await scrollMetrics(port)).top, nearBottom.top, 'fold growth leaves reader alone');
+  await turns.last().locator('.gtag-turn-head').click();
+  await action('to-bottom').click();
+  await expectTail(port);
+
+  // Actual wheel at the top, then a click with the button just in view.
+  const offset = row => row.evaluate(el => el.getBoundingClientRect().top - el.closest('.gtag-messages').getBoundingClientRect().top);
+  const first = await turns.first().elementHandle();
+  const topOffset = await offset(first) + (await scrollMetrics(port)).top;
+  await wheel(-100000);
+  await port.getByText('history-11', { exact: true }).waitFor();
+  assert.equal(await turns.count(), 48);
+  assert.ok(Math.abs(await offset(first) - topOffset) <= 1, 'wheel prepend preserves anchor');
+  const anchor = await turns.first().elementHandle();
+  await port.evaluate(el => { el.scrollTop = 10; });
+  await scrollMetrics(port);
+  const y = await offset(anchor);
+  await action('older').click();
+  await port.getByText('history-1', { exact: true }).waitFor();
+  assert.ok(Math.abs(await offset(anchor) - y) <= 1, 'button prepend preserves anchor');
+  assert.equal(await turns.count(), 58);
+  assert.ok(await action('older').isDisabled());
+  const after = await sessionSnapshot(page, mp);
+  assert.deepEqual(after.messages, before.messages);
+  assert.deepEqual(after.sessions.filter(s => ['history', 'other'].includes(s.id)),
+    before.sessions.filter(s => ['history', 'other'].includes(s.id)));
+
+  await action('to-bottom').click();
+  await expectTail(port);
+  await turns.last().locator('.gtag-turn-head').click();
+  await expectTail(port);
+  await turns.last().locator('.gtag-process .gtag-disc-head').click();
+  await expectTail(port);
+  await turns.last().locator('.gtag-turn-head').click();
+  await expectTail(port);
+  await action('dock').click();
+  await page.setViewportSize({ width: 1000, height: 640 });
+  await expectTail(port);
+  await action('dock').click();
+  await expectTail(port);
+  const handle = await page.locator('.gtag-resizer').boundingBox();
+  await page.mouse.move(handle.x + handle.width - 1, handle.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(handle.x - 100, handle.y + 100);
+  await page.mouse.up();
+  assert.ok((await port.boundingBox()).width > 500);
+  const oldTop = await expectTail(port);
+  await last.evaluate(async el => {
+    const img = new Image();
+    el.append(img);
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    img.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="50" height="160"/>');
+    await img.decode();
+  });
+  assert.ok(await expectTail(port) > oldTop + 100);
+  await port.locator('.gtag-bubble').evaluateAll(rows => rows.forEach(el => el.style.fontSize = '20px'));
+  await expectTail(port);
+
+  await up();
+  const push = await holdStream(page, mp);
+  await send('滚动验证', () => { throw Error('expected held stream'); });
+  await page.waitForFunction(() => !!window.pushChunk);
+  const live = port.locator('.gtag-live');
+  const start = await expectTail(port);
+  const chunk = '连续增长的回答'.repeat(160);
+  await push({ content: chunk });
+  await live.getByText(chunk, { exact: true }).waitFor();
+  assert.ok(await expectTail(port) > start + 300);
+  const reading = await up();
+  await push({ content: chunk });
+  await live.getByText(chunk.repeat(2), { exact: true }).waitFor();
+  assert.equal((await scrollMetrics(port)).top, reading, 'stream leaves reader alone');
+  await action('to-bottom').click();
+  const resumed = await expectTail(port);
+  await push({ content: chunk });
+  await live.getByText(chunk.repeat(3), { exact: true }).waitFor();
+  assert.ok(await expectTail(port) > resumed);
+  await up();
+  await wheel(100000);
+  await action('to-bottom').waitFor({ state: 'hidden' });
+  const bottom = await expectTail(port);
+  await push({ content: chunk });
+  await live.getByText(chunk.repeat(4), { exact: true }).waitFor();
+  assert.ok(await expectTail(port) > bottom);
+  await up();
+  const paused = await offset(live.locator('.gtag-answer'));
+  await push({ content: '结束' }, true, 'stop');
+  await live.waitFor({ state: 'detached' });
+  assert.ok((await scrollMetrics(port)).gap > 300, 'settling does not take over scrolling');
+  assert.ok(Math.abs(await offset(turns.last().locator('.gtag-answer')) - paused) <= 1,
+    'settling preserves the text being read');
+  await action('to-bottom').click();
+  await expectTail(port);
+  console.log('Reopen, switch, prepend anchors, full export, fold, resize, image, font and streaming scroll ownership OK');
 }
 
 const exe = process.env.CHROME_PATH || ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/chromium'].find(existsSync);
@@ -489,6 +687,7 @@ try {
     });
     await ready;
     const live = panel.locator('.gtag-live');
+    await expectTail(role('messages'));
     assert.equal(await live.locator('.gtag-process').count(), 162);
     assert.deepEqual(await live.evaluate(el => {
       const last = el.querySelector('.gtag-process:last-child').getBoundingClientRect();
@@ -564,6 +763,7 @@ try {
     assert.deepEqual(await readTimeline(timelineTurn(panel)), timelineOrder, 'saved timeline after reload');
     console.log('Peak boundary, live session total, switching, deletion and reload OK');
     await checkCleanup(page, mp, original, open, action, role);
+    await checkScroll(page, mp, action, role, send);
     assert.deepEqual(errors,[]); await page.close(); console.log(mp?'MP scope switch OK':'Userscript OK');
   }
 } finally { await browser.close(); }
