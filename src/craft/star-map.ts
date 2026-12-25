@@ -1,0 +1,283 @@
+import type { GtIdleLiveBridge } from '../gtidle/bridge';
+import { craftIcon, escapeHtml as esc, glyph, hint } from './presentation';
+import { isManualCraftRecipe, recipeOutputsMap } from './checklist-engine';
+import { starTree, type Star } from './star-tree';
+import { paintSky } from './star-sky';
+
+const round = Math.round;
+const turn = Math.PI * 2;
+const point = (r: number, a: number) => round(Math.cos(a) * r) + ' ' + round(Math.sin(a) * r);
+
+function orbits(stars: Star[]) {
+  let ticks = '';
+  for (let i = 0; i < 360; i++) {
+    const a = i * turn / 360;
+    ticks += 'M' + point(i % 15 ? i % 5 ? 532 : 527 : 520, a) + 'L' + point(535, a);
+  }
+  const paths = stars.slice(1).map(s => {
+    const p = s.parent!;
+    const gap = s.radius - p.radius;
+    const d = 'M' + point(p.radius, p.angle) + 'C' + point(p.radius + gap * .6, p.depth ? p.angle : s.angle - .48)
+      + ' ' + point(s.radius - gap * .48, s.angle - .07) + ' ' + point(s.radius, s.angle);
+    return `<path data-ray="${s.index}" d="${d}" pathLength="1" stroke="${s.color}" stroke-width="${s.depth < 3 ? 2.4 : 1.5}" style="--delay:${delay(s) - 260}ms"/>`;
+  }).join('');
+  const rings = [...new Set(stars.map(s => round(s.radius)).filter(Boolean))];
+  return `<svg class="cs-sky" viewBox="-550 -550 1100 1100" aria-hidden="true" fill="none">
+    <g class="cs-orbits" stroke="#a2dfff">
+      <circle r="94" opacity=".42" stroke-dasharray="1 5"/>
+      <circle r="74" stroke="#70f4ff" stroke-width="2" stroke-dasharray="41 8 4 8 8 86" opacity=".8"/>
+      <circle r="80" stroke="#70f4ff" stroke-dasharray="2 3 16 65"/>
+      <path d="${ticks}" opacity=".49"/><circle r="518" opacity=".23"/>
+      <circle r="540" opacity=".14"/><circle r="513" stroke-dasharray="2 10" opacity=".5"/>
+      ${[...new Set([...rings, 86, 222, 371])].map(r => `<circle r="${r}" opacity=".15"/>`).join('')}
+      ${Array.from({ length: 8 }, (_, i) => `<g transform="rotate(${45*i})">
+        <path d="M-7 -517L0 -528L7 -517L0 -506Z" fill="#0a2034" stroke="#9acbd7"/>
+        <path d="M0 -521V-513 M-3 -517H3" stroke="#fff"/>
+        <path d="M0 -495V-65" opacity=".12" stroke-dasharray="2 9"/>
+      </g>`).join('')}
+      ${stars[0].children.map(s => `<g stroke="${s.color}" transform="rotate(${s.angle*360/turn})">
+        <circle r="518" stroke-width="3" stroke-dasharray="104 4000" stroke-dashoffset="52"/>
+        <circle cx="518" r="4" fill="white"/>
+      </g>`).join('')}
+    </g><g class="cs-rays">${paths}</g>
+    <g class="cs-dust">${stars.slice(1).map(s => {
+      const r = s.radius + s.size/2 + 6;
+      return `<path stroke="${s.color}" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.5 5 0.1 7" d="M${point(r,s.angle)}L${point(r+15,s.angle+.012)}"/>`;
+    }).join('')}</g>
+  </svg>`;
+}
+
+const delay = (s: Star) => s.depth ? 225 + s.depth * 242 + s.index % 8 * 17 : 0;
+type View = { id: string; selected: number; zoom: number; x: number; y: number };
+const view = (id: string): View => ({ id, selected: 0, zoom: 1, x: 0, y: 0 });
+
+export function openStarMap(bridge: GtIdleLiveBridge, target: string, saved: ReadonlySet<string>,
+  trigger: HTMLElement, leave: (id?: string) => void) {
+  const dialog = document.createElement('dialog');
+  dialog.id = 'craft-stars';
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-modal', 'true');
+  dialog.setAttribute('aria-labelledby', 'cs-title');
+  dialog.setAttribute('aria-description', '左右逐星选择，上下沿枝移动，回车换中心，退格返回。WASD 平移，加减缩放，0 复位。');
+  const action = (key: string, label: string, text = label) =>
+    `<button type="button" data-cs="${key}" ${hint(label)}>${text}</button>`;
+  dialog.innerHTML = `<canvas aria-hidden="true"></canvas>
+    <div class="cs-window"><div class="cs-stage"><div class="cs-world"></div></div></div>
+    <div class="cs-title"><div>✦　溯 光　 /　合 成 星 图</div><div id="cs-title"></div></div>
+    <div class="cs-trail">${action('back', '上一颗', '← 上一颗')}${action('home', '回到原目标', '起点')}</div>
+    <div class="cs-exit">${action('skip', '跳过展开')}${action('close', '关闭星图', glyph('remove'))}</div>
+    <div class="cs-branches"></div>
+    <div class="cs-note"><div class="cs-caption" aria-live="polite"></div>
+      <div class="cs-actions">${action('root','以此为中心')}${action('lookup','查看配方')}</div>
+    </div>
+    <div class="cs-poem">循着微光，回到造物诞生之前。<div></div></div>
+    <div class="cs-tools">${action('out','缩小','−')}<span></span>${action('in','放大','＋')}${action('reset','重置视角',glyph('locate'))}</div>
+    <div class="cs-help">拖动平移　滚轮缩放　双击换星心</div>`;
+  const el = <T extends HTMLElement = HTMLElement>(selector: string) => dialog.querySelector<T>(selector)!;
+  const stage = el('.cs-stage'), world = el('.cs-world');
+  const label = (id: string) => bridge.ITEMS[id]?.name || id;
+  const icon = (id: string) => craftIcon(bridge.itemImage?.(id)) || '✦';
+  const unit = (id: string) => bridge.ITEMS[id]?.fluid ? ' mB' : '';
+  const amount = (s: Star) => '× ' + s.count.toLocaleString(undefined, { maximumSignificantDigits: 15 }) + unit(s.id);
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const trail: View[] = [];
+  let state = view(target);
+  let stars: Star[] = [], buttons: HTMLButtonElement[];
+  let timer = 0;
+  function settle() {
+    window.clearTimeout(timer);
+    dialog.classList.remove('growing');
+  }
+  function close(id?: string) {
+    if (!dialog.isConnected) return;
+    settle();
+    window.removeEventListener('resize', resize);
+    document.removeEventListener('visibilitychange', settle);
+    motion.removeEventListener('change', settle);
+    dialog.close();
+    dialog.remove();
+    trigger.focus({ preventScroll: true });
+    leave(id);
+  }
+  function move() {
+    dialog.classList.toggle('panned', !!state.x || !!state.y || state.zoom > 1);
+    world.style.transform = `translate(-50%,-50%) translate(${state.x}px,${state.y}px) scale(${state.zoom * stage.clientWidth / 1100})`;
+    el('.cs-tools span').textContent = round(state.zoom * 100) + '%';
+  }
+  function resize() {
+    paintSky(el<HTMLCanvasElement>('canvas'));
+    move();
+  }
+  function zoom(factor: number, x = 0, y = 0) {
+    settle();
+    const z = Math.max(.45, Math.min(6, state.zoom * factor));
+    state.x = x + (state.x - x) * z / state.zoom;
+    state.y = y + (state.y - y) * z / state.zoom;
+    state.zoom = z;
+    move();
+  }
+  function trace(s: Star) {
+    world.querySelectorAll('.lit').forEach(e => e.classList.remove('lit'));
+    for (let p: Star | undefined = s; p?.parent; p = p.parent) {
+      world.querySelector(`[data-ray="${p.index}"]`)?.classList.add('lit');
+    }
+  }
+  function select(s: Star) {
+    const prev = buttons[state.selected];
+    prev.tabIndex = -1;
+    prev.setAttribute('aria-pressed', 'false');
+    state.selected = s.index;
+    const b = buttons[s.index];
+    b.tabIndex = 0;
+    b.setAttribute('aria-pressed', 'true');
+    trace(s);
+    const r = s.recipe;
+    const machine = r && (!r.castingOnly && isManualCraftRecipe(bridge, r) ? '手工' :
+      bridge.Game.recipeMachineLabel?.(r) || (r.machine && label(r.machine)) || '加工');
+    const route = r && machine ? esc(machine) + ' · 每批 ' + recipeOutputsMap(r)[s.id] + unit(s.id) : '暂无可展开的配方';
+    const note = s.stop === 'cycle' ? '与上游形成回环，止于此处' : s.stop ? '更远的星光未全部展开' : '';
+    el('.cs-note').style.setProperty('--light', s.color);
+    el('.cs-caption').innerHTML = `<div class="cs-portrait">${icon(s.id)}</div>
+      <div class="cs-layer">${s.depth ? '第 ' + s.depth + ' 层' : '星 心'}　 /　${amount(s)}</div>
+      <strong>${esc(label(s.id))}</strong>
+      <div ${r ? hint('配方 · ' + r.id) : ''}>${route}${s.alternatives ? ' · 另 ' + s.alternatives + ' 条' : ''}</div>
+      <div>${s.parent ? '用于 ' + esc(label(s.parent.id)) : ''}</div>
+      ${note ? '<div class="cs-stop">' + note + '</div>' : ''}`;
+    el('[data-cs=root]').hidden = !s.parent || s.id === stars[0].id;
+  }
+  function focusStar(s: Star) {
+    const b = buttons[s.index];
+    const r = b.getBoundingClientRect(), area = stage.getBoundingClientRect();
+    if (r.left < area.left || r.right > area.right || r.top < area.top || r.bottom > area.bottom) {
+      state.x = -s.x * state.zoom * area.width / 1100;
+      state.y = -s.y * state.zoom * area.width / 1100;
+      move();
+    }
+    b.focus({ preventScroll: true });
+  }
+  function draw(grow: boolean) {
+    settle();
+    stars = starTree(bridge, state.id, saved);
+    const root = stars[0];
+    el('.cs-poem div').textContent = '本图 ' + stars.length + ' 颗星' +
+      (stars.some(s => s.stop === 'limit') ? '　·　部分枝条未展开' : '');
+    el('#cs-title').innerHTML = `${icon(root.id)}<strong>${esc(label(root.id))}</strong><span>${amount(root)}</span>`;
+    el('.cs-trail').hidden = !trail.length;
+    el('.cs-branches').innerHTML = root.children.length ? `<div>主 枝　 /　${root.children.length}</div>` +
+      root.children.map(s => `<button data-branch="${s.index}" style="--light:${s.color}" ${hint(label(s.id))}>
+        <i>${icon(s.id)}</i><span>${esc(label(s.id))}</span></button>`).join('') : '';
+    world.innerHTML = orbits(stars) + stars.map(s => `<button type="button" data-star="${s.index}" tabindex="-1"
+      style="--light:${s.color};--delay:${delay(s)}ms;left:${550+s.x}px;top:${550+s.y}px;width:${s.size}px;height:${s.size}px"
+      ${hint(label(s.id) + '　' + amount(s), label(s.id) + '，第 ' + s.depth + ' 层，' + amount(s))}>${icon(s.id)}</button>`).join('');
+    buttons = [...world.querySelectorAll('button')];
+    select(stars[state.selected]);
+    move();
+    if (grow && !motion.matches && !document.hidden) {
+      dialog.classList.add('growing');
+      timer = window.setTimeout(settle, 2200);
+    }
+  }
+  function travel(s: Star) {
+    if (stars[0].id === s.id) return;
+    trail.push(state);
+    state = view(s.id);
+    draw(true);
+    focusStar(stars[0]);
+  }
+  function back(home = false) {
+    if (!trail.length) return;
+    state = home ? trail[0] : trail[trail.length - 1];
+    trail.length = home ? 0 : trail.length - 1;
+    draw(false);
+    focusStar(stars[state.selected]);
+  }
+  dialog.oncancel = e => { e.preventDefault(); close(); };
+  dialog.onclose = () => close();
+  dialog.onkeydown = e => {
+    e.stopPropagation();
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const key = e.key.toLowerCase(), s = stars[state.selected];
+    if (key === 'escape') close();
+    else if (key === 'backspace') back();
+    else if (key === '+' || key === '=') zoom(1.25);
+    else if (key === '-') zoom(.8);
+    else if (key === '0') { Object.assign(state, { x: 0, y: 0, zoom: 1 }); move(); }
+    else if (['w','a','s','d'].includes(key)) {
+      state.x += (Number(key === 'a') - Number(key === 'd')) * 60;
+      state.y += (Number(key === 'w') - Number(key === 's')) * 60;
+      move();
+    } else if (key.startsWith('arrow')) {
+      const step = key === 'arrowleft' ? -1 : 1;
+      focusStar(key === 'arrowup' ? s.parent || s : key === 'arrowdown' ? s.children[0] || s :
+        stars[(s.index + step + stars.length) % stars.length]);
+    } else if (key === 'enter' && world.contains(document.activeElement)) travel(s);
+    else if (key !== 'tab') return;
+    else {
+      settle();
+      const all = [...dialog.querySelectorAll<HTMLButtonElement>('button')].filter(b => b.tabIndex >= 0 && b.getClientRects().length);
+      const i = all.indexOf(document.activeElement as HTMLButtonElement);
+      all[(i + (e.shiftKey ? -1 : 1) + all.length) % all.length].focus();
+    }
+    e.preventDefault();
+    if (key !== 'enter') settle();
+  };
+  const starAt = (t: EventTarget | null) => stars[Number((t as Element)?.closest<HTMLElement>('[data-star]')?.dataset.star)];
+  world.addEventListener('focusin', e => { const s = starAt(e.target); if (s) select(s); });
+  world.onpointerover = e => { const s = starAt(e.target); if (s && !e.buttons) trace(s); };
+  world.onpointerout = () => trace(stars[state.selected]);
+  world.ondblclick = e => { const s = starAt(e.target); if (s) travel(s); };
+  dialog.onwheel = e => {
+    if ((e.target as Element).closest('.cs-branches,.cs-note')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const r = stage.getBoundingClientRect();
+    zoom(e.deltaY < 0 ? 1.2 : 1/1.2, e.clientX - r.left - r.width/2, e.clientY - r.top - r.height/2);
+  };
+  let drag: { id: number; x: number; y: number; ox: number; oy: number } | undefined;
+  let moved = false;
+  dialog.onpointerdown = e => {
+    moved = false;
+    if (e.button || !e.isPrimary || (e.target as Element).closest('button:not([data-star]),.cs-note,.cs-branches')) return;
+    settle();
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: state.x, oy: state.y };
+  };
+  dialog.onpointermove = e => {
+    if (drag?.id !== e.pointerId) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!moved && Math.hypot(dx, dy) < 5) return;
+    moved = true;
+    dialog.setPointerCapture(e.pointerId);
+    state.x = drag.ox + dx;
+    state.y = drag.oy + dy;
+    move();
+  };
+  dialog.onpointerup = dialog.onpointercancel = () => { drag = undefined; };
+  dialog.onclick = e => {
+    e.stopPropagation();
+    const b = (e.target as Element).closest('button');
+    if (!b || moved && e.detail) return;
+    const s = stars[state.selected];
+    if (b.dataset.star && Number(b.dataset.star) !== state.selected) select(stars[Number(b.dataset.star)]);
+    if (b.dataset.branch) focusStar(stars[Number(b.dataset.branch)]);
+    switch (b.dataset.cs) {
+      case 'close': close(); break;
+      case 'skip': settle(); focusStar(s); break;
+      case 'back': back(); break;
+      case 'home': back(true); break;
+      case 'root': travel(s); break;
+      case 'lookup': close(s.id); break;
+      case 'in': zoom(1.25); break;
+      case 'out': zoom(.8); break;
+      case 'reset': settle(); Object.assign(state, { x: 0, y: 0, zoom: 1 }); move(); break;
+    }
+  };
+  document.body.append(dialog);
+  dialog.showModal();
+  draw(true);
+  resize();
+  focusStar(stars[0]);
+  window.addEventListener('resize', resize);
+  document.addEventListener('visibilitychange', settle);
+  motion.addEventListener('change', settle);
+  return () => close();
+}

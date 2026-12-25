@@ -34,7 +34,7 @@ export function installCraftTooltip() {
       hide();
       owner = el;
       tip.textContent = el.dataset.craftTip!;
-      document.body.append(tip);
+      (el.closest('#craft-stars') ?? document.body).append(tip);
       ({ width, height } = tip.getBoundingClientRect());
       for (let node: HTMLElement | null = el; node; node = node.parentElement) {
         observer.observe(node, { childList: true, attributeFilter: ['class', 'hidden', 'data-view', 'data-active-pane', 'data-craft-tip'] });
@@ -42,7 +42,7 @@ export function installCraftTooltip() {
     }
     // 菜单内的提示贴在菜单外侧，避免挡住相邻选项。
     const menu = el.closest('.ca-category,.gt3d-plan-manage')?.querySelector(':is([role=listbox],#gt3d-plan-actions):not([hidden])');
-    const rect = menu?.getBoundingClientRect() ?? (pointer
+    const rect = (menu ?? el.closest('#craft-stars .cs-note,#craft-stars .cs-tools'))?.getBoundingClientRect() ?? (pointer
       ? { left: pointer.clientX + 12, top: pointer.clientY, bottom: pointer.clientY }
       : el.getBoundingClientRect());
     const pos = tipPosition(rect.left, rect.top, rect.bottom, width, height, innerWidth, innerHeight);
@@ -65,7 +65,7 @@ export function installCraftTooltip() {
   window.addEventListener('pointercancel', () => { pressing = false; hide(); }, true);
   window.addEventListener('focusin', e => {
     const el = target(e.target);
-    if (!pressing && el) show(el);
+    if (!pressing && el && !el.closest('#craft-stars')) show(el);
   }, true);
   window.addEventListener('focusout', e => { if (owner === e.target) hide(); }, true);
   window.addEventListener('keydown', e => {

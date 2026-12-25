@@ -37,6 +37,7 @@ export function craftIcon(html = '') {
   if (!html) return '';
   const template = document.createElement('template');
   template.innerHTML = html;
+  template.content.querySelectorAll('svg title').forEach(title => title.remove());
   for (const el of template.content.querySelectorAll('[title],[data-tooltip]')) {
     el.removeAttribute('title');
     el.removeAttribute('data-tooltip');

@@ -1,0 +1,192 @@
+export const STAR_CSS = `
+.gt3d-atlas .ca-pages [data-starmap] {
+  background: linear-gradient(115deg,#103949,#272449); color:#aafff1; border-color:#538a98;
+  font-weight:700; white-space:nowrap; flex:none;
+}
+#craft-stars {
+  --light:#8af8ee; --pad:3.3vw; --disc:min(95vh,62vw);
+  position:fixed; inset:0; width:100%; height:100%; padding:0; margin:0; max-width:none; max-height:none;
+  border:0; border-radius:0; box-shadow:none; overflow:clip; overscroll-behavior:none; touch-action:none;
+  color:#e6f6ff; color-scheme:dark; font:14px/1.6 "Microsoft YaHei",system-ui,sans-serif;
+  background:radial-gradient(ellipse at 50% 46%,#10344b 0,#0a1f36 32%,#060f21 65%,#020916);
+  user-select:none; isolation:isolate;
+}
+#craft-stars::backdrop { background:#030916; }
+#craft-stars * { box-sizing:border-box; }
+#craft-stars [hidden], #craft-stars:not(.growing) [data-cs=skip] { display:none !important; }
+#craft-stars canvas { position:absolute; inset:0; width:100%; height:100%; mix-blend-mode:screen; pointer-events:none; }
+#craft-stars button {
+  all:unset; box-sizing:border-box; text-align:center; cursor:pointer; color:inherit; font:inherit;
+  touch-action:manipulation;
+}
+#craft-stars button:focus-visible { outline:2px solid #fff4b8; outline-offset:3px; }
+#craft-stars button::before, #craft-stars button::after { content:none; }
+#craft-stars :is(svg,img) { display:block; object-fit:contain; pointer-events:none; image-rendering:pixelated; }
+#craft-stars :is(img,svg):not(.cs-sky) { width:100%; height:100%; max-width:none; max-height:none; margin:0; }
+#craft-stars .cs-window { position:absolute; inset:0; overflow:clip; }
+#craft-stars.panned .cs-window {
+  clip-path:inset(0 18% 0 15%);
+  mask-image:linear-gradient(90deg,transparent 15%,black 24%,black 76%,transparent 82%),
+    radial-gradient(ellipse 48% 23% at left top,transparent 60%,black),
+    linear-gradient(0deg,transparent,black 8%);
+  mask-composite:intersect;
+}
+#craft-stars .cs-stage {
+  position:absolute; left:50%; top:49%; width:var(--disc); height:var(--disc);
+  transform:translate(-50%,-50%); cursor:grab;
+}
+#craft-stars .cs-stage:active { cursor:grabbing; }
+#craft-stars .cs-world { width:1100px; height:1100px; position:absolute; left:50%; top:50%; }
+#craft-stars .cs-sky { width:100%; height:100%; overflow:visible; }
+#craft-stars .cs-rays path { opacity:.84; }
+#craft-stars .cs-dust { opacity:.6; }
+#craft-stars .cs-rays .lit { stroke-width:3; opacity:1; filter:drop-shadow(0 0 5px #bff); }
+#craft-stars [data-star], #craft-stars .cs-portrait, #craft-stars .cs-branches i {
+  display:grid; place-items:center; border-radius:50%; position:relative;
+  border:1.4px solid color-mix(in srgb,var(--light) 80%,#122648);
+  background:radial-gradient(ellipse at 45% 35%,#19324b,#041126 68%,var(--light) 120%);
+  box-shadow:0 0 0 2px #081628,0 0 14px color-mix(in srgb,var(--light) 39%,transparent);
+}
+#craft-stars [data-star] {
+  position:absolute; transform:translate(-50%,-50%); padding:0;
+}
+#craft-stars [data-star] :is(img,svg), #craft-stars .cs-portrait :is(img,svg) { width:73%; height:73%; }
+#craft-stars [data-star="0"], #craft-stars .cs-portrait {
+  background:radial-gradient(#2b546c,#081f38 64%,var(--light) 96%);
+  box-shadow:0 0 23px #82ffffac,0 0 86px #289dffbc,inset 0 0 12px var(--light);
+}
+#craft-stars [data-star="0"]::before, #craft-stars .cs-portrait::before,
+#craft-stars [data-star="0"]::after, #craft-stars .cs-portrait::after {
+  content:""; position:absolute; inset:-10%; border:2px solid var(--light); border-inline-color:transparent;
+  border-radius:50%; transform:rotate(32deg); pointer-events:none;
+}
+#craft-stars [data-star="0"]::after, #craft-stars .cs-portrait::after {
+  inset:-16%; border-width:1px; transform:rotate(-63deg); opacity:.7;
+}
+#craft-stars [data-star]:is(:hover,[aria-pressed=true]):not([data-star="0"]) {
+  z-index:1; transform:translate(-50%,-50%) scale(1.32); border-color:white;
+  box-shadow:0 0 0 3px #112039,0 0 0 5px var(--light),0 0 29px var(--light);
+}
+#craft-stars [data-star="0"]:focus-visible { outline:none; }
+#craft-stars [data-star="0"] :is(img,svg), #craft-stars .cs-portrait :is(img,svg) { filter:brightness(1.25) drop-shadow(0 2px 5px #000b); }
+#craft-stars .cs-title, #craft-stars .cs-trail, #craft-stars .cs-exit, #craft-stars .cs-tools,
+#craft-stars .cs-poem, #craft-stars .cs-help, #craft-stars .cs-branches, #craft-stars .cs-note {
+  position:absolute; text-shadow:0 2px 6px #020920;
+}
+#craft-stars .cs-title { left:var(--pad); top:5%; pointer-events:none; max-width:37%; }
+#craft-stars .cs-title>div:first-child, #craft-stars .cs-branches>div, #craft-stars .cs-layer {
+  color:var(--light); font:600 12px/1.5 monospace; letter-spacing:2px;
+}
+#craft-stars #cs-title { display:flex; align-items:center; gap:12px; margin-top:10px; }
+#craft-stars #cs-title :is(img,svg) { width:40px; height:40px; }
+#craft-stars #cs-title strong { font-size:clamp(19px,2vw,32px); line-height:1.3; letter-spacing:1px; overflow-wrap:anywhere; }
+#craft-stars #cs-title span { font:16px monospace; color:#a4c8dc; white-space:nowrap; }
+#craft-stars .cs-trail, #craft-stars .cs-tools, #craft-stars .cs-exit, #craft-stars .cs-actions {
+  display:flex; align-items:center; gap:10px;
+}
+#craft-stars .cs-trail { top:17%; left:var(--pad); }
+#craft-stars .cs-exit { right:var(--pad); top:5%; }
+#craft-stars [data-cs] {
+  border:1px solid #89d9ed63; background:#0c2038aa; border-radius:20px; padding:7px 15px;
+  font-size:13px; letter-spacing:1px; white-space:nowrap; min-height:38px;
+}
+#craft-stars .cs-tools button, #craft-stars [data-cs=close] { padding:9px; width:40px; height:40px; font:20px/20px system-ui; }
+#craft-stars [data-cs=root], #craft-stars [data-cs=root][hidden]+button { color:var(--light); border-color:var(--light); }
+#craft-stars [data-cs]:is(:hover,:focus-visible) { background:#194560; border-color:#b2ffff; color:white; }
+#craft-stars .cs-branches {
+  left:var(--pad); top:50%; transform:translateY(-50%); width:16%; max-height:56%; overflow:auto;
+  padding:8px; margin-left:-8px; scrollbar-width:thin; touch-action:pan-y;
+}
+#craft-stars .cs-branches>div { color:#a4c8dc; margin-bottom:14px; }
+#craft-stars [data-branch] { display:flex; align-items:center; gap:13px; width:100%; padding:7px 0; text-align:left; }
+#craft-stars .cs-branches i { width:38px; height:38px; flex:none; padding:5px; box-shadow:0 0 12px #4eb8ff28; }
+#craft-stars .cs-branches span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+#craft-stars [data-branch]:hover { color:var(--light); }
+#craft-stars .cs-note {
+  right:1.3%; top:49%; width:19%; transform:translateY(-50%); text-align:center;
+  line-height:1.9; color:#b7cde2; overflow-wrap:anywhere; font-size:13px;
+}
+#craft-stars .cs-portrait { width:clamp(84px,8vw,130px); aspect-ratio:1; margin:25px auto 38px; }
+#craft-stars .cs-caption strong { display:block; font-size:clamp(18px,1.6vw,26px); line-height:1.4; margin:9px 0; color:#f2fdff; }
+#craft-stars .cs-layer { display:flex; align-items:center; justify-content:center; }
+#craft-stars .cs-layer::before, #craft-stars .cs-layer::after { content:""; flex:1; max-width:17%; height:1px; background:linear-gradient(90deg,transparent,var(--light)); margin:0 8px; }
+#craft-stars .cs-layer::after { transform:rotate(180deg); }
+#craft-stars .cs-stop { color:#efc68b; }
+#craft-stars .cs-actions { justify-content:center; margin-top:18px; flex-wrap:wrap; }
+#craft-stars .cs-actions button { padding-inline:11px; }
+#craft-stars .cs-tools { right:var(--pad); bottom:5%; }
+#craft-stars .cs-tools span { font:14px monospace; width:44px; text-align:center; }
+#craft-stars .cs-poem { left:var(--pad); bottom:6%; letter-spacing:2px; font-family:SimSun,serif; color:#bfd7ea; }
+#craft-stars .cs-poem div { color:#93b6ce; font:12px/2.4 system-ui; letter-spacing:1px; }
+#craft-stars .cs-help { bottom:1.6%; left:50%; transform:translateX(-50%); color:#a1bfd4; font-size:12px; letter-spacing:2px; white-space:nowrap; }
+#craft-stars .gtidle-craft-tip { color:#eaffff; background:#071627ed; border-color:#80d2e483; }
+#craft-stars .cs-caption [data-craft-tip] { cursor:help; }
+@media (prefers-reduced-motion:no-preference) {
+  #craft-stars.growing [data-star] { animation:cs-bloom .42s var(--delay) backwards; }
+  #craft-stars.growing .cs-orbits { animation:cs-orbit 1.55s ease-out backwards; transform-origin:center; }
+  #craft-stars.growing .cs-rays path { stroke-dasharray:1; animation:cs-beam .52s var(--delay) ease-out backwards; }
+  #craft-stars.growing :is(.cs-note,.cs-branches) { animation:cs-arrive .85s .65s backwards; }
+  #craft-stars.growing .cs-dust { animation:cs-arrive .52s 1.62s backwards; }
+}
+@keyframes cs-bloom {
+  from { opacity:0; transform:translate(-50%,-50%) scale(.18); }
+  70% { opacity:1; transform:translate(-50%,-50%) scale(1.1); }
+}
+@keyframes cs-orbit { from { opacity:0; transform:rotate(-18deg) scale(.55); } }
+@keyframes cs-beam { from { stroke-dashoffset:1; opacity:0; } 60% { opacity:1; } to { stroke-dashoffset:0; } }
+@keyframes cs-arrive { from { opacity:0; } }
+@media (max-width:1160px) {
+  #craft-stars { --disc:min(90vh,59vw); --pad:2.3vw; }
+  #craft-stars .cs-note { width:20%; right:1%; }
+  #craft-stars .cs-actions { gap:5px; }
+  #craft-stars .cs-actions button { padding:6px 8px; font-size:12px; }
+  #craft-stars .cs-branches { width:18%; }
+  #craft-stars [data-branch] { gap:8px; font-size:13px; padding-block:5px; }
+  #craft-stars .cs-branches i { width:32px; height:32px; }
+  #craft-stars .cs-poem { font-size:12px; }
+}
+@media (max-width:890px), (max-aspect-ratio:6/5) {
+  #craft-stars { --disc:min(99vw,max(180px,100dvh - 370px)); --pad:5vw; }
+  #craft-stars :is(.cs-branches,.cs-help) { display:none; }
+  #craft-stars .cs-poem { bottom:auto; top:83px; font-size:0; pointer-events:none; }
+  #craft-stars:has(.cs-trail:not([hidden])) .cs-poem, #craft-stars.growing .cs-poem { display:none; }
+  #craft-stars .cs-stage { top:calc(50% - 68px); }
+  #craft-stars.panned .cs-window {
+    clip-path:inset(96px 0 225px);
+    mask-image:linear-gradient(transparent 96px,black 144px,black calc(100% - 270px),transparent calc(100% - 225px));
+  }
+  #craft-stars .cs-title { top:20px; max-width:calc(90% - 52px); }
+  #craft-stars #cs-title { margin-top:5px; gap:7px; }
+  #craft-stars #cs-title :is(img,svg) { width:29px; height:29px; }
+  #craft-stars #cs-title strong { font-size:18px; }
+  #craft-stars .cs-exit { top:22px; }
+  #craft-stars [data-cs=skip] { position:absolute; top:60px; right:0; }
+  #craft-stars .cs-trail { top:82px; }
+  #craft-stars .cs-tools { bottom:18px; right:50%; transform:translateX(50%); }
+  #craft-stars .cs-note {
+    width:min(92%,450px); right:50%; transform:translateX(50%); top:auto; bottom:83px;
+    background:linear-gradient(90deg,transparent,#02091999,transparent); font-size:12px; line-height:1.6;
+  }
+  #craft-stars .cs-caption { text-align:left; padding-left:103px; min-height:82px; }
+  #craft-stars .cs-layer { justify-content:flex-start; }
+  #craft-stars .cs-layer::before, #craft-stars .cs-layer::after { display:none; }
+  #craft-stars .cs-portrait { position:absolute; left:15px; top:5px; margin:0; width:64px; }
+  #craft-stars .cs-caption strong { margin:3px 0; }
+  #craft-stars .cs-actions { gap:15px; margin-top:14px; }
+  #craft-stars .cs-actions button { padding:8px 17px; font-size:14px; }
+}
+@media (max-height:570px) and (min-aspect-ratio:6/5) {
+  #craft-stars { --disc:min(93vh,55vw); --pad:2vw; }
+  #craft-stars .cs-stage { top:50%; }
+  #craft-stars.panned .cs-window { clip-path:inset(0 22% 0 18%); mask-image:linear-gradient(90deg,transparent 18%,black 27%,black 73%,transparent 78%); }
+  #craft-stars .cs-title { top:4%; max-width:38%; }
+  #craft-stars .cs-trail { top:33%; display:grid; }
+  #craft-stars .cs-exit { top:3%; }
+  #craft-stars .cs-tools { bottom:3%; right:2%; transform:none; gap:2px; }
+  #craft-stars :is(.cs-branches,.cs-poem,.cs-help,.cs-portrait) { display:none; }
+  #craft-stars .cs-note { right:1%; width:22%; transform:translateY(-50%); top:50%; bottom:auto; line-height:1.5; }
+  #craft-stars .cs-caption { text-align:center; padding:0; }
+  #craft-stars .cs-actions { gap:5px; margin-top:8px; }
+  #craft-stars .cs-actions button { padding:4px; font-size:12px; }
+}
+`;

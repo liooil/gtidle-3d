@@ -1254,6 +1254,173 @@ async function captureViews(page) {
   }
 }
 
+async function checkStarMap(page) {
+  const panel = page.locator('#gt3d-checklist');
+  const launch = panel.locator('[data-starmap]');
+  const map = page.locator('#craft-stars[open]');
+  const node = i => map.locator('[data-star="' + i + '"]');
+  const action = name => map.locator('[data-cs=' + name + ']');
+  const key = k => page.keyboard.press(k);
+  const focused = async locator => assert.ok(await locator.evaluate(el => el === document.activeElement), String(locator));
+  const snap = async name => {
+    if (!process.env.CRAFT_STAR_SHOTS) return;
+    // 让浏览器释放开场与视口切换的临时合成层，再截取像素图标。
+    if (!name.includes('growth')) await page.waitForTimeout(280);
+    await page.screenshot({ path: join(process.env.CRAFT_STAR_SHOTS, name + '.png') });
+  };
+  const center = async () => node(0).boundingBox();
+  const fit = async () => {
+    assert.deepEqual(await map.evaluate(el => {
+      const report = [];
+      if (!el.matches(':modal') || el.clientWidth !== innerWidth || el.clientHeight !== innerHeight ||
+          !el.contains(document.elementFromPoint(2, 2))) report.push('viewport');
+      if (document.querySelector('#item-tooltip') || el.querySelector('[title],svg title,[data-tooltip]')) report.push('host tooltip');
+      for (const b of el.querySelectorAll('button,.cs-title,.cs-caption')) {
+        const r = b.getBoundingClientRect();
+        if (!r.width || !r.height || b.closest('.cs-branches')) continue;
+        if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight ||
+            b.matches('button') && !b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
+          report.push([b.outerHTML.slice(0, 80), r.x, r.y]);
+      }
+      return report.slice(0, 5);
+    }), []);
+  };
+  await page.evaluate(() => {
+    Game.sandbox({ powerGrid: false });
+    Game.state.settings.uiTheme = 'classic';
+    applyUITheme();
+    selectCatalogItem('rocket');
+  });
+  await page.locator('#gtidle-craft-launch').click();
+  await launch.waitFor();
+  await auditPanel(panel);
+  await launch.click();
+  await page.mouse.move(4, 4);
+  assert.equal(await map.getAttribute('role'), 'dialog');
+  assert.equal(await map.getAttribute('aria-modal'), 'true');
+  await focused(node(0));
+  assert.equal(await map.locator('[data-star]').count(), 216);
+  assert.equal(await map.locator('[data-ray]').count(), 215);
+  assert.match(await map.locator('#cs-title').innerText(), /火箭/);
+  assert.equal(await action('back').isVisible(), false);
+  assert.ok(await action('skip').isVisible());
+  const input = await page.evaluate(() => Object.keys(Catalog.recipes('rocket','makes')[0].input));
+  assert.deepEqual(await map.locator('[data-branch] [data-recipe-item]').evaluateAll(els => els.map(e => e.dataset.recipeItem)), input);
+  await page.waitForFunction(() => {
+    const visible = n => Number(getComputedStyle(document.querySelector('[data-star="' + n + '"]')).opacity);
+    return visible(45) > .5 && visible(215) < .9;
+  }, null, {timeout: 3500});
+  await snap('01-classic-growth-1440');
+  await action('skip').waitFor({ state: 'hidden' });
+  await fit();
+  await snap('02-classic-1440');
+  await node(2).click();
+  await node(2).hover();
+  await focused(node(2));
+  assert.match(await map.locator('.cs-caption').innerText(), /火箭控制电脑/);
+  assert.equal(await map.locator('.lit').count(), 1);
+  assert.equal(await page.locator('#item-tooltip').count(), 0);
+  await snap('03-annotation');
+  await key('ArrowDown');
+  assert.equal(await map.locator('.lit').count(), 2);
+  await key('ArrowUp');
+  await focused(node(2));
+  await key('Tab');
+  assert.ok(await map.evaluate(el => el.contains(document.activeElement)));
+  await key('Shift+Tab');
+  await focused(node(2));
+  await page.mouse.move(720, 440);
+  await page.mouse.wheel(0, -140);
+  await page.waitForFunction(() => document.querySelector('.cs-tools span').textContent === '120%');
+  const before = await center();
+  await page.mouse.move(330, 275);
+  await page.mouse.down();
+  await page.mouse.move(400, 305, { steps: 5 });
+  await page.mouse.up();
+  assert.ok(Math.abs((await center()).x - before.x - 70) < 1);
+  await key('+');
+  await snap('zoom-drag');
+  await key('a');
+  assert.ok((await center()).x > before.x + 100);
+  await action('reset').click();
+  assert.equal(await map.locator('.cs-tools span').innerText(), '100%');
+  await action('root').click();
+  await action('skip').click();
+  assert.match(await map.locator('#cs-title').innerText(), /火箭控制电脑/);
+  await page.mouse.move(2, 2);
+  await fit();
+  await snap('04-new-center');
+  await node(1).dblclick();
+  await action('back').click();
+  assert.match(await map.locator('#cs-title').innerText(), /火箭控制电脑/);
+  await key('Backspace');
+  await focused(node(2));
+  await page.mouse.move(2, 2);
+  await snap('05-return');
+  await key('Enter');
+  await key('Tab');
+  assert.ok(await map.evaluate(el => el.contains(document.activeElement)));
+  await action('home').click();
+  await focused(node(2));
+  await key('Escape');
+  await focused(launch);
+  assert.equal(await map.count(), 0);
+  assert.ok(await panel.isVisible());
+  assert.equal(await page.evaluate(() => craftView.selected), 'rocket');
+  await page.emulateMedia({ reducedMotion:'reduce' });
+  for (const [theme,width,height] of [['ae',960,670], ['endfield',651,844], ['classic',390,844]]) {
+    await page.evaluate(t => { Game.state.settings.uiTheme = t; applyUITheme(); }, theme);
+    await page.setViewportSize({ width, height });
+    assert.ok(await launch.isVisible());
+    await launch.click();
+    assert.equal(await map.evaluate(el => el.getAnimations({ subtree:true }).length), 0);
+    await node(2).click();
+    await page.mouse.move(3, 3);
+    await fit();
+    await snap(theme + '-' + width);
+    await action('in').click();
+    assert.equal(await map.locator('.cs-tools span').innerText(), '125%');
+    await action('out').click();
+    await action('close').click();
+    await focused(launch);
+  }
+  await panel.locator('#gt3d-chk-mini').click();
+  await launch.click();
+  await key('ArrowRight');
+  await focused(node(1));
+  await action('lookup').click();
+  assert.equal(await map.count(), 0);
+  assert.equal(await page.evaluate(() => craftView.selected), input[0]);
+  await panel.locator('[data-back]').click();
+  assert.equal(await page.evaluate(() => craftView.selected), 'rocket');
+  await page.evaluate(() => selectCatalogItem('collector'));
+  await panel.locator('[data-bookmark-item=collector]').waitFor();
+  await launch.click();
+  assert.equal(await node(0).locator('svg').count(), 1);
+  await page.setViewportSize({width:1440,height:900});
+  await fit();
+  await snap('svg-collector');
+  await key('Escape');
+  await focused(launch);
+  await page.evaluate(() => selectCatalogItem('moltenSolderingAlloy'));
+  await panel.locator('[data-bookmark-item=moltenSolderingAlloy]').waitFor();
+  await launch.click();
+  assert.match(await map.locator('#cs-title').innerText(), /1 mB/);
+  await fit();
+  await snap('fluid');
+  await key('Escape');
+  await page.evaluate(() => selectCatalogItem('iron'));
+  await panel.locator('[data-bookmark-item=iron]').waitFor();
+  const detail = panel.locator('.ca-detail');
+  const scroll = await detail.evaluate(el => { el.scrollTop = 18; return el.scrollTop; });
+  assert.ok(scroll > 0);
+  await launch.click();
+  await key('Escape');
+  assert.equal(await detail.evaluate(el => el.scrollTop), scroll);
+  await focused(launch);
+  console.log('OK starmap growth, branches, controls, history, themes, mini, resize and focus', browser.version());
+}
+
 async function check(plugins, planTest) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   page.setDefaultTimeout(8000);
@@ -1452,6 +1619,13 @@ async function check(plugins, planTest) {
     assert.equal(await panel.locator('[data-mode="uses"]').getAttribute('aria-pressed'), 'true');
     await key('r');
     assert.equal(await panel.locator('[data-mode="makes"]').getAttribute('aria-pressed'), 'true');
+    const entry = panel.locator('[data-starmap]');
+    await entry.click();
+    assert.ok(await page.evaluate(() => document.querySelector('#craft-stars:modal').contains(
+      document.elementFromPoint(innerWidth/2, innerHeight/2))));
+    await key('Escape');
+    assert.ok(await entry.evaluate(el => el === document.activeElement));
+    assert.ok(await page.evaluate(() => window.__GTIDLE_3D_WIDGET__.open));
     await key('Escape');
     await panel.waitFor({ state: 'hidden' });
     assert.ok(await page.evaluate(() => window.__GTIDLE_3D_WIDGET__.open));
@@ -1499,9 +1673,13 @@ async function check(plugins, planTest) {
 }
 
 try {
-  if (process.argv.includes('--layout')) await check(['craft'], checkPlanLayout);
+  if (process.argv.includes('--starmap')) await check(['craft'], checkStarMap);
+  else if (process.argv.includes('--layout')) await check(['craft'], checkPlanLayout);
   else if (!process.argv.includes('--tooltip')) await check(['craft'], checkPlanControls);
-  for (const plugins of process.argv.includes('--craft-only') || process.argv.includes('--layout') ? [['craft']] : [['craft'], ['craft', '3d'], ['3d', 'craft']]) await check(plugins);
+  if (!process.argv.includes('--starmap')) {
+    const solo = process.argv.includes('--craft-only') || process.argv.includes('--layout');
+    for (const plugins of solo ? [['craft']] : [['craft'], ['craft', '3d'], ['3d', 'craft']]) await check(plugins);
+  }
 } finally {
   await browser.close();
 }

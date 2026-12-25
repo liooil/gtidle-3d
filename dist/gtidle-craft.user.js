@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 合成中心
 // @namespace    https://github.com/liooil/gtidle-3d/gtidle-craft
-// @version      1.0.10
+// @version      1.1.0
 // @description  独立配方图鉴与合成清单，支持原版物品和配方收藏、同步搜索、批量合成与机器下单（Shift+C）。
 // @author       liooil
 // @license      MIT
@@ -677,6 +677,7 @@
     if (!html) return "";
     const template = document.createElement("template");
     template.innerHTML = html;
+    template.content.querySelectorAll("svg title").forEach((title) => title.remove());
     for (const el of template.content.querySelectorAll("[title],[data-tooltip]")) {
       el.removeAttribute("title");
       el.removeAttribute("data-tooltip");
@@ -907,10 +908,10 @@
       return true;
     }
     commit(q) {
-      const view = this.bridge.craftView;
-      if (view && view.query !== q) {
-        view.query = q;
-        view.itemPage = view.recipePage = 0;
+      const view2 = this.bridge.craftView;
+      if (view2 && view2.query !== q) {
+        view2.query = q;
+        view2.itemPage = view2.recipePage = 0;
       }
     }
   }
@@ -1028,22 +1029,22 @@
     }
   }
   function switchCatalogMode(bridge, mode) {
-    const view = bridge.craftView;
-    if (!view) return;
-    view.mode = mode;
-    view.recipePage = 0;
-    view.flowPage = 0;
-    view.flowStep = "";
+    const view2 = bridge.craftView;
+    if (!view2) return;
+    view2.mode = mode;
+    view2.recipePage = 0;
+    view2.flowPage = 0;
+    view2.flowStep = "";
     bridge.render();
   }
   function navigateCatalog(bridge, target) {
-    const view = bridge.craftView;
-    if (!view || !bridge.selectCatalogItem) return;
+    const view2 = bridge.craftView;
+    if (!view2 || !bridge.selectCatalogItem) return;
     if (typeof target !== "string") {
       bridge.selectCatalogItem(target.id, target.mode);
       return;
     }
-    const { history, future, selected, mode, flowRoot } = view;
+    const { history, future, selected, mode, flowRoot } = view2;
     const from = target === "back" ? history : future;
     const to = target === "back" ? future : history;
     const next = from.pop();
@@ -1058,11 +1059,471 @@
     const space = Number.isFinite(gap) ? Math.max(0, gap) : 0;
     return cols * Math.max(1, natural((height + space) / (rowHeight + space)));
   }
-  function itemPage(total, capacity, anchor) {
-    const size = Math.max(1, natural(capacity));
+  function itemPage(total, capacity2, anchor) {
+    const size = Math.max(1, natural(capacity2));
     const pages = Math.max(1, Math.ceil(natural(total) / size));
     const page = Math.min(pages - 1, Math.floor(natural(anchor) / size));
     return { page, pages, start: page * size, end: (page + 1) * size };
+  }
+  const STAR_LIMIT = 216;
+  const rings = [0, 132, 222, 301, 371, 432, 488];
+  const capacity = [1, 12, 26, 38, 55, 75, 90];
+  const tau = Math.PI * 2;
+  const starlight = ["#57ffe1", "#ffc36c", "#bf94ff"];
+  function starTree(bridge, target, saved) {
+    const strict = bridge.Game.state.settings?.strict;
+    const manual = (r) => !r.castingOnly && isManualCraftRecipe(bridge, r);
+    const cache = /* @__PURE__ */ new Map();
+    const norm = (id) => bridge.Catalog?.itemId?.(id) ?? id;
+    const stars = [];
+    function add(id, count, parent) {
+      const depth = parent ? parent.depth + 1 : 0;
+      const s = {
+        id,
+        index: stars.length,
+        parent,
+        children: [],
+        depth,
+        count,
+        alternatives: 0,
+        color: "#a6faff",
+        x: 0,
+        y: 0,
+        angle: 0,
+        radius: 0,
+        size: 0,
+        weight: 0
+      };
+      stars.push(s);
+      parent?.children.push(s);
+      return s;
+    }
+    const root = add(norm(target), 1);
+    let layer = [root];
+    while (layer.length) {
+      const pending = layer.map((s) => {
+        const ancestors = /* @__PURE__ */ new Set();
+        for (let p = s.parent; p; p = p.parent) ancestors.add(p.id);
+        let rows = cache.get(s.id);
+        if (!rows) {
+          rows = orderRecipes(getCandidateRecipes(bridge, s.id).filter((r2) => (!strict || r2.audited) && Number.isFinite(recipeOutputsMap(r2)[s.id])), saved, false, manual);
+          cache.set(s.id, rows);
+        }
+        if (ancestors.has(s.id)) s.stop = "cycle";
+        ancestors.add(s.id);
+        const inputs = (r2) => Object.entries(recipeInputsMap(r2, manual(r2))).filter(([, n]) => Number.isFinite(n) && n > 0);
+        const r = s.recipe = rows.find((row) => !inputs(row).some(([id]) => ancestors.has(norm(id)))) ?? rows[0];
+        if (!r) return [];
+        s.alternatives = rows.length - 1;
+        if (s.stop) return [];
+        const batches2 = Math.ceil(s.count / recipeOutputsMap(r)[s.id]);
+        return inputs(r).map(([id, n]) => ({ id: norm(id), count: batches2 * n }));
+      });
+      const next = [];
+      const cap = capacity[layer[0].depth + 1] ?? 0;
+      for (let i = 0; pending.some((entries) => i < entries.length); i++) {
+        if (stars.length >= STAR_LIMIT || next.length >= cap) break;
+        pending.forEach((entries, j) => {
+          const entry = entries[i];
+          if (!entry || stars.length >= STAR_LIMIT || next.length >= cap) return;
+          next.push(add(entry.id, entry.count, layer[j]));
+        });
+      }
+      layer.forEach((s, j) => {
+        if (pending[j].length > s.children.length) s.stop = "limit";
+      });
+      layer = next;
+    }
+    const last = stars[stars.length - 1].depth;
+    const sparse = stars.length < 24;
+    for (let i = stars.length - 1; i >= 0; i--) {
+      const s = stars[i], d = s.depth;
+      s.radius = d ? rings[d] * Math.min(2.25, 488 / rings[last]) : 0;
+      s.size = d ? [0, 64, 48, 39, 33, 28, 23][d] * (sparse ? 1.25 : 1) : sparse ? 124 : 100;
+      s.weight = Math.max((s.size + 9) / Math.max(1, s.radius), s.children.reduce((n, c) => n + c.weight, 0));
+    }
+    function fan(s, center, span) {
+      const total = s.children.reduce((n, c) => n + c.weight, 0);
+      let a = center - span / 2;
+      for (const [i, c] of s.children.entries()) {
+        const arc = span * c.weight / total;
+        c.color = s === root ? starlight[Math.floor(3 * i / s.children.length)] : s.color;
+        c.size = Math.min(c.size, arc * c.radius * 0.82);
+        const mid = a + arc / 2;
+        c.angle = mid + 0.105 * (c.depth - 1);
+        c.x = Math.cos(c.angle) * c.radius;
+        c.y = Math.sin(c.angle) * c.radius;
+        fan(c, mid, Math.min(arc, 2.35));
+        a += arc;
+      }
+    }
+    const first = root.children[0];
+    if (first) {
+      const total = root.children.reduce((n, c) => n + c.weight, 0);
+      const cyan = root.children.slice(0, Math.ceil(root.children.length / 3)).reduce((n, c) => n + c.weight, 0);
+      fan(root, Math.PI / 2 - Math.PI * cyan / total - 0.18, tau);
+    }
+    return stars;
+  }
+  function paintSky(canvas) {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    const scale = Math.min(devicePixelRatio, 2, 3200 / Math.max(w, h));
+    canvas.width = w * scale;
+    canvas.height = h * scale;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(scale, scale);
+    let seed = 7812;
+    const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    const cloud = document.createElement("canvas");
+    cloud.width = Math.ceil(w / 3);
+    cloud.height = Math.ceil(h / 3);
+    const brush = cloud.getContext("2d");
+    const pixels = brush.createImageData(cloud.width, cloud.height);
+    const field = Float32Array.from({ length: 65536 }, random);
+    const at = (x, y) => field[(x & 255) + ((y & 255) << 8)];
+    const mix = (a, b, f) => a + (b - a) * f * f * (3 - 2 * f);
+    function noise(x, y) {
+      const i = Math.floor(x), j = Math.floor(y);
+      return mix(mix(at(i, j), at(i + 1, j), x - i), mix(at(i, j + 1), at(i + 1, j + 1), x - i), y - j);
+    }
+    for (let y = 0, i = 0; y < cloud.height; y++) {
+      for (let x = 0; x < cloud.width; x++) {
+        const u = x / cloud.width, v = y / cloud.height;
+        const a = 8 * u, b = 6 * v;
+        const t = v - 0.8 + 0.64 * u + (noise(a, b) - 0.5) * 0.23;
+        const mist = Math.pow(0.46 * noise(a, b) + 0.3 * noise(3 * a, 3 * b) + 0.16 * noise(9 * a, 9 * b) + 0.08 * noise(25 * a, 25 * b), 3) * Math.exp(-14 * t * t);
+        pixels.data[i++] = mist * (170 - 125 * u);
+        pixels.data[i++] = mist * (85 + 150 * u);
+        pixels.data[i++] = mist * 320;
+        pixels.data[i++] = 155;
+      }
+    }
+    brush.putImageData(pixels, 0, 0);
+    ctx.globalCompositeOperation = "lighter";
+    ctx.drawImage(cloud, 0, 0, w, h);
+    for (let i = 0; i < w * h / 285; i++) {
+      const x = random() * w, y = random() * h, r = random() ** 5;
+      ctx.fillStyle = i % 6 ? "#c7eaff" : "#ffd995";
+      ctx.globalAlpha = 0.13 + 0.64 * random();
+      ctx.beginPath();
+      ctx.arc(x, y, 0.35 + 0.8 * r, 0, Math.PI * 2);
+      ctx.fill();
+      if (r > 0.954) {
+        const size = 5 + random() * 13;
+        const halo = ctx.createRadialGradient(x, y, 0, x, y, size);
+        halo.addColorStop(0, "#97ddffbb");
+        halo.addColorStop(0.22, "#68baff38");
+        halo.addColorStop(1, "#318fff00");
+        ctx.fillStyle = halo;
+        ctx.fillRect(x - size, y - size, 2 * size, 2 * size);
+        ctx.fillStyle = "#c3eeff88";
+        ctx.fillRect(x - size / 3, y, size * 2 / 3, 0.7);
+        ctx.fillRect(x, y - size / 2, 0.7, size);
+      }
+    }
+  }
+  const round = Math.round;
+  const turn = Math.PI * 2;
+  const point = (r, a) => round(Math.cos(a) * r) + " " + round(Math.sin(a) * r);
+  function orbits(stars) {
+    let ticks = "";
+    for (let i = 0; i < 360; i++) {
+      const a = i * turn / 360;
+      ticks += "M" + point(i % 15 ? i % 5 ? 532 : 527 : 520, a) + "L" + point(535, a);
+    }
+    const paths2 = stars.slice(1).map((s) => {
+      const p = s.parent;
+      const gap = s.radius - p.radius;
+      const d = "M" + point(p.radius, p.angle) + "C" + point(p.radius + gap * 0.6, p.depth ? p.angle : s.angle - 0.48) + " " + point(s.radius - gap * 0.48, s.angle - 0.07) + " " + point(s.radius, s.angle);
+      return `<path data-ray="${s.index}" d="${d}" pathLength="1" stroke="${s.color}" stroke-width="${s.depth < 3 ? 2.4 : 1.5}" style="--delay:${delay(s) - 260}ms"/>`;
+    }).join("");
+    const rings2 = [...new Set(stars.map((s) => round(s.radius)).filter(Boolean))];
+    return `<svg class="cs-sky" viewBox="-550 -550 1100 1100" aria-hidden="true" fill="none">
+    <g class="cs-orbits" stroke="#a2dfff">
+      <circle r="94" opacity=".42" stroke-dasharray="1 5"/>
+      <circle r="74" stroke="#70f4ff" stroke-width="2" stroke-dasharray="41 8 4 8 8 86" opacity=".8"/>
+      <circle r="80" stroke="#70f4ff" stroke-dasharray="2 3 16 65"/>
+      <path d="${ticks}" opacity=".49"/><circle r="518" opacity=".23"/>
+      <circle r="540" opacity=".14"/><circle r="513" stroke-dasharray="2 10" opacity=".5"/>
+      ${[.../* @__PURE__ */ new Set([...rings2, 86, 222, 371])].map((r) => `<circle r="${r}" opacity=".15"/>`).join("")}
+      ${Array.from({ length: 8 }, (_, i) => `<g transform="rotate(${45 * i})">
+        <path d="M-7 -517L0 -528L7 -517L0 -506Z" fill="#0a2034" stroke="#9acbd7"/>
+        <path d="M0 -521V-513 M-3 -517H3" stroke="#fff"/>
+        <path d="M0 -495V-65" opacity=".12" stroke-dasharray="2 9"/>
+      </g>`).join("")}
+      ${stars[0].children.map((s) => `<g stroke="${s.color}" transform="rotate(${s.angle * 360 / turn})">
+        <circle r="518" stroke-width="3" stroke-dasharray="104 4000" stroke-dashoffset="52"/>
+        <circle cx="518" r="4" fill="white"/>
+      </g>`).join("")}
+    </g><g class="cs-rays">${paths2}</g>
+    <g class="cs-dust">${stars.slice(1).map((s) => {
+      const r = s.radius + s.size / 2 + 6;
+      return `<path stroke="${s.color}" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.5 5 0.1 7" d="M${point(r, s.angle)}L${point(r + 15, s.angle + 0.012)}"/>`;
+    }).join("")}</g>
+  </svg>`;
+  }
+  const delay = (s) => s.depth ? 225 + s.depth * 242 + s.index % 8 * 17 : 0;
+  const view = (id) => ({ id, selected: 0, zoom: 1, x: 0, y: 0 });
+  function openStarMap(bridge, target, saved, trigger, leave) {
+    const dialog = document.createElement("dialog");
+    dialog.id = "craft-stars";
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    dialog.setAttribute("aria-labelledby", "cs-title");
+    dialog.setAttribute("aria-description", "左右逐星选择，上下沿枝移动，回车换中心，退格返回。WASD 平移，加减缩放，0 复位。");
+    const action = (key, label2, text = label2) => `<button type="button" data-cs="${key}" ${hint(label2)}>${text}</button>`;
+    dialog.innerHTML = `<canvas aria-hidden="true"></canvas>
+    <div class="cs-window"><div class="cs-stage"><div class="cs-world"></div></div></div>
+    <div class="cs-title"><div>✦　溯 光　 /　合 成 星 图</div><div id="cs-title"></div></div>
+    <div class="cs-trail">${action("back", "上一颗", "← 上一颗")}${action("home", "回到原目标", "起点")}</div>
+    <div class="cs-exit">${action("skip", "跳过展开")}${action("close", "关闭星图", glyph("remove"))}</div>
+    <div class="cs-branches"></div>
+    <div class="cs-note"><div class="cs-caption" aria-live="polite"></div>
+      <div class="cs-actions">${action("root", "以此为中心")}${action("lookup", "查看配方")}</div>
+    </div>
+    <div class="cs-poem">循着微光，回到造物诞生之前。<div></div></div>
+    <div class="cs-tools">${action("out", "缩小", "−")}<span></span>${action("in", "放大", "＋")}${action("reset", "重置视角", glyph("locate"))}</div>
+    <div class="cs-help">拖动平移　滚轮缩放　双击换星心</div>`;
+    const el = (selector) => dialog.querySelector(selector);
+    const stage = el(".cs-stage"), world = el(".cs-world");
+    const label = (id) => bridge.ITEMS[id]?.name || id;
+    const icon = (id) => craftIcon(bridge.itemImage?.(id)) || "✦";
+    const unit = (id) => bridge.ITEMS[id]?.fluid ? " mB" : "";
+    const amount = (s) => "× " + s.count.toLocaleString(void 0, { maximumSignificantDigits: 15 }) + unit(s.id);
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const trail = [];
+    let state = view(target);
+    let stars = [], buttons;
+    let timer = 0;
+    function settle() {
+      window.clearTimeout(timer);
+      dialog.classList.remove("growing");
+    }
+    function close(id) {
+      if (!dialog.isConnected) return;
+      settle();
+      window.removeEventListener("resize", resize);
+      document.removeEventListener("visibilitychange", settle);
+      motion.removeEventListener("change", settle);
+      dialog.close();
+      dialog.remove();
+      trigger.focus({ preventScroll: true });
+      leave(id);
+    }
+    function move() {
+      dialog.classList.toggle("panned", !!state.x || !!state.y || state.zoom > 1);
+      world.style.transform = `translate(-50%,-50%) translate(${state.x}px,${state.y}px) scale(${state.zoom * stage.clientWidth / 1100})`;
+      el(".cs-tools span").textContent = round(state.zoom * 100) + "%";
+    }
+    function resize() {
+      paintSky(el("canvas"));
+      move();
+    }
+    function zoom(factor, x = 0, y = 0) {
+      settle();
+      const z = Math.max(0.45, Math.min(6, state.zoom * factor));
+      state.x = x + (state.x - x) * z / state.zoom;
+      state.y = y + (state.y - y) * z / state.zoom;
+      state.zoom = z;
+      move();
+    }
+    function trace(s) {
+      world.querySelectorAll(".lit").forEach((e) => e.classList.remove("lit"));
+      for (let p = s; p?.parent; p = p.parent) {
+        world.querySelector(`[data-ray="${p.index}"]`)?.classList.add("lit");
+      }
+    }
+    function select(s) {
+      const prev = buttons[state.selected];
+      prev.tabIndex = -1;
+      prev.setAttribute("aria-pressed", "false");
+      state.selected = s.index;
+      const b = buttons[s.index];
+      b.tabIndex = 0;
+      b.setAttribute("aria-pressed", "true");
+      trace(s);
+      const r = s.recipe;
+      const machine = r && (!r.castingOnly && isManualCraftRecipe(bridge, r) ? "手工" : bridge.Game.recipeMachineLabel?.(r) || r.machine && label(r.machine) || "加工");
+      const route = r && machine ? escapeHtml(machine) + " · 每批 " + recipeOutputsMap(r)[s.id] + unit(s.id) : "暂无可展开的配方";
+      const note = s.stop === "cycle" ? "与上游形成回环，止于此处" : s.stop ? "更远的星光未全部展开" : "";
+      el(".cs-note").style.setProperty("--light", s.color);
+      el(".cs-caption").innerHTML = `<div class="cs-portrait">${icon(s.id)}</div>
+      <div class="cs-layer">${s.depth ? "第 " + s.depth + " 层" : "星 心"}　 /　${amount(s)}</div>
+      <strong>${escapeHtml(label(s.id))}</strong>
+      <div ${r ? hint("配方 · " + r.id) : ""}>${route}${s.alternatives ? " · 另 " + s.alternatives + " 条" : ""}</div>
+      <div>${s.parent ? "用于 " + escapeHtml(label(s.parent.id)) : ""}</div>
+      ${note ? '<div class="cs-stop">' + note + "</div>" : ""}`;
+      el("[data-cs=root]").hidden = !s.parent || s.id === stars[0].id;
+    }
+    function focusStar(s) {
+      const b = buttons[s.index];
+      const r = b.getBoundingClientRect(), area = stage.getBoundingClientRect();
+      if (r.left < area.left || r.right > area.right || r.top < area.top || r.bottom > area.bottom) {
+        state.x = -s.x * state.zoom * area.width / 1100;
+        state.y = -s.y * state.zoom * area.width / 1100;
+        move();
+      }
+      b.focus({ preventScroll: true });
+    }
+    function draw(grow) {
+      settle();
+      stars = starTree(bridge, state.id, saved);
+      const root = stars[0];
+      el(".cs-poem div").textContent = "本图 " + stars.length + " 颗星" + (stars.some((s) => s.stop === "limit") ? "　·　部分枝条未展开" : "");
+      el("#cs-title").innerHTML = `${icon(root.id)}<strong>${escapeHtml(label(root.id))}</strong><span>${amount(root)}</span>`;
+      el(".cs-trail").hidden = !trail.length;
+      el(".cs-branches").innerHTML = root.children.length ? `<div>主 枝　 /　${root.children.length}</div>` + root.children.map((s) => `<button data-branch="${s.index}" style="--light:${s.color}" ${hint(label(s.id))}>
+        <i>${icon(s.id)}</i><span>${escapeHtml(label(s.id))}</span></button>`).join("") : "";
+      world.innerHTML = orbits(stars) + stars.map((s) => `<button type="button" data-star="${s.index}" tabindex="-1"
+      style="--light:${s.color};--delay:${delay(s)}ms;left:${550 + s.x}px;top:${550 + s.y}px;width:${s.size}px;height:${s.size}px"
+      ${hint(label(s.id) + "　" + amount(s), label(s.id) + "，第 " + s.depth + " 层，" + amount(s))}>${icon(s.id)}</button>`).join("");
+      buttons = [...world.querySelectorAll("button")];
+      select(stars[state.selected]);
+      move();
+      if (grow && !motion.matches && !document.hidden) {
+        dialog.classList.add("growing");
+        timer = window.setTimeout(settle, 2200);
+      }
+    }
+    function travel(s) {
+      if (stars[0].id === s.id) return;
+      trail.push(state);
+      state = view(s.id);
+      draw(true);
+      focusStar(stars[0]);
+    }
+    function back(home = false) {
+      if (!trail.length) return;
+      state = home ? trail[0] : trail[trail.length - 1];
+      trail.length = home ? 0 : trail.length - 1;
+      draw(false);
+      focusStar(stars[state.selected]);
+    }
+    dialog.oncancel = (e) => {
+      e.preventDefault();
+      close();
+    };
+    dialog.onclose = () => close();
+    dialog.onkeydown = (e) => {
+      e.stopPropagation();
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      const key = e.key.toLowerCase(), s = stars[state.selected];
+      if (key === "escape") close();
+      else if (key === "backspace") back();
+      else if (key === "+" || key === "=") zoom(1.25);
+      else if (key === "-") zoom(0.8);
+      else if (key === "0") {
+        Object.assign(state, { x: 0, y: 0, zoom: 1 });
+        move();
+      } else if (["w", "a", "s", "d"].includes(key)) {
+        state.x += (Number(key === "a") - Number(key === "d")) * 60;
+        state.y += (Number(key === "w") - Number(key === "s")) * 60;
+        move();
+      } else if (key.startsWith("arrow")) {
+        const step = key === "arrowleft" ? -1 : 1;
+        focusStar(key === "arrowup" ? s.parent || s : key === "arrowdown" ? s.children[0] || s : stars[(s.index + step + stars.length) % stars.length]);
+      } else if (key === "enter" && world.contains(document.activeElement)) travel(s);
+      else if (key !== "tab") return;
+      else {
+        settle();
+        const all = [...dialog.querySelectorAll("button")].filter((b) => b.tabIndex >= 0 && b.getClientRects().length);
+        const i = all.indexOf(document.activeElement);
+        all[(i + (e.shiftKey ? -1 : 1) + all.length) % all.length].focus();
+      }
+      e.preventDefault();
+      if (key !== "enter") settle();
+    };
+    const starAt = (t) => stars[Number(t?.closest("[data-star]")?.dataset.star)];
+    world.addEventListener("focusin", (e) => {
+      const s = starAt(e.target);
+      if (s) select(s);
+    });
+    world.onpointerover = (e) => {
+      const s = starAt(e.target);
+      if (s && !e.buttons) trace(s);
+    };
+    world.onpointerout = () => trace(stars[state.selected]);
+    world.ondblclick = (e) => {
+      const s = starAt(e.target);
+      if (s) travel(s);
+    };
+    dialog.onwheel = (e) => {
+      if (e.target.closest(".cs-branches,.cs-note")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const r = stage.getBoundingClientRect();
+      zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
+    };
+    let drag;
+    let moved = false;
+    dialog.onpointerdown = (e) => {
+      moved = false;
+      if (e.button || !e.isPrimary || e.target.closest("button:not([data-star]),.cs-note,.cs-branches")) return;
+      settle();
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: state.x, oy: state.y };
+    };
+    dialog.onpointermove = (e) => {
+      if (drag?.id !== e.pointerId) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!moved && Math.hypot(dx, dy) < 5) return;
+      moved = true;
+      dialog.setPointerCapture(e.pointerId);
+      state.x = drag.ox + dx;
+      state.y = drag.oy + dy;
+      move();
+    };
+    dialog.onpointerup = dialog.onpointercancel = () => {
+      drag = void 0;
+    };
+    dialog.onclick = (e) => {
+      e.stopPropagation();
+      const b = e.target.closest("button");
+      if (!b || moved && e.detail) return;
+      const s = stars[state.selected];
+      if (b.dataset.star && Number(b.dataset.star) !== state.selected) select(stars[Number(b.dataset.star)]);
+      if (b.dataset.branch) focusStar(stars[Number(b.dataset.branch)]);
+      switch (b.dataset.cs) {
+        case "close":
+          close();
+          break;
+        case "skip":
+          settle();
+          focusStar(s);
+          break;
+        case "back":
+          back();
+          break;
+        case "home":
+          back(true);
+          break;
+        case "root":
+          travel(s);
+          break;
+        case "lookup":
+          close(s.id);
+          break;
+        case "in":
+          zoom(1.25);
+          break;
+        case "out":
+          zoom(0.8);
+          break;
+        case "reset":
+          settle();
+          Object.assign(state, { x: 0, y: 0, zoom: 1 });
+          move();
+          break;
+      }
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+    draw(true);
+    resize();
+    focusStar(stars[0]);
+    window.addEventListener("resize", resize);
+    document.addEventListener("visibilitychange", settle);
+    motion.addEventListener("change", settle);
+    return () => close();
   }
   const CARDS = 4;
   const BATCH_PRESETS = [1, 8, 16, 32, 64];
@@ -1170,12 +1631,15 @@
     bookmarkSignature = "";
     results = [];
     timer = 0;
+    closeStars;
     rendered = /* @__PURE__ */ new WeakMap();
     // 500 ms 的库存刷新不应让内容未变的控件丢失焦点和悬浮提示。
     updateContent(el, html) {
       if (this.rendered.get(el) === html) return;
+      const keepStarFocus = el === this.detail && el.querySelector("[data-starmap]:focus");
       el.innerHTML = html;
       this.rendered.set(el, html);
+      if (keepStarFocus) el.querySelector("[data-starmap]")?.focus({ preventScroll: true });
     }
     setPane(pane) {
       if (pane === "detail") this.group.close();
@@ -1187,9 +1651,9 @@
       if (!height) return false;
       const css = getComputedStyle(this.grid);
       const columns = css.gridTemplateColumns.split(" ").length;
-      const capacity = itemCapacity(height, columns, parseFloat(css.gridAutoRows), parseFloat(css.rowGap));
-      if (capacity === this.capacity) return false;
-      this.capacity = capacity;
+      const capacity2 = itemCapacity(height, columns, parseFloat(css.gridAutoRows), parseFloat(css.rowGap));
+      if (capacity2 === this.capacity) return false;
+      this.capacity = capacity2;
       return true;
     }
     initialize() {
@@ -1217,13 +1681,14 @@
       this.refresh(true);
     }
     refresh(force, navigate = false) {
+      if (this.closeStars) return;
       if (this.sync.pull()) {
         this.resetList();
         force = true;
       }
-      const view = this.bridge.craftView;
-      if (view) {
-        const { selected: id, mode, flowRoot, history, future } = view;
+      const view2 = this.bridge.craftView;
+      if (view2) {
+        const { selected: id, mode, flowRoot, history, future } = view2;
         const last = this.selected;
         navigate ||= last.id !== id || last.mode !== mode || last.flowRoot !== flowRoot;
         force ||= navigate || last.back !== history.length || last.forward !== future.length;
@@ -1330,6 +1795,7 @@
         <button data-bookmark-item="${escapeHtml(id)}" ${hint(saved ? "取消物品收藏" : "收藏物品")} aria-pressed="${saved}">${saved ? "★" : "☆"}</button>
         <span class="ca-stock" ${hint(`持有 ${this.owned(id)}${this.unit(id)}`)}>${glyph("stock")}${formatCount(this.owned(id))}${this.unit(id)}</span></div>
       <div class="ca-row ca-pages"><button data-mode="makes" aria-pressed="${!uses}">配方</button><button data-mode="uses" aria-pressed="${uses}">用途</button>
+        <button data-starmap aria-haspopup="dialog" ${hint("展开合成星图")}>✧ 星图</button>
         <span>${rows.length} 条</span>${pages > 1 ? this.pager("recipes", page, pages) : ""}</div>
       ${cards || `<div class="ca-empty">${uses ? "暂无用途" : "暂无配方"}<br><button data-raw>＋ 加入清单</button></div>`}`);
     }
@@ -1398,7 +1864,19 @@
       if (!button) return;
       const d = button.dataset;
       if (button.disabled) return;
-      if (d.pane) this.setPane(d.pane === "detail" ? "detail" : "index");
+      if ("starmap" in d) {
+        if (this.closeStars) return;
+        window.clearTimeout(this.timer);
+        this.timer = 0;
+        this.group.close();
+        this.closeStars = openStarMap(this.bridge, this.selected.id, this.saved, button, (id) => {
+          this.closeStars = void 0;
+          if (id) {
+            this.lookup(id, false);
+            this.detail.querySelector("[data-starmap]")?.focus({ preventScroll: true });
+          }
+        });
+      } else if (d.pane) this.setPane(d.pane === "detail" ? "detail" : "index");
       else if (d.filter) {
         this.filter = d.filter;
         this.search();
@@ -1600,16 +2078,17 @@
       this.refresh(true);
       this.atlas.lookup(itemId, uses);
     }
-    setView(view, mini = this.mini) {
+    setView(view2, mini = this.mini) {
+      this.atlas.closeStars?.();
       this.controls.close();
-      this.view = view;
+      this.view = view2;
       this.mini = mini;
       this.rootEl.classList.toggle("mini", mini);
       this.miniBtnEl.textContent = mini ? "展开" : "迷你";
-      this.rootEl.dataset.view = view;
+      this.rootEl.dataset.view = view2;
       this.rootEl.querySelectorAll("button[data-view]").forEach((b) => {
-        b.classList.toggle("active", b.dataset.view === view);
-        b.setAttribute("aria-pressed", String(b.dataset.view === view));
+        b.classList.toggle("active", b.dataset.view === view2);
+        b.setAttribute("aria-pressed", String(b.dataset.view === view2));
       });
       this.pickerOverlayEl.classList.remove("open");
       this.addDropEl.classList.remove("open");
@@ -1706,6 +2185,7 @@
           }, 500);
         }
       } else {
+        this.atlas.closeStars?.();
         this.controls.close();
         this.atlas.group.close();
         this.pickerOverlayEl.classList.remove("open");
@@ -2208,7 +2688,7 @@
       if (typeof this.bridge.Game.craft !== "function") return;
       const dim = this.currentDim();
       let totalOps = 0;
-      for (let round = 0; round < 16; round++) {
+      for (let round2 = 0; round2 < 16; round2++) {
         const solved = solveCraftingChecklist(this.bridge, this.activePlan, dim);
         const next = solved.steps.find((s) => s.isManual && s.canCraftNow && s.craftableBatches > 0 && s.status !== "done");
         if (!next) break;
@@ -2424,14 +2904,14 @@
         hide();
         owner = el;
         tip.textContent = el.dataset.craftTip;
-        document.body.append(tip);
+        (el.closest("#craft-stars") ?? document.body).append(tip);
         ({ width, height } = tip.getBoundingClientRect());
         for (let node = el; node; node = node.parentElement) {
           observer.observe(node, { childList: true, attributeFilter: ["class", "hidden", "data-view", "data-active-pane", "data-craft-tip"] });
         }
       }
       const menu = el.closest(".ca-category,.gt3d-plan-manage")?.querySelector(":is([role=listbox],#gt3d-plan-actions):not([hidden])");
-      const rect = menu?.getBoundingClientRect() ?? (pointer ? { left: pointer.clientX + 12, top: pointer.clientY, bottom: pointer.clientY } : el.getBoundingClientRect());
+      const rect = (menu ?? el.closest("#craft-stars .cs-note,#craft-stars .cs-tools"))?.getBoundingClientRect() ?? (pointer ? { left: pointer.clientX + 12, top: pointer.clientY, bottom: pointer.clientY } : el.getBoundingClientRect());
       const pos = tipPosition(rect.left, rect.top, rect.bottom, width, height, innerWidth, innerHeight);
       tip.style.left = pos.left + "px";
       tip.style.top = pos.top + "px";
@@ -2460,7 +2940,7 @@
     }, true);
     window.addEventListener("focusin", (e) => {
       const el = target(e.target);
-      if (!pressing && el) show(el);
+      if (!pressing && el && !el.closest("#craft-stars")) show(el);
     }, true);
     window.addEventListener("focusout", (e) => {
       if (owner === e.target) hide();
@@ -3149,6 +3629,198 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   .ca-detail .ca-pages button { padding-inline: 6px; }
 }
 `;
+  const STAR_CSS = `
+.gt3d-atlas .ca-pages [data-starmap] {
+  background: linear-gradient(115deg,#103949,#272449); color:#aafff1; border-color:#538a98;
+  font-weight:700; white-space:nowrap; flex:none;
+}
+#craft-stars {
+  --light:#8af8ee; --pad:3.3vw; --disc:min(95vh,62vw);
+  position:fixed; inset:0; width:100%; height:100%; padding:0; margin:0; max-width:none; max-height:none;
+  border:0; border-radius:0; box-shadow:none; overflow:clip; overscroll-behavior:none; touch-action:none;
+  color:#e6f6ff; color-scheme:dark; font:14px/1.6 "Microsoft YaHei",system-ui,sans-serif;
+  background:radial-gradient(ellipse at 50% 46%,#10344b 0,#0a1f36 32%,#060f21 65%,#020916);
+  user-select:none; isolation:isolate;
+}
+#craft-stars::backdrop { background:#030916; }
+#craft-stars * { box-sizing:border-box; }
+#craft-stars [hidden], #craft-stars:not(.growing) [data-cs=skip] { display:none !important; }
+#craft-stars canvas { position:absolute; inset:0; width:100%; height:100%; mix-blend-mode:screen; pointer-events:none; }
+#craft-stars button {
+  all:unset; box-sizing:border-box; text-align:center; cursor:pointer; color:inherit; font:inherit;
+  touch-action:manipulation;
+}
+#craft-stars button:focus-visible { outline:2px solid #fff4b8; outline-offset:3px; }
+#craft-stars button::before, #craft-stars button::after { content:none; }
+#craft-stars :is(svg,img) { display:block; object-fit:contain; pointer-events:none; image-rendering:pixelated; }
+#craft-stars :is(img,svg):not(.cs-sky) { width:100%; height:100%; max-width:none; max-height:none; margin:0; }
+#craft-stars .cs-window { position:absolute; inset:0; overflow:clip; }
+#craft-stars.panned .cs-window {
+  clip-path:inset(0 18% 0 15%);
+  mask-image:linear-gradient(90deg,transparent 15%,black 24%,black 76%,transparent 82%),
+    radial-gradient(ellipse 48% 23% at left top,transparent 60%,black),
+    linear-gradient(0deg,transparent,black 8%);
+  mask-composite:intersect;
+}
+#craft-stars .cs-stage {
+  position:absolute; left:50%; top:49%; width:var(--disc); height:var(--disc);
+  transform:translate(-50%,-50%); cursor:grab;
+}
+#craft-stars .cs-stage:active { cursor:grabbing; }
+#craft-stars .cs-world { width:1100px; height:1100px; position:absolute; left:50%; top:50%; }
+#craft-stars .cs-sky { width:100%; height:100%; overflow:visible; }
+#craft-stars .cs-rays path { opacity:.84; }
+#craft-stars .cs-dust { opacity:.6; }
+#craft-stars .cs-rays .lit { stroke-width:3; opacity:1; filter:drop-shadow(0 0 5px #bff); }
+#craft-stars [data-star], #craft-stars .cs-portrait, #craft-stars .cs-branches i {
+  display:grid; place-items:center; border-radius:50%; position:relative;
+  border:1.4px solid color-mix(in srgb,var(--light) 80%,#122648);
+  background:radial-gradient(ellipse at 45% 35%,#19324b,#041126 68%,var(--light) 120%);
+  box-shadow:0 0 0 2px #081628,0 0 14px color-mix(in srgb,var(--light) 39%,transparent);
+}
+#craft-stars [data-star] {
+  position:absolute; transform:translate(-50%,-50%); padding:0;
+}
+#craft-stars [data-star] :is(img,svg), #craft-stars .cs-portrait :is(img,svg) { width:73%; height:73%; }
+#craft-stars [data-star="0"], #craft-stars .cs-portrait {
+  background:radial-gradient(#2b546c,#081f38 64%,var(--light) 96%);
+  box-shadow:0 0 23px #82ffffac,0 0 86px #289dffbc,inset 0 0 12px var(--light);
+}
+#craft-stars [data-star="0"]::before, #craft-stars .cs-portrait::before,
+#craft-stars [data-star="0"]::after, #craft-stars .cs-portrait::after {
+  content:""; position:absolute; inset:-10%; border:2px solid var(--light); border-inline-color:transparent;
+  border-radius:50%; transform:rotate(32deg); pointer-events:none;
+}
+#craft-stars [data-star="0"]::after, #craft-stars .cs-portrait::after {
+  inset:-16%; border-width:1px; transform:rotate(-63deg); opacity:.7;
+}
+#craft-stars [data-star]:is(:hover,[aria-pressed=true]):not([data-star="0"]) {
+  z-index:1; transform:translate(-50%,-50%) scale(1.32); border-color:white;
+  box-shadow:0 0 0 3px #112039,0 0 0 5px var(--light),0 0 29px var(--light);
+}
+#craft-stars [data-star="0"]:focus-visible { outline:none; }
+#craft-stars [data-star="0"] :is(img,svg), #craft-stars .cs-portrait :is(img,svg) { filter:brightness(1.25) drop-shadow(0 2px 5px #000b); }
+#craft-stars .cs-title, #craft-stars .cs-trail, #craft-stars .cs-exit, #craft-stars .cs-tools,
+#craft-stars .cs-poem, #craft-stars .cs-help, #craft-stars .cs-branches, #craft-stars .cs-note {
+  position:absolute; text-shadow:0 2px 6px #020920;
+}
+#craft-stars .cs-title { left:var(--pad); top:5%; pointer-events:none; max-width:37%; }
+#craft-stars .cs-title>div:first-child, #craft-stars .cs-branches>div, #craft-stars .cs-layer {
+  color:var(--light); font:600 12px/1.5 monospace; letter-spacing:2px;
+}
+#craft-stars #cs-title { display:flex; align-items:center; gap:12px; margin-top:10px; }
+#craft-stars #cs-title :is(img,svg) { width:40px; height:40px; }
+#craft-stars #cs-title strong { font-size:clamp(19px,2vw,32px); line-height:1.3; letter-spacing:1px; overflow-wrap:anywhere; }
+#craft-stars #cs-title span { font:16px monospace; color:#a4c8dc; white-space:nowrap; }
+#craft-stars .cs-trail, #craft-stars .cs-tools, #craft-stars .cs-exit, #craft-stars .cs-actions {
+  display:flex; align-items:center; gap:10px;
+}
+#craft-stars .cs-trail { top:17%; left:var(--pad); }
+#craft-stars .cs-exit { right:var(--pad); top:5%; }
+#craft-stars [data-cs] {
+  border:1px solid #89d9ed63; background:#0c2038aa; border-radius:20px; padding:7px 15px;
+  font-size:13px; letter-spacing:1px; white-space:nowrap; min-height:38px;
+}
+#craft-stars .cs-tools button, #craft-stars [data-cs=close] { padding:9px; width:40px; height:40px; font:20px/20px system-ui; }
+#craft-stars [data-cs=root], #craft-stars [data-cs=root][hidden]+button { color:var(--light); border-color:var(--light); }
+#craft-stars [data-cs]:is(:hover,:focus-visible) { background:#194560; border-color:#b2ffff; color:white; }
+#craft-stars .cs-branches {
+  left:var(--pad); top:50%; transform:translateY(-50%); width:16%; max-height:56%; overflow:auto;
+  padding:8px; margin-left:-8px; scrollbar-width:thin; touch-action:pan-y;
+}
+#craft-stars .cs-branches>div { color:#a4c8dc; margin-bottom:14px; }
+#craft-stars [data-branch] { display:flex; align-items:center; gap:13px; width:100%; padding:7px 0; text-align:left; }
+#craft-stars .cs-branches i { width:38px; height:38px; flex:none; padding:5px; box-shadow:0 0 12px #4eb8ff28; }
+#craft-stars .cs-branches span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+#craft-stars [data-branch]:hover { color:var(--light); }
+#craft-stars .cs-note {
+  right:1.3%; top:49%; width:19%; transform:translateY(-50%); text-align:center;
+  line-height:1.9; color:#b7cde2; overflow-wrap:anywhere; font-size:13px;
+}
+#craft-stars .cs-portrait { width:clamp(84px,8vw,130px); aspect-ratio:1; margin:25px auto 38px; }
+#craft-stars .cs-caption strong { display:block; font-size:clamp(18px,1.6vw,26px); line-height:1.4; margin:9px 0; color:#f2fdff; }
+#craft-stars .cs-layer { display:flex; align-items:center; justify-content:center; }
+#craft-stars .cs-layer::before, #craft-stars .cs-layer::after { content:""; flex:1; max-width:17%; height:1px; background:linear-gradient(90deg,transparent,var(--light)); margin:0 8px; }
+#craft-stars .cs-layer::after { transform:rotate(180deg); }
+#craft-stars .cs-stop { color:#efc68b; }
+#craft-stars .cs-actions { justify-content:center; margin-top:18px; flex-wrap:wrap; }
+#craft-stars .cs-actions button { padding-inline:11px; }
+#craft-stars .cs-tools { right:var(--pad); bottom:5%; }
+#craft-stars .cs-tools span { font:14px monospace; width:44px; text-align:center; }
+#craft-stars .cs-poem { left:var(--pad); bottom:6%; letter-spacing:2px; font-family:SimSun,serif; color:#bfd7ea; }
+#craft-stars .cs-poem div { color:#93b6ce; font:12px/2.4 system-ui; letter-spacing:1px; }
+#craft-stars .cs-help { bottom:1.6%; left:50%; transform:translateX(-50%); color:#a1bfd4; font-size:12px; letter-spacing:2px; white-space:nowrap; }
+#craft-stars .gtidle-craft-tip { color:#eaffff; background:#071627ed; border-color:#80d2e483; }
+#craft-stars .cs-caption [data-craft-tip] { cursor:help; }
+@media (prefers-reduced-motion:no-preference) {
+  #craft-stars.growing [data-star] { animation:cs-bloom .42s var(--delay) backwards; }
+  #craft-stars.growing .cs-orbits { animation:cs-orbit 1.55s ease-out backwards; transform-origin:center; }
+  #craft-stars.growing .cs-rays path { stroke-dasharray:1; animation:cs-beam .52s var(--delay) ease-out backwards; }
+  #craft-stars.growing :is(.cs-note,.cs-branches) { animation:cs-arrive .85s .65s backwards; }
+  #craft-stars.growing .cs-dust { animation:cs-arrive .52s 1.62s backwards; }
+}
+@keyframes cs-bloom {
+  from { opacity:0; transform:translate(-50%,-50%) scale(.18); }
+  70% { opacity:1; transform:translate(-50%,-50%) scale(1.1); }
+}
+@keyframes cs-orbit { from { opacity:0; transform:rotate(-18deg) scale(.55); } }
+@keyframes cs-beam { from { stroke-dashoffset:1; opacity:0; } 60% { opacity:1; } to { stroke-dashoffset:0; } }
+@keyframes cs-arrive { from { opacity:0; } }
+@media (max-width:1160px) {
+  #craft-stars { --disc:min(90vh,59vw); --pad:2.3vw; }
+  #craft-stars .cs-note { width:20%; right:1%; }
+  #craft-stars .cs-actions { gap:5px; }
+  #craft-stars .cs-actions button { padding:6px 8px; font-size:12px; }
+  #craft-stars .cs-branches { width:18%; }
+  #craft-stars [data-branch] { gap:8px; font-size:13px; padding-block:5px; }
+  #craft-stars .cs-branches i { width:32px; height:32px; }
+  #craft-stars .cs-poem { font-size:12px; }
+}
+@media (max-width:890px), (max-aspect-ratio:6/5) {
+  #craft-stars { --disc:min(99vw,max(180px,100dvh - 370px)); --pad:5vw; }
+  #craft-stars :is(.cs-branches,.cs-help) { display:none; }
+  #craft-stars .cs-poem { bottom:auto; top:83px; font-size:0; pointer-events:none; }
+  #craft-stars:has(.cs-trail:not([hidden])) .cs-poem, #craft-stars.growing .cs-poem { display:none; }
+  #craft-stars .cs-stage { top:calc(50% - 68px); }
+  #craft-stars.panned .cs-window {
+    clip-path:inset(96px 0 225px);
+    mask-image:linear-gradient(transparent 96px,black 144px,black calc(100% - 270px),transparent calc(100% - 225px));
+  }
+  #craft-stars .cs-title { top:20px; max-width:calc(90% - 52px); }
+  #craft-stars #cs-title { margin-top:5px; gap:7px; }
+  #craft-stars #cs-title :is(img,svg) { width:29px; height:29px; }
+  #craft-stars #cs-title strong { font-size:18px; }
+  #craft-stars .cs-exit { top:22px; }
+  #craft-stars [data-cs=skip] { position:absolute; top:60px; right:0; }
+  #craft-stars .cs-trail { top:82px; }
+  #craft-stars .cs-tools { bottom:18px; right:50%; transform:translateX(50%); }
+  #craft-stars .cs-note {
+    width:min(92%,450px); right:50%; transform:translateX(50%); top:auto; bottom:83px;
+    background:linear-gradient(90deg,transparent,#02091999,transparent); font-size:12px; line-height:1.6;
+  }
+  #craft-stars .cs-caption { text-align:left; padding-left:103px; min-height:82px; }
+  #craft-stars .cs-layer { justify-content:flex-start; }
+  #craft-stars .cs-layer::before, #craft-stars .cs-layer::after { display:none; }
+  #craft-stars .cs-portrait { position:absolute; left:15px; top:5px; margin:0; width:64px; }
+  #craft-stars .cs-caption strong { margin:3px 0; }
+  #craft-stars .cs-actions { gap:15px; margin-top:14px; }
+  #craft-stars .cs-actions button { padding:8px 17px; font-size:14px; }
+}
+@media (max-height:570px) and (min-aspect-ratio:6/5) {
+  #craft-stars { --disc:min(93vh,55vw); --pad:2vw; }
+  #craft-stars .cs-stage { top:50%; }
+  #craft-stars.panned .cs-window { clip-path:inset(0 22% 0 18%); mask-image:linear-gradient(90deg,transparent 18%,black 27%,black 73%,transparent 78%); }
+  #craft-stars .cs-title { top:4%; max-width:38%; }
+  #craft-stars .cs-trail { top:33%; display:grid; }
+  #craft-stars .cs-exit { top:3%; }
+  #craft-stars .cs-tools { bottom:3%; right:2%; transform:none; gap:2px; }
+  #craft-stars :is(.cs-branches,.cs-poem,.cs-help,.cs-portrait) { display:none; }
+  #craft-stars .cs-note { right:1%; width:22%; transform:translateY(-50%); top:50%; bottom:auto; line-height:1.5; }
+  #craft-stars .cs-caption { text-align:center; padding:0; }
+  #craft-stars .cs-actions { gap:5px; margin-top:8px; }
+  #craft-stars .cs-actions button { padding:4px; font-size:12px; }
+}
+`;
   function mountLauncher(ui) {
     const button = document.createElement("button");
     button.type = "button";
@@ -3202,7 +3874,7 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
     const bridge = await waitForGtIdleBridge();
     if (!bridge || document.getElementById("gt3d-checklist")) return;
     const style = document.createElement("style");
-    style.textContent = CRAFT_CSS;
+    style.textContent = CRAFT_CSS + STAR_CSS;
     document.head.append(style);
     const page = getPageWindow();
     const ui = new CraftingChecklistUI(bridge, () => !!page.__GTIDLE_MP_ADAPTER__?.getVisitingBanner?.());
