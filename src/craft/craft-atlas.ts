@@ -2,6 +2,7 @@ import type { GtIdleLiveBridge, GtIdleRecipe } from '../gtidle/bridge';
 import { getCandidateRecipes, isManualCraftRecipe, recipeInputsMap, recipeOutputsMap, recipeToolsMap, findDeployedMachinesForRecipe } from './checklist-engine';
 import { formatCount } from '../gtidle/format';
 import { CatalogQuery } from './catalog-query';
+import { navigateCatalog, switchCatalogMode } from './catalog-navigation';
 import { favoriteFirst, orderRecipes, readBookmarks } from './bookmarks';
 import { itemCapacity, itemPage } from './atlas-layout';
 import { craftIcon, escapeHtml as esc, glyph, hint, issueLabel, recipeFacts, stockBar } from './presentation';
@@ -17,7 +18,6 @@ const CARDS = 4;
 /** 批次快捷值按常见组数递进；仍可直接输入 1–999 的其他批数。 */
 export const BATCH_PRESETS = [1, 8, 16, 32, 64] as const;
 const batches = (value: string) => Math.min(999, Math.max(1, Math.floor(Number(value)) || 1));
-type Selection = { id: string; uses: boolean; page: number };
 
 /** 物品索引与配方独立翻页，沿材料回溯不会丢失搜索结果和批次。 */
 export class CraftAtlas {
@@ -32,8 +32,9 @@ export class CraftAtlas {
   private empty: HTMLElement;
   private capacity = 1;
   private anchor = 0;
-  private selected: Selection = { id: '', uses: false, page: 0 };
-  private history: Selection[] = [];
+  // 只缓存上次绘制的状态，导航始终读取原版 craftView。
+  private selected = { id: '', mode: '', flowRoot: '', back: 0, forward: 0 };
+  private recipePage = 0;
   private expanded = new Set<string>();
   private drafts = new Map<string, number>();
   private manual = new Map<string, GtIdleRecipe[]>();
@@ -88,7 +89,7 @@ export class CraftAtlas {
     const receive = (e: Event) => {
       if (!(e.target instanceof HTMLInputElement) || e.target.id !== 'catalog-search') return;
       if (this.sync.fromCatalog(e.target.value, !!(e as InputEvent).isComposing)) {
-        this.resetSelection();
+        this.resetList();
         if (this.root.getClientRects().length) this.refresh(true);
       }
     };
@@ -154,37 +155,43 @@ export class CraftAtlas {
 
   lookup(id: string, uses: boolean) {
     if (!this.bridge.ITEMS[id]) return;
-    if (this.selected.id && (this.selected.id !== id || this.selected.uses !== uses)) {
-      this.history.push(this.selected);
-      if (this.history.length > 40) this.history.shift();
-    }
-    this.setPane('detail');
-    this.selected = { id, uses, page: 0 };
-    this.anchorSelection();
-    this.showList();
-    this.showRecipes();
-    this.detail.scrollTop = 0;
+    navigateCatalog(this.bridge, { id, mode: uses ? 'uses' : 'makes' });
+    this.refresh(true, true);
   }
 
-  private resetSelection() {
+  private resetList() {
     window.clearTimeout(this.timer);
     this.timer = 0;
     this.anchor = 0;
     this.setPane('index');
-    this.selected = { id: '', uses: false, page: 0 };
-    this.detail.scrollTop = 0;
     this.list.scrollTop = 0;
   }
 
   private search() {
-    this.resetSelection();
+    this.resetList();
     this.refresh(true);
   }
 
-  refresh(force: boolean, filterChanged = false) {
+  refresh(force: boolean, navigate = false) {
     if (this.sync.pull()) {
-      this.resetSelection();
+      this.resetList();
       force = true;
+    }
+    const view = this.bridge.craftView;
+    if (view) {
+      const { selected: id, mode, flowRoot, history, future } = view;
+      const last = this.selected;
+      navigate ||= last.id !== id || last.mode !== mode || last.flowRoot !== flowRoot;
+      force ||= navigate || last.back !== history.length || last.forward !== future.length;
+      this.selected = { id, mode, flowRoot, back: history.length, forward: future.length };
+    }
+    if (navigate) {
+      // 本次刷新已使用最新查询，避免延迟搜索又切回迷你列表。
+      window.clearTimeout(this.timer);
+      this.timer = 0;
+      this.recipePage = 0;
+      this.detail.scrollTop = 0;
+      this.setPane(this.selected.id ? 'detail' : 'index');
     }
     if (!force && (this.timer || this.root.matches(':active') || this.detail.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement)) return;
     this.initialize();
@@ -195,6 +202,7 @@ export class CraftAtlas {
     if (!force && !changed && stock && stock === this.stock) return;
     this.bookmarkSignature = marks.signature;
     const previousRecipes = this.saved;
+    const pinChanged = this.savedItems.has(this.selected.id) !== marks.savedItems.has(this.selected.id);
     this.saved = marks.savedRecipes;
     this.savedItems = marks.savedItems;
     this.stock = stock;
@@ -208,15 +216,8 @@ export class CraftAtlas {
       return this.max(r) > 0;
     }));
     this.results = favoriteFirst(matches, this.savedItems);
-    if (filterChanged && !this.results.includes(this.selected.id)) this.resetSelection();
     this.measure();
-    if (!this.selected.id) {
-      const first = this.results[0] || '';
-      const defaultBench = !q && !group && !this.savedItems.has(first) && this.results.slice(0, this.capacity).includes('bench');
-      this.selected.id = defaultBench ? 'bench' : first;
-      if (!this.selected.id) this.setPane('index');
-    }
-    this.anchorSelection();
+    if (navigate || pinChanged) this.anchorSelection();
     this.showList();
     this.showRecipes(changed ? previousRecipes : undefined);
   }
@@ -252,7 +253,8 @@ export class CraftAtlas {
   }
 
   private showRecipes(previousRecipes?: ReadonlySet<string>) {
-    const { id, uses } = this.selected;
+    const { id, mode, back, forward } = this.selected;
+    const uses = mode === 'uses';
     const saved = this.savedItems.has(id);
     if (!id) { this.updateContent(this.detail, '<div class="ca-empty">选择物品，查看配方和用途</div>'); return; }
     const { Catalog, Game } = this.bridge;
@@ -264,14 +266,15 @@ export class CraftAtlas {
       this.filter === 'ready' ? r => this.max(r) > 0 : undefined);
     // 仅新收藏当前物品的合成配方时跟到首页，其他书签变化不打断翻页。
     if (!uses && previousRecipes && rows.some(r => this.saved.has(r.id) && !previousRecipes.has(r.id))) {
-      this.selected.page = 0;
+      this.recipePage = 0;
       this.detail.scrollTop = 0;
     }
     const pages = Math.max(1, Math.ceil(rows.length / CARDS));
-    const page = this.selected.page = Math.min(pages - 1, Math.max(0, this.selected.page));
+    const page = this.recipePage = Math.min(pages - 1, Math.max(0, this.recipePage));
     const cards = rows.slice(page * CARDS, (page + 1) * CARDS).map(r => this.card(r)).join('');
     this.updateContent(this.detail, `
-      <div class="ca-row ca-heading"><button data-back ${this.history.length ? '' : 'disabled'} ${hint('返回上一物品')}>←</button>
+      <div class="ca-row ca-heading"><button data-back ${back ? '' : 'disabled'} ${hint('返回上一物品')}>←</button>
+        <button data-forward ${forward ? '' : 'disabled'} ${hint('前进下一物品')}>→</button>
         <b data-gt3d-item="${esc(id)}" ${hint(this.label(id))}>${this.icon(id)}${esc(this.label(id))}</b>
         <button data-bookmark-item="${esc(id)}" ${hint(saved ? '取消物品收藏' : '收藏物品')} aria-pressed="${saved}">${saved ? '★' : '☆'}</button>
         <span class="ca-stock" ${hint(`持有 ${this.owned(id)}${this.unit(id)}`)}>${glyph('stock')}${formatCount(this.owned(id))}${this.unit(id)}</span></div>
@@ -349,7 +352,7 @@ export class CraftAtlas {
     if (d.pane) this.setPane(d.pane === 'detail' ? 'detail' : 'index');
     else if (d.filter) {
       this.filter = d.filter;
-      this.refresh(true, true);
+      this.search();
     } else if ('reset' in d) {
       this.filter = 'all';
       this.group.value = this.query.value = '';
@@ -360,16 +363,16 @@ export class CraftAtlas {
       const next = start + Number(d.items) * this.capacity;
       if (!this.results[next]) return;
       this.anchor = next;
-      this.selected = { id: this.results[next], uses: false, page: 0 };
       this.showList();
-      this.showRecipes();
-      this.detail.scrollTop = 0;
     } else if (d.gt3dItem) this.lookup(d.gt3dItem, false);
-    else if (d.mode) this.lookup(this.selected.id, d.mode === 'uses');
-    else if ('back' in d || d.recipes) {
-      if (d.recipes) this.selected.page += Number(d.recipes);
-      else { this.selected = this.history.pop() ?? this.selected; this.anchorSelection(); }
-      this.showList();
+    else if (d.mode === 'makes' || d.mode === 'uses') {
+      switchCatalogMode(this.bridge, d.mode);
+      this.refresh(true, true);
+    } else if ('back' in d || 'forward' in d) {
+      navigateCatalog(this.bridge, 'back' in d ? 'back' : 'forward');
+      this.refresh(true, true);
+    } else if (d.recipes) {
+      this.recipePage += Number(d.recipes);
       this.showRecipes();
       this.detail.scrollTop = 0;
     } else if ('raw' in d) this.host.add(this.selected.id, 1);
@@ -392,7 +395,7 @@ export class CraftAtlas {
       } else if (d.n) { this.drafts.set(r.id, batches(d.n)); this.showRecipes(); }
       else if ('make' in d) this.host.make(r.id, n);
       else if ('plan' in d) {
-        const id = this.selected.uses ? r.out : this.selected.id;
+        const id = this.selected.mode === 'uses' ? r.out : this.selected.id;
         this.host.add(id, n * (recipeOutputsMap(r)[id] || r.n || 1), r.id);
       } else if (d.machine === 'order' || d.machine === 'locate') this.host.machine(r.id, d.machine, n);
     }
