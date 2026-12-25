@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle AI 助手 (DeepSeek)
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.2.9
+// @version      0.2.10
 // @description  为《放置格雷 GTIdle》提供内置 DeepSeek (deepseek-flash) 工程助手：支持读取同源逻辑源码、分析实时存档与拓扑、审批执行 GTOS 命令并自动快照回滚、图像输入与 IndexedDB 持久会话导出（BYOK）
 // @author       liooil
 // @license      MIT
@@ -341,7 +341,7 @@
   }
   const DEEPSEEK_API_BASE = "https://api.deepseek.com";
   const DEEPSEEK_DEFAULT_MODEL = "deepseek-flash";
-  const AGENT_VERSION = "0.2.9";
+  const AGENT_VERSION = "0.2.10";
   const SETTINGS_KEY = "gtidle_agent_settings_v1";
   const DEFAULT_SETTINGS = {
     apiKey: "",
@@ -399,6 +399,71 @@
     if (!k) return "未配置";
     if (k.length <= 10) return "••••••";
     return `${k.slice(0, 5)}••••${k.slice(-4)}`;
+  }
+  class ChatScroll {
+    constructor(port, flow, button, loadOlder, signal) {
+      this.port = port;
+      this.button = button;
+      this.loadOlder = loadOlder;
+      const observer = new ResizeObserver(() => this.sync());
+      observer.observe(port);
+      observer.observe(flow);
+      signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+      port.addEventListener("scroll", () => this.sync(), { signal });
+    }
+    following = true;
+    landedTop = 0;
+    landedFloor = 0;
+    follow() {
+      this.following = true;
+      this.sync(true);
+    }
+    // Read before writing even on resize: a wheel/keyboard/scrollbar move may
+    // already be visible before its queued scroll event. Growth changes the
+    // floor, not scrollTop. Shrink can only clamp our previous landing.
+    sync(force = false) {
+      const el = this.port;
+      if (!el.clientHeight) return;
+      const floor = el.scrollHeight - el.clientHeight;
+      const movement = force ? 0 : el.scrollTop - Math.min(this.landedTop, floor);
+      if (movement < -1 && floor - el.scrollTop > 1) this.following = false;
+      const reachedEnd = Math.abs(this.landedFloor - el.scrollTop) <= 1 || floor - el.scrollTop <= 1;
+      if (movement > 0 && (reachedEnd || floor === this.landedFloor && floor - el.scrollTop <= 24)) {
+        this.following = true;
+      }
+      el.style.overflowAnchor = this.following ? "none" : "auto";
+      if (this.following && el.scrollTop !== floor) el.scrollTop = floor;
+      this.landedTop = el.scrollTop;
+      this.landedFloor = floor;
+      this.button.style.display = this.following ? "none" : "inline-flex";
+      if (movement < -1 && el.scrollTop <= 1) this.loadOlder();
+    }
+    preserve(anchor, change) {
+      this.sync();
+      const before = anchor.getBoundingClientRect().top;
+      const after = change().getBoundingClientRect().top;
+      if (!this.following && this.port.clientHeight) {
+        this.port.scrollTop += after - before;
+        this.landedTop = this.port.scrollTop;
+      }
+      this.sync();
+    }
+    // Completing a run folds its process rows. If the reader is inside an
+    // answer, preserve that text's offset across the live -> saved DOM swap.
+    settle(user, live, saved) {
+      const line2 = this.port.getBoundingClientRect().top;
+      const answers = Array.from(live.querySelectorAll(":scope > .gtag-answer"));
+      const index = answers.findIndex((el) => {
+        const rect = el.getBoundingClientRect();
+        return rect.top <= line2 && rect.bottom > line2;
+      });
+      const answer = saved.querySelectorAll(":scope > .gtag-answer")[index];
+      this.preserve(answer ? answers[index] : user, () => {
+        user.replaceWith(saved);
+        live.remove();
+        return answer ?? saved;
+      });
+    }
   }
   const holidays = /* @__PURE__ */ new Set([
     "2026-09-25",
@@ -3416,13 +3481,13 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
   overflow-y: auto;
   overflow-x: hidden;
   padding: 18px 18px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  overscroll-behavior-y: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--gtag-border) transparent;
   user-select: text;
 }
+.gtag-transcript { display: flex; flex-direction: column; gap: 12px; min-height: 100%; }
+.gtag-transcript > .gtag-older { align-self: center; height: 28px; font-size: 12px; }
 .gtag-messages::-webkit-scrollbar { width: 6px; }
 .gtag-messages::-webkit-scrollbar-track { background: transparent; }
 .gtag-messages::-webkit-scrollbar-thumb { background: var(--gtag-border); border-radius: 999px; }
@@ -4979,6 +5044,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
     if (!text || text === "{}") return "";
     return text.length > maxLen ? `${text.slice(0, maxLen)}…` : text;
   }
+  const HISTORY_PAGE = 24;
   class GtIdleAgentWidget {
     constructor(bridge, mp) {
       this.mp = mp;
@@ -5034,7 +5100,10 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
     pendingAttachments = [];
     thumbUrls = /* @__PURE__ */ new Map();
     openTurnKeys = /* @__PURE__ */ new Set();
-    followingTail = true;
+    scroll;
+    sessionRevision = 0;
+    switching = false;
+    olderTurns = [];
     lifetime = new AbortController();
     model = new LocalEmbeddings();
     preparing = false;
@@ -5130,6 +5199,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
     open() {
       this.isOpen = true;
       this.panelEl.classList.add("open");
+      this.scroll.follow();
       this.updateSessionTimes();
       window.clearInterval(this.sessionClock);
       this.sessionClock = window.setInterval(() => this.updateSessionTimes(), 3e4);
@@ -5248,7 +5318,9 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
             </div>
           </div>
         </div>
-        <div class="gtag-messages" data-role="messages"></div>
+        <div class="gtag-messages" data-role="messages" tabindex="0">
+          <div class="gtag-transcript"></div>
+        </div>
         <div class="gtag-composer" data-role="composer">
           <div class="gtag-att-thumbs" data-role="pending-thumbs"></div>
           <textarea class="gtag-textarea" rows="1" data-role="textarea" placeholder="问配方、算缺口，或输入 /查 关键词…"></textarea>
@@ -5270,7 +5342,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
     `;
       document.body.appendChild(panel);
       this.panelEl = panel;
-      this.messagesEl = panel.querySelector('[data-role="messages"]');
+      this.messagesEl = panel.querySelector(".gtag-transcript");
       this.sessionSelectEl = panel.querySelector('[data-role="session-select"]');
       this.sessionTitleEl = panel.querySelector(".gtag-session-title");
       this.sessionTimeEl = panel.querySelector(".gtag-session-time");
@@ -5294,6 +5366,13 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       this.sendBtnEl = panel.querySelector('[data-act="send"]');
       this.sendBtnEl.insertAdjacentHTML("beforebegin", '<button type="button" class="gtag-btn" data-act="lookup" title="只查本地游戏数据与源码，无需 Key">本地查</button>');
       this.stopBtnEl = panel.querySelector('[data-act="stop"]');
+      this.scroll = new ChatScroll(
+        panel.querySelector('[data-role="messages"]'),
+        this.messagesEl,
+        this.toBottomBtnEl,
+        () => void this.loadOlder(),
+        this.lifetime.signal
+      );
       this.bindPanelEvents();
       this.bindResizeAndDrag();
       this.bindToBottomButton();
@@ -5456,8 +5535,10 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
             this.handleRollbackSnapshot();
             break;
           case "to-bottom":
-            this.followingTail = true;
-            this.scrollToBottom(true);
+            this.scroll.follow();
+            break;
+          case "older":
+            void this.loadOlder();
             break;
         }
       });
@@ -5482,11 +5563,6 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
         this.textareaEl.style.height = `${Math.min(150, Math.max(36, this.textareaEl.scrollHeight))}px`;
       };
       this.textareaEl.addEventListener("input", autoGrowTextarea);
-      this.messagesEl.addEventListener("scroll", () => {
-        const distance = this.messagesEl.scrollHeight - this.messagesEl.scrollTop - this.messagesEl.clientHeight;
-        this.followingTail = distance <= 64;
-        this.updateToBottomButton();
-      });
       this.textareaEl.addEventListener("paste", (e) => {
         const items = Array.from(e.clipboardData?.items ?? []);
         const imgFiles = items.filter((it) => it.type.startsWith("image/")).map((it) => it.getAsFile()).filter((f) => Boolean(f));
@@ -5646,18 +5722,33 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       });
     }
     async createAndSwitchSession() {
-      if (this.isRunning) return;
+      if (this.isRunning || this.preparing) return;
       const s = await this.storage.createSession("新对话", this.bridge.EDITION?.version);
       this.sessions = await this.storage.listSessions();
       await this.switchSession(s.id);
     }
     async switchSession(sessionId) {
-      if (this.isRunning) return;
-      this.currentSession = this.sessions.find((s) => s.id === sessionId) ?? null;
-      this.messages = this.currentSession ? await this.storage.getMessages(sessionId) : [];
-      this.renderSessionSelect();
-      await this.renderAllMessages();
-      this.updateStatusBar();
+      if (this.isRunning || this.preparing) return;
+      const revision = ++this.sessionRevision;
+      this.switching = true;
+      try {
+        const session = this.sessions.find((s) => s.id === sessionId) ?? null;
+        const messages = session ? await this.storage.getMessages(sessionId) : [];
+        if (!this.active || revision !== this.sessionRevision) return;
+        const turns = this.buildTurns(messages);
+        const recent = turns.splice(-HISTORY_PAGE);
+        const transcript = await this.renderPage(recent, revision);
+        if (!this.active || revision !== this.sessionRevision) return;
+        this.currentSession = session;
+        this.messages = messages;
+        this.olderTurns = turns;
+        this.renderSessionSelect();
+        this.showHistory(transcript);
+        this.updateStatusBar();
+        this.scroll.follow();
+      } finally {
+        if (revision === this.sessionRevision) this.switching = false;
+      }
     }
     async handleDeleteSessions(selected) {
       if (!this.active || this.preparing || this.isRunning) throw new Error("请等待本次生成结束。");
@@ -5825,10 +5916,10 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       wrap2.append(head, body);
       return wrap2;
     }
-    buildTurns() {
+    buildTurns(messages) {
       const turns = [];
       let current = null;
-      for (const msg of this.messages) {
+      for (const msg of messages) {
         if (msg.role === "user") {
           current = { key: msg.id, user: msg, items: [], startTime: msg.createdAt, endTime: msg.createdAt };
           turns.push(current);
@@ -5851,6 +5942,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
         thumbs.className = "gtag-att-thumbs";
         for (const aid of msg.attachmentIds) {
           const rec = await this.storage.getAttachment(aid);
+          if (!this.active) break;
           if (!rec) continue;
           const box = document.createElement("div");
           box.className = "gtag-att-thumb";
@@ -6026,9 +6118,11 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
             }
             if (settled) delete thinking.row.dataset.streaming;
             if (thinking.body.textContent !== reasoning) {
+              const body = thinking.body;
+              const atEnd = body.scrollHeight - body.scrollTop - body.clientHeight <= 1;
               thinking.summary.textContent = firstLineSnippet(reasoning);
-              thinking.body.textContent = reasoning;
-              if (!settled) thinking.body.scrollTop = thinking.body.scrollHeight;
+              body.textContent = reasoning;
+              if (!settled && atEnd) body.scrollTop = body.scrollHeight;
             }
           }
           if (!content?.trim()) return;
@@ -6065,17 +6159,6 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
     setRunningStatus(text) {
       const el = this.messagesEl.querySelector(".gtag-running-text");
       if (el) el.textContent = text;
-    }
-    updateToBottomButton() {
-      const distance = this.messagesEl.scrollHeight - this.messagesEl.scrollTop - this.messagesEl.clientHeight;
-      this.toBottomBtnEl.style.display = distance > 80 ? "inline-flex" : "none";
-    }
-    scrollToBottom(force = false) {
-      if (force || this.followingTail) {
-        this.messagesEl.scrollTop = this.messagesEl.scrollHeight;
-        if (force) this.followingTail = true;
-      }
-      this.updateToBottomButton();
     }
     async renderTurn(turn, nodes, knownItems) {
       const el = document.createElement("div");
@@ -6131,9 +6214,24 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       }
       return el;
     }
-    async renderAllMessages(forceScroll = false) {
-      const prevTop = this.messagesEl.scrollTop;
-      const wasFollowing = this.followingTail;
+    async renderPage(turns, revision) {
+      const page = document.createDocumentFragment();
+      const { nodes, items } = this.getKnownEntitySets();
+      for (const turn of turns) {
+        if (!this.active || revision !== this.sessionRevision) break;
+        page.appendChild(await this.renderTurn(turn, nodes, items));
+      }
+      return page;
+    }
+    showHistory(transcript) {
+      if (this.olderTurns.length) {
+        const older = document.createElement("button");
+        older.className = "gtag-btn gtag-older";
+        older.type = "button";
+        older.dataset.act = "older";
+        older.textContent = "加载更早记录";
+        transcript.prepend(older);
+      }
       if (!this.messages.length) {
         const empty = document.createElement("div");
         empty.className = "gtag-empty";
@@ -6144,25 +6242,31 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
           ${QUICK_PROMPTS.map((q) => `<button type="button" class="gtag-btn" data-quick-prompt="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join("")}
         </div>
       `;
-        this.messagesEl.replaceChildren(empty);
-        this.updateToBottomButton();
-        return;
-      }
-      const transcript = document.createDocumentFragment();
-      const turns = this.buildTurns();
-      const { nodes, items } = this.getKnownEntitySets();
-      for (const turn of turns) {
-        const el = await this.renderTurn(turn, nodes, items);
-        transcript.appendChild(el);
+        transcript.appendChild(empty);
       }
       this.messagesEl.replaceChildren(transcript);
-      if (forceScroll || wasFollowing) {
-        this.followingTail = true;
-        this.scrollToBottom(true);
-      } else {
-        this.followingTail = false;
-        this.messagesEl.scrollTop = prevTop;
-        this.updateToBottomButton();
+    }
+    async loadOlder() {
+      const button = this.messagesEl.querySelector(".gtag-older");
+      if (!button || button.disabled || this.switching || !this.olderTurns.length) return;
+      const revision = this.sessionRevision;
+      button.disabled = true;
+      button.textContent = "加载中…";
+      try {
+        const turns = this.olderTurns.slice(-HISTORY_PAGE);
+        const page = await this.renderPage(turns, revision);
+        if (!this.active || revision !== this.sessionRevision) return;
+        const first = button.nextElementSibling;
+        this.scroll.preserve(first, () => {
+          first.before(page);
+          return first;
+        });
+        this.olderTurns.length -= turns.length;
+        button.textContent = this.olderTurns.length ? "加载更早记录" : "已到最早记录";
+      } catch {
+        button.textContent = "加载失败，点击重试";
+      } finally {
+        button.disabled = !this.olderTurns.length;
       }
     }
     appendSystemNotice(text, isError) {
@@ -6170,7 +6274,6 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       el.className = `gtag-notice${isError ? " error" : ""}`;
       el.textContent = text;
       this.messagesEl.appendChild(el);
-      this.scrollToBottom();
     }
     setRunning(running) {
       this.isRunning = running;
@@ -6237,7 +6340,6 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
         card.append(title, reason, list, actions);
         this.messagesEl.querySelector(".gtag-running-row").before(card);
         this.setRunningStatus("等待你确认 GTOS 命令");
-        this.scrollToBottom();
       });
     }
     async lookup(raw) {
@@ -6247,6 +6349,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       box.className = "gtag-notice";
       box.textContent = `本地查 · ${query}`;
       this.messagesEl.appendChild(box);
+      this.scroll.follow();
       const labels = Object.entries(this.bridge.ITEMS).filter(([id, it]) => `${id} ${it.name}`.toLowerCase().includes(query.toLowerCase())).slice(0, 8);
       for (const [id, it] of labels) {
         const b = document.createElement("button");
@@ -6268,10 +6371,9 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       } catch (err) {
         box.append(` · 源码不可用：${String(err)}`);
       }
-      this.scrollToBottom(true);
     }
     async handleSend() {
-      if (!this.active || this.preparing || this.isRunning || this.panelEl.inert) return;
+      if (!this.active || this.preparing || this.isRunning || this.switching || this.panelEl.inert) return;
       this.preparing = true;
       try {
         await this.prepareSend();
@@ -6322,9 +6424,14 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       this.messages.push(userMsg);
       this.sessions = await this.storage.listSessions();
       this.renderSessionSelect();
-      this.followingTail = true;
-      await this.renderAllMessages(true);
-      await this.runAgentLoop();
+      const start = this.messages.length - 1;
+      const { nodes, items } = this.getKnownEntitySets();
+      const current = await this.renderTurn(this.buildTurns([userMsg])[0], nodes, items);
+      if (!this.active) return;
+      this.messagesEl.querySelectorAll(":scope > .gtag-empty, :scope > .gtag-notice").forEach((el) => el.remove());
+      this.messagesEl.appendChild(current);
+      this.scroll.follow();
+      await this.runAgentLoop(start, current);
     }
     async persistReply(message) {
       const session = await this.storage.appendMessage(message);
@@ -6334,7 +6441,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
         this.usageTimer = window.setTimeout(() => this.refreshSessionUsage(), 1e3);
       }
     }
-    async runAgentLoop() {
+    async runAgentLoop(start, current) {
       if (!this.currentSession || !this.active) return;
       const hasGtos = typeof this.bridge.runGTOS === "function";
       const tools = getAgentToolDefinitions(hasGtos, !!this.mp);
@@ -6348,8 +6455,8 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
         if (!this.active) throw new DOMException("会话已失效", "AbortError");
       };
       this.setRunning(true);
+      const live = document.createElement("div");
       try {
-        const live = document.createElement("div");
         live.className = "gtag-live";
         const status = this.buildRunningRow("思考中…");
         live.appendChild(status);
@@ -6360,7 +6467,6 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
         while (true) {
           checkActive();
           this.setRunningStatus("思考中…");
-          this.scrollToBottom();
           const draft = { reasoning_content: "", content: "" };
           let renderFrame;
           const { nodes, items } = this.getKnownEntitySets();
@@ -6371,7 +6477,6 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
               renderFrame = void 0;
               if (!live.isConnected || signal.aborted) return;
               renderStep(draft);
-              this.scrollToBottom();
             });
           };
           const turn = await requestDeepSeekStep({
@@ -6426,7 +6531,6 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
           if (!turn.tool_calls.length) break;
           const results = [];
           const pending = timeline.addCalls(turn.tool_calls);
-          this.scrollToBottom();
           for (const tc of turn.tool_calls) {
             checkActive();
             this.setRunningStatus(`执行工具：${tc.function.name}…`);
@@ -6478,7 +6582,10 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
           this.sessions = await this.storage.listSessions().catch(() => this.sessions);
           this.setRunning(false);
           this.renderSessionSelect();
-          await this.renderAllMessages();
+          const { nodes, items } = this.getKnownEntitySets();
+          const settled = await this.renderTurn(this.buildTurns(this.messages.slice(start))[0], nodes, items);
+          if (!this.active) return;
+          this.scroll.settle(current, live, settled);
           if (notice) this.appendSystemNotice(notice.text, notice.isError);
           this.updateStatusBar();
         }

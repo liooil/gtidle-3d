@@ -486,13 +486,13 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
   overflow-y: auto;
   overflow-x: hidden;
   padding: 18px 18px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  overscroll-behavior-y: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--gtag-border) transparent;
   user-select: text;
 }
+.gtag-transcript { display: flex; flex-direction: column; gap: 12px; min-height: 100%; }
+.gtag-transcript > .gtag-older { align-self: center; height: 28px; font-size: 12px; }
 .gtag-messages::-webkit-scrollbar { width: 6px; }
 .gtag-messages::-webkit-scrollbar-track { background: transparent; }
 .gtag-messages::-webkit-scrollbar-thumb { background: var(--gtag-border); border-radius: 999px; }
