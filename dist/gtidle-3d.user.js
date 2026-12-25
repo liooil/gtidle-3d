@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.20.3
+// @version      0.20.4
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -2243,7 +2243,7 @@
       this.root.hidden = true;
       this.root.tabIndex = 0;
       this.root.setAttribute("role", "button");
-      this.root.setAttribute("aria-label", "机器全家福。黑色剪影为未收集，亮灯为运行中。点击任意位置或按 Esc 关闭");
+      this.root.setAttribute("aria-label", "机器全家福。黑色剪影为未收集，有运行动效的机器为运行中。点击任意位置或按 Esc 关闭");
       this.root.innerHTML = `<style>${albumStyle}</style>`;
       this.root.append(this.canvas);
       this.root.onclick = (e) => {
@@ -2390,7 +2390,7 @@
     draw(renderer, views, now) {
       renderer.drawPortraits(this.sheet, views, now / 1e3);
       const ctx = this.canvas.getContext("2d");
-      for (const { slot: s, x, y, width, height, lit, running } of views) {
+      for (const { slot: s, x, y, width, height, lit } of views) {
         const cx = s.x + Math.floor(s.width / 2), bottom = s.y + s.height;
         ctx.drawImage(this.stage, s.x, s.y, s.width, s.height, s.x, s.y, s.width, s.height);
         if (!lit) ctx.filter = "brightness(0)";
@@ -2406,20 +2406,6 @@
           height
         );
         if (!lit) ctx.filter = "none";
-        if (running) {
-          const unit = Math.max(1, Math.round(Math.min(s.width, s.height) / 60));
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(s.x, s.y, s.width, s.height);
-          ctx.clip();
-          ctx.shadowColor = "#29ffc4";
-          ctx.shadowBlur = unit * 2;
-          for (let j = 0; j < 3; j++) {
-            ctx.fillStyle = j === Math.floor(now / 220) % 3 ? "#ecfff3" : "#42efa8";
-            ctx.fillRect(cx + (j * 5 - 7) * unit, bottom - 3 * unit, 4 * unit, 2 * unit);
-          }
-          ctx.restore();
-        }
       }
     }
   }
@@ -5427,8 +5413,13 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.20.3";
+  const PLUGIN_VERSION = "0.20.4";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.20.4",
+      date: "2026-12-25",
+      highlights: ["移除全家福底部的绿色运行指示灯；运行中的机器只由自身 3D 运行动效表现。"]
+    },
     {
       version: "0.20.3",
       date: "2026-12-25",
