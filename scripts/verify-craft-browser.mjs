@@ -1262,22 +1262,55 @@ async function checkStarMap(page) {
   const action = name => map.locator('[data-cs=' + name + ']');
   const key = k => page.keyboard.press(k);
   const focused = async locator => assert.ok(await locator.evaluate(el => el === document.activeElement), String(locator));
-  const snap = async name => {
+  const snap = async (name, closeUp = false) => {
     if (!process.env.CRAFT_STAR_SHOTS) return;
     // 让浏览器释放开场与视口切换的临时合成层，再截取像素图标。
     if (!name.includes('growth')) await page.waitForTimeout(280);
-    await page.screenshot({ path: join(process.env.CRAFT_STAR_SHOTS, name + '.png') });
+    const clip = closeUp ? { x: 1120, y: 156, width: 320, height: 560 } : undefined;
+    await page.screenshot({ path: join(process.env.CRAFT_STAR_SHOTS, name + '.png'), clip });
   };
   const center = async () => node(0).boundingBox();
+  const itemPin = map.locator('[data-bookmark-item]');
+  const recipePin = map.locator('[data-bookmark-recipe]');
+  const marks = () => page.evaluate(() => Game.state.bookmarks);
+  const checkStar = async (i, item, recipe) => {
+    const b = node(i);
+    for (const [kind, label, active, part] of [['item', '物品', item, 'before'], ['recipe', '配方', recipe, 'after']]) {
+      assert.equal(await b.getAttribute('data-favorite-' + kind) !== null, active);
+      for (const attr of ['aria-label','data-craft-tip']) {
+        assert.equal((await b.getAttribute(attr)).includes('已收藏' + label), active);
+      }
+      if (active) assert.ok(await b.evaluate((el, pseudo) => {
+        const style = getComputedStyle(el, '::' + pseudo);
+        return style.content !== 'none' && style.backgroundImage !== 'none' && style.pointerEvents === 'none' &&
+          parseFloat(style.width) > 0 && parseFloat(style.height) > 0 && Number(style.opacity) > 0;
+      }, part));
+    }
+  };
+  const checkNote = async (i, item, recipe) => {
+    await checkStar(i, item, recipe);
+    assert.equal(await node(i).getAttribute('aria-pressed'), 'true');
+    for (const [pin, label, active] of [[itemPin, '物品', item], [recipePin, '配方', recipe]]) {
+      assert.equal(await pin.innerText(), (active ? '已收藏' : '收藏') + label);
+      assert.equal(await pin.getAttribute('aria-pressed'), String(active));
+      assert.equal(await pin.getAttribute('data-craft-tip'), active ? '取消' + label + '收藏' : '收藏' + label);
+    }
+  };
   const fit = async () => {
+    assert.deepEqual(await map.locator('.cs-legend span').allInnerTexts(), ['收藏物品','收藏配方']);
     assert.deepEqual(await map.evaluate(el => {
       const report = [];
       if (!el.matches(':modal') || el.clientWidth !== innerWidth || el.clientHeight !== innerHeight ||
           !el.contains(document.elementFromPoint(2, 2))) report.push('viewport');
       if (document.querySelector('#item-tooltip') || el.querySelector('[title],svg title,[data-tooltip]')) report.push('host tooltip');
-      for (const b of el.querySelectorAll('button,.cs-title,.cs-caption')) {
+      const legend = el.querySelector('.cs-legend').getBoundingClientRect();
+      const icons = [...el.querySelectorAll('.cs-legend span')].map(s => getComputedStyle(s, '::before').backgroundImage);
+      if (!legend.width || icons.includes('none') || icons[0] === icons[1]) report.push('legend');
+      for (const b of el.querySelectorAll('button,.cs-title,.cs-caption,.cs-poem,.cs-legend')) {
         const r = b.getBoundingClientRect();
         if (!r.width || !r.height || b.closest('.cs-branches')) continue;
+        if (!b.matches('.cs-legend') && r.left < legend.right && r.right > legend.left &&
+            r.top < legend.bottom && r.bottom > legend.top) report.push(['legend overlap', b.className]);
         if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight ||
             b.matches('button') && !b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
           report.push([b.outerHTML.slice(0, 80), r.x, r.y]);
@@ -1289,6 +1322,10 @@ async function checkStarMap(page) {
     Game.sandbox({ powerGrid: false });
     Game.state.settings.uiTheme = 'classic';
     applyUITheme();
+    Game.state.bookmarks = {
+      items: ['rocketControlComputerT1', 'stainlessSteelScrew', 'heavyDutyPlateT1', 'steelPlate'],
+      recipes: ['rocket', 'rocketControlComputerT1', 'display', 'heavyDutyPlateT1'].map(id => Catalog.recipes(id, 'makes')[0].id),
+    };
     selectCatalogItem('rocket');
   });
   await page.locator('#gtidle-craft-launch').click();
@@ -1312,14 +1349,52 @@ async function checkStarMap(page) {
   }, null, {timeout: 3500});
   await snap('01-classic-growth-1440');
   await action('skip').waitFor({ state: 'hidden' });
+  assert.equal(await map.evaluate(el => el.getAnimations({ subtree:true }).length), 0);
+  await checkNote(0, false, true);
+  await checkStar(1, false, false);
+  await checkStar(2, true, true);
+  await checkStar(10, true, false);
+  await checkStar(214, true, false);
   await fit();
   await snap('02-classic-1440');
+  await snap('note-recipe', true);
+  await node(10).click();
+  await checkNote(10, true, false);
+  await page.mouse.move(4, 4);
+  await snap('note-item', true);
+  // Each instance follows the same ID independently of its branch and depth.
+  const copies = async (id, kind) => map.locator('[data-star]:has([data-recipe-item="' + id + '"])')
+    .evaluateAll((nodes, kind) => nodes.map(b => b.hasAttribute('data-favorite-' + kind)), kind);
+  await itemPin.click();
+  assert.equal((await marks()).items.includes('stainlessSteelScrew'), false);
+  await checkNote(10, false, false);
+  assert.deepEqual(await copies('stainlessSteelScrew', 'item'), [false,false,false]);
+  await key('Space');
+  await focused(itemPin);
+  await checkNote(10, true, false);
+  assert.deepEqual(await copies('stainlessSteelScrew', 'item'), [true,true,true]);
+  await node(5).click();
+  await checkNote(5, true, true);
+  const plate = await recipePin.getAttribute('data-bookmark-recipe');
+  await recipePin.click();
+  assert.equal((await marks()).recipes.includes(plate), false);
+  assert.deepEqual(await copies('heavyDutyPlateT1', 'recipe'), [false,false,false,false]);
+  await checkNote(5, true, false);
+  await key('Enter');
+  await focused(recipePin);
+  assert.deepEqual(await copies('heavyDutyPlateT1', 'recipe'), [true,true,true,true]);
+  await checkNote(5, true, true);
+  await checkStar(1, false, false);
   await node(2).click();
   await node(2).hover();
   await focused(node(2));
   assert.match(await map.locator('.cs-caption').innerText(), /火箭控制电脑/);
   assert.equal(await map.locator('.lit').count(), 1);
   assert.equal(await page.locator('#item-tooltip').count(), 0);
+  await checkNote(2, true, true);
+  assert.match(await map.locator('[role=tooltip]').innerText(), /已收藏物品，已收藏配方/);
+  await page.mouse.move(4, 4);
+  await snap('note-both', true);
   await snap('03-annotation');
   await key('ArrowDown');
   assert.equal(await map.locator('.lit').count(), 2);
@@ -1339,6 +1414,15 @@ async function checkStarMap(page) {
   await page.mouse.up();
   assert.ok(Math.abs((await center()).x - before.x - 70) < 1);
   await key('+');
+  const zoomed = await center();
+  const original = await node(2).elementHandle();
+  await recipePin.click();
+  await checkNote(2, true, false);
+  assert.deepEqual(await center(), zoomed);
+  assert.ok(await original.evaluate(el => el.isConnected));
+  await recipePin.click();
+  await checkNote(2, true, true);
+  await page.mouse.move(4, 4);
   await snap('zoom-drag');
   await key('a');
   assert.ok((await center()).x > before.x + 100);
@@ -1362,30 +1446,48 @@ async function checkStarMap(page) {
   assert.ok(await map.evaluate(el => el.contains(document.activeElement)));
   await action('home').click();
   await focused(node(2));
+  await node(0).click();
+  await page.mouse.move(4, 4);
+  await snap('toggle-before');
+  await itemPin.click();
+  await checkNote(0, true, true);
+  assert.ok((await marks()).items.includes('rocket'));
+  await page.mouse.move(4, 4);
+  await snap('toggle-after');
   await key('Escape');
   await focused(launch);
   assert.equal(await map.count(), 0);
   assert.ok(await panel.isVisible());
   assert.equal(await page.evaluate(() => craftView.selected), 'rocket');
+  assert.equal(await panel.locator('[data-bookmark-item=rocket]').getAttribute('aria-pressed'), 'true');
+  const pinned = await panel.locator('.ca-grid button:has(i)').evaluateAll(btns => btns.map(b => b.dataset.gt3dItem));
+  assert.deepEqual(pinned.sort(), (await marks()).items.sort());
+  const firstPage = await panel.locator('.ca-grid button').evaluateAll(nodes => nodes.map(n => n.dataset.gt3dItem));
+  assert.deepEqual(firstPage.slice(0, pinned.length).sort(), pinned);
   await page.emulateMedia({ reducedMotion:'reduce' });
-  for (const [theme,width,height] of [['ae',960,670], ['endfield',651,844], ['classic',390,844]]) {
-    await page.evaluate(t => { Game.state.settings.uiTheme = t; applyUITheme(); }, theme);
-    await page.setViewportSize({ width, height });
-    assert.ok(await launch.isVisible());
-    await launch.click();
-    assert.equal(await map.evaluate(el => el.getAnimations({ subtree:true }).length), 0);
-    await node(2).click();
-    await page.mouse.move(3, 3);
-    await fit();
-    await snap(theme + '-' + width);
-    await action('in').click();
-    assert.equal(await map.locator('.cs-tools span').innerText(), '125%');
-    await action('out').click();
-    await action('close').click();
-    await focused(launch);
+  for (const theme of ['ae','endfield','classic']) {
+    for (const [width,height] of [[1440,900],[960,670],[651,844],[390,844]]) {
+      await page.evaluate(t => { Game.state.settings.uiTheme = t; applyUITheme(); }, theme);
+      await page.setViewportSize({ width, height });
+      assert.ok(await launch.isVisible());
+      await launch.click();
+      assert.equal(await map.evaluate(el => el.getAnimations({ subtree:true }).length), 0);
+      await checkNote(0, true, true);
+      await node(2).click();
+      await checkNote(2, true, true);
+      await page.mouse.move(3, 3);
+      await fit();
+      await snap(theme + '-' + width);
+      await action('in').click();
+      assert.equal(await map.locator('.cs-tools span').innerText(), '125%');
+      await action('out').click();
+      await action('close').click();
+      await focused(launch);
+    }
   }
   await panel.locator('#gt3d-chk-mini').click();
   await launch.click();
+  await checkNote(0, true, true);
   await key('ArrowRight');
   await focused(node(1));
   await action('lookup').click();
@@ -1418,7 +1520,45 @@ async function checkStarMap(page) {
   await key('Escape');
   assert.equal(await detail.evaluate(el => el.scrollTop), scroll);
   await focused(launch);
-  console.log('OK starmap growth, branches, controls, history, themes, mini, resize and focus', browser.version());
+  // The atlas can promote a different recipe. Toggling it in the map changes only
+  // the decoration until the next new center, even across back navigation.
+  await page.evaluate(() => selectCatalogItem('plank'));
+  const saw = panel.locator('[data-bookmark-recipe=sawPlank]');
+  await saw.click();
+  await launch.click();
+  assert.equal(await recipePin.getAttribute('data-bookmark-recipe'), 'sawPlank');
+  await checkNote(0, false, true);
+  await recipePin.click();
+  assert.equal(await recipePin.getAttribute('data-bookmark-recipe'), 'sawPlank');
+  await checkNote(0, false, false);
+  await node(1).dblclick();
+  await action('back').click();
+  await focused(node(1));
+  await node(0).click();
+  assert.equal(await recipePin.getAttribute('data-bookmark-recipe'), 'sawPlank');
+  await key('Escape');
+  assert.equal(await saw.getAttribute('aria-pressed'), 'false');
+  assert.equal(await panel.locator('[data-rid]').first().getAttribute('data-rid'), 'plank');
+  await launch.click();
+  assert.equal(await recipePin.getAttribute('data-bookmark-recipe'), 'plank');
+  await checkNote(0, false, false);
+  await key('Escape');
+  await page.evaluate(() => selectCatalogItem('water'));
+  await panel.locator('[data-bookmark-recipe=pumpWater]').click();
+  await launch.click();
+  assert.equal(await map.locator('[data-ray]').count(), 0);
+  await checkNote(0, false, true);
+  await recipePin.click();
+  await checkNote(0, false, false);
+  await key('Escape');
+  await page.evaluate(() => selectCatalogItem('log'));
+  await panel.locator('[data-bookmark-item=log]').waitFor();
+  await launch.click();
+  assert.equal(await recipePin.count(), 0);
+  await itemPin.click();
+  await checkStar(0, true, false);
+  await key('Escape');
+  console.log('OK starmap favorites, native sync, growth, branches, controls, history, themes, mini, resize and focus', browser.version());
 }
 
 async function check(plugins, planTest) {
