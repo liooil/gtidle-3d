@@ -463,9 +463,10 @@ async function checkLayout(page) {
   assert.equal(await count(), before + 16);
   console.log('mini craft plank', before, '->', await count());
   await click('button[data-pane=index]');
-  for (const filter of ['items', 'recipes']) {
+  for (const filter of ['all', 'manual', 'ready']) {
     await click('[data-filter=' + filter + ']');
-    assert.deepEqual((await inspect(filter)).ids, ['plank']);
+    assert.equal((await inspect(filter)).ids[0], 'plank');
+    assert.match(await find('.ca-grid button').first().innerText(), /★/);
   }
   await click('.ca-grid button');
   await click('[data-rid=plank] [data-plan]');
@@ -482,6 +483,117 @@ async function checkLayout(page) {
   await checkPlan(page, panel);
   await page.keyboard.press('Escape');
   await panel.waitFor({ state: 'hidden' });
+}
+
+async function checkFavorites(page, panel, snap) {
+  const find = s => panel.locator(s);
+  const click = s => find(s).click();
+  const filter = id => click('[data-filter="' + id + '"]');
+  const search = find('.ca-index input');
+  const query = async value => { await search.fill(value); await search.press('Enter'); };
+  const grid = () => find('.ca-grid button').evaluateAll(nodes => nodes.map(n => n.dataset.gt3dItem));
+  const cards = () => find('[data-rid]').evaluateAll(nodes => nodes.map(n => n.dataset.rid));
+  const marks = () => page.evaluate(() => Game.state.bookmarks);
+  const item = '[data-bookmark-item=pipe]';
+  const select = '.ca-grid [data-gt3d-item=pipe]';
+  const recipe = '[data-bookmark-recipe=mv_extrude_pipeSmallBronze]';
+  const filters = ['all', 'manual', 'ready'];
+  assert.deepEqual(await find('[data-filter]').evaluateAll(nodes => nodes.map(n => n.dataset.filter)), filters);
+  await query('');
+  const first = await grid();
+  await click('[data-items="1"]');
+  const second = await grid();
+  assert.ok(second.indexOf('pipe') > 0);
+  await click(select);
+  await click(item);
+  assert.deepEqual(await grid(), ['pipe', ...first.slice(0, -1)]);
+  assert.deepEqual(await marks(), { items: ['pipe'], recipes: [] });
+  assert.equal(await find(select).getAttribute('aria-pressed'), 'true');
+  assert.match(await find(select).getAttribute('data-craft-tip'), /已收藏/);
+  await click(item);
+  assert.deepEqual(await grid(), second);
+  assert.equal(await find(select).getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(await marks(), { items: [], recipes: [] });
+
+  const unfiltered = await cards();
+  await click(recipe);
+  for (const mode of ['manual', 'ready', 'all']) {
+    await filter(mode);
+    assert.equal((await cards())[0], 'mv_extrude_pipeSmallBronze');
+  }
+  await click(recipe);
+  assert.deepEqual(await cards(), unfiltered);
+
+  const group = await page.evaluate(() => ITEMS.pipe.group);
+  await find('.ca-index select').selectOption(group);
+  await query('管');
+  for (const mode of filters) {
+    await filter(mode);
+    const natural = await grid();
+    assert.ok(natural.indexOf('pipe') > 0);
+    await click(select);
+    await click(item);
+    assert.deepEqual(await grid(), ['pipe', ...natural.filter(id => id !== 'pipe')]);
+    assert.equal(await search.inputValue(), '管');
+    assert.equal(await find('.ca-index select').inputValue(), group);
+    assert.equal(await find('[data-filter=' + mode + ']').getAttribute('aria-pressed'), 'true');
+    await click(item);
+    assert.deepEqual(await grid(), natural);
+  }
+
+  await filter('all');
+  const naturalCards = await cards();
+  const rid = 'mv_extrude_pipeSmallBronze';
+  assert.ok(naturalCards.indexOf(rid) > 0);
+  await click(recipe);
+  assert.deepEqual(await marks(), { items: [], recipes: [rid] });
+  assert.equal((await grid())[0], 'itemPipe');
+  await click(item);
+  for (const mode of filters) {
+    await filter(mode);
+    assert.deepEqual(await cards(), [rid, ...naturalCards.filter(id => id !== rid)]);
+    assert.equal(await find(recipe).getAttribute('aria-pressed'), 'true');
+    assert.equal((await grid())[0], 'pipe');
+  }
+  await snap?.('favorites');
+  await click('#gt3d-chk-mini');
+  await click('button[data-pane=index]');
+  assert.equal((await grid())[0], 'pipe');
+  await snap?.('favorites-mini-index');
+  await click(select);
+  assert.equal((await cards())[0], rid);
+  await snap?.('favorites-mini-detail');
+  await click(recipe);
+  assert.deepEqual(await cards(), naturalCards);
+  assert.deepEqual(await marks(), { items: ['pipe'], recipes: [] });
+  await click(item);
+  await click('#gt3d-chk-mini');
+  await filter('all');
+  await find('.ca-index select').selectOption('');
+  await query('wire');
+  const wire = await cards();
+  await click('[data-recipes="1"]');
+  const later = await cards();
+  const laterStar = '[data-bookmark-recipe="' + later.at(-1) + '"]';
+  await click(laterStar);
+  assert.deepEqual(await cards(), [later.at(-1), ...wire.slice(0, -1)]);
+  await click(laterStar);
+  assert.deepEqual(await cards(), wire);
+  await click('[data-recipes="1"]');
+  assert.deepEqual(await cards(), later);
+  await query('木板');
+  await click('[data-mode=uses]');
+  const uses = await cards();
+  const useStar = '[data-bookmark-recipe="' + uses.at(-1) + '"]';
+  await click(useStar);
+  // Catalog itself may prioritize bookmarks. Do not apply the makes ranking to uses.
+  assert.deepEqual(await cards(), await page.evaluate(() => Catalog.recipes('plank', 'uses')
+    .filter(r => !r.blocked && !r.buildingOnly && (!Game.state.settings.strict || r.audited)).slice(0, 4).map(r => r.id)));
+  await click(useStar);
+  assert.deepEqual(await cards(), uses);
+  assert.deepEqual(await marks(), { items: [], recipes: [] });
+  await click('[data-mode=makes]');
+  console.log('OK favorites: page 2 -> 1 -> 2, category + search, all/manual/ready, mini, recipe paging, native uses');
 }
 
 async function captureViews(page) {
@@ -506,6 +618,10 @@ async function captureViews(page) {
   });
   await page.locator('#gtidle-craft-launch').click();
   await snap('default');
+  await checkFavorites(page, root, snap);
+  await root.locator('.ca-index input').fill('');
+  await root.locator('.ca-index input').press('Enter');
+  await click('.ca-grid button');
   await mini();
   await snap('mini-detail');
   await click('.ca-card:nth-of-type(2) [data-facts]');
@@ -602,7 +718,6 @@ async function check(plugins) {
   const key = k => page.keyboard.press(k);
   const grid = () => panel.locator('.ca-grid button').evaluateAll(nodes => nodes.map(n => n.dataset.gt3dItem));
   const marks = () => page.evaluate(() => Game.state.bookmarks);
-  const filter = id => panel.locator('[data-filter="' + id + '"]').click();
   const clickNative = selector => page.locator('#app ' + selector).first().evaluate(el => el.click());
   await launch.waitFor();
   assert.equal(await page.evaluate(() => !!window.__GTIDLE_3D_WIDGET__), plugins.includes('3d'));
@@ -631,13 +746,11 @@ async function check(plugins) {
       Storage.prototype.setItem = function (...args) { window.writes++; return write.apply(this, args); };
     });
     const item = '[data-bookmark-item="plank"]', recipe = '[data-bookmark-recipe="plank"]';
+    const natural = await grid();
     await panel.locator(item).click();
     assert.deepEqual(await marks(), { items: ['plank'], recipes: [] });
     assert.equal(await panel.locator(item).getAttribute('aria-pressed'), 'true');
-    await filter('recipes');
-    assert.match(await panel.locator('.ca-list').innerText(), /暂无匹配的配方收藏/);
-    await filter('items');
-    assert.deepEqual(await grid(), ['plank']);
+    assert.deepEqual(await grid(), natural);
     await panel.locator(recipe).click();
     assert.deepEqual(await marks(), { items: ['plank'], recipes: ['plank'] });
     assert.ok(await page.evaluate(() => window.writes >= 2));
@@ -645,14 +758,29 @@ async function check(plugins) {
     assert.equal(await panel.locator(recipe).getAttribute('aria-pressed'), 'true');
     await clickNative(item);
     assert.deepEqual(await marks(), { items: [], recipes: ['plank'] });
-    assert.match(await panel.locator('.ca-list').innerText(), /暂无匹配的物品收藏/);
-    await filter('recipes');
-    assert.deepEqual(await grid(), ['plank']);
+    assert.deepEqual(await grid(), natural);
     assert.equal(await panel.locator(item).getAttribute('aria-pressed'), 'false');
     await clickNative(recipe);
     assert.deepEqual(await marks(), { items: [], recipes: [] });
-    assert.deepEqual(await grid(), []);
-    await filter('all');
+    assert.deepEqual(await grid(), natural);
+    const plankCards = () => panel.locator('[data-rid]').evaluateAll(nodes => nodes.map(n => n.dataset.rid));
+    const saw = '[data-bookmark-recipe="sawPlank"]';
+    assert.deepEqual(await plankCards(), ['plank', 'sawPlank']);
+    await clickNative(saw);
+    assert.deepEqual(await marks(), { items: [], recipes: ['sawPlank'] });
+    assert.deepEqual(await plankCards(), ['sawPlank', 'plank']);
+    assert.equal(await panel.locator(saw).getAttribute('aria-pressed'), 'true');
+    await clickNative(saw);
+    assert.deepEqual(await plankCards(), ['plank', 'sawPlank']);
+    await search.fill('');
+    await search.press('Enter');
+    const unmarked = await grid();
+    assert.ok(unmarked.indexOf('plank') > 0);
+    await clickNative(item);
+    assert.deepEqual(await grid(), ['plank', ...unmarked.filter(id => id !== 'plank')]);
+    await clickNative(item);
+    assert.deepEqual(await grid(), unmarked);
+    await checkFavorites(page, panel);
     await launch.waitFor();
     await page.evaluate(() => {
       window.originalField = document.querySelector('#catalog-search');

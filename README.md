@@ -5,7 +5,7 @@
 | 点击安装 | 入口和用途 | 单独构建 |
 | --- | --- | --- |
 | [3D 工厂视图 0.20.1](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js) | `F9` 打开等距工厂，布线、编辑、查看机器全家福 | `npm run build:3d` |
-| [合成中心 1.0.5](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-craft.user.js) | `Shift+C` 看图标配方、缺料与工序，迷你模式可搜索和合成 | `npm run build:craft` |
+| [合成中心 1.0.6](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-craft.user.js) | `Shift+C` 看配方、缺料与工序。收藏物品置顶排序，收藏配方置顶显示，不再单独筛选 | `npm run build:craft` |
 | [AI 助手 0.2.8](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-agent.user.js) | `F8` 打开工程助手，本地检索或使用自己的 DeepSeek API Key | `npm run build:agent` |
 | [GTOS+ 1.1.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtos-plus.user.js) | 原版 **GTOS** 按钮或 `~`，增加 59 条命令，查询进度、采集、生产和登月 | `npm run build:gtos` |
 
@@ -36,7 +36,7 @@
 合成中心已从 3D 插件拆出。升级后请单独安装合成中心，同一站点的原有清单会继续保留。点击 GTOS 旁的「合成」或按 `Shift+C` 开关面板，按 `Esc` 关闭。没有 GTOS 时可用右下角的悬浮按钮。
 
 - 配方图鉴与原版「制造 → 配方 → 全部物品」共用搜索词。悬停物品后按 `R` 查配方、`U` 查用途。
-- 物品名旁的星标收藏物品，配方卡上的星标收藏配方。两个筛选分别显示收藏的物品和收藏配方的产物，与原版收藏夹同步。
+- 物品名和配方卡上的星标分别收藏物品和配方，与原版收藏夹双向同步。搜索、分类或切换「全部 / 手工 / 可做」后，收藏物品在匹配结果中置顶，收藏配方在所选物品的合成配方中置顶。用途沿用原版顺序。
 - 在原版配方卡上点「+ 清单」加入计划，或在面板里批量合成、选择机器下单。清单默认优先使用收藏配方。配方和清单均支持迷你模式，桌面配方窗可拖动右下角调整大小。定位机器会切到原版 2D 连接画布。
 
 生产诊断与预设知识的参考见 [GTIdle 工厂生产模式手册](docs/factory-patterns.md)：先看玩家的生产目标，满仓、堵塞、停机或低负载都可能是正常设计。

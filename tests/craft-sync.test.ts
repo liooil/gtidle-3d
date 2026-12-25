@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { ensureBookmarks, readBookmarks } from '../src/craft/bookmarks';
+import { ensureBookmarks, favoriteFirst, orderRecipes, readBookmarks } from '../src/craft/bookmarks';
 import { CatalogQuery } from '../src/craft/catalog-query';
 import { BATCH_PRESETS } from '../src/craft/craft-atlas';
 import type { GtIdleLiveBridge } from '../src/gtidle/bridge';
@@ -17,22 +17,19 @@ it('offers group-sized batch shortcuts instead of 10', () => {
   expect(BATCH_PRESETS).toEqual([1, 8, 16, 32, 64]);
 });
 
-it('tracks independent native additions, removals and product sets even with identical stock', () => {
+it('tracks independent native additions and removals even with identical stock', () => {
   const state = {};
   const marks = ensureBookmarks(state);
-  const bridge = { Game: { state }, RECIPE_BY_ID: {
-    saw: { out: 'plank', outputs: { plank: 2, dust: 1 } },
-    cut: { out: 'plank' },
-  } } as unknown as GtIdleLiveBridge;
+  const bridge = { Game: { state } } as unknown as GtIdleLiveBridge;
   const snapshot = () => readBookmarks(bridge);
   const empty = snapshot();
   marks.items.push('wood');
   const item = snapshot();
   expect(item.savedItems).toEqual(new Set(['wood']));
-  expect(item.products.size).toBe(0);
+  expect(item.savedRecipes.size).toBe(0);
   marks.recipes.push('saw', 'cut');
   const both = snapshot();
-  expect(both.products).toEqual(new Set(['plank', 'dust']));
+  expect(both.savedRecipes).toEqual(new Set(['saw', 'cut']));
   expect(both.savedItems).toEqual(item.savedItems);
   marks.items.pop();
   const recipes = snapshot();
@@ -42,6 +39,48 @@ it('tracks independent native additions, removals and product sets even with ide
   marks.items.push('wood');
   marks.recipes.splice(0);
   expect(snapshot()).toEqual(item);
+});
+
+it('normalizes native aliases and ignores duplicate and missing favorites without rewriting bookmarks', () => {
+  const bookmarks = { items: ['oldWood', 'wood', 'gone'], recipes: ['oldSaw', 'saw', 'missing'] };
+  const { savedItems, savedRecipes } = readBookmarks({
+    Game: { state: { bookmarks } },
+    Catalog: { itemId: (id: string) => id === 'oldWood' ? 'wood' : id,
+      recipeId: (id: string) => id === 'oldSaw' ? 'saw' : id },
+  } as unknown as GtIdleLiveBridge);
+  expect([...savedItems]).toEqual(['wood', 'gone']);
+  expect([...savedRecipes]).toEqual(['saw', 'missing']);
+  expect(favoriteFirst(['iron', 'wood'], savedItems)).toEqual(['wood', 'iron']);
+  expect(orderRecipes([{ id: 'cut' }, { id: 'saw' }], savedRecipes, false, () => true))
+    .toEqual([{ id: 'saw' }, { id: 'cut' }]);
+  expect(bookmarks.items[0]).toBe('oldWood');
+  expect(bookmarks.recipes[0]).toBe('oldSaw');
+  expect(favoriteFirst([], savedItems)).toEqual([]);
+  expect(orderRecipes([], savedRecipes, false, () => false)).toEqual([]);
+});
+
+it.each([
+  ['all', ['ore', 'wire', 'pipe', 'pick', 'axe'], ['pipe', 'axe', 'ore', 'wire', 'pick']],
+  ['manual', ['wire', 'pipe', 'pick', 'axe'], ['pipe', 'axe', 'wire', 'pick']],
+  ['ready', ['wire', 'pick', 'axe'], ['axe', 'wire', 'pick']],
+] as const)('pins only matching search results for %s and restores the original order', (_, matches, expected) => {
+  const saved = new Set(['axe', 'pipe', 'outside']);
+  expect(favoriteFirst(matches, saved)).toEqual(expected);
+  saved.clear();
+  expect(favoriteFirst(matches, saved)).toEqual(matches);
+});
+
+it.each(['all', 'manual', 'ready'])('pins machine and unavailable recipes before ready ones for %s', filter => {
+  const rows = ['machine', 'manual', 'ready', 'savedMachine', 'savedManual', 'other'].map(id => ({ id }));
+  const saved = new Set(['savedManual', 'savedMachine']);
+  const sorted = (uses: boolean) => orderRecipes(rows, saved, uses,
+    r => ['manual', 'ready', 'savedManual'].includes(r.id), filter === 'ready' ? r => r.id === 'ready' : undefined)
+    .map(r => r.id);
+  const rest = filter === 'ready' ? ['ready', 'manual'] : ['manual', 'ready'];
+  expect(sorted(false)).toEqual(['savedMachine', 'savedManual', ...rest, 'machine', 'other']);
+  expect(sorted(true)).toEqual(rows.map(r => r.id));
+  saved.clear();
+  expect(sorted(false)).toEqual([...rest, 'savedManual', 'machine', 'savedMachine', 'other']);
 });
 
 it('dispatches one native input before changing query, ignores IME and avoids reflection loops', () => {

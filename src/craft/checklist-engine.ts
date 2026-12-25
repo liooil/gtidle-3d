@@ -119,7 +119,7 @@ export function recipeToolsMap(r: GtIdleRecipe): Record<string, number> {
   return out;
 }
 
-/** 获取某物品的所有合法产出配方（已按原版书签置顶 + 科技等级排序） */
+/** 获取合法产出配方，保留原版 Catalog 或后备配方表的候选顺序。 */
 export function getCandidateRecipes(
   bridge: Pick<GtIdleLiveBridge, 'Game' | 'ITEMS' | 'RECIPE_BY_ID' | 'RECIPES' | 'Catalog'>,
   itemId: string,
