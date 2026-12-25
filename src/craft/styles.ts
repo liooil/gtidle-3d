@@ -297,7 +297,7 @@ html[data-ui-theme="endfield"] .gt3d-chk .gt3d-recipe-arrow { color: #161616; }
 .gt3d-chk-body :is([data-loc-step],[data-trem],[data-find-item],[data-pick-rec]) { flex: none; padding-inline: 6px; }
 .gt3d-chk-body [data-toggle-feed] { flex-wrap: wrap; }
 .gt3d-chk-body [data-toggle-feed] b { flex: 0 1 auto; }
-.gt3d-chk-body .ca-badge img { width: 18px; height: 18px; }
+.gt3d-chk-body .ca-badge :is(img,svg) { width: 18px; height: 18px; flex: none; }
 .gt3d-chk.mini[data-view=plan] { height: 480px; }
 .gt3d-chk.mini .gt3d-chk-body { gap: 6px; }
 .gt3d-chk.mini .gt3d-chk-sec { gap: 3px; }
