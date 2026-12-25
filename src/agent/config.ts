@@ -2,7 +2,7 @@ import type { AgentSettings } from './types';
 
 export const DEEPSEEK_API_BASE = 'https://api.deepseek.com';
 export const DEEPSEEK_DEFAULT_MODEL = 'deepseek-flash' as const;
-export const AGENT_VERSION = '0.2.8';
+export const AGENT_VERSION = '0.2.9';
 
 const SETTINGS_KEY = 'gtidle_agent_settings_v1';
 

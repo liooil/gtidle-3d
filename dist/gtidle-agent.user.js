@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle AI 助手 (DeepSeek)
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.2.8
+// @version      0.2.9
 // @description  为《放置格雷 GTIdle》提供内置 DeepSeek (deepseek-flash) 工程助手：支持读取同源逻辑源码、分析实时存档与拓扑、审批执行 GTOS 命令并自动快照回滚、图像输入与 IndexedDB 持久会话导出（BYOK）
 // @author       liooil
 // @license      MIT
@@ -273,6 +273,7 @@
             fluidDiscardDialog: typeof fluidDiscardDialog === 'function' ? fluidDiscardDialog : undefined,
             discardDialog: typeof discardDialog === 'function' ? discardDialog : undefined,
             itemImage: typeof itemImage === 'function' ? itemImage : undefined,
+            customTitles: typeof customTitles === 'function' ? customTitles : undefined,
             tabItemIcon: typeof tabItemIcon === 'function' ? tabItemIcon : undefined,
             dimensionBlockIcon: typeof dimensionBlockIcon === 'function' ? dimensionBlockIcon : undefined,
             assetURL: typeof assetURL === 'function' ? assetURL : (typeof nativeAssetURL === 'function' ? nativeAssetURL : undefined),
@@ -340,7 +341,7 @@
   }
   const DEEPSEEK_API_BASE = "https://api.deepseek.com";
   const DEEPSEEK_DEFAULT_MODEL = "deepseek-flash";
-  const AGENT_VERSION = "0.2.8";
+  const AGENT_VERSION = "0.2.9";
   const SETTINGS_KEY = "gtidle_agent_settings_v1";
   const DEFAULT_SETTINGS = {
     apiKey: "",
@@ -5080,7 +5081,8 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
             btn.type = "button";
             btn.className = "gtag-launch-btn";
             btn.title = "打开 GTIdle AI 助手 (DeepSeek) [F8]";
-            btn.innerHTML = `<span class="gtag-launch-ico">${ICON.sparkle}</span>AI<kbd>F8</kbd>`;
+            btn.setAttribute("aria-keyshortcuts", "F8");
+            btn.innerHTML = `<span class="gtag-launch-ico">${ICON.sparkle}</span>AI`;
             btn.addEventListener("click", (e) => {
               e.stopPropagation();
               this.toggle();

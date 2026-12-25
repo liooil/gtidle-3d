@@ -398,9 +398,18 @@ try {
     const panel = page.locator('.gtag-panel'); const action = a => panel.locator(`[data-act=${a}]`).first();
     const role = r => panel.locator(`[data-role=${r}]`);
     if (mp) {assert.equal(await panel.count(),0); await page.evaluate(()=>window.setScope('demo:A'));}
+    const launcher = page.locator('.gtag-launch-btn');
+    assert.equal(await launcher.locator('kbd').count(), 0, 'F8 must not be a visible keycap');
+    assert.equal((await launcher.innerText()).trim(), 'AI', 'launcher label stays icon + AI');
+    assert.match(await launcher.getAttribute('title') ?? '', /F8/, 'F8 belongs in the hover hint');
+    assert.equal(await launcher.getAttribute('aria-keyshortcuts'), 'F8');
     const open = async()=>{await page.locator('.gtag-launch-btn').click();await page.waitForSelector('[data-role=notes]:enabled');};
     await open();
     assert.equal(await role('max-rounds').count(), 0);
+    await action('close').click();
+    await page.keyboard.press('F8');
+    await page.waitForSelector('[data-role=notes]:enabled');
+    assert.ok(await page.locator('.gtag-panel').evaluate(el => el.classList.contains('open')), 'F8 global hotkey still opens the panel');
     const send = async (query, reply) => {
       requests.length = 0;
       respond = reply;
