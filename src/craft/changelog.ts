@@ -1,2 +1,2 @@
-// 修正机器状态徽标里的 SVG 图标尺寸，徽标不再被撑大。
-export const CRAFT_VERSION = '1.0.10';
+// 溯光 · 合成星图。沿真实原料枝条漫游，随时换星心或返回配方。
+export const CRAFT_VERSION = '1.1.0';

@@ -181,6 +181,7 @@ export class CraftingChecklistUI {
   }
 
   private setView(view: 'atlas' | 'plan', mini = this.mini): void {
+    this.atlas.closeStars?.();
     this.controls.close();
     this.view = view;
     this.mini = mini;
@@ -289,6 +290,7 @@ export class CraftingChecklistUI {
         }, 500);
       }
     } else {
+      this.atlas.closeStars?.();
       this.controls.close();
       this.atlas.group.close();
       this.pickerOverlayEl.classList.remove('open');

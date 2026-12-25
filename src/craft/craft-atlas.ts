@@ -6,6 +6,7 @@ import { CategoryPicker, itemCategories } from './category-picker';
 import { navigateCatalog, switchCatalogMode } from './catalog-navigation';
 import { favoriteFirst, orderRecipes, readBookmarks } from './bookmarks';
 import { itemCapacity, itemPage } from './atlas-layout';
+import { openStarMap } from './star-map';
 import { craftIcon, escapeHtml as esc, glyph, hint, issueLabel, recipeFacts, stockBar } from './presentation';
 
 interface AtlasHost {
@@ -45,13 +46,16 @@ export class CraftAtlas {
   private bookmarkSignature = '';
   private results: string[] = [];
   private timer = 0;
+  closeStars?: () => void;
   private rendered = new WeakMap<HTMLElement, string>();
 
   // 500 ms 的库存刷新不应让内容未变的控件丢失焦点和悬浮提示。
   private updateContent(el: HTMLElement, html: string) {
     if (this.rendered.get(el) === html) return;
+    const keepStarFocus = el === this.detail && el.querySelector('[data-starmap]:focus');
     el.innerHTML = html;
     this.rendered.set(el, html);
+    if (keepStarFocus) el.querySelector<HTMLElement>('[data-starmap]')?.focus({ preventScroll: true });
   }
 
   constructor(private root: HTMLElement, private bridge: GtIdleLiveBridge, private host: AtlasHost) {
@@ -174,6 +178,7 @@ export class CraftAtlas {
   }
 
   refresh(force: boolean, navigate = false) {
+    if (this.closeStars) return;
     if (this.sync.pull()) {
       this.resetList();
       force = true;
@@ -280,6 +285,7 @@ export class CraftAtlas {
         <button data-bookmark-item="${esc(id)}" ${hint(saved ? '取消物品收藏' : '收藏物品')} aria-pressed="${saved}">${saved ? '★' : '☆'}</button>
         <span class="ca-stock" ${hint(`持有 ${this.owned(id)}${this.unit(id)}`)}>${glyph('stock')}${formatCount(this.owned(id))}${this.unit(id)}</span></div>
       <div class="ca-row ca-pages"><button data-mode="makes" aria-pressed="${!uses}">配方</button><button data-mode="uses" aria-pressed="${uses}">用途</button>
+        <button data-starmap aria-haspopup="dialog" ${hint('展开合成星图')}>✧ 星图</button>
         <span>${rows.length} 条</span>${pages > 1 ? this.pager('recipes', page, pages) : ''}</div>
       ${cards || `<div class="ca-empty">${uses ? '暂无用途' : '暂无配方'}<br><button data-raw>＋ 加入清单</button></div>`}`);
   }
@@ -350,7 +356,19 @@ export class CraftAtlas {
     if (!button) return;
     const d = button.dataset;
     if (button.disabled) return;
-    if (d.pane) this.setPane(d.pane === 'detail' ? 'detail' : 'index');
+    if ('starmap' in d) {
+      if (this.closeStars) return;
+      window.clearTimeout(this.timer);
+      this.timer = 0;
+      this.group.close();
+      this.closeStars = openStarMap(this.bridge, this.selected.id, this.saved, button, id => {
+        this.closeStars = undefined;
+        if (id) {
+          this.lookup(id, false);
+          this.detail.querySelector<HTMLElement>('[data-starmap]')?.focus({ preventScroll: true });
+        }
+      });
+    } else if (d.pane) this.setPane(d.pane === 'detail' ? 'detail' : 'index');
     else if (d.filter) {
       this.filter = d.filter;
       this.search();

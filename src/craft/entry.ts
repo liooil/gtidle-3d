@@ -3,6 +3,7 @@ import { CraftingChecklistUI } from './checklist-ui';
 import { setHint } from './presentation';
 import { installCraftTooltip } from './tooltip';
 import { CRAFT_CSS } from './styles';
+import { STAR_CSS } from './star-styles';
 
 function mountLauncher(ui: CraftingChecklistUI) {
   const button = document.createElement('button');
@@ -58,7 +59,7 @@ async function main() {
   const bridge = await waitForGtIdleBridge();
   if (!bridge || document.getElementById('gt3d-checklist')) return;
   const style = document.createElement('style');
-  style.textContent = CRAFT_CSS;
+  style.textContent = CRAFT_CSS + STAR_CSS;
   document.head.append(style);
   const page = getPageWindow() as Window & { __GTIDLE_MP_ADAPTER__?: { getVisitingBanner?(): unknown } };
   const ui = new CraftingChecklistUI(bridge, () => !!page.__GTIDLE_MP_ADAPTER__?.getVisitingBanner?.());
