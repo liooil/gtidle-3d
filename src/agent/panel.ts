@@ -1,5 +1,6 @@
 import { focusBoard2D, getPageWindow, type GtIdleLiveBridge } from '../userscript/bridge';
 import { AGENT_VERSION, DEFAULT_SETTINGS, DEEPSEEK_DEFAULT_MODEL, loadSettings, maskApiKey, saveSettings } from './config';
+import { ChatScroll } from './chat-scroll';
 import { formatCostCny, requestCostCny, sessionCostCny } from './cost';
 import { LocalEmbeddings } from './embeddings';
 import { recall } from './memory';
@@ -94,6 +95,8 @@ function formatArgsSnippet(raw: string, maxLen = 64): string {
   return text.length > maxLen ? `${text.slice(0, maxLen)}…` : text;
 }
 
+const HISTORY_PAGE = 24;
+
 interface TurnView {
   key: string;
   user: StoredMessage | null;
@@ -141,7 +144,10 @@ export class GtIdleAgentWidget {
   private pendingAttachments: AttachmentRecord[] = [];
   private thumbUrls = new Map<string, string>();
   private openTurnKeys = new Set<string>();
-  private followingTail = true;
+  private scroll!: ChatScroll;
+  private sessionRevision = 0;
+  private switching = false;
+  private olderTurns: TurnView[] = [];
 
   private readonly lifetime = new AbortController();
   private readonly model = new LocalEmbeddings();
@@ -260,6 +266,7 @@ export class GtIdleAgentWidget {
   open(): void {
     this.isOpen = true;
     this.panelEl.classList.add('open');
+    this.scroll.follow();
     this.updateSessionTimes();
     window.clearInterval(this.sessionClock);
     this.sessionClock = window.setInterval(() => this.updateSessionTimes(), 30_000);
@@ -384,7 +391,9 @@ export class GtIdleAgentWidget {
             </div>
           </div>
         </div>
-        <div class="gtag-messages" data-role="messages"></div>
+        <div class="gtag-messages" data-role="messages" tabindex="0">
+          <div class="gtag-transcript"></div>
+        </div>
         <div class="gtag-composer" data-role="composer">
           <div class="gtag-att-thumbs" data-role="pending-thumbs"></div>
           <textarea class="gtag-textarea" rows="1" data-role="textarea" placeholder="问配方、算缺口，或输入 /查 关键词…"></textarea>
@@ -407,7 +416,7 @@ export class GtIdleAgentWidget {
 
     document.body.appendChild(panel);
     this.panelEl = panel;
-    this.messagesEl = panel.querySelector('[data-role="messages"]')!;
+    this.messagesEl = panel.querySelector('.gtag-transcript')!;
     this.sessionSelectEl = panel.querySelector('[data-role="session-select"]')!;
     this.sessionTitleEl = panel.querySelector('.gtag-session-title')!;
     this.sessionTimeEl = panel.querySelector('.gtag-session-time')!;
@@ -428,6 +437,8 @@ export class GtIdleAgentWidget {
     this.sendBtnEl.insertAdjacentHTML('beforebegin', '<button type="button" class="gtag-btn" data-act="lookup" title="只查本地游戏数据与源码，无需 Key">本地查</button>');
     this.stopBtnEl = panel.querySelector('[data-act="stop"]')!;
 
+    this.scroll = new ChatScroll(panel.querySelector('[data-role="messages"]')!, this.messagesEl,
+      this.toBottomBtnEl, () => void this.loadOlder(), this.lifetime.signal);
     this.bindPanelEvents();
     this.bindResizeAndDrag();
     this.bindToBottomButton();
@@ -549,7 +560,8 @@ export class GtIdleAgentWidget {
         case 'send': void this.handleSend(); break;
         case 'stop': this.abortController?.abort(); break;
         case 'rollback': this.handleRollbackSnapshot(); break;
-        case 'to-bottom': this.followingTail = true; this.scrollToBottom(true); break;
+        case 'to-bottom': this.scroll.follow(); break;
+        case 'older': void this.loadOlder(); break;
       }
     });
 
@@ -577,12 +589,6 @@ export class GtIdleAgentWidget {
       this.textareaEl.style.height = `${Math.min(150, Math.max(36, this.textareaEl.scrollHeight))}px`;
     };
     this.textareaEl.addEventListener('input', autoGrowTextarea);
-
-    this.messagesEl.addEventListener('scroll', () => {
-      const distance = this.messagesEl.scrollHeight - this.messagesEl.scrollTop - this.messagesEl.clientHeight;
-      this.followingTail = distance <= 64;
-      this.updateToBottomButton();
-    });
 
     // Paste images directly into composer
     this.textareaEl.addEventListener('paste', e => {
@@ -761,19 +767,34 @@ export class GtIdleAgentWidget {
   }
 
   private async createAndSwitchSession(): Promise<void> {
-    if (this.isRunning) return;
+    if (this.isRunning || this.preparing) return;
     const s = await this.storage.createSession('新对话', this.bridge.EDITION?.version);
     this.sessions = await this.storage.listSessions();
     await this.switchSession(s.id);
   }
 
   private async switchSession(sessionId: string): Promise<void> {
-    if (this.isRunning) return;
-    this.currentSession = this.sessions.find(s => s.id === sessionId) ?? null;
-    this.messages = this.currentSession ? await this.storage.getMessages(sessionId) : [];
-    this.renderSessionSelect();
-    await this.renderAllMessages();
-    this.updateStatusBar();
+    if (this.isRunning || this.preparing) return;
+    const revision = ++this.sessionRevision;
+    this.switching = true;
+    try {
+      const session = this.sessions.find(s => s.id === sessionId) ?? null;
+      const messages = session ? await this.storage.getMessages(sessionId) : [];
+      if (!this.active || revision !== this.sessionRevision) return;
+      const turns = this.buildTurns(messages);
+      const recent = turns.splice(-HISTORY_PAGE);
+      const transcript = await this.renderPage(recent, revision);
+      if (!this.active || revision !== this.sessionRevision) return;
+      this.currentSession = session;
+      this.messages = messages;
+      this.olderTurns = turns;
+      this.renderSessionSelect();
+      this.showHistory(transcript);
+      this.updateStatusBar();
+      this.scroll.follow();
+    } finally {
+      if (revision === this.sessionRevision) this.switching = false;
+    }
   }
 
   private async handleDeleteSessions(selected: ChatSession[]): Promise<void> {
@@ -966,10 +987,10 @@ export class GtIdleAgentWidget {
     return wrap;
   }
 
-  private buildTurns(): TurnView[] {
+  private buildTurns(messages: StoredMessage[]): TurnView[] {
     const turns: TurnView[] = [];
     let current: TurnView | null = null;
-    for (const msg of this.messages) {
+    for (const msg of messages) {
       if (msg.role === 'user') {
         current = { key: msg.id, user: msg, items: [], startTime: msg.createdAt, endTime: msg.createdAt };
         turns.push(current);
@@ -993,6 +1014,7 @@ export class GtIdleAgentWidget {
       thumbs.className = 'gtag-att-thumbs';
       for (const aid of msg.attachmentIds) {
         const rec = await this.storage.getAttachment(aid);
+        if (!this.active) break;
         if (!rec) continue;
         const box = document.createElement('div');
         box.className = 'gtag-att-thumb';
@@ -1180,9 +1202,11 @@ export class GtIdleAgentWidget {
           }
           if (settled) delete thinking.row.dataset.streaming;
           if (thinking.body.textContent !== reasoning) {
+            const body = thinking.body;
+            const atEnd = body.scrollHeight - body.scrollTop - body.clientHeight <= 1;
             thinking.summary.textContent = firstLineSnippet(reasoning);
-            thinking.body.textContent = reasoning;
-            if (!settled) thinking.body.scrollTop = thinking.body.scrollHeight;
+            body.textContent = reasoning;
+            if (!settled && atEnd) body.scrollTop = body.scrollHeight;
           }
         }
         if (!content?.trim()) return;
@@ -1221,19 +1245,6 @@ export class GtIdleAgentWidget {
   private setRunningStatus(text: string): void {
     const el = this.messagesEl.querySelector('.gtag-running-text');
     if (el) el.textContent = text;
-  }
-
-  private updateToBottomButton(): void {
-    const distance = this.messagesEl.scrollHeight - this.messagesEl.scrollTop - this.messagesEl.clientHeight;
-    this.toBottomBtnEl.style.display = distance > 80 ? 'inline-flex' : 'none';
-  }
-
-  private scrollToBottom(force = false): void {
-    if (force || this.followingTail) {
-      this.messagesEl.scrollTop = this.messagesEl.scrollHeight;
-      if (force) this.followingTail = true;
-    }
-    this.updateToBottomButton();
   }
 
   private async renderTurn(
@@ -1299,9 +1310,25 @@ export class GtIdleAgentWidget {
     return el;
   }
 
-  private async renderAllMessages(forceScroll = false): Promise<void> {
-    const prevTop = this.messagesEl.scrollTop;
-    const wasFollowing = this.followingTail;
+  private async renderPage(turns: TurnView[], revision: number): Promise<DocumentFragment> {
+    const page = document.createDocumentFragment();
+    const { nodes, items } = this.getKnownEntitySets();
+    for (const turn of turns) {
+      if (!this.active || revision !== this.sessionRevision) break;
+      page.appendChild(await this.renderTurn(turn, nodes, items));
+    }
+    return page;
+  }
+
+  private showHistory(transcript: DocumentFragment): void {
+    if (this.olderTurns.length) {
+      const older = document.createElement('button');
+      older.className = 'gtag-btn gtag-older';
+      older.type = 'button';
+      older.dataset.act = 'older';
+      older.textContent = '加载更早记录';
+      transcript.prepend(older);
+    }
     if (!this.messages.length) {
       const empty = document.createElement('div');
       empty.className = 'gtag-empty';
@@ -1312,27 +1339,32 @@ export class GtIdleAgentWidget {
           ${QUICK_PROMPTS.map(q => `<button type="button" class="gtag-btn" data-quick-prompt="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join('')}
         </div>
       `;
-      this.messagesEl.replaceChildren(empty);
-      this.updateToBottomButton();
-      return;
-    }
-
-    // Keep the live timeline visible while saved image attachments load.
-    const transcript = document.createDocumentFragment();
-    const turns = this.buildTurns();
-    const { nodes, items } = this.getKnownEntitySets();
-    for (const turn of turns) {
-      const el = await this.renderTurn(turn, nodes, items);
-      transcript.appendChild(el);
+      transcript.appendChild(empty);
     }
     this.messagesEl.replaceChildren(transcript);
-    if (forceScroll || wasFollowing) {
-      this.followingTail = true;
-      this.scrollToBottom(true);
-    } else {
-      this.followingTail = false;
-      this.messagesEl.scrollTop = prevTop;
-      this.updateToBottomButton();
+  }
+
+  private async loadOlder(): Promise<void> {
+    const button = this.messagesEl.querySelector<HTMLButtonElement>('.gtag-older');
+    if (!button || button.disabled || this.switching || !this.olderTurns.length) return;
+    const revision = this.sessionRevision;
+    button.disabled = true;
+    button.textContent = '加载中…';
+    try {
+      const turns = this.olderTurns.slice(-HISTORY_PAGE);
+      const page = await this.renderPage(turns, revision);
+      if (!this.active || revision !== this.sessionRevision) return;
+      const first = button.nextElementSibling!;
+      this.scroll.preserve(first, () => {
+        first.before(page);
+        return first;
+      });
+      this.olderTurns.length -= turns.length;
+      button.textContent = this.olderTurns.length ? '加载更早记录' : '已到最早记录';
+    } catch {
+      button.textContent = '加载失败，点击重试';
+    } finally {
+      button.disabled = !this.olderTurns.length;
     }
   }
 
@@ -1341,7 +1373,6 @@ export class GtIdleAgentWidget {
     el.className = `gtag-notice${isError ? ' error' : ''}`;
     el.textContent = text;
     this.messagesEl.appendChild(el);
-    this.scrollToBottom();
   }
 
   private setRunning(running: boolean): void {
@@ -1418,7 +1449,6 @@ export class GtIdleAgentWidget {
       card.append(title, reason, list, actions);
       this.messagesEl.querySelector('.gtag-running-row')!.before(card);
       this.setRunningStatus('等待你确认 GTOS 命令');
-      this.scrollToBottom();
     });
   }
 
@@ -1429,6 +1459,7 @@ export class GtIdleAgentWidget {
     box.className = 'gtag-notice';
     box.textContent = `本地查 · ${query}`;
     this.messagesEl.appendChild(box);
+    this.scroll.follow();
     const labels = Object.entries(this.bridge.ITEMS).filter(([id, it]) => `${id} ${it.name}`.toLowerCase().includes(query.toLowerCase())).slice(0, 8);
     for (const [id, it] of labels) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'gtag-chip';
@@ -1442,11 +1473,10 @@ export class GtIdleAgentWidget {
       }
       if (!hits.length && !labels.length) box.append(' · 未找到匹配');
     } catch (err) { box.append(` · 源码不可用：${String(err)}`); }
-    this.scrollToBottom(true);
   }
 
   private async handleSend(): Promise<void> {
-    if (!this.active || this.preparing || this.isRunning || this.panelEl.inert) return;
+    if (!this.active || this.preparing || this.isRunning || this.switching || this.panelEl.inert) return;
     this.preparing = true;
     try { await this.prepareSend(); } catch (err) {
       if (this.active) this.appendSystemNotice(String(err), true);
@@ -1500,9 +1530,15 @@ export class GtIdleAgentWidget {
     this.sessions = await this.storage.listSessions();
     this.renderSessionSelect();
 
-    this.followingTail = true;
-    await this.renderAllMessages(true);
-    await this.runAgentLoop();
+    // Keep older pages and their disclosure state mounted across the run.
+    const start = this.messages.length - 1;
+    const { nodes, items } = this.getKnownEntitySets();
+    const current = await this.renderTurn(this.buildTurns([userMsg])[0], nodes, items);
+    if (!this.active) return;
+    this.messagesEl.querySelectorAll(':scope > .gtag-empty, :scope > .gtag-notice').forEach(el => el.remove());
+    this.messagesEl.appendChild(current);
+    this.scroll.follow();
+    await this.runAgentLoop(start, current);
   }
 
   private async persistReply(message: StoredMessage): Promise<void> {
@@ -1514,7 +1550,7 @@ export class GtIdleAgentWidget {
     }
   }
 
-  private async runAgentLoop(): Promise<void> {
+  private async runAgentLoop(start: number, current: HTMLElement): Promise<void> {
     if (!this.currentSession || !this.active) return;
     const hasGtos = typeof this.bridge.runGTOS === 'function';
     const tools = getAgentToolDefinitions(hasGtos, !!this.mp);
@@ -1530,9 +1566,8 @@ export class GtIdleAgentWidget {
     };
     this.setRunning(true);
 
+    const live = document.createElement('div');
     try {
-      // Append only the current step while running. Rebuild the transcript once on settlement.
-      const live = document.createElement('div');
       live.className = 'gtag-live';
       const status = this.buildRunningRow('思考中…');
       live.appendChild(status);
@@ -1545,7 +1580,6 @@ export class GtIdleAgentWidget {
         checkActive();
         this.setRunningStatus('思考中…');
 
-        this.scrollToBottom();
         const draft = { reasoning_content: '', content: '' };
         let renderFrame: number | undefined;
         const { nodes, items } = this.getKnownEntitySets();
@@ -1556,7 +1590,6 @@ export class GtIdleAgentWidget {
             renderFrame = undefined;
             if (!live.isConnected || signal.aborted) return;
             renderStep(draft);
-            this.scrollToBottom();
           });
         };
 
@@ -1614,7 +1647,6 @@ export class GtIdleAgentWidget {
         if (!turn.tool_calls.length) break;
         const results: StoredMessage[] = [];
         const pending = timeline.addCalls(turn.tool_calls);
-        this.scrollToBottom();
 
         // Execute each requested tool call sequentially; results pair into call rows
         for (const tc of turn.tool_calls) {
@@ -1669,7 +1701,10 @@ export class GtIdleAgentWidget {
         this.sessions = await this.storage.listSessions().catch(() => this.sessions);
         this.setRunning(false);
         this.renderSessionSelect();
-        await this.renderAllMessages();
+        const { nodes, items } = this.getKnownEntitySets();
+        const settled = await this.renderTurn(this.buildTurns(this.messages.slice(start))[0], nodes, items);
+        if (!this.active) return;
+        this.scroll.settle(current, live, settled);
         if (notice) this.appendSystemNotice(notice.text, notice.isError);
         this.updateStatusBar();
       }
