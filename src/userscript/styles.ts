@@ -891,17 +891,60 @@ export const USERSCRIPT_CSS = `
 .gt3d-slot img { width: 18px; height: 18px; image-rendering: pixelated; flex: none; }
 .gt3d-slot .sn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gt3d-slot .sq { font: 11px ui-monospace, Consolas, monospace; color: #e0a13c; }
-.gt3d-port-list { display: flex; flex-wrap: wrap; gap: 6px; }
-.gt3d-port-chip {
-  font-size: 11px;
-  padding: 3px 8px;
-  border-radius: 4px;
-  border: 1px solid #2c3846;
-  background: #10161d;
-  color: #b7c4d4;
-  cursor: pointer;
+.gt3d-ports {
+  --port-height: 31px;
+  --port-in: #6ee2c1;
+  --port-out: #ffb875;
+  --port-box: #ffd083;
+  --port-drop: #76caff;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 0;
 }
-.gt3d-port-chip:hover { border-color: #e0a13c; color: #fff; }
+.gt3d-ports h4 { flex-basis: 100%; margin: 0; }
+.gt3d-port-group { display: flex; flex: 1 1 auto; align-items: flex-start; gap: 9px; min-width: 0; max-width: 100%; }
+.gt3d-port-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--port-height);
+  color: var(--port-in);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.gt3d-port-group[data-direction="out"] .gt3d-port-label { color: var(--port-out); }
+.gt3d-ports svg { width: 15px; height: 15px; flex: none; pointer-events: none; }
+.gt3d-port-list { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.gt3d-port-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: min(52px, 100%);
+  max-width: 100%;
+  min-height: var(--port-height);
+  padding: 4px 8px;
+  font: 500 12px/1.35 system-ui, "Microsoft YaHei", sans-serif;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 5px;
+  border: 1px solid #374659;
+  background: #1a2330;
+  color: #e3ebf6;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.gt3d-port-chip svg { color: var(--port-drop); }
+.gt3d-port-chip[data-kind="item"] svg { color: var(--port-box); }
+.gt3d-port-chip:hover { border-color: #8bb9e8; background: #26374a; color: #fff; }
+.gt3d-port-chip:focus-visible { outline: 2px solid var(--port-in); outline-offset: 1px; }
+.gt3d-port-chip:active { transform: translateY(1px); }
+@media (max-width: 820px), (pointer: coarse) {
+  .gt3d-ports { --port-height: 40px; }
+  .gt3d-port-chip { font-size: 13px; }
+}
 
 /* ── MC 风格格子网格（用于双击弹窗、悬浮背包、右侧检查器可拖拽格） ── */
 .gt3d-cell-grid {
@@ -1212,6 +1255,64 @@ export const USERSCRIPT_CSS = `
 .gt3d-tip-qstack { margin-top: 3px; font-size: 11px; color: #7ee2a8; }
 .gt3d-tip-keys { margin-top: 4px; font-size: 10.5px; color: #8c9ab0; border-top: 1px solid #222c38; padding-top: 4px; }
 
+/* 机器订单：槽位按钮保持固定，只有选中的一行展示配方。 */
+.gt3d-orders {
+  --oq-bg: #111923; --oq-line: #324052; --oq-sub: #adbdcf; --oq-accent: #77dcc2;
+  --oq-hot: #ffd184; --oq-selected: #1b3038; --oq-danger: #ffaba3; --oq-hit: 30px;
+  margin-top: 7px; background: var(--oq-bg); border: 1px solid var(--oq-line);
+  border-radius: 6px; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere;
+}
+html[data-ui-theme="ae"] .gt3d-orders {
+  --oq-bg: #dce1ed; --oq-line: #8a93ab; --oq-sub: #46506a; --oq-accent: #005a68;
+  --oq-hot: #803c00; --oq-selected: #c2d7e2; --oq-danger: #912123; border-radius: 0;
+}
+html[data-ui-theme="endfield"] .gt3d-orders {
+  --oq-bg: #fafaf7; --oq-line: #b7b7ae; --oq-sub: #515149; --oq-accent: #005e52;
+  --oq-hot: #894200; --oq-selected: #edeee1; --oq-danger: #982417; border-radius: 0;
+}
+.gt3d-orders [hidden], .gt3d-orders[hidden] { display: none !important; }
+.gt3d-orders :is(.oq-actions,.oq-next,.oq-notice):empty { display: none; }
+.gt3d-orders [data-oq] {
+  font: inherit; padding: 4px 8px; min-height: var(--oq-hit); color: inherit; background: transparent;
+  border: 1px solid transparent; border-radius: 4px; box-shadow: none; cursor: pointer;
+}
+.gt3d-orders [data-oq]:disabled { color: var(--oq-sub); cursor: default; opacity: .8; }
+.gt3d-orders button:focus-visible { outline: 2px solid var(--oq-accent); outline-offset: -2px; }
+.gt3d-orders [data-oq]:enabled:hover { background: var(--oq-selected); border-color: var(--oq-accent); }
+.gt3d-orders .oq-head, .gt3d-orders .oq-row { display: flex; align-items: stretch; gap: 3px; }
+.gt3d-orders .oq-head { padding: 3px 5px; }
+.gt3d-orders [data-oq=toggle] { text-align: left; font-weight: 700; flex: 1; }
+.gt3d-orders :is([data-oq=add],[data-oq=priority],[data-oq=view],[data-oq=group]) { color: var(--oq-accent); font-weight: 600; }
+.gt3d-orders [data-oq=more] { min-width: var(--oq-hit); padding: 0 6px; letter-spacing: 1px; }
+.gt3d-orders [data-oq=more][aria-expanded=true] { background: var(--oq-selected); color: var(--oq-accent); }
+.gt3d-orders [data-row-key] { border-top: 1px solid var(--oq-line); padding: 3px 5px; }
+.gt3d-orders [data-oq=select] {
+  flex: 1; min-width: 0; display: grid; align-items: center; gap: 5px;
+  grid-template-columns: auto auto minmax(0,1fr) auto; text-align: left; padding: 4px 6px;
+}
+.gt3d-orders [data-oq=select][aria-expanded=true] { background: var(--oq-selected); }
+.gt3d-orders .oq-row :is(b,small), .gt3d-orders .oq-actions small { font-size: 11.5px; color: var(--oq-sub); }
+.gt3d-orders [data-state=current] b { color: var(--oq-accent); }
+.gt3d-orders [data-state=priority] b, .gt3d-orders .oq-notice { color: var(--oq-hot); }
+.gt3d-orders [data-state=empty] strong { color: var(--oq-sub); font-weight: 400; }
+.gt3d-orders .oq-row i :is(img,svg) { display: block; width: 21px; height: 21px; image-rendering: pixelated; }
+.gt3d-orders :is(.oq-next,.oq-notice) { padding: 5px 10px; }
+.gt3d-orders .oq-next { color: var(--oq-sub); border-top: 1px solid var(--oq-line); }
+.gt3d-orders .gt3d-recipe-box { margin: 0; background: transparent; border: 0; box-shadow: none; padding: 6px; }
+.gt3d-orders .oq-actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 6px; }
+.gt3d-orders .oq-actions :is(div,small):not(:empty) { flex-basis: 100%; }
+.gt3d-orders .oq-actions :empty { display:none; }
+.gt3d-orders .oq-actions button { border-color: var(--oq-line); }
+.gt3d-orders :is([data-oq=cancel],[data-oq=remove],[data-oq=confirm]) { color: var(--oq-danger); }
+@media (max-width: 820px), (pointer: coarse) {
+  .gt3d-orders { --oq-hit: 40px; font-size: 13px; }
+  .gt3d-orders .gt3d-ritem { width: 40px; height: 40px; }
+}
+@media (max-width: 460px) {
+  .gt3d-orders [data-oq=select] { grid-template-columns: auto auto minmax(0,1fr); row-gap: 1px; }
+  .gt3d-orders .oq-row small:not(:empty) { grid-column: 1 / -1; }
+}
+
 /* ── 图文配方条（点击任意原料/产物一键高亮 3D 地图含该物品的箱子，悬停按 R/U 查配方） ── */
 .gt3d-recipe-box {
   margin-top: 6px;
@@ -1466,8 +1567,9 @@ html[data-ui-theme="ae"] .gt3d-drag-ghost {
   border: 2px solid #25a4bc;
   color: #f4f6fc;
 }
-html[data-ui-theme="ae"] .gt3d-port-chip { border-radius: 0; background: #a7adc2; color: #20263a; border-color: #6c7288; }
-html[data-ui-theme="ae"] .gt3d-port-chip:hover { border-color: #087f96; color: #054d5f; }
+html[data-ui-theme="ae"] .gt3d-ports { --port-in: #005963; --port-out: #773b11; --port-box: #764206; --port-drop: #115e98; }
+html[data-ui-theme="ae"] .gt3d-port-chip { border-radius: 0; background: #dce1ef; color: #20263a; border-color: #6c7288; }
+html[data-ui-theme="ae"] .gt3d-port-chip:hover { background: #eefaff; border-color: #087f96; color: #054d5f; }
 html[data-ui-theme="ae"] .gt3d-diag-badge { background: #087f96; color: #fff; border-radius: 0; }
 html[data-ui-theme="ae"] .gt3d-recipe-box { border-radius: 0; background: #b7bdce; border-color: #7d839b; box-shadow: inset 1px 1px #7a7e95; }
 html[data-ui-theme="ae"] .gt3d-recipe-meta { color: #3d445c; }
@@ -1662,8 +1764,9 @@ html[data-ui-theme="endfield"] .gt3d-drag-ghost {
   border: 2px solid #fffa00;
   color: #f4f4f0;
 }
+html[data-ui-theme="endfield"] .gt3d-ports { --port-in: #006854; --port-out: #934009; --port-box: #8a5000; --port-drop: #0062a5; }
 html[data-ui-theme="endfield"] .gt3d-port-chip { border-radius: 0; background: #f0f0ec; color: #161616; border-color: #a8a8a0; }
-html[data-ui-theme="endfield"] .gt3d-port-chip:hover { background: #161616; color: #fffa00; border-color: #161616; }
+html[data-ui-theme="endfield"] .gt3d-port-chip:hover { --port-box: #fffa00; --port-drop: #fffa00; background: #161616; color: #fffa00; border-color: #161616; }
 html[data-ui-theme="endfield"] .gt3d-diag-badge { background: #fffa00; color: #161616; border-radius: 0; }
 html[data-ui-theme="endfield"] .gt3d-recipe-box { border-radius: 0; background: #f4f4f0; border-color: #161616; }
 html[data-ui-theme="endfield"] .gt3d-recipe-meta { color: #464642; }
@@ -1965,6 +2068,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
   }
   .gt3d-win-acts {
     display: flex !important;
+    flex-shrink: 0;
     flex-wrap: nowrap;
     overflow-x: auto;
     overflow-y: hidden;

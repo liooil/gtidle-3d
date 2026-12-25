@@ -5,9 +5,16 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.20.1';
+export const PLUGIN_VERSION = '0.20.2';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.20.2',
+    date: '2026-12-25',
+    highlights: ['3D 机器浮窗新增可折叠订单队列：查看当前配方与排队订单，直接添加、修改配方、下一批优先、取消、移除和改送机器。',
+      '重新设计端口过滤区：输入/输出分组并用图标区分物品和流体，紧凑布局展示全部端口。',
+      '容器物品过滤候选优先列出库存已有物品；压缩抽屉与多格抽屉的顶部储量条按原版容量口径计算，物流视图显示最满一格。'],
+  },
   {
     version: '0.20.1',
     date: '2026-12-24',
