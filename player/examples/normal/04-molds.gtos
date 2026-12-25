@@ -1,0 +1,33 @@
+casting smeltery put heat 0=brass
+casting smeltery put heat 1=brass
+@after 4
+casting smeltery pour 1
+@after 10
+casting smeltery take cast 1
+casting smeltery pour 1
+@after 10
+casting smeltery take cast 1
+craft moldFormBall
+craft moldFormPlate
+collect desert lava 1000
+casting smeltery lava
+casting smeltery put heat 0=steel
+casting smeltery put heat 1=steel
+casting smeltery put heat 2=steel
+casting smeltery put heat 3=steel
+casting smeltery put heat 4=steel
+casting smeltery put heat 5=steel
+casting smeltery put heat 6=steel
+casting smeltery put heat 7=steel
+@after 5
+casting smeltery put cast 1=moldFormBall
+casting smeltery pour 1
+@after 20
+casting smeltery take item 1
+casting smeltery put cast 1=moldFormPlate
+casting smeltery pour 1
+@after 20
+casting smeltery take item 1
+inventory mold
+status
+speed

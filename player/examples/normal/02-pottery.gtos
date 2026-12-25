@@ -1,0 +1,11 @@
+# Lava destroys each early clay bucket, so make sixteen spares.
+collect cave stone 15 pick
+collect cave coal 4 pick
+collect river gravel 15
+craft flint 5
+smelt smoothStone 15
+@after 150
+take furnace smoothStone 15
+craft mortar 3
+status
+speed

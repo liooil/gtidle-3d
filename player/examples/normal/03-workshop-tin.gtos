@@ -1,0 +1,13 @@
+# Start the alloy furnace and pipe batch under automatic boiler water supply.
+probe cave coal
+collect cave coal 8 tconBronzePick
+probe cave tinOre
+collect cave tinOre 8 tconBronzePick
+probe cave off
+smelt tin 8
+@after 80
+take furnace tin 8
+flows
+info boiler
+status
+speed

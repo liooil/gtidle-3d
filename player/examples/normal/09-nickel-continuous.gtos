@@ -1,0 +1,12 @@
+@after 600
+info dig
+info lvMacerator
+info lvOreWasher
+info clean
+info west
+info north
+info driveGas
+inventory nickelPurifiedCrushed
+flows
+status
+speed

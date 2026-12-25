@@ -1,0 +1,33 @@
+disable dig
+disconnect e792
+disconnect e793
+connect EBF warehouse item
+connect lab EBF item
+connect ingots lvWiremill item
+order lvWiremill mv_wire_Kanthal 128
+order lvMacerator lv_grind_Iron 6
+order furnace nickel_smelt_ore 8
+@after 230
+order lvMacerator lv_crush_Mica 18
+order lvAlloySmelter lv_nativeAlloy_4ingotingot 8
+@after 650
+order lvMacerator lv_dirty_Mica 36
+order lvCentrifuge lv_clean_micaImpureDust 36
+@after 1350
+order lvMacerator lv_crush_Asbestos 6
+@after 230
+order lvMacerator lv_dirty_Asbestos 12
+order lvCentrifuge lv_clean_asbestosImpureDust 12
+@after 690
+collect forest resin 18
+stash lab
+inventory micaDust
+inventory asbestosDust
+inventory kanthalWire1
+info lvElectrolyzer
+info EBF
+info lvCentrifuge
+info lvMacerator
+flows
+status
+speed

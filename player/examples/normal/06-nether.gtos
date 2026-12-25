@@ -1,0 +1,18 @@
+# Seven obsidian came from the LV miner. Spend three clay buckets on the balance.
+craft flint
+craft steelRod 3
+craft steelPlate
+craft lv_springSmallSteel
+craft lv_hand_smallGear_Steel
+craft lv_flintSteel
+collect desert lava 3000
+craft waterLavaObsidian 3
+build portal
+gate portal item out
+ports portal
+dim nether
+collect nethercave netherrack 4 tconIronPick
+dim overworld
+inventory netherrack
+status
+speed

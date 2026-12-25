@@ -1,0 +1,22 @@
+disconnect e580
+disconnect e581
+disconnect e583
+connect stockB lvMixer item
+connect lvMixer stockB item
+connect ingots lvBender item
+order lvMixer lv_gt_MixerRecipes_261 2
+order lvElectricFurnace lv_smeltDust_CobaltBrass 18
+order lvBender lv_plate_CobaltBrass 8
+@after 2460
+craft manual_rod_file_cobaltBrassRod 8
+craft lv_gearHand_CobaltBrass 2
+stash stockB
+order assembler import_gt_AssemblerRecipes_3015 2
+@after 540
+info dig
+info lvMixer
+info assembler
+inventory diamondSawBlade
+flows
+status
+speed

@@ -101,13 +101,11 @@ fn device(ctx: &Context, d: &V, row: &V, db: &V) -> Result<V, String> {
     };
     let mut cell = base.clone();
     cell["energy"] = num(&d["energy"]).into();
-    if ctx.gtos
-        && matches!(
-            d["type"].as_str(),
-            Some("lvMiner" | "mvMiner" | "hvMiner" | "cleanroom")
-        )
-    {
-        // GTOS runs the drill after the normal grid pulse, without a recipe book.
+    if matches!(
+        d["type"].as_str(),
+        Some("lvMiner" | "mvMiner" | "hvMiner" | "cleanroom")
+    ) {
+        // These devices draw from the grid without a recipe book.
         return Ok(cell);
     }
     if row["machine"] == true {
@@ -140,7 +138,7 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
         if row["gen"].is_number() && cell["energy"].is_number() {
             // An empty generator with an attached input still needs a power
             // cell so the first delivery can start it without a manual fill.
-            let selected = if ctx.gtos && row["fuels"].is_object() {
+            let selected = if row["fuels"].is_object() {
                 let valid = |fuel: &&str| row["fuels"][*fuel].is_number();
                 d["fuelFluid"].as_str().filter(valid).or_else(|| {
                     s["edges"]
@@ -208,7 +206,10 @@ pub(super) fn export(c: &Context, s: &mut V, x: &V) -> Result<(), String> {
         .and_then(V::as_array_mut)
         .ok_or(INVALID)?;
     if cells.len() != c.cells.len()
-        || devices.len() != cells.len()
+        // Packed devices delivered after compilation are appended, never
+        // inserted into the live grid. They have no electrical state.
+        || devices.len() < cells.len()
+        || devices[cells.len()..].iter().any(|d| d["deployed"] != false)
         || wires.len() != c.wire_edges.len()
     {
         return Err(INVALID.into());

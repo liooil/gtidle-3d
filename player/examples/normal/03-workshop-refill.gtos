@@ -1,0 +1,13 @@
+probe cave coal
+collect cave coal 22 tconBronzePick
+probe cave tinOre
+collect cave tinOre 9 tconBronzePick
+probe cave off
+smelt tin 9
+@after 90
+take furnace tin 9
+craft bronzePlate 16
+craft bronzeHull 2
+flows
+status
+speed

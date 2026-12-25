@@ -1,0 +1,43 @@
+collect forest resin 4
+stash lab
+order lvCentrifuge lv_gt_CentrifugeRecipes_385 6
+config assembler circuit=6
+order assembler lv_core_AssemblerRecipes_4010 1
+connect lvCentrifuge assembler pipe steelPipeSmall fluid=glue
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Gold 16
+order smelter redAlloy 36
+config lvBender circuit=1
+order lvBender lv_plate_Bronze 16
+@after 1920
+disconnect e1160
+pour c918 assembler glue
+craft steelRod 12
+stash parts
+config assembler circuit=5
+order assembler lv_core_AssemblerRecipes_4110 2
+order lvFluidExtractor lv_melt_RedAlloy 1
+connect lvFluidExtractor assembler pipe steelPipeSmall fluid=moltenRedAlloy
+order lvMacerator lv_crush_Cryolite 12
+@after 1320
+disconnect e1161
+order lvMacerator lv_dirty_Cryolite 24
+order lvCentrifuge lv_clean_cryoliteImpureDust 24
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_592 4
+disconnect e1147
+order lvFluidExtractor lv_melt_SolderingAlloy 4
+connect lvFluidExtractor lvCircuitAssembler pipe steelPipeSmall fluid=moltenSolderingAlloy
+craft lv_craft_GT_CraftingRecipeLoader_546 3
+stash parts
+@after 2130
+info lvCentrifuge
+info assembler
+info lvCircuitAssembler
+info lvFluidExtractor
+info dig
+inventory circuit
+inventory diode
+inventory cryoliteDust
+flows
+status
+speed

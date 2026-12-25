@@ -1,0 +1,10 @@
+probe cave coal
+collect cave coal 10 tconBronzePick
+probe cave tinOre
+collect cave tinOre 8 tconBronzePick
+probe cave off
+smelt tin 8
+@after 80
+take furnace tin 8
+status
+speed

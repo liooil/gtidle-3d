@@ -1,0 +1,23 @@
+disconnect e769
+disconnect e772
+connect lvOreWasher oreLab item
+connect oreLab lvOreWasher item
+connect powerB lvOreWasher wire wire
+connect powerC lvMacerator wire wire
+connect powerC lvCentrifuge wire wire
+connect sumpL lvMacerator item
+connect sumpJ lvMacerator item
+order lvMacerator hv_nickelCrush 256
+order lvOreWasher hv_nickelWash 512
+@after 1200
+info lvOreWasher
+info lvMacerator
+info clean
+info dig
+info driveGas
+info west
+info north
+inventory nickelPurifiedCrushed
+flows
+status
+speed

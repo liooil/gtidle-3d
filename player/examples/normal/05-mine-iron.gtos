@@ -1,0 +1,33 @@
+probe cave ironOre
+collect cave ironOre 64 tconIronPick
+probe cave coal
+collect cave coal 96 tconIronPick
+probe cave off
+smelt iron 64
+@after 640
+take furnace iron 64
+repair t3 full
+order brickBlast steel 16
+put brickBlast iron 16
+put brickBlast coal 64
+collect cave stone 22 tconIronPick
+collect river gravel 48
+craft flint 16
+smelt smoothStone 10
+@after 100
+take furnace smoothStone 10
+craft mortar 2
+craft furnace 2
+craft ironPlate 14
+craft ironFurnace 2
+craft hammer 2
+collect river clay 16
+craft bootstrapBrickBatch 2
+smelt brick 16
+@after 160
+take furnace brick 16
+craft brickBlock 4
+info brickBlast
+flows
+status
+speed

@@ -1,0 +1,31 @@
+collect river clay 20
+collect desert sand 5
+craft flint 5
+craft tinyFlintDust 5
+craft clayBlock 5
+craft clayDust 5
+craft quartzSandDust 5
+stash lab
+order lvMacerator lv_upgrade_grindcalcite 5
+@after 930
+order lvMacerator flowVerified_Calcite_grind_crushed 10
+order lvCentrifuge flowVerified_Calcite_clean_dustImpure 10
+@after 1890
+config mvMixer circuit=2
+order mvMixer lv_core_MixerRecipes_788 5
+config mvAssembler circuit=off
+order mvAssembler lv_gt_AssemblerRecipes_591 69
+connect lab mvAssembler item
+connect mvMixer mvAssembler pipe steelPipeSmall fluid=moltenConcrete
+order lvMacerator mv_grind_Plastic 69
+order furnace zinc 96
+@after 3480
+info lvMacerator
+info mvMixer
+info mvAssembler
+info dig
+info brickBlast
+inventory blockPlascrete
+flows
+status
+speed

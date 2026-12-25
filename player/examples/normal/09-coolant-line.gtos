@@ -1,0 +1,39 @@
+disconnect e990
+disconnect e993
+disconnect e994
+disconnect e825
+connect sumpG lvMacerator item
+connect EBF mvChemicalBath item
+order purifier lv_gt_ChemicalRecipes_208 14
+order can lv_fill_steamCell 14
+config splitter circuit=3
+order splitter lv_crack_GasSeverelySteam 14
+connect purifier splitter pipe fluid=gas
+order cracking lv_distill_1029_3 12
+connect splitter cracking pipe fluid=severelySteamCrackedGas
+order lvCompressor lv_gt_CompressorRecipes_75 24
+order mvChemicalReactor lv_polymer_airCell 24
+connect cracking mvChemicalReactor pipe fluid=ethylene
+config assembler circuit=2
+order assembler lv_core_AssemblerRecipes_4395 24
+connect mvChemicalReactor assembler pipe fluid=moltenPlastic
+order furnace tin 144
+@after 920
+config lvBender circuit=1
+order lvBender mv_plate_SiliconSG 24
+config EBF circuit=1
+order EBF lv_core_BlastFurnaceRecipes_657 24
+order mvChemicalBath lv_core_ChemicalBathRecipes_88 24
+@after 7310
+info EBF
+info mvChemicalBath
+info lvBender
+info assembler
+info splitter
+info mvChemicalReactor
+info dig
+info deepGas
+inventory circuitPartsTransistor
+flows
+status
+speed

@@ -1,0 +1,45 @@
+order mvCutter lv_core_CuttingMachineRecipes_31 3
+order mvExtruder mv_extrude_stickSteel 16
+collect forest resin 67
+collect desert sand 32
+craft flint 32
+craft tinyFlintDust 32
+craft quartzSandDust 32
+craft glassDust 32
+craft woodDustMortar 4
+stash lab
+take lvAlloySmelter moldIngot 1 in
+stash stockB
+transfer moldBall 1 stockB inventory
+put lvAlloySmelter moldBall 1
+order lvAlloySmelter lv_core_AlloySmelterRecipes_144 32
+order lvCentrifuge lv_gt_CentrifugeRecipes_385 67
+config assembler circuit=3
+order assembler lv_core_AssemblerRecipes_4138 18
+connect lvCentrifuge assembler pipe steelPipeSmall fluid=glue
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Copper 16
+@after 4620
+config assembler circuit=1
+order assembler lv_core_AssemblerRecipes_4061 1
+config lvWiremill circuit=1
+order lvWiremill lv_wire_RedAlloy 20
+order mvExtruder mv_extrude_stickCopper 6
+order mvCutter lv_bolt_Copper 12
+@after 1620
+config assembler circuit=6
+order assembler lv_core_AssemblerRecipes_4010 2
+@after 1630
+info assembler
+info mvCutter
+info lvCentrifuge
+info mvExtruder
+info lvAlloySmelter
+info dig
+inventory resistor
+inventory circuitBoard
+inventory phenolicBoard
+inventory glassTube
+flows
+status
+speed

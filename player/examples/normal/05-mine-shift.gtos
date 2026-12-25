@@ -1,0 +1,10 @@
+# No operation during this ten-minute window.
+@after 600
+flows
+info dig
+info mineStock
+info west
+info east
+power dig
+status
+speed

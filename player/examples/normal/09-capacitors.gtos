@@ -1,0 +1,56 @@
+collect forest log 64
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpAE
+connect dig sumpAE item
+connect sumpAE north item
+connect sumpAE west item
+connect sumpAE boiler item
+connect sumpAE brickBlast item
+connect sumpAE furnace item
+deploy largeChest name=sumpAF
+connect deepmine sumpAF item
+connect sumpAF north item
+connect sumpAF west item
+connect sumpAF boiler item
+connect sumpAF brickBlast item
+connect sumpAF furnace item
+connect dig sumpAF item
+connect deepmine sumpAE item
+connect sumpAE east item
+connect sumpAF east item
+craft hv_lv_craft_MetaGeneratedItem01_4330
+craft hv_lv_craft_MTERecipeLoader_467
+deploy hvCircuitAssembler
+connect peakGas hvCircuitAssembler wire goldCable1
+config hvCircuitAssembler cleanroom=clean feed=order
+craft mv_handFrame_Aluminium 2
+stash parts
+order lvBender mv_foil_Plastic 2
+disconnect e1090
+order can lv_fill_steamCell 5
+order splitter lv_crack_GasSeverelySteam 5
+order cracking lv_distill_1029_3 4
+order lvCompressor lv_gt_CompressorRecipes_75 8
+order mvChemicalReactor lv_polymer_airCell 8
+connect cracking mvChemicalReactor pipe fluid=ethylene
+connect stockA hvAssembler item
+connect stockB hvAssembler item
+config hvAssembler circuit=3
+order hvAssembler lv_core_AssemblerRecipes_4387 6
+connect mvChemicalReactor hvAssembler pipe fluid=moltenPlastic
+@after 870
+order lvBender lv_foil_Aluminium 3
+@after 3070
+info hvAssembler
+info hvCircuitAssembler
+info peakGas
+info mvChemicalReactor
+info splitter
+info clean
+info dig
+inventory circuitPartsCapacitor
+flows
+status
+speed

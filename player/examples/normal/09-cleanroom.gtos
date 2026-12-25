@@ -1,0 +1,25 @@
+craft hv_lv_craft_MetaGeneratedItem01_4147 2
+craft hv_form_rotor_StainlessSteel 2
+craft hv_lv_craft_MTERecipeLoader_1875
+craft hv_lv_craft_MTERecipeLoader_2170
+craft hv_lv_craft_MTERecipeLoader_3465
+craft tinCable 2
+craft lvCasing
+craft lvHull
+craft lv_craft_MTERecipeLoader_2355
+parts build_cleanroom
+build build_cleanroom name=clean
+connect driveGas clean wire wire
+@after 300
+info clean
+power clean
+@after 660
+info clean
+power clean
+info driveGas
+info dig
+links clean
+goal
+flows
+status
+speed

@@ -1,0 +1,38 @@
+craft manual_rod_file_silverRod 8
+craft manual_rod_file_copperRod 16
+craft manual_rod_file_electrumRod 4
+stash parts
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 10
+config lvChemicalReactor circuit=4
+order lvChemicalReactor lv_gt_ChemicalRecipes_208 10
+order lvWiremill lv_fine_Gold 4
+order mvCutter nativeParts_cut_bolt_Silver_lubricant 8
+order assembler lv_core_AssemblerRecipes_4289 4
+pour c470 assembler moltenGlass
+pour c472 assembler moltenGlass
+@after 1430
+pour c472 assembler moltenGlass
+order mvCutter nativeParts_cut_bolt_Copper_lubricant 16
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Gold 32
+order smelter redAlloy 24
+order furnace nickel_smelt_ore 18
+@after 2860
+order lvWiremill lv_wire_RedAlloy 16
+order lvAlloySmelter lv_nativeAlloy_4ingotingot 18
+@after 1400
+order lvWiremill lv_wire_Cupronickel 36
+@after 1140
+craft lv_wirePack_Cupronickel2 36
+stash parts
+info lvElectrolyzer
+info lvChemicalReactor
+info mvCutter
+info deepGas
+info assembler
+inventory silverBolt
+inventory copperBolt
+inventory diode
+flows
+status
+speed

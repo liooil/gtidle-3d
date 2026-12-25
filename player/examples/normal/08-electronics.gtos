@@ -1,0 +1,37 @@
+enable dig
+enable deepmine
+take smelter moldBall 1 in
+stash stockB
+order smelter redAlloy 30
+order furnace zinc 36
+config assembler circuit=3
+order assembler lv_core_AssemblerRecipes_4129 12
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Gold 32
+@after 2480
+order lvWiremill lv_wire_RedAlloy 24
+config assembler circuit=6
+order assembler lv_core_AssemblerRecipes_4010 3
+@after 2480
+disconnect e735
+pour c473 assembler glue
+craft steelRod 48
+stash stockA
+connect warehouse lvFluidExtractor item
+order lvFluidExtractor lv_melt_RedAlloy 6
+config assembler circuit=5
+order assembler lv_core_AssemblerRecipes_4091 12
+connect lvFluidExtractor assembler pipe fluid=moltenRedAlloy
+@after 2150
+info lvWiremill
+info smelter
+info brickBlast
+info lvFluidExtractor
+info assembler
+info dig
+info deepmine
+inventory vacuumTube
+inventory circuitBoard
+flows
+status
+speed

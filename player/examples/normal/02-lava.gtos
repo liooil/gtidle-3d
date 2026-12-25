@@ -1,0 +1,5 @@
+# Each clay bucket breaks when the lava is used.
+collect desert lava 2000
+craft searedCasing 2
+status
+speed

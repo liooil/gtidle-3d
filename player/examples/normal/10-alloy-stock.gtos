@@ -1,0 +1,57 @@
+craft sawPlank 6
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpAG
+connect dig sumpAG item
+connect sumpAG north item
+connect sumpAG west item
+connect sumpAG boiler item
+connect sumpAG brickBlast item
+connect sumpAG furnace item
+deploy largeChest name=sumpAH
+connect deepmine sumpAH item
+connect sumpAH north item
+connect sumpAH west item
+connect sumpAH boiler item
+connect sumpAH brickBlast item
+connect sumpAH furnace item
+connect dig sumpAH item
+connect deepmine sumpAG item
+connect sumpAG east item
+connect sumpAH east item
+connect sumpN lvMacerator item
+connect sumpT lvMacerator item
+connect sumpAC lvMacerator item
+order lvMacerator mv_grindRuby 60
+order mvElectrolyzer lv_core_ElectrolyzerRecipes_199 10
+order brickBlast steel 150
+enable deepmine
+order furnace iron 240
+order lvAlloySmelter lv_nativeAlloy_16ingotingot 40
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Silver 27
+@after 3620
+order lvMacerator lv_crush_Pyrolusite 22
+order furnace silver 128
+order lvWiremill mv_wire_Electrum 112
+@after 2130
+order lvMacerator lv_dirty_Pyrolusite 44
+order lvCentrifuge lv_clean_pyrolusiteImpureDust 44
+order lvElectrolyzer nativeOre_electrolyze_Pyrolusite 13
+@after 3270
+disable deepmine
+info lvMacerator
+info lvCentrifuge
+info lvElectrolyzer
+info mvElectrolyzer
+info lvWiremill
+info lvAlloySmelter
+info brickBlast
+info dig
+info clean
+inventory chromeDust
+inventory manganeseDust
+flows
+status
+speed

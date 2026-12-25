@@ -566,10 +566,10 @@ impl Game<'_> {
                 arity(a, 1, 1)?;
                 self.place((f, i), None)?
             }
-            "pause" | "resume" if f == "devices" => {
+            "disable" | "enable" if f == "devices" => {
                 arity(a, 1, 1)?;
-                self.s[f][i]["paused"] = json!(cmd == "pause");
-                if cmd == "pause" && self.s[f][i]["type"] == "cleanroom" {
+                self.s[f][i]["paused"] = json!(cmd == "disable");
+                if cmd == "disable" && self.s[f][i]["type"] == "cleanroom" {
                     self.s[f][i]["cleanroomOnline"] = json!(false)
                 }
             }

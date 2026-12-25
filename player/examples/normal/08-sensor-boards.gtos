@@ -1,0 +1,33 @@
+connect warehouse smeltery item
+pour c471 assembler moltenPlastic
+config assembler circuit=4
+order assembler lv_core_AssemblerRecipes_4289 4
+connect smeltery assembler pipe fluid=moltenGlass
+casting smeltery feed glass 2
+config lvWiremill circuit=1
+order furnace gold 18
+order lvWiremill lv_wire_Gold 16
+@after 580
+order furnace silver 4
+@after 190
+order furnace nickel_smelt_ore 24
+order lvAlloySmelter lv_nativeAlloy_16ingotingot 3
+@after 1200
+craft lv_craft_GT_CraftingRecipeLoader_546 4
+stash stockB
+connect stockA lvFluidExtractor item
+order lvFluidExtractor lv_melt_SolderingAlloy 2
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_603 4
+connect lvFluidExtractor lvCircuitAssembler pipe fluid=moltenSolderingAlloy
+order lvAlloySmelter lv_nativeAlloy_4ingotingot 24
+order lvWiremill lv_wire_Cupronickel 48
+@after 2120
+info dig
+info furnace
+info assembler
+info lvCircuitAssembler
+info lvWiremill
+inventory goodCircuit
+flows
+status
+speed

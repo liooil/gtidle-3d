@@ -1,0 +1,30 @@
+disconnect e1429
+disconnect e1430
+disconnect e1431
+config hvChemicalReactor circuit=11
+order hvChemicalReactor lv_gt_ChemicalRecipes_2315 36
+order hvElectrolyzer hv_lv_core_ElectrolyzerRecipes_73 6
+connect alloys hvElectrolyzer item
+connect hvElectrolyzer hvChemicalReactor pipe steelPipeSmall fluid=fluorine
+config mvChemicalReactor circuit=1
+order mvChemicalReactor lv_gt_ChemicalRecipes_2325 9
+connect electronics mvChemicalReactor item
+collect forest sugarCane 192
+stash lab
+order lvMacerator lv_gt_Pulverizer_124 192
+order mvExtruder mv_extrude_stickSteel 24
+order brickBlast steel 32
+@after 5240
+info hvElectrolyzer
+info hvChemicalReactor
+info mvChemicalReactor
+info mvExtruder
+info lvMacerator
+info brickBlast
+info dig
+inventory sugarDust
+inventory hydrochloricAcidCell
+inventory steelRod
+flows
+status
+speed

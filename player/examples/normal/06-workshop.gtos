@@ -1,0 +1,36 @@
+connect mineSpill macerator item
+connect macerator stockB item
+connect stockB smelter item
+connect stockB extractor item
+connect extractor smelter item
+connect warehouse lvWiremill item
+connect lvWiremill stockA item
+connect stockB furnace item
+connect stockB compressor item
+connect warehouse compressor item
+connect compressor warehouse item
+connect warehouse lvBender item
+connect lvBender stockA item
+connect mineSpill smelter item
+order macerator grindsulfur 10
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Copper 26
+order lvBender lv_plate_Steel 2
+collect forest resin 40
+collect desert sand 4
+craft flint 4
+craft tinyFlintDust 4
+craft quartzSandDust 4
+craft glassDust 4
+stash stockB
+order smelter glassTube 4
+order extractor rawRubber 20
+@after 1490
+take smelter moldBall 1 in
+craft handCrushedsulfur 20
+craft cauldronsulfur 20
+flows
+info dig
+info brickBlast
+status
+speed

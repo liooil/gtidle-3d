@@ -1,0 +1,17 @@
+build buildMVKanthalBlastFurnace name=EBF
+connect mvSteamTurbine EBF wire copperCable
+connect deepGas EBF wire copperCable
+connect lab EBF item
+connect stockA EBF item
+connect stockB EBF item
+connect EBF ingots item
+config EBF circuit=1 overclock=off feed=order
+stash warehouse
+info EBF
+links EBF
+inventory casingCoilCupronickel
+inventory casingCoilKanthal
+inventory hatchEnergyMV
+goal kanthal
+status
+speed

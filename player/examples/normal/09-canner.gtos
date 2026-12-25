@@ -1,0 +1,49 @@
+order mvChemicalReactor lv_gt_ChemicalRecipes_745 2
+order lvFluidSolidifier nativeRubber_solid_plate 18
+connect mvChemicalReactor lvFluidSolidifier pipe fluid=moltenRubber
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 6
+@after 1510
+disconnect e947
+craft tinCable 11
+craft lvCasing 2
+craft lvHull 2
+craft magneticIronRod 2
+craft motor 2
+craft tinRod 6
+craft tinRing 2
+craft tinBolt 3
+craft tinScrew 3
+craft tinRotor 2
+craft rubberRing 2
+craft lv_craft_MetaGeneratedItem01_4207
+craft lv_craft_MTERecipeLoader_885
+craft lv_craft_MTERecipeLoader_409
+deploy lvFluidCanner name=can
+rename lvChemicalReactor purifier
+deploy lvChemicalReactor name=splitter
+connect driveGas can wire wire
+connect driveGas splitter wire wire
+config can feed=order
+config splitter feed=order circuit=3
+connect stockA can item
+connect stockB can item
+connect can splitter item
+connect splitter stockA item
+order can lv_fill_steamCell 45
+connect boiler can pipe fluid=steam
+order splitter lv_crack_GasSeverelySteam 45
+connect purifier splitter pipe fluid=gas
+order cracking lv_distill_1029_3 36
+connect splitter cracking pipe fluid=severelySteamCrackedGas
+order lvCompressor lv_gt_CompressorRecipes_75 75
+@after 1600
+info can
+info splitter
+info purifier
+info cracking
+info lvCompressor
+info boiler
+info dig
+flows
+status
+speed

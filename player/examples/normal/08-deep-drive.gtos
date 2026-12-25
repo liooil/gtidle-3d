@@ -1,0 +1,34 @@
+craft ironNugget 4
+stash warehouse
+craft steelRod 12
+craft lv_wirePack_Copper2 2
+stash stockB
+enable boiler
+enable west
+connect driveGas lvPolarizer wire wire
+order lvPolarizer lv_polarize_Steelstick 12
+order furnace wroughtIron 36
+order compressor wroughtIronIngot 4
+order lvChemicalReactor lv_gt_ChemicalRecipes_745 3
+config assembler circuit=24
+order assembler lv_cable_Copper2 2
+connect lvChemicalReactor assembler pipe fluid=moltenRubber
+@after 1370
+order assembler lv_cable_Copper1 25
+order lvBender lv_plate_WroughtIron 4
+@after 1460
+craft lv_craft_MetaGeneratedItem01_4140 6
+craft lv_hand_smallGear_Aluminium 2
+craft lv_craft_MetaGeneratedItem01_4176 2
+craft manual_rod_file_electrumRod
+craft lv_craft_MetaGeneratedItem01_4359
+craft lv_craft_MTERecipeLoader_2164 2
+craft lv_craft_MTERecipeLoader_3054
+stash stockB
+info dig
+info assembler
+info brickBlast
+inventory mvMiner
+flows
+status
+speed

@@ -1,0 +1,28 @@
+connect stockB imploder item
+order mvBender nativePlate_Aluminium_237_aluminiumPlate 14
+order imploder hv_compressedAluminium 14
+@after 1280
+order mvBender nativePlate_Iron_237_ironPlate 9
+order imploder hv_compressedIron 9
+@after 830
+order mvBender nativePlate_Tin_237_tinPlate 2
+order imploder hv_compressedTin 2
+@after 460
+order mvBender nativePlate_Copper_237_copperPlate 1
+order imploder hv_compressedCopper 1
+@after 270
+order imploder hv_lv_core_ImplosionCompressorRecipes_50 4
+@after 260
+order imploder hv_lv_core_ImplosionCompressorRecipes_38 6
+@after 320
+order imploder hv_lv_core_ImplosionCompressorRecipes_31 6
+@after 320
+info mvBender
+info imploder
+info dig
+inventory Compressed
+inventory mod_GalacticraftCore
+inventory tnt
+flows
+status
+speed

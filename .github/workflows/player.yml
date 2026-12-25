@@ -3,14 +3,16 @@ on:
   pull_request:
     paths: ['player/**', '.github/workflows/player.yml']
   push:
-    tags: ['player-v*-T*']
+    tags: ['player-v0.13.12-T3.0']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 40
+    env:
+      GTIDLE_BUILD_SHA: ${{ github.sha }}
     defaults:
       run:
         working-directory: player
@@ -31,13 +33,14 @@ jobs:
           rustup override set 1.97.1
           node build.mjs
           cargo fmt --check
-          cargo test --locked --features player
+          cargo test --release --locked --features player -- --test-threads=2
+          cargo test --locked --profile gtos-dev --features gtos-dev -- --test-threads=2
           cargo clippy --locked --all-targets --features player -- -D warnings
           node smoke.mjs
       - name: Package only tested executable and manual
         run: |
-          $name = 'GTIdle-v0.13.12-Test-T2.3-Windows-x64'
-          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "player-v0.13.12-T2.3") {throw "Wrong release tag"}
+          $name = 'GTIdle-v0.13.12-Test-T3.0-Windows-x64'
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "player-v0.13.12-T3.0") {throw "Wrong release tag"}
           New-Item -ItemType Directory release
           Copy-Item "target/$name.exe" release/
           Compress-Archive -LiteralPath "release/$name.exe",README.md -DestinationPath "release/$name.zip"
@@ -47,7 +50,7 @@ jobs:
           path: player/release/
           if-no-files-found: error
   publish:
-    if: github.event_name == 'push' && github.repository == 'liooil/gtidle-3d' && startsWith(github.ref, 'refs/tags/player-v')
+    if: github.event_name == 'push' && github.repository == 'liooil/gtidle-3d' && github.ref == 'refs/tags/player-v0.13.12-T3.0'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -88,4 +91,19 @@ jobs:
             gh attestation verify "$file" --bundle "$BUNDLE" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/player.yml" --source-ref "$GITHUB_REF" --deny-self-hosted-runners
           done
           cp "$BUNDLE" release/provenance.jsonl
-          gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "GTIdle 0.13.12 · T2.3 Windows x64" --notes "实验版：请先自行备份。T2.3 默认每60秒覆盖传入JSON且只覆盖部分工厂机制；同一程序新增 gtos 实验CLI（支持新档与扩展命令，请先阅读 README，查询请用 --read-only）。GitHub Actions 构建，带 Sigstore 分离签名与来源证明，非 Windows Authenticode。https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_REF_NAME/player"
+          cat > notes.md <<'NOTES'
+          **Windows x64 预发行版 · 请先另存备份。** 默认覆盖传入的 JSON，不创建备份。先用副本或 `--read-only`。CLI T3.0 使用 GTIdle 0.13.12 数据，输入时保持实时生产。
+
+          | T2.3 用法或需求 | T3.0 操作 |
+          | --- | --- |
+          | 裸文件后台持续运行 | `EXE mine.json --no-repl` |
+          | `EXE gtos mine.json` | 移除别名。直接 `EXE mine.json` 进入实时 REPL |
+          | 脚本 `run 60` | `@after 60`，或 `@until order-complete furnace 90` |
+          | 设备 `pause/resume` | `disable/enable`，世界一直运行 |
+          | 保存 | 默认每 60 秒自动保存。修改命令落盘后确认。`save` 立即保存，`autosave [秒|off]` 仅本次有效，关闭周期保存仍在正常退出时补存 |
+
+          无法区分历史生产和离线的旧工厂档首次迁移保留瓶秒，跳过未知间隔。`speed on` 会一次消耗全部瓶秒。强杀只能恢复到最近成功保存。回退请用 [T2.3](https://github.com/liooil/gtidle-3d/releases/tag/player-v0.13.12-T2.3) 和升级前的备份。
+
+          [用法、限制与验签](https://github.com/liooil/gtidle-3d/tree/player-v0.13.12-T3.0/player) · GitHub Actions 构建。EXE 和 ZIP 提供 Sigstore 分离签名及来源证明，无 Windows Authenticode 签名。
+          NOTES
+          gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "GTIdle 0.13.12 · CLI T3.0 Windows x64" --notes-file notes.md

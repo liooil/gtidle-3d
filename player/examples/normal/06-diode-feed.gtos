@@ -1,0 +1,29 @@
+disable north
+disable south
+pour c289 assembler moltenTin
+craft steelRod 4
+craft lv_hand_smallGear_Steel
+craft lv_craft_MetaGeneratedItem01_4169
+craft lv_craft_MTERecipeLoader_1212
+deploy lvMacerator
+connect d140 lvMacerator wire wire
+config lvMacerator feed=order
+disconnect e401
+disconnect e419
+disconnect e400
+connect warehouse lvMacerator item
+connect lvMacerator stockA item
+connect warehouse smeltery item
+order lvMacerator lv_core_MaceratorRecipes_77 4
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Copper 8
+@after 650
+craft lv_partSplit_dustSmallGalliumArsenide 8
+stash stockA
+inventory galliumArsenideSmallDust
+inventory copperFineWire
+info dig
+info smeltery
+flows
+status
+speed

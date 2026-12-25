@@ -1,0 +1,49 @@
+probe deep certusQuartzGem
+collect deep certusQuartzGem 1 tconIronPick
+probe deep off
+probe cave coal
+collect cave coal 128 tconIronPick
+probe cave copperOre
+collect cave copperOre 16 tconIronPick
+probe cave zincOre
+collect cave zincOre 4 tconIronPick
+probe cave off
+smelt copper 16
+@after 160
+take furnace copper 16
+smelt zinc 4
+@after 40
+take furnace zinc 4
+put boiler coal 3
+put smelter copper 12
+put smelter zinc 4
+order smelter brass 4
+@after 520
+take smelter brass 16
+craft manual_rod_file_brassRod
+craft brassPlate 6
+craft itemPipe
+craft sawPlank 4
+craft chest 2
+craft largeChest
+deploy largeChest name=mineStock
+@after 5041
+take brickBlast steel 16
+order brickBlast steel 16
+put brickBlast iron 16 all
+put brickBlast coal 64 all
+craft steelRod 12
+craft steelPlate 3
+craft steelCasing 3
+craft vacuumTube 6
+craft coalDust 6
+craft resistor 6
+craft coatedBoard 3
+craft circuitBoard 3
+craft circuit 3
+craft steelPlate 4
+craft lv_craft_MetaGeneratedItem01_4352
+flows
+info east
+status
+speed

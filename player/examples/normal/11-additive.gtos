@@ -1,0 +1,18 @@
+disconnect e1783
+connect alloys LCR item
+config LCR circuit=24
+order LCR hv_lv_gt_ChemicalRecipes_5104 1
+@after 240
+order LCR hv_lv_gt_ChemicalRecipes_5454 1
+@after 250
+config LCR circuit=1
+order LCR fluidCell_lcr_lv_gt_ChemicalRecipes_3132 1
+connect LCR heavy pipe steelPipeSmall fluid=dilutedSulfuricAcid
+@after 230
+config LCR circuit=12
+order LCR fluidCell_lcr_hv_lv_gt_ChemicalRecipes_3171 1
+@after 2580
+info LCR
+info heavy
+flows
+status

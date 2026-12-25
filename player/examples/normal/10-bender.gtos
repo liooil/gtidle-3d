@@ -1,0 +1,32 @@
+disconnect e1521
+craft hv_shape_ScriptIndustrialCraft_1011 2
+pour c1522 assembler glue
+pour c1523 hvAssembler moltenPlastic
+config assembler circuit=5
+order assembler lv_core_AssemblerRecipes_4091 1
+order lvFluidExtractor lv_melt_RedAlloy 1
+order lvBender lv_plate_Steel 48
+@after 1230
+order lvFluidExtractor lv_melt_SolderingAlloy 2
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_592 2
+@after 580
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_603 2
+@after 910
+craft lv_craft_MTERecipeLoader_262
+deploy mvBender
+connect deepGas mvBender wire copperCable
+config mvBender circuit=3 feed=order overclock=off
+connect stockA mvBender item
+connect mvBender parts item
+@after 180
+info mvBender
+info lvBender
+info assembler
+info lvCircuitAssembler
+info dig
+inventory steelPlate
+inventory bronzePlate
+inventory aluminiumPlate
+flows
+status
+speed

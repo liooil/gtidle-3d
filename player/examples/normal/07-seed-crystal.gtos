@@ -1,0 +1,29 @@
+disconnect e570
+disconnect e571
+order compressor ironBlock 5
+order EBF lv_core_BlastFurnaceRecipes_798 1
+@after 1280
+craft ironRod 2
+craft ironBolt 2
+craft ironScrew 2
+craft anvil
+craft steelRod 4
+craft lv_hand_smallGear_Steel
+craft lv_craft_MetaGeneratedItem01_4169
+craft lv_craft_MTERecipeLoader_1051
+deploy lvForgeHammer
+connect powerB lvForgeHammer wire wire
+config lvForgeHammer feed=order
+disconnect e545
+disconnect e546
+connect warehouse lvForgeHammer item
+connect lvForgeHammer stockB item
+order lvForgeHammer lv_core_ForgeHammerRecipes_39 1
+@after 150
+inventory galliumArsenideCrystalSmallPart
+info dig
+info EBF
+info lvForgeHammer
+flows
+status
+speed

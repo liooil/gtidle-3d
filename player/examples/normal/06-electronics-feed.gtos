@@ -1,0 +1,51 @@
+# Direct iron input and metered coal from the first two spill bins.
+disconnect e267
+disconnect e286
+disconnect e269
+disconnect e292
+disconnect e287
+connect warehouse brickBlast item
+connect mineSpill brickBlast item
+connect mineSpill smelter item
+connect stockB extractor item
+connect extractor smelter item
+order brickBlast steel 16
+order furnace smoothStone 20
+@after 225
+order furnace tin 104
+order macerator grindsulfur 11
+order lvWiremill lv_wire_Tin 1
+order lvBender lv_plate_Steel 3
+collect forest resin 40
+collect forest log 64
+collect desert sand 6
+craft hammer 3
+craft flint 14
+craft mortar 4
+craft tinyFlintDust 6
+craft quartzSandDust 6
+craft glassDust 6
+craft woodDustMortar 12
+stash stockB
+order smelter glassTube 6
+order compressor woodPlate 3
+order extractor rawRubber 22
+@after 1600
+take smelter moldBall 1 in
+craft handCrushedsulfur 22
+craft cauldronsulfur 22
+stash stockB
+order smelter rubber 22
+order furnace copper 140
+@after 1630
+order smelter rubberPlate 11
+order furnace zinc 40
+@after 560
+take smelter moldPlate 1 in
+order smelter redAlloy 8
+@after 460
+info brickBlast
+info dig
+flows
+status
+speed

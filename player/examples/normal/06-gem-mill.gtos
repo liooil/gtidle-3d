@@ -1,0 +1,21 @@
+order furnace nickel_smelt_ore 64
+order macerator nativeOre_steam_recycle_Ruby_gem 7
+@after 120
+order macerator nativeOre_steam_recycle_CertusQuartz_gem 22
+@after 640
+order furnace copper 48
+order macerator oreFlow_steam_lv_crush_CertusQuartz 35
+@after 1600
+disconnect e258
+connect stockB macerator item
+order macerator nativeOre_steam_grind_CertusQuartz_crushed 70
+@after 2860
+craft lv_cauldron_certusQuartzImpureDust 64
+craft lv_cauldron_certusQuartzImpureDust 6
+stash stockB
+info macerator
+info furnace
+inventory certusQuartzDust
+flows
+status
+speed

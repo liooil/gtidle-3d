@@ -1,0 +1,18 @@
+order mvBender nativePlate_Bronze_237_bronzePlate 12
+order imploder hv_compressedBronze 12
+@after 1390
+order mvBender nativePlate_Aluminium_237_aluminiumPlate 12
+order imploder hv_compressedAluminium 12
+@after 970
+order mvBender nativePlate_Steel_237_steelPlate 12
+order imploder hv_compressedSteel 12
+@after 970
+info mvBender
+info imploder
+info peakGas
+info dig
+inventory mod_GalacticraftCore
+inventory tnt
+flows
+status
+speed

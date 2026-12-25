@@ -1,0 +1,50 @@
+probe cave coal
+collect cave coal 64 tconIronPick
+repair t3 full
+probe cave tinOre
+collect cave tinOre 24 tconIronPick
+probe cave off
+order brickBlast steel 16
+put brickBlast iron 16 all
+put brickBlast coal 64 all
+craft redAlloyPlate 6
+craft redAlloyWire 6
+craft redAlloyCable 6
+craft redAlloyRod 2
+craft redAlloyBolt 2
+craft copperPlate 62
+craft copperWire 54
+craft copperFoil 8
+craft copperFineWire 16
+craft steelRod 8
+craft steelPlate 2
+craft steelCasing 2
+craft vacuumTube 4
+craft coalDust 4
+craft resistor 4
+craft woodDustMortar 8
+stash warehouse
+order compressor woodPlate 2
+smelt tin 24
+@after 240
+take furnace tin 24
+craft coatedBoard 2
+craft circuitBoard 2
+craft circuit 2
+craft tinPlate 12
+craft tinWire 12
+craft tinCable 12
+craft magneticIronRod 4
+craft motor 4
+craft ironNugget 5
+smelt wroughtIron 36
+@after 360
+take furnace wroughtIronNugget 36
+stash warehouse
+order compressor wroughtIronIngot 4
+put boiler coal 2 warehouse
+@after 5161
+take brickBlast steel 16
+flows
+status
+speed

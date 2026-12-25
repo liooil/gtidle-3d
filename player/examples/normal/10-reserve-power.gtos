@@ -1,0 +1,48 @@
+disable EBF
+disable dig
+disable clean
+disable brickBlast
+disable lvElectrolyzer
+connect mineStock south item
+connect sumpAE south item
+connect sumpR west item
+connect sumpS west item
+config west fuelItem=diamond fuelLimit=1
+enable south
+collect forest log 64
+craft sawPlank 6
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpAI
+connect dig sumpAI item
+connect sumpAI north item
+connect sumpAI west item
+connect sumpAI boiler item
+connect sumpAI brickBlast item
+connect sumpAI furnace item
+deploy largeChest name=sumpAJ
+connect deepmine sumpAJ item
+connect sumpAJ north item
+connect sumpAJ west item
+connect sumpAJ boiler item
+connect sumpAJ brickBlast item
+connect sumpAJ furnace item
+connect sumpAI east item
+connect sumpAJ east item
+@after 2610
+enable dig
+@after 1890
+info d356
+info purifier
+info baseGas
+info driveGas
+info deepGas
+info deepmine
+info dig
+info west
+info north
+info south
+flows
+status
+speed

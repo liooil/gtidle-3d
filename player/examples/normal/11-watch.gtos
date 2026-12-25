@@ -1,0 +1,25 @@
+@after 600
+info dig
+info deepmine
+info oilwell
+info crude
+info oilStill
+info distillReserve
+info distillWatch
+info lvMacerator
+info lvForgeHammer
+info lvElectricFurnace
+info deepGas
+info baseGas
+info driveGas
+info north
+info east
+info south
+info west
+info boiler
+inventory iron
+info propellant
+flows
+space
+status
+speed

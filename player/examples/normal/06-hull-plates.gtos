@@ -1,0 +1,3 @@
+order lvBender lv_plate_Iron 24
+@after 1500
+inventory ironPlate

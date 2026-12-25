@@ -1,0 +1,20 @@
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 24
+order purifier lv_gt_ChemicalRecipes_208 24
+config lvBender circuit=1
+order lvBender lv_plate_Tin 64
+@after 2210
+config lvBender circuit=12
+order lvBender lv_gt_BenderRecipes_264 32
+@after 10960
+info EBF
+info lvElectrolyzer
+info lvBender
+info fuelGas
+info dig
+info purifier
+info peakGas
+inventory stainlessSteel
+inventory emptyCell
+flows
+status
+speed

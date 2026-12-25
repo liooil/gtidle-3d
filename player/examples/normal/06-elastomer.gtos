@@ -1,0 +1,28 @@
+craft sawPlank 1
+craft sawSticks 3
+craft hammer 3
+craft handCrushedsulfur 160
+craft cauldronsulfur 64
+craft cauldronsulfur 64
+craft cauldronsulfur 32
+collect forest resin 202
+stash stockB
+order extractor rawRubber 160
+order smelter rubber 160
+config lvWiremill circuit=1
+disconnect e247
+connect warehouse lvWiremill item
+order lvWiremill lv_wire_Tin 32
+order lvBender lv_plate_Iron 112
+config assembler circuit=8
+order assembler lv_gt_AssemblerRecipes_2556 14
+@after 12400
+info dig
+info smelter
+info assembler
+info boiler
+flows
+inventory rubber
+inventory lvCasing
+status
+speed

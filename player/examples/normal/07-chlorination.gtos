@@ -1,0 +1,21 @@
+# Recycle eight salt dust per MV batch into the LV electrolyzer.
+disconnect e567
+disconnect e540
+connect stockA mvChemicalReactor item
+connect mvChemicalReactor stockB item
+config lvChemicalReactor circuit=2
+config mvChemicalReactor circuit=1
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_228 128
+order lvChemicalReactor lv_gt_ChemicalRecipes_1031 32
+order mvChemicalReactor lv_gt_ChemicalRecipes_959 32
+connect lvElectrolyzer lvChemicalReactor pipe steelPipeSmall fluid=chlorine
+connect lvChemicalReactor mvChemicalReactor pipe fluid=siliconTetrachloride
+@after 3600
+info dig
+info lvElectrolyzer
+info lvChemicalReactor
+info mvChemicalReactor
+info mvSteamTurbine
+flows
+status
+speed

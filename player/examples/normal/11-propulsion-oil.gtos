@@ -1,0 +1,50 @@
+craft sawPlank 6
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpBA
+connect dig sumpBA item
+connect sumpBA north item
+connect sumpBA west item
+connect sumpBA east item
+connect sumpBA south item
+connect sumpBA boiler item
+connect sumpBA furnace item
+deploy largeChest name=sumpBB
+connect dig sumpBB item
+connect sumpBB north item
+connect sumpBB west item
+connect sumpBB east item
+connect sumpBB south item
+connect sumpBB boiler item
+connect sumpBB furnace item
+connect deepmine sumpBA item
+connect deepmine sumpBB item
+order mvElectrolyzer lv_gt_ElectrolyzerRecipes_27 20
+order can lv_unfill_oxygenCell 20
+config LCR circuit=4
+order LCR hv_lv_gt_ChemicalRecipes_280_lcr 20
+order castShop hv_lv_gt_FluidSolidifierRecipes_228 640
+enable oilStill
+enable polish
+order lvBender lv_plate_Bronze 32
+order furnace copper 144
+@after 8320
+disable deepmine
+info can
+info deepmine
+info lvBender
+info mvElectrolyzer
+info oilwell
+info oilStill
+info polish
+info castShop
+info LCR
+info dig
+info west
+info north
+info peakGas
+inventory gelledToluene
+flows
+status
+speed

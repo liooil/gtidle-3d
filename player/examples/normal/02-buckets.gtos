@@ -1,0 +1,11 @@
+# Sixteen new clay buckets for the seared casings. Keep the original one for the tank.
+collect river clay 320
+craft clayBlock 80
+craft clayDust 80
+craft unfiredClayBucket 16
+smelt clayBucket 16
+@after 160
+take furnace clayBucket 16
+bucket clayBucket
+status
+speed

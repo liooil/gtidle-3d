@@ -1,0 +1,17 @@
+probe cave copperOre
+collect cave copperOre 27 tconBronzePick
+probe cave off
+smelt copper 27
+@after 270
+take furnace copper 27
+put boiler coal 4
+order smelter bronzeAlloy 9
+put smelter copper 27
+put smelter tin 9
+@after 860
+take smelter bronze 36
+craft bronzePlate 18
+craft bronzePipeSmall 3
+flows
+status
+speed

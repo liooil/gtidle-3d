@@ -1,0 +1,33 @@
+craft sawPlank 6
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpBM
+connect dig sumpBM item
+connect sumpBM north item
+connect sumpBM west item
+connect sumpBM east item
+connect sumpBM south item
+connect sumpBM boiler item
+connect sumpBM furnace item
+deploy largeChest name=sumpBN
+connect dig sumpBN item
+connect sumpBN north item
+connect sumpBN west item
+connect sumpBN east item
+connect sumpBN south item
+connect sumpBN boiler item
+connect sumpBN furnace item
+connect deepmine sumpBM item
+connect deepmine sumpBN item
+enable deepmine
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 20
+@after 7600
+disable deepmine
+info LCR
+info deepmine
+info lvElectrolyzer
+inventory coal
+inventory hydrogenCell
+flows
+status

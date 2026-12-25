@@ -1,0 +1,15 @@
+# The firebox needs two blocks of bricks and a second furnace.
+collect river clay 8
+craft bootstrapBrickBatch
+smelt brick 8
+@after 80
+take furnace brick 8
+craft brickBlock 2
+collect cave stone 6 tconBronzePick
+collect river gravel 9
+craft flint 3
+craft furnace
+craft ironFurnace
+inventory ironFurnace
+status
+speed

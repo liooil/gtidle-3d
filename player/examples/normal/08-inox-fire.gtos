@@ -1,0 +1,22 @@
+disconnect e823
+config EBF circuit=11
+order EBF lv_core_BlastFurnaceRecipes_928 16
+connect lvElectrolyzer EBF pipe fluid=oxygen
+connect EBF ingots item
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 8
+enable boiler
+order furnace tin 110
+@after 1720
+order furnace gold 64
+@after 1380
+order furnace silver 36
+@after 710
+info EBF
+info lvChemicalReactor
+info lvElectrolyzer
+info deepGas
+info furnace
+inventory stainlessSteel
+flows
+status
+speed

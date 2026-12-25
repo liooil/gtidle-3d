@@ -1,0 +1,39 @@
+disconnect e669
+disconnect e670
+disconnect e672
+pour c472 assembler moltenGlass
+config west fuelItem=diamond fuelLimit=1
+config east fuelItem=diamond fuelLimit=1
+config south fuelItem=diamond fuelLimit=1
+craft lv_wirePack_Cupronickel2 48
+collect river clay 544
+craft bootstrapBrickBatch 68
+stash warehouse
+connect mineSpill lvMacerator item
+connect stockB lvElectrolyzer item
+connect warehouse lvExtruder item
+config furnace fuelItem=diamond
+order furnace brick 544
+order lvMacerator lv_crush_Cryolite 10
+@after 1400
+config west fuelItem=coal fuelLimit=8
+config east fuelItem=coal fuelLimit=8
+order lvMacerator lv_dirty_Cryolite 20
+@after 4980
+craft lv_cauldron_cryoliteImpureDust 20
+config furnace fuelItem=coal
+craft brickBlock 136
+stash stockB
+order lvMacerator brickBlockDust 136
+order lvElectrolyzer lv_core_ElectrolyzerRecipes_87 8
+order brickBlast steel 48
+@after 4160
+info dig
+info furnace
+info lvElectrolyzer
+info lvMacerator
+info brickBlast
+inventory aluminiumoxideDust
+flows
+status
+speed

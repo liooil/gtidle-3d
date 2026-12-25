@@ -1,0 +1,9 @@
+@after 34560
+flows
+info west
+info east
+info brickBlast
+info dig
+inventory steel
+status
+speed

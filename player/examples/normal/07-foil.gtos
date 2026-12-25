@@ -1,0 +1,27 @@
+# Prepare 48 wood boards and 192 foils while the earlier steel order uses mined coal.
+collect forest log 100
+craft woodDustMortar 132
+stash stockB
+order compressor woodPlate 48
+config lvBender circuit=10
+order lvBender nativeParts_bend_foil_ingot_Copper 48
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Copper 48
+config furnace fuelItem=diamond
+order furnace copper 256
+@after 2980
+config furnace fuelItem=coal
+disable north
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Copper 12
+order smelter redAlloy 60
+@after 8000
+inventory woodPlate
+inventory copperFoil
+info smelter
+info dig
+info brickBlast
+info lvBender
+flows
+status
+speed

@@ -1,0 +1,29 @@
+collect desert sand 44
+craft flint 44
+craft tinyFlintDust 44
+craft quartzSandDust 44
+craft glassDust 44
+stash lab
+transfer moldBall 1 stockB inventory
+put lvAlloySmelter moldBall 1
+order lvAlloySmelter lv_core_AlloySmelterRecipes_144 44
+disconnect e1734
+disconnect e1653
+craft hv_shape_ScriptIndustrialCraft_1011
+pour c1736 assembler glue
+order lvFluidExtractor lv_melt_RedAlloy 6
+config assembler circuit=5
+order assembler lv_core_AssemblerRecipes_4110 11
+connect lvFluidExtractor assembler pipe steelPipeSmall fluid=moltenRedAlloy
+order lvWiremill lv_wire_RedAlloy 44
+@after 2740
+info assembler
+info lvWiremill
+info lvAlloySmelter
+info lvFluidExtractor
+info dig
+inventory vacuumTube
+inventory redAlloyWire1
+flows
+status
+speed

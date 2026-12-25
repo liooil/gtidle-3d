@@ -1,0 +1,33 @@
+# Share the LV branches instead of competing with the miner for a single output amp.
+disconnect e355
+connect powerB lvElectrolyzer wire wire
+craft ironNugget 3
+stash warehouse
+order furnace wroughtIron 18
+order compressor wroughtIronIngot 2
+order lvBender lv_plate_Iron 12
+@after 1300
+order lvBender lv_plate_WroughtIron 2
+craft bucket 4
+bucket bucket
+collect desert lava 4000
+casting smeltery lava
+casting smeltery lava
+casting smeltery lava
+casting smeltery lava
+disconnect e466
+disconnect e464
+slots smeltery pipe:moltenAluminium:out 1
+order lvFluidSolidifier nativePlate_Aluminium_117_moltenAluminium 36
+connect mineStock smeltery item
+connect smeltery lvFluidSolidifier pipe fluid=moltenAluminium
+casting smeltery feed aluminiumGravelOre 36
+@after 840
+info dig
+info lvFluidSolidifier
+info smeltery
+inventory aluminiumPlate
+inventory wroughtIronPlate
+flows
+status
+speed

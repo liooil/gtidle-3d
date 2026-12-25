@@ -1,0 +1,34 @@
+disconnect e1481
+disconnect e1513
+take castShop moldBall 1 in
+stash stockB
+transfer moldPlate 1 stockB inventory
+put castShop moldPlate 1
+order lavaPump lv_pump_lava 5
+connect lavaPump smeltery pipe fluid=lava
+order castShop nativePlate_Aluminium_117_moltenAluminium 44
+casting smeltery feed aluminiumGravelOre 44
+connect sumpBC lvCompressor item
+order lvCompressor hv_coalBlock 4
+order lvBender lv_plate_Tin 18
+order mvBender nativePlate_Steel_237_steelPlate 52
+order imploder hv_compressedSteel 52
+@after 4290
+order lvBender lv_plate_Copper 6
+order mvBender nativePlate_Bronze_237_bronzePlate 12
+order imploder hv_compressedBronze 12
+@after 1650
+info smeltery
+info lavaPump
+info castShop
+info lvBender
+info mvBender
+info imploder
+info lvCompressor
+info dig
+inventory mod_GalacticraftCore
+inventory tnt
+inventory coalBlock
+flows
+status
+speed

@@ -1,0 +1,25 @@
+order purifier lv_gt_ChemicalRecipes_208 1
+order mvBender nativePlate_Bronze_237_bronzePlate 13
+order imploder hv_compressedBronze 13
+@after 1390
+order mvBender nativePlate_Aluminium_237_aluminiumPlate 13
+order imploder hv_compressedAluminium 13
+@after 970
+order mvBender nativePlate_Steel_237_steelPlate 13
+order imploder hv_compressedSteel 13
+@after 970
+order mvFluidExtractor mv_melt_StainlessSteel 7
+order hvAssembler hv_lv_gt_AssemblerRecipes_6869 13
+order imploder hv_lv_gt_ImplosionCompressorRecipes_43 13
+@after 3270
+info hvAssembler
+info imploder
+info mvFluidExtractor
+info peakGas
+info dig
+inventory heavyDutyPlateT1
+inventory stainlessSteelTinyDust
+inventory tnt
+flows
+status
+speed

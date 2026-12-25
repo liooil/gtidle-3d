@@ -28,9 +28,6 @@ impl Game<'_> {
             || !d["pendingOrder"].is_null()
             || !d["groupOrder"].is_null()
             || d["output"] != "machine"
-            || arr(&self.s["edges"])
-                .iter()
-                .any(|e| e["from"] == d["id"] || e["to"] == d["id"])
         {
             return Err("砖高炉仅支持独立机器缓存订单".into());
         }

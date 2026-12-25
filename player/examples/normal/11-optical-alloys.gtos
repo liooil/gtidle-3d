@@ -1,0 +1,28 @@
+order lvMacerator mv_grindRuby 36
+order mvElectrolyzer lv_core_ElectrolyzerRecipes_199 6
+config EBF circuit=1
+order EBF hv_form_blastChrome 4
+order mvExtruder nativeParts_extrude_stick_ingot_Chrome 4
+order lvBender mv_plate_Plastic 2
+@after 3130
+config mvMixer circuit=2
+order mvMixer lv_core_MixerRecipes_739 2
+order EBF lv_core_BlastFurnaceRecipes_920 18
+order lvBender mv_plate_StainlessSteel 7
+order mvExtruder mv_extrude_stickStainlessSteel 5
+@after 7140
+info EBF
+info mvMixer
+info mvExtruder
+info lvBender
+info lvMacerator
+info mvElectrolyzer
+info purifier
+info peakGas
+info dig
+inventory plasticPlate
+inventory stainlessSteel
+inventory chromeRod
+flows
+status
+speed

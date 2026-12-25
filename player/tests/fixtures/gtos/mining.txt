@@ -1,0 +1,519 @@
+# batch 0 mvcoils
+clock tick
+repair t3 full
+collect cave coal 250 tconIronPick
+repair t3 full
+collect cave coal 250 tconIronPick
+stash bulk
+refill steam12 coal 64
+collect cave aluminiumGravelOre 60
+refill smeltery aluminiumGravelOre 60
+order lvFluidSolidifier nativePlate_Aluminium_117_moltenAluminium 60
+connect smeltery lvFluidSolidifier pipe fluid=moltenAluminium
+collect desert lava 1000
+casting smeltery lava
+wait 50
+collect desert lava 1000
+casting smeltery lava
+wait 50
+collect desert lava 1000
+casting smeltery lava
+wait 50
+collect desert lava 1000
+casting smeltery lava
+wait 50
+collect desert lava 1000
+casting smeltery lava
+wait 50
+collect desert lava 1000
+casting smeltery lava
+wait 50
+wait 180
+unload lvFluidSolidifier
+craft nativeWire_Aluminium_96_aluminiumPlate 16
+config lvWiremill circuit=1
+process lvWiremill nativeWire_Aluminium_82_aluminiumWire1 16
+process lvPolarizer lv_polarize_Steelstick 4
+config mvAssembler circuit=1
+process mvAssembler lv_gt_AssemblerRecipes_2170 4
+config lvBender circuit=1
+process lvBender lv_plate_Bronze 8
+craft bronzeRod 4
+craft lv_hand_ring_Bronze 2
+craft hv_form_bolt_Bronze 2
+process lvLathe lv_screw_Bronze 4
+craft lv_hand_rotor_Bronze 2
+craft rubberRing 4
+craft steelPipeMedium
+craft lv_craft_MetaGeneratedItem01_4215 2
+craft lv_craft_MTERecipeLoader_1871 2
+craft lv_craft_MTERecipeLoader_2164 2
+stash store
+links lvFluidSolidifier
+info steam12
+# batch 0 mvhatches
+clock tick
+disconnect e360
+config lvDistillery circuit=24
+order lvDistillery lv_gt_DistilleryRecipes_59 667
+config mvAssembler circuit=4
+order mvAssembler lv_core_AssemblerRecipes_1460 2
+connect lvDistillery mvAssembler pipe fluid=lubricant
+refill mvAssembler copperCable 2
+refill mvAssembler electricPumpMV 2
+refill mvAssembler mvHull 2
+refill mvAssembler mVCoil 4
+refill mvAssembler circuitChipULPIC 4
+collect cave oil 1000
+pour c117 lvDistillery oil
+collect cave oil 1000
+pour c117 lvDistillery oil
+collect cave oil 1000
+pour c117 lvDistillery oil
+collect cave oil 1000
+pour c117 lvDistillery oil
+collect cave oil 1000
+pour c117 lvDistillery oil
+collect cave oil 1000
+pour c117 lvDistillery oil
+collect cave oil 1000
+pour c117 lvDistillery oil
+collect cave oil 1000
+pour c117 lvDistillery oil
+collect cave oil 1000
+pour c117 lvDistillery oil
+refill steam12 coal 64
+wait 900
+refill steam12 coal 64
+wait 900
+info lvDistillery
+info mvAssembler
+links mvAssembler
+take mvAssembler hatchEnergyMV 2
+dismantle EBF confirm
+build buildMVBlastFurnace name=EBF
+connect mvSteamTurbine EBF wire copperCable
+goal
+# batch 0 wiring
+clock tick
+disconnect e361
+disconnect e307
+craft steelPipeMedium
+connect steam12 mvSteamTurbine pipe steelPipeMedium
+repair t3 full
+collect cave copperOre 150 tconIronPick
+smelt copper 150
+repair t3 full
+collect cave copperOre 150 tconIronPick
+smelt copper 150
+repair t3 full
+collect cave goldOre 36 tconIronPick
+collect cave silverOre 8 tconIronPick
+probe deep nickelOre
+collect deep nickelOre 32 tconIronPick
+probe deep off
+smelt gold 36
+smelt silver 8
+smelt nickel_smelt_ore 32
+stash bulk
+repair t3 full
+collect cave redstone 144 tconIronPick
+refill steam12 coal 64
+process lvAlloySmelter lv_nativeAlloy_2ingotingot 10
+process lvAlloySmelter lv_nativeAlloy_4ingotingot 32
+process lvAlloySmelter lv_nativeAlloy_5ingotingot 16
+process lvAlloySmelter lv_nativeAlloy_5ingotingot 16
+config lvWiremill circuit=1
+process lvWiremill lv_wire_Gold 32
+process lvWiremill lv_wire_Silver 4
+refill steam12 coal 64
+process lvWiremill lv_wire_Cupronickel 32
+process lvWiremill lv_wire_Cupronickel 32
+craft lv_wirePack_Cupronickel2 64
+process lvWiremill lv_wire_RedAlloy 24
+process lvWiremill lv_wire_Copper 32
+process lvWiremill lv_wire_Copper 32
+process lvWiremill lv_wire_Copper 32
+process lvWiremill lv_wire_Copper 32
+config lvWiremill circuit=3
+process lvWiremill lv_fine_Copper 6
+stash parts
+info steam12
+links mvSteamTurbine
+# batch 0 substrate
+clock tick
+collect desert sand 28
+craft tinyFlintDust 28
+craft quartzSandDust 28
+craft glassDust 28
+craft coalDust 8
+craft woodDustMortar 36
+craft steelRod 30
+refill steam12 coal 64
+process lvAlloySmelter lv_core_AlloySmelterRecipes_144 30
+take lvAlloySmelter moldBall 1 in
+process lvCentrifuge lv_gt_CentrifugeRecipes_385 21
+config assembler circuit=2
+order assembler lv_core_AssemblerRecipes_1572
+connect lvCentrifuge assembler pipe fluid=glue
+refill assembler woodDust 64
+wait 235
+unload assembler
+config assembler circuit=1
+process assembler lv_core_AssemblerRecipes_4061
+config assembler circuit=3
+process assembler lv_core_AssemblerRecipes_4129 8
+config lvBender circuit=10
+process lvBender nativeParts_bend_foil_ingot_Copper 16
+refill steam12 coal 64
+config assembler circuit=6
+process assembler lv_core_AssemblerRecipes_4010 2
+craft lv_craft_GT_CraftingRecipeLoader_546 8
+stash chem
+links assembler
+info assembler
+info lvCentrifuge
+# batch 0 mvelectronics
+clock tick
+disconnect e374
+pour c117 assembler glue
+discard glue 312 c117
+process lvFluidExtractor lv_melt_RedAlloy 4
+config assembler circuit=5
+order assembler lv_core_AssemblerRecipes_4091 8
+connect lvFluidExtractor assembler pipe fluid=moltenRedAlloy
+refill assembler wire 32
+refill assembler glassTube 32
+refill assembler steelRod 32
+wait 120
+unload assembler
+refill steam12 coal 64
+process lvCircuitAssembler lv_core_CircuitAssemblerRecipes_592 16
+process lvCircuitAssembler lv_core_CircuitAssemblerRecipes_603 8
+process lvChemicalReactor lv_gt_ChemicalRecipes_745 6
+config assembler circuit=24
+order assembler lv_cable_Copper1 54
+connect lvChemicalReactor assembler pipe fluid=moltenRubber
+refill assembler wire 54
+wait 390
+unload assembler
+stash parts
+links assembler
+info assembler
+info lvChemicalReactor
+inventory circuit
+# batch 0 rawalu
+clock tick
+disconnect e375
+disconnect e376
+process lvForgeHammer lv_gt_ForgeHammerRecipes_79
+casting smeltery put item 1=brick
+refill smeltery brass 1
+collect desert lava 1000
+casting smeltery lava
+wait 30
+casting smeltery pour 1
+wait 10
+casting smeltery take item 1
+collect cave aluminiumGravelOre 48
+refill smeltery aluminiumGravelOre 48
+collect desert lava 1000
+casting smeltery lava
+wait 50
+collect desert lava 1000
+casting smeltery lava
+wait 50
+collect desert lava 1000
+casting smeltery lava
+wait 50
+collect desert lava 1000
+casting smeltery lava
+wait 50
+collect desert lava 1000
+casting smeltery lava
+wait 50
+wait 100
+casting smeltery pour 1 auto
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+wait 12
+casting smeltery take item 1
+casting smeltery pour 1 auto
+inventory aluminium
+info smeltery
+stash ingots
+# batch 0 mine
+config lvBender circuit=1
+process lvBender lv_plate_Steel 1
+craft manual_rod_file_brassRod
+craft lv_craft_MetaGeneratedItem01_4352
+craft lv_craft_MTERecipeLoader_3048
+process lvWiremill hv_lv_core_ScriptIndustrialCraft_1725
+process lvAlloySmelter lv_nativeAlloy_3ingotdust 3
+process lvBender lv_plate_Brass 12
+craft itemPipe 2
+craft chest 2
+craft largeChest
+deploy largeChest name=ores
+deploy lvMiner name=mine
+put mine miningPipe 1 all
+connect mine ores item
+connect d91 mine wire tinCable
+refill steam12 coal 64
+wait 600
+info mine
+info ores
+links mine
+status
+# batch 0 oil
+disconnect e192
+connect steam12 d190 pipe
+enable d190
+disconnect e382
+connect d190 mine wire tinCable
+refill steam12 coal 24
+process lvAlloySmelter lv_gt_AlloySmelterRecipes_107 2
+process lvBender nativeParts_bend_plate_Rubber 2
+craft tinCable 9
+craft rubberRing 8
+craft ironRod 20
+craft magneticIronRod 3
+craft motor 3
+process lvBender lv_plate_Tin 12
+craft tinRod 10
+craft tinRing 3
+craft tinBolt 7
+craft tinScrew 7
+craft tinRotor 3
+process lvBender lv_plate_Bronze 24
+craft bronzePipeMedium 2
+craft bronzePipeLarge 2
+craft lv_craft_MetaGeneratedItem01_4207 4
+craft lv_craft_MTERecipeLoader_3273
+craft ironRing 4
+craft ironBolt 8
+craft ironScrew 8
+craft glassTank 2
+deploy glassTank name=crude
+deploy glassTank name=heavy
+deploy pumpLV name=oilwell
+connect d91 oilwell wire wire
+order oilwell lv_pump_oil infinite
+connect oilwell crude pipe fluid=oil
+config lvDistillery circuit=1
+order lvDistillery lv_distill_658_1 infinite
+connect crude lvDistillery pipe fluid=oil
+connect lvDistillery heavy pipe fluid=sulfuricHeavyFuel
+links oilwell
+links lvDistillery
+status
+# batch 0 supply
+pour c117 lvDistillery oil
+craft sawPlank 2
+craft chest 2
+deploy chest name=bunker
+deploy chest name=crushed
+collect cave coal 128 tconIronPick
+stash bunker coal
+craft wrench
+connect bunker steam12 item
+order lvMacerator lv_upgrade_macerateiron infinite
+connect ores lvMacerator item
+connect lvMacerator crushed item
+links steam12
+links lvMacerator
+status
+# batch 0 observe
+wait 600
+flows
+info mine
+info oilwell
+info crude
+info heavy
+info crushed
+info bunker
+status
+# batch 0 observe
+wait 600
+flows
+info mine
+info oilwell
+info crude
+info heavy
+info crushed
+info bunker
+status
+# batch 0 mvminer
+disable lvDistillery
+disable oilwell
+repair t3 full
+collect cave coal 288 tconIronPick
+stash bunker coal
+config EBF circuit=1
+process EBF lv_core_BlastFurnaceRecipes_1160 6 3600
+process lvExtruder mv_extrude_stickAluminium 6 1000
+process lvPolarizer lv_polarize_Steelstick 3
+craft lv_craft_MetaGeneratedItem01_4140 3
+craft lv_hand_smallGear_Aluminium 2
+craft lv_craft_MetaGeneratedItem01_4176 2
+process lvAlloySmelter lv_nativeAlloy_16ingotingot
+craft manual_rod_file_electrumRod
+craft lv_craft_MetaGeneratedItem01_4359
+craft ironNugget 2
+smelt wroughtIron 18
+refill boiler coal 12
+process compressor wroughtIronIngot 2
+process lvBender lv_plate_WroughtIron 2
+craft lv_craft_MTERecipeLoader_1871
+craft lv_craft_MTERecipeLoader_2164
+craft lv_wirePack_Copper2 2
+process lvChemicalReactor lv_gt_ChemicalRecipes_745
+config assembler circuit=24
+order assembler lv_cable_Copper2 2
+connect lvChemicalReactor assembler pipe fluid=moltenRubber
+refill assembler copperWire2 2
+wait 60
+unload assembler
+craft lv_craft_MTERecipeLoader_3054
+deploy mvMiner name=deepmine
+put deepmine miningPipe 1 all
+connect mvSteamTurbine deepmine wire copperCable
+links deepmine
+status
+# batch 0 two-mines
+disable deepmine
+process lvAlloySmelter lv_nativeAlloy_3ingotdust 2
+process lvBender lv_plate_Brass 6
+craft itemPipe
+collect forest log 20
+craft sawPlank 2
+craft chest 2
+craft largeChest
+deploy largeChest name=deepores
+connect deepmine deepores item
+connect deepores lvMacerator item
+craft ironRod 4
+craft ironRing 2
+craft ironBolt 4
+craft ironScrew 4
+craft glassTank
+deploy glassTank name=reserveFuel
+connect lvDistillery reserveFuel pipe fluid=sulfuricHeavyFuel
+transfer coal 50 ores bunker
+enable deepmine
+enable oilwell
+enable lvDistillery
+links deepmine
+status
+# batch 0 observe
+wait 600
+flows
+info mine
+info oilwell
+info crude
+info heavy
+info crushed
+info bunker
+status
+# batch 0 observe
+wait 600
+flows
+info mine
+info oilwell
+info crude
+info heavy
+info crushed
+info bunker
+status

@@ -1,0 +1,7 @@
+# Direct gem, not diamond ore. Keep the second gem for the steam stage.
+probe deep diamond
+collect deep diamond 2 tconIronPick
+probe deep off
+inventory diamond
+status
+speed

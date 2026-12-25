@@ -1,0 +1,55 @@
+craft wrench
+order smelter bronzeAlloy 6
+craft sawPlank 6
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpBH
+connect dig sumpBH item
+connect sumpBH north item
+connect sumpBH west item
+connect sumpBH east item
+connect sumpBH south item
+connect sumpBH boiler item
+connect sumpBH furnace item
+deploy largeChest name=sumpBI
+connect dig sumpBI item
+connect sumpBI north item
+connect sumpBI west item
+connect sumpBI east item
+connect sumpBI south item
+connect sumpBI boiler item
+connect sumpBI furnace item
+connect deepmine sumpBH item
+connect deepmine sumpBI item
+enable deepmine
+disconnect e1647
+order lvMacerator lv_grind_Copper 64
+config EBF circuit=11
+order EBF lv_core_BlastFurnaceRecipes_833 64
+config lvWiremill circuit=1
+order lvWiremill annealed_lv_wire_Copper 62
+@after 1260
+order lavaPump lv_pump_lava 84
+order quench hv_lv_gt_FluidSolidifierRecipes_92 84
+order lvMacerator storage_obsidianDust 84
+order mvElectrolyzer community_obsidian_electrolysis 7
+connect lavaPump quench pipe fluid=lava
+@after 7280
+disable deepmine
+@after 2050
+config lvWiremill circuit=3
+order lvWiremill annealed_mv_fine_Copper 2
+@after 1090
+info quench
+info mvElectrolyzer
+info EBF
+info lvWiremill
+info dig
+info deepmine
+info purifier
+inventory annealedCopperWire
+inventory annealedCopperFineWire
+flows
+status
+speed

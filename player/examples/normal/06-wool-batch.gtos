@@ -1,0 +1,14 @@
+repair t3 full
+probe deep rubyGem
+collect deep rubyGem 85 tconIronPick
+probe deep off
+stash stockB
+order macerator nativeOre_steam_recycle_Ruby_gem 85
+order lvAlloySmelter lv_core_AlloySmelterRecipes_95 92
+@after 6300
+info lvAlloySmelter
+info dig
+flows
+inventory aluminoSilicateWool
+status
+speed

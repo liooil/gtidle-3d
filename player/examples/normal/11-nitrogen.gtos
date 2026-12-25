@@ -1,0 +1,18 @@
+config LCR circuit=21
+order LCR hv_lv_gt_ChemicalRecipes_5374 8
+order lvCompressor lv_gt_CompressorRecipes_75 15
+order lvCentrifuge lv_core_CentrifugeRecipes_590 3
+connect lvCentrifuge LCR pipe steelPipeSmall fluid=nitrogen
+connect LCR condensate pipe fluid=water
+connect alloys can item
+order can lv_unfill_oxygenCell 17
+@after 740
+order mvElectrolyzer lv_gt_ElectrolyzerRecipes_27 14
+connect washTower mvElectrolyzer pipe fluid=water
+@after 2200
+info LCR
+info can
+info lvCentrifuge
+inventory emptyCell
+flows
+status

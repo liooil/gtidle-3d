@@ -1,0 +1,24 @@
+order lvMacerator hv_nickelByproduct 416
+order lvCentrifuge nickel_clean_pure 416
+config EBF circuit=1
+order EBF hv_earlyPlatinum 27
+transfer moldIngot 1 stockB inventory
+put lvAlloySmelter moldIngot 1
+order lvAlloySmelter hv_platinumNuggets 6
+order mvExtruder nativeParts_extrude_stick_ingot_Platinum 6
+order mvCutter nativeParts_cut_bolt_Platinum_water 12
+order furnace gold 152
+@after 16320
+info lvMacerator
+info lvCentrifuge
+info EBF
+info lvAlloySmelter
+info mvExtruder
+info mvCutter
+info dig
+info deepGas
+inventory platinumBolt
+inventory platinumMetallicPowder
+flows
+status
+speed

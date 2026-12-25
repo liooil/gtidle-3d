@@ -1,0 +1,30 @@
+config east fuelItem=coal
+config west fuelItem=coal
+config boiler fuelItem=coal
+config furnace fuelItem=coal
+connect sumpA furnace item
+connect stockA lvBender item
+connect stockB compressor item
+order furnace nickel_smelt_ore 34
+@after 400
+order furnace iron 128
+order lvAlloySmelter lv_nativeAlloy_12ingotingot 34
+order lvBender lv_plate_Invar 60
+@after 1510
+order furnace copper 96
+@after 990
+craft manual_rod_file_invarRod 40
+craft lv_hand_frame_Invar 5
+craft lv_craft_MTERecipeLoader_1922 10
+order lvBender lv_plate_Iron 21
+# Build a mined coal reserve before concurrent steel and ore orders.
+@after 13500
+craft flint 9
+craft furnace 3
+craft ironFurnace 3
+info dig
+info furnace
+info lvAlloySmelter
+flows
+status
+speed

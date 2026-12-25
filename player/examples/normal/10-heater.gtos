@@ -1,0 +1,46 @@
+craft bucket 3
+collect desert lava 1000
+casting smeltery lava
+casting smeltery feed aluminiumGravelOre 10
+order lvFluidSolidifier nativePlate_Aluminium_117_moltenAluminium 10
+craft steelPipeMedium
+craft bronzeRod 4
+craft hv_form_bolt_Bronze 2
+stash stockB
+order lvLathe lv_screw_Bronze 4
+order lvBender lv_plate_Tin 28
+order lvMacerator lv_crush_RockSalt 4
+@after 1230
+order lvMacerator lv_dirty_RockSalt 8
+order lvCentrifuge lv_clean_rockSaltImpureDust 8
+craft lv_craft_MetaGeneratedItem01_4140 4
+craft lv_hand_ring_Bronze 2
+craft lv_hand_rotor_Bronze 2
+craft rubberRing 4
+craft lv_craft_MetaGeneratedItem01_4215 2
+craft lv_craft_MTERecipeLoader_1871 2
+craft lv_craft_MTERecipeLoader_2164 2
+craft lv_craft_MTERecipeLoader_974
+deploy mvFluidHeater
+config mvFluidHeater feed=order overclock=off
+connect deepGas mvFluidHeater wire copperCable
+connect stockA mvFluidHeater item
+connect oreLab mvFluidHeater item
+craft lv_hand_smallGear_Aluminium
+craft lv_craft_MetaGeneratedItem01_4176
+craft lv_craft_MTERecipeLoader_1177
+deploy mvLathe
+config mvLathe feed=order overclock=off
+connect deepGas mvLathe wire copperCable
+connect electronics mvLathe item
+connect mvLathe electronics item
+@after 2020
+info lvMacerator
+info lvCentrifuge
+info mvFluidHeater
+info mvLathe
+info dig
+inventory rockSaltDust
+flows
+status
+speed

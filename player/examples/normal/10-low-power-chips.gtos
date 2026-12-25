@@ -1,0 +1,29 @@
+craft hv_lv_craft_MetaGeneratedItem01_4147 3
+craft hv_lv_craft_MetaGeneratedItem01_4260
+craft hv_lv_craft_MTERecipeLoader_1875
+craft hv_lv_craft_MTERecipeLoader_2170
+craft hv_lv_craft_MTERecipeLoader_572
+deploy hvCutter
+connect peakGas hvCutter wire goldCable1
+config hvCutter feed=order overclock=off
+connect parts hvCutter item
+connect hvCutter parts item
+order hvCutter hv_lv_core_CuttingMachineRecipes_65 3
+connect oreLab purifier item
+order purifier lv_gt_ChemicalRecipes_208 20
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 12
+enable deepmine
+@after 3600
+info hvCutter
+info EBF
+info deepmine
+info dig
+info baseGas
+info driveGas
+info purifier
+info d356
+info clean
+inventory circuitChipLPIC
+flows
+status
+speed

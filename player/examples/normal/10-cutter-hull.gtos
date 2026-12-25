@@ -1,0 +1,29 @@
+config east fuelItem=diamond fuelLimit=1
+config west fuelItem=diamond fuelLimit=1
+transfer hydrogenCell 6 oreLab stockB
+order purifier lv_gt_ChemicalRecipes_208 12
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 8
+order lvPolarizer lv_polarize_Steelstick 24
+config lvBender circuit=1
+order lvBender mv_plate_StainlessSteel 54
+@after 7140
+config west fuelItem=coal fuelLimit=8
+config east fuelItem=coal fuelLimit=8
+order mvExtruder mv_extrude_stickStainlessSteel 14
+@after 10370
+info EBF
+info lvBender
+info mvExtruder
+info purifier
+info deepGas
+info lvPolarizer
+info lvElectrolyzer
+info mvElectrolyzer
+info clean
+info dig
+inventory stainlessSteelRod
+inventory stainlessSteelPlate
+inventory steelMagneticRod
+flows
+status
+speed

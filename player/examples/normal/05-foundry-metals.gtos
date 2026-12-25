@@ -1,0 +1,17 @@
+# Reserve base metals for motors, boards, plates and electrical feeds.
+order furnace tin 64
+@after 648
+flows
+order furnace copper 112
+@after 1128
+flows
+order furnace zinc 20
+@after 212
+info furnace
+info dig
+flows
+inventory tin
+inventory copper
+inventory zinc
+status
+speed

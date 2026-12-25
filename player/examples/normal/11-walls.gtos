@@ -1,0 +1,19 @@
+take mvExtruder shapeExtruderSmallGear 1 in
+stash parts shapeExtruderSmallGear
+transfer shapeExtruderRod 1 parts inventory
+put mvExtruder shapeExtruderRod 1
+order lvMacerator lv_grind_Gold 1
+config mvMixer circuit=2
+order mvMixer lv_core_MixerRecipes_379 1
+order EBF lv_core_BlastFurnaceRecipes_82 3
+order mvExtruder nativeParts_extrude_stick_ingot_EnergeticAlloy 4
+@after 3560
+craft hv_form_frame_EnergeticAlloy
+stash parts energeticAlloyFrame
+transfer c1396 1 sealed inventory
+pour c1396 mvChemicalBath moltenConcrete
+order mvChemicalBath hv_lv_core_ChemicalBathRecipes_367 2
+@after 840
+info mvChemicalBath
+inventory hardWall
+status

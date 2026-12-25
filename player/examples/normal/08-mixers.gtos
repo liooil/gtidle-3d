@@ -1,0 +1,45 @@
+disconnect e743
+connect mineStock smeltery item
+craft bucket
+collect desert lava 1000
+casting smeltery lava
+collect desert lava 1000
+casting smeltery lava
+collect desert lava 1000
+casting smeltery lava
+order lvFluidSolidifier nativePlate_Aluminium_117_moltenAluminium 30
+connect smeltery lvFluidSolidifier pipe fluid=moltenAluminium
+casting smeltery feed aluminiumGravelOre 30
+config assembler circuit=8
+order assembler lv_gt_AssemblerRecipes_2583 3
+order lvBender lv_plate_Iron 16
+@after 1150
+order assembler lv_gt_AssemblerRecipes_2556 2
+order lvBender lv_plate_Steel 16
+@after 990
+craft lvHull
+craft lv_craft_MTERecipeLoader_2164 3
+craft lv_craft_MTERecipeLoader_688
+craft lv_craft_MTERecipeLoader_374
+craft lv_craft_MTERecipeLoader_1343
+craft lv_craft_MTERecipeLoader_1094
+deploy mvMixer
+deploy mvChemicalBath
+deploy mvElectrolyzer
+deploy lvFormingPress
+connect mvSteamTurbine mvMixer wire copperCable
+connect mvSteamTurbine mvChemicalBath wire copperCable
+connect mvSteamTurbine mvElectrolyzer wire copperCable
+connect driveGas lvFormingPress wire wire
+config mvElectrolyzer feed=order overclock=off
+config mvMixer feed=order overclock=off
+config mvChemicalBath feed=order overclock=off
+config lvFormingPress feed=order
+info mvElectrolyzer
+info mvMixer
+info mvChemicalBath
+info lvFormingPress
+flows
+goal mv-cooling
+status
+speed

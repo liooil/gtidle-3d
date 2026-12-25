@@ -1,0 +1,50 @@
+disconnect e698
+craft redAlloyRod 2
+craft redAlloyBolt 2
+craft steelRod 4
+craft vacuumTube 2
+craft coalDust 2
+craft resistor 2
+craft woodDustMortar 4
+stash stockB
+order compressor woodPlate 1
+order lvBender lv_plate_Bronze 12
+order lvWiremill lv_wire_Gold 4
+order furnace zinc 24
+order lvFluidExtractor lv_melt_SolderingAlloy 1
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_592 1
+connect lvFluidExtractor lvCircuitAssembler pipe fluid=moltenSolderingAlloy
+@after 890
+craft coatedBoard
+craft circuitBoard
+craft bronzeRod 5
+craft hv_form_bolt_Bronze 2
+craft lv_hand_ring_Bronze 3
+stash stockB
+order lvLathe lv_screw_Bronze 4
+order smelter brass 24
+order lvBender lv_plate_Brass 48
+config assembler circuit=4
+order assembler lv_core_AssemblerRecipes_4289 1
+pour c472 assembler moltenGlass
+@after 2240
+craft lv_hand_rotor_Bronze 3
+craft lv_craft_GT_CraftingRecipeLoader_546
+stash stockB
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_603 1
+@after 340
+order smelter bronzeAlloy 3
+@after 320
+craft wrench
+craft lv_craft_MTERecipeLoader_3138
+deploy mvGasTurbine name=deepGas
+config deepGas fuelFluid=gas
+craft itemPipe 8
+info dig
+info deepGas
+info lvCircuitAssembler
+info brickBlast
+info smelter
+flows
+status
+speed

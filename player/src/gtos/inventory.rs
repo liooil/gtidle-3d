@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::HashMap;
 pub(super) fn slots(map: &V) -> u64 {
     entries(map).map(|(_, q)| num(q).div_ceil(64)).sum()
 }
@@ -24,6 +25,61 @@ fn stack_limit(id: &str, item: &V) -> u64 {
         64
     } else {
         1
+    }
+}
+#[derive(Default)]
+pub(super) struct Packed {
+    pub slots: HashMap<String, u64>,
+    partial: HashMap<(String, String), u64>,
+}
+
+impl Packed {
+    pub fn read(game: &Game) -> Self {
+        let mut packed = Self::default();
+        for d in game.entities().filter(|d| d["deployed"] == false) {
+            let storage = st(&d["storage"]);
+            if storage == "inventory" || storage.is_empty() {
+                continue;
+            }
+            let kind = st(&d["type"]);
+            let limit = stack_limit(kind, &game.db["items"][kind]);
+            if limit > 1 && game.empty_entity(d) {
+                let free = packed
+                    .partial
+                    .entry((storage.into(), kind.into()))
+                    .or_default();
+                if *free > 0 {
+                    *free -= 1;
+                    continue;
+                }
+                *free = limit - 1;
+            }
+            *packed.slots.entry(storage.into()).or_default() += 1;
+        }
+        packed
+    }
+
+    pub fn bind(self, db: &V, ctx: &crate::import::Context, factory: &mut crate::factory::Factory) {
+        let limits = ctx
+            .item_names()
+            .iter()
+            .map(|&name| {
+                let item = &db["items"][name];
+                if item["device"] == true || item["container"] == true {
+                    stack_limit(name, item)
+                } else {
+                    0
+                }
+            })
+            .collect();
+        let free = self
+            .partial
+            .into_iter()
+            .filter_map(|((store, item), qty)| {
+                Some(((ctx.store_index(&store)?, ctx.item_index(&item)?), qty))
+            })
+            .collect();
+        factory.bind_deliveries(limits, free);
     }
 }
 impl Game<'_> {
@@ -164,7 +220,13 @@ impl Game<'_> {
             Ok(())
         }
     }
-    fn store_entities(&mut self, id: &str, n: u64, storage: &str, dim: &str) -> Result<()> {
+    pub(super) fn store_entities(
+        &mut self,
+        id: &str,
+        n: u64,
+        storage: &str,
+        dim: &str,
+    ) -> Result<()> {
         let item = &self.db["items"][id];
         if item["seedBag"] == true {
             return Err("暂不支持种袋".into());
@@ -202,6 +264,7 @@ impl Game<'_> {
     // a numeric inventory entry and a second production credit.
     // Incoming placed entities are detected by the delta in chest inventory.
     // No other parts of the containers are needed after the overlay.
+    #[cfg(feature = "keeper")]
     pub(super) fn delivery_baseline(&self) -> Vec<Option<(V, V)>> {
         arr(&self.s["containers"])
             .iter()
@@ -211,6 +274,7 @@ impl Game<'_> {
             })
             .collect()
     }
+    #[cfg(feature = "keeper")]
     pub(super) fn unpack_deliveries(&mut self, before: &[Option<(V, V)>]) -> Result<()> {
         let mut arrivals = Vec::new();
         for (i, b) in arr(&self.s["containers"]).iter().enumerate() {

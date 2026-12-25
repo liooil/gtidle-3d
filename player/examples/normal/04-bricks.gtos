@@ -1,0 +1,44 @@
+# Keep three previously made blocks. Only 420 new bricks are needed for 108 brick dust.
+stash warehouse
+order macerator steam_brickBlockDust 108
+smelt brick 64
+@after 640
+take furnace brick 64
+craft brickBlock 16
+stash warehouse
+smelt brick 64
+@after 640
+take furnace brick 64
+craft brickBlock 16
+stash warehouse
+smelt brick 64
+@after 640
+take furnace brick 64
+craft brickBlock 16
+stash warehouse
+smelt brick 64
+@after 640
+take furnace brick 64
+craft brickBlock 16
+stash warehouse
+smelt brick 64
+@after 640
+take furnace brick 64
+craft brickBlock 16
+stash warehouse
+smelt brick 36
+@after 360
+take furnace brick 36
+craft brickBlock 9
+stash warehouse
+put boiler coal 2 warehouse
+craft unfiredClayBucket 5
+smelt clayBucket 5
+@after 240
+take furnace clayBucket 5
+flows
+inventory brickDust
+info macerator
+info boiler
+status
+speed

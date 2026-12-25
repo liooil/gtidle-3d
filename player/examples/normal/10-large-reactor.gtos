@@ -1,0 +1,18 @@
+build build_largeChemicalReactor name=LCR
+connect peakGas LCR wire goldCable1
+config LCR feed=order overclock=off
+connect stockA LCR item
+connect stockB LCR item
+connect lab LCR item
+connect LCR alloys item
+@after 240
+info LCR
+info freezer
+info imploder
+info EBF
+info peakGas
+info dig
+goal hv-metallurgy
+flows
+status
+speed

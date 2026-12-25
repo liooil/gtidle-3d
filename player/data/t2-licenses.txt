@@ -1,4 +1,4 @@
-GTIdle Test T2 — Third-party notices
+GTIdle CLI T3.0 — Third-party notices
 
 adler2 2.0.1
 

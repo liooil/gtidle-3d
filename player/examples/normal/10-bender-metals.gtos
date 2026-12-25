@@ -1,0 +1,44 @@
+disconnect e1467
+disconnect e1266
+connect oreLab lvElectricFurnace item
+order lvElectricFurnace lv_smeltDust_Nickel 8
+order lvAlloySmelter lv_nativeAlloy_4ingotingot 8
+order lvWiremill lv_wire_Cupronickel 16
+collect river clay 96
+stash stockB
+order lvCompressor lv_gt_CompressorRecipes_96 24
+order lvMacerator nativeMacerate_clayBlock 24
+order mvElectrolyzer lv_core_ElectrolyzerRecipes_164 3
+config EBF circuit=1
+order EBF lv_core_BlastFurnaceRecipes_684 2
+order mvExtruder mv_extrude_stickAluminium 8
+config lvBender circuit=10
+order lvBender nativeParts_bend_foil_ingot_Copper 8
+config assembler circuit=24
+order assembler lv_cable_Copper1 9
+order mvChemicalReactor lv_gt_ChemicalRecipes_745 1
+connect mvChemicalReactor assembler pipe steelPipeSmall fluid=moltenRubber
+order furnace copper 96
+@after 3790
+order lvWiremill lv_wire_Gold 8
+craft ironNugget 3
+stash stockB
+order lvElectricFurnace lv_upgrade_steam_wroughtIron 18
+order lvCompressor lv_core_CompressorRecipes_91 2
+config lvBender circuit=1
+order lvBender lv_plate_WroughtIron 2
+@after 2480
+info lvAlloySmelter
+info lvBender
+info lvWiremill
+info mvElectrolyzer
+info EBF
+info assembler
+info dig
+info mvExtruder
+inventory cupronickelWire1
+inventory aluminiumRod
+inventory copperCable
+flows
+status
+speed

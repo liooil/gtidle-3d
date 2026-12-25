@@ -1,0 +1,28 @@
+disconnect e568
+connect stockA lvMacerator item
+order lvMacerator mv_gemCrush_Diamond 1
+@after 160
+order lvMacerator flowVerified_Diamond_grind_crushed 2
+order lvCentrifuge flowVerified_Diamond_clean_dustImpure 2
+@after 790
+order lvMacerator lv_grind_Brass 14
+craft tinDust 2
+craft tinRod 11
+craft tinRing 5
+craft tinBolt 6
+craft tinScrew 6
+craft tinRotor 5
+craft magneticIronRod 2
+craft motor 2
+craft lv_craft_MTERecipeLoader_1336
+deploy lvMixer
+connect powerB lvMixer wire wire
+config lvMixer circuit=1 feed=order
+stash stockB
+@after 1360
+inventory diamondDust
+inventory brassDust
+info dig
+flows
+status
+speed

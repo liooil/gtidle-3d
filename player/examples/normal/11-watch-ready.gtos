@@ -1,0 +1,31 @@
+order mvExtruder mv_extrude_stickIron 4
+order mvCutter lv_bolt_Iron 2
+order lvLathe lv_screw_Iron 8
+@after 320
+craft lv_hand_ring_Iron 4
+craft glassTank 2
+deploy glassTank name=distillReserve
+deploy glassTank name=distillWatch
+disconnect e1479
+connect oilStill distillReserve pipe fluid=sulfuricHeavyFuel
+connect oilStill distillWatch pipe fluid=sulfuricHeavyFuel
+enable oilStill
+disconnect e1293
+connect lvMacerator lvForgeHammer item
+order lvMacerator lv_upgrade_macerateiron 160
+order lvForgeHammer lv_upgrade_hammerCrushediron 320
+order lvElectricFurnace lv_upgrade_steam_smeltImpureiron 320
+connect driveGas oilStill wire wire
+connect powerC oilStill wire wire
+enable deepmine
+@after 50
+info oilStill
+info distillReserve
+info distillWatch
+info lvMacerator
+info lvForgeHammer
+info lvElectricFurnace
+info dig
+info deepmine
+flows
+status

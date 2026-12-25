@@ -1,0 +1,21 @@
+disconnect e1068
+order hvAssembler lv_core_AssemblerRecipes_4363 6
+order lvFluidExtractor lv_melt_SolderingAlloy 4
+order hvCircuitAssembler hv_lv_core_CircuitAssemblerRecipes_759 2
+connect lvFluidExtractor hvCircuitAssembler pipe steelPipeSmall fluid=moltenSolderingAlloy
+connect electronics hvCircuitAssembler item
+connect stockA hvCircuitAssembler item
+connect parts hvCircuitAssembler item
+connect hvCircuitAssembler electronics item
+@after 3720
+info hvAssembler
+info hvCircuitAssembler
+info peakGas
+info clean
+info dig
+inventory circuitIV
+goal hv-computers
+goal hv-components
+flows
+status
+speed

@@ -1,0 +1,38 @@
+craft lv_wirePack_Tin2 4
+craft ironRod 10
+craft lv_craft_MTERecipeLoader_1497
+deploy lvPolarizer
+connect powerB lvPolarizer wire wire
+config lvPolarizer feed=order
+craft lv_wirePack_Copper4 4
+craft magneticIronRod 2
+craft motor 2
+craft steelRod 24
+craft lv_hand_smallGear_Steel 2
+craft lv_craft_MetaGeneratedItem01_4169 2
+craft lv_craft_MTERecipeLoader_809
+deploy lvExtruder
+connect powerB lvExtruder wire wire
+config lvExtruder feed=order
+stash lab
+disconnect e384
+disconnect e511
+disconnect e459
+disconnect e417
+disconnect e529
+connect lab lvPolarizer item
+connect lvPolarizer ingots item
+connect lab lvExtruder item
+connect warehouse lvExtruder item
+connect lvExtruder ingots item
+order lvExtruder mv_extrude_stickAluminium 8
+order lvPolarizer lv_polarize_Steelstick 18
+@after 1580
+info dig
+info lvExtruder
+info lvPolarizer
+inventory aluminiumRod
+inventory steelMagneticRod
+flows
+status
+speed

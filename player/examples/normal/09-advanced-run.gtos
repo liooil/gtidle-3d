@@ -1,0 +1,45 @@
+disconnect e1057
+disconnect e867
+enable deepmine
+connect powerB lvCircuitAssembler wire wire
+craft lv_craft_GT_CraftingRecipeLoader_546
+stash parts
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_650 24
+order lvMacerator lv_crush_Cryolite 10
+order mvChemicalReactor lv_gt_ChemicalRecipes_745 3
+config assembler circuit=24
+order assembler lv_cable_Copper1 27
+config lvBender circuit=10
+order lvBender nativeParts_bend_foil_ingot_Copper 32
+collect river clay 544
+craft bootstrapBrickBatch 68
+stash warehouse
+order furnace brick 544
+@after 1560
+order lvMacerator lv_dirty_Cryolite 20
+order lvCentrifuge lv_clean_cryoliteImpureDust 20
+@after 6370
+disable deepmine
+@after 1800
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_603 3
+craft brickBlock 136
+stash oreLab
+order lvMacerator brickBlockDust 136
+order lvElectrolyzer lv_core_ElectrolyzerRecipes_87 8
+order EBF lv_core_BlastFurnaceRecipes_693 4
+order mvExtruder mv_extrude_stickAluminium 16
+@after 6400
+info lvCircuitAssembler
+info lvMacerator
+info lvElectrolyzer
+info mvExtruder
+info EBF
+info assembler
+info clean
+info dig
+inventory advancedCircuit
+inventory goodCircuit
+inventory aluminiumRod
+flows
+status
+speed

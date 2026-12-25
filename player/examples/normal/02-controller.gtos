@@ -1,0 +1,16 @@
+# Prepare the casting stations first. Seven more casings are needed for the structure.
+collect cave stone 6 pick
+craft furnace
+craft smelteryController
+craft castingChannel
+craft smelteryDrain
+craft searedTank
+craft searedBrickColumn
+craft castingTable
+craft faucet
+collect river clay 8
+craft tconBlankClayCast 2
+craft tconPickClayCast 2
+inventory seared
+status
+speed

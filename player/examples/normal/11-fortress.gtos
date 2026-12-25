@@ -1,0 +1,25 @@
+dim nether
+collect nethercave soulSand 36
+collect netherFortress witherSkull 3 tconSteelSword
+dim overworld
+stash bones bone
+stash trophies coal
+repair t6 full
+dim nether
+collect netherFortress witherSkull 3 tconSteelSword
+dim overworld
+stash bones bone
+stash trophies coal
+repair t6 full
+dim nether
+collect netherFortress witherSkull 3 tconSteelSword
+dim overworld
+stash bones bone
+stash trophies coal
+repair t6 full
+inventory witherSkull
+inventory soulSand
+inventory sword
+fees
+speed
+status

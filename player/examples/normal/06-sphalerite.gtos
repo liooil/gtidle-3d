@@ -1,0 +1,34 @@
+# Keep the blast branches in reserve while the base grid runs the wash line.
+disable north
+disable south
+disconnect e266
+connect mineStock macerator item
+disconnect e302
+disconnect e325
+disconnect e327
+connect sumpH brickBlast item
+connect sumpI brickBlast item
+connect sumpD brickBlast item
+config furnace fuelItem=diamond
+order furnace iron 160
+# Schedule the next 84 ingots after the gallium chemistry window.
+order brickBlast steel 12
+order macerator oreFlow_steam_lv_crush_Sphalerite 64
+@after 2640
+order macerator oreFlow_steam_lv_dirty_Sphalerite 128
+order furnace copper 224
+@after 5200
+config furnace fuelItem=coal
+craft lv_cauldron_sphaleriteImpureDust 64
+craft lv_cauldron_sphaleriteImpureDust 64
+dim nether
+collect nethercave realgarOre 6 tconIronPick
+dim overworld
+stash stockB
+info dig
+info macerator
+info brickBlast
+inventory sphaleriteDust
+flows
+status
+speed

@@ -1,0 +1,16 @@
+order macerator oreFlow_steam_lv_crush_Realgar 6
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_116 64
+@after 340
+order macerator oreFlow_steam_lv_dirty_Realgar 12
+@after 660
+craft lv_cauldron_realgarImpureDust 12
+stash stockB
+@after 5300
+info dig
+info lvElectrolyzer
+info brickBlast
+inventory gallium
+inventory sulfurDust
+flows
+status
+speed

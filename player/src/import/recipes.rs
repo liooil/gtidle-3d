@@ -239,17 +239,18 @@ fn skip(ctx: &mut Context, key: &str) {
 }
 fn add(ctx: &mut Context, device: usize, d: &V, def: &V, mut m: V) -> Result<(), String> {
     m["device"] = json!(device);
-    if ctx.gtos {
-        if let Some(fuel) = d["nativeFuelItem"].as_str() {
-            m["fuelItem"] = json!(ctx.item(fuel)?);
-        }
+    if let Some(fuel) = d["nativeFuelItem"]
+        .as_str()
+        .filter(|_| !m["boiler"].is_null() || !m["furnace"].is_null())
+    {
+        m["fuelItem"] = json!(ctx.item(fuel)?);
     }
     m["dim"] = json!(ctx.dim(d)?);
     m["inputSlots"] = def["input"].clone();
     m["outputSlots"] = def["output"].clone();
     m["fluidSlots"] = def["fluids"].clone();
     m["fluidLimit"] = def["limit"].clone();
-    if ctx.gtos && d["type"] == "largeChemicalReactor" {
+    if d["type"] == "largeChemicalReactor" {
         m["tankOverride"] = json!([ctx.item("oxygen")?, 100_000]);
     }
     m["input"] = json!(ctx.stacks(&d["itemBuffer"]["in"])?);
@@ -309,6 +310,11 @@ fn boiler(ctx: &mut Context, d: &V, def: &V, remaining: Option<u64>) -> Result<V
 }
 
 pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
+    let sources: HashSet<_> = array(&s["edges"])
+        .iter()
+        .filter(|e| e["kind"] == "item")
+        .filter_map(|e| e["from"].as_str())
+        .collect();
     let targets: HashSet<_> = array(&s["edges"])
         .iter()
         .filter(|e| e["kind"] == "item")
@@ -330,9 +336,15 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
     for (device, d) in array(&s["devices"]).iter().enumerate() {
         let id = d["id"].as_str().ok_or(super::INVALID)?;
         let kind = d["type"].as_str().ok_or(super::INVALID)?;
-        // Only connected brick furnaces reach this GTOS branch. They use
-        // ordinary paid solid batches, with no EU, steam or extra furnace fuel.
-        let brick = ctx.gtos && kind == "brickBlast";
+        // Unlinked blast furnaces use the action RNG and independent control.
+        let brick = kind == "brickBlast";
+        if brick
+            && !array(&s["edges"])
+                .iter()
+                .any(|e| e["from"] == id || e["to"] == id)
+        {
+            continue;
+        }
         let def = if brick {
             static BRICK: OnceLock<V> = OnceLock::new();
             BRICK.get_or_init(|| {
@@ -342,9 +354,6 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
         } else {
             &db[kind]
         };
-        if !ctx.gtos && def["solidTanks"].is_number() {
-            continue;
-        }
         let order = &d["order"];
         if d["deployed"] != true || d["paused"] == true {
             if !order.is_null() {
@@ -353,15 +362,46 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
             continue;
         }
         let solid = def["boiler"] == true;
+        let implicit;
+        let order = if solid && (order.is_null() || order["automatic"] == true) {
+            implicit = json!({"recipe":"boil","mode":"infinite"});
+            &implicit
+        } else {
+            order
+        };
         let fire = def["fire"] == true;
         let steam = def["steam"] == true;
         let electric = def["electric"] == true;
+        // A prepaid furnace owns its input debit and timers. Keep its output
+        // in the transport plan even after the final job leaves the queue.
+        if kind == "furnace"
+            && order.is_null()
+            && d["active"].is_null()
+            && sources.contains(id)
+            && d["lastRecipe"].as_str().is_none_or(str::is_empty)
+        {
+            add(
+                ctx,
+                device,
+                d,
+                def,
+                json!({
+                    "shared":false,"inputs":[],"catalysts":[],"outputs":[],"fluidsIn":[],"fluidsOut":[],
+                    "duration":1,"eut":0,"remaining":0
+                }),
+            )?;
+            continue;
+        }
         let routable = array(&d["queue"]).is_empty()
             && d["pendingOrder"].is_null()
             && d["groupOrder"].is_null()
-            && !reserved.contains(id);
+            && (!reserved.contains(id)
+                || (kind == "furnace"
+                    && sources.contains(id)
+                    && order.is_null()
+                    && d["active"].is_null()));
         let local = d["output"].is_null() || d["output"] == "machine";
-        let order_feed = brick || ctx.gtos && d["nativeOrderFeed"] == true && !solid;
+        let order_feed = brick || d["nativeOrderFeed"] == true && !solid;
         let auto = routable
             && !order_feed
             && local
@@ -379,7 +419,7 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
         if order.is_null() && !idle && !auto {
             continue;
         }
-        let primary_reactor = ctx.gtos && kind == "largeChemicalReactor";
+        let primary_reactor = kind == "largeChemicalReactor";
         if primary_reactor && !array(&d["config"]["extraBuses"]).is_empty() {
             return Err("multiple reactor buses unsupported".into());
         }
@@ -398,7 +438,11 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
                     skip(ctx, "unsupportedAutoBatch");
                     continue;
                 }
-                let mut m = ctx.books[book.id][selected.unwrap_or(0)].clone();
+                // Idle chest pulls must see the same row after a snapshot as
+                // after the previous automatic batch.
+                let row =
+                    selected.or_else(|| book.selected.get(d["lastRecipe"].as_str()?).copied());
+                let mut m = ctx.books[book.id][row.unwrap_or(0)].clone();
                 let mut paid = V::Null;
                 if active {
                     let r = cat.get(recipe).ok_or(super::BAD_CATALOG)?;
@@ -468,7 +512,7 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
         };
         if solid && recipe == "boil" {
             let mut m = boiler(ctx, d, def, remaining)?;
-            if ctx.gtos && d.get("nativeFuelLimit").is_some() {
+            if d.get("nativeFuelLimit").is_some() {
                 let limit = d["nativeFuelLimit"]
                     .as_u64()
                     .filter(|n| (1..=64).contains(n))
@@ -487,10 +531,6 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
             skip(ctx, "specialRecipe");
             continue;
         };
-        if r.clean && !ctx.gtos {
-            skip(ctx, "specialRecipe");
-            continue;
-        }
         if !r.matches(d) {
             skip(ctx, "circuit");
             continue;
@@ -511,7 +551,7 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
             skip(ctx, "specialOutput");
             continue;
         }
-        if r.bad_slots && !(ctx.gtos && r.packed_input) {
+        if r.bad_slots && !r.packed_input {
             skip(ctx, "specialSlots");
             continue;
         }
@@ -524,11 +564,7 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
         } else {
             None
         };
-        let book = if auto
-            && finite
-            && bind(ctx, &r.liquids_in)?.is_empty()
-            && bind(ctx, &r.liquids_out)?.is_empty()
-        {
+        let book = if auto && finite {
             auto_book(ctx, &mut books, cat, d, strict)?.map(|b| b.id)
         } else {
             None
@@ -716,6 +752,24 @@ pub(super) fn export(c: &Context, s: &mut V, x: &V) -> Result<(), String> {
         }
         buffers(c, d, m)?;
         let boiler = !m["boiler"].is_null();
+        let resumed = boiler
+            && m["remaining"].is_null()
+            && d["order"]["mode"] == "finite"
+            && d["order"]["automatic"] != true;
+        let previous = if resumed {
+            super::uint(&d["order"], "remaining", 0)?
+        } else {
+            0
+        };
+        if boiler && (resumed || d["order"].is_null() || d["order"]["automatic"] == true) {
+            let done = if resumed {
+                0
+            } else {
+                super::uint(&d["order"], "done", 0)?
+            };
+            d["order"] = json!({"recipe":"boil","mode":"infinite","remaining":1,
+                "batch":1,"done":done,"automatic":true});
+        }
         if boiler || !d["order"].is_null() {
             heat_state(d, m)?;
         }
@@ -754,7 +808,11 @@ pub(super) fn export(c: &Context, s: &mut V, x: &V) -> Result<(), String> {
             continue;
         }
         let recipe = d["order"]["recipe"].as_str().ok_or(INVALID)?.to_owned();
-        let completed = m["completed"].as_u64().ok_or(INVALID)?;
+        let completed = m["completed"]
+            .as_u64()
+            .ok_or(INVALID)?
+            .checked_sub(previous)
+            .ok_or(INVALID)?;
         let done = super::uint(&d["order"], "done", 0)?
             .checked_add(completed)
             .filter(|&n| n < 1 << 53)

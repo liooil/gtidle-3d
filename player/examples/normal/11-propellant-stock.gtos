@@ -1,0 +1,19 @@
+config lvBender circuit=12
+order lvBender lv_gt_BenderRecipes_273 28
+order mvExtruder mv_extrude_stickIron 3
+@after 1500
+craft hammer
+craft lv_hand_ring_Iron 2
+craft glassTank
+deploy glassTank name=condensate
+config lvBender circuit=1
+order lvBender lv_plate_Steel 20
+@after 920
+config lvBender circuit=12
+order lvBender lv_gt_BenderRecipes_273 20
+@after 1120
+inventory emptyCell
+inventory coal
+info dig
+info deepmine
+status

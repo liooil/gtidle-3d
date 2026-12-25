@@ -1,5 +1,7 @@
+#[cfg(feature = "keeper")]
 use super::profile::measure;
 use super::*;
+#[cfg(feature = "keeper")]
 use crate::import;
 
 fn boolean(s: &str) -> Result<bool> {
@@ -10,7 +12,7 @@ fn boolean(s: &str) -> Result<bool> {
     }
 }
 impl Game<'_> {
-    fn check_source(&self, d: &V, id: &str) -> Result<()> {
+    pub(super) fn check_source(&self, d: &V, id: &str) -> Result<()> {
         let fluid = match id {
             "lv_pump_water" | "pumpWater" => "water",
             "lv_pump_lava" => "lava",
@@ -108,19 +110,10 @@ impl Game<'_> {
         }
         Ok(())
     }
-    pub(super) fn factory_tick(
-        &mut self,
-        seconds: f64,
-        until: Option<(usize, u64)>,
-    ) -> Result<f64> {
-        self.factory_step(seconds, until, false)
-    }
-    pub(super) fn factory_step(
-        &mut self,
-        seconds: f64,
-        until: Option<(usize, u64)>,
-        strict_routes: bool,
-    ) -> Result<f64> {
+    // Keeper owns a disposable, validated transaction and accepts fractional
+    // milliseconds. Its strict binding and end-of-request checks stay local.
+    #[cfg(feature = "keeper")]
+    pub(super) fn keeper_factory_step(&mut self, seconds: f64) -> Result<f64> {
         // Cheap path before the first production line. Prepaid jobs reserve machines
         // separately, and must remain visible to the factory compiler while it runs.
         let active = arr(&self.s["devices"]).iter().any(|d| {
@@ -136,10 +129,9 @@ impl Game<'_> {
         });
         if !active
             && arr(&self.s["edges"]).is_empty()
-            && (!strict_routes
-                || !arr(&self.s["devices"])
-                    .iter()
-                    .any(|d| d["deployed"] == true && d["paused"] != true))
+            && (!arr(&self.s["devices"])
+                .iter()
+                .any(|d| d["deployed"] == true && d["paused"] != true))
         {
             self.environment(seconds);
             return Ok(seconds);
@@ -202,22 +194,20 @@ impl Game<'_> {
                 automatic.push(i);
             }
         }
-        // The keeper has already decoded and validated its private transaction.
-        // The player path retains its original byte-based import and migration.
-        let (mut factory, coverage, save, baseline) = if strict_routes {
-            let (factory, coverage, ctx) = measure("compile", || {
-                import::compile_state(&mut self.s, false, true)
-            })?;
-            (factory, coverage, ctx, None)
-        } else {
-            let raw = serde_json::to_vec(&self.s).map_err(|e| e.to_string())?;
-            let (factory, coverage, save) = import::compile(&raw, false, true)?;
-            (factory, coverage, save.ctx, Some(save.state))
-        };
+        let (mut factory, coverage, save) = measure("compile", || {
+            import::compile_state(&mut self.s, &Default::default())
+        })?;
         let initial_environment = self.s["environment"].clone();
         factory.bind_rooms(&self.s)?;
         let mut ext = measure("extractors", || self.extractors(&save));
-        if strict_routes {
+        {
+            // Keeper settles prepaid jobs once per request. A furnace reserved by
+            // such a job was never a live belt endpoint in that mode.
+            let reserved: HashSet<_> = arr(&self.s["jobs"])
+                .iter()
+                .flat_map(|j| arr(&j["machines"]))
+                .map(st)
+                .collect();
             let routes: HashSet<_> = save
                 .routes()
                 .chain(ext.iter().flat_map(|x| x.routes()))
@@ -225,7 +215,11 @@ impl Game<'_> {
             let missing = arr(&self.s["edges"])
                 .iter()
                 .enumerate()
-                .filter(|(i, _)| !routes.contains(i))
+                .filter(|(i, e)| {
+                    !routes.contains(i)
+                        || reserved.contains(st(&e["from"]))
+                        || reserved.contains(st(&e["to"]))
+                })
                 .map(|(_, e)| st(&e["id"]))
                 .collect::<Vec<_>>();
             if !missing.is_empty() {
@@ -261,40 +255,19 @@ impl Game<'_> {
                 coverage["skippedOrders"]
             ));
         }
-        let elapsed = if let Some((device, batches)) = until {
-            let mut elapsed = 0u64;
-            while factory
-                .device_completed(device)
-                .ok_or("此设备不支持自动加工")?
-                < batches
-            {
-                if remaining < 20 {
-                    return Err("加工超时，请核对蒸汽、能源和输出空间".into());
-                }
-                extraction::advance(self, &mut ext, &mut factory, 20)?;
-                remaining -= 20;
-                elapsed += 1;
-            }
-            elapsed as f64
-        } else {
-            while remaining > 0 {
-                let n = remaining.min(1_000_000) as u32;
-                measure("ticks", || {
-                    extraction::advance(self, &mut ext, &mut factory, n)
-                })?;
-                remaining -= u64::from(n);
-            }
-            seconds
-        };
+        let elapsed = seconds;
+        while remaining > 0 {
+            let n = remaining.min(1_000_000) as u32;
+            measure("ticks", || {
+                extraction::advance(self, &mut ext, &mut factory, n)
+            })?;
+            remaining -= u64::from(n);
+        }
+
         // Only the environment and the independent action RNG change on Game
         // during extraction. Keep the pre-step containers for delivery accounting.
         let before = self.delivery_baseline();
-        let mut result = if let Some(state) = baseline {
-            validate::decode(
-                &import::Save { state, ctx: save }.encode(&factory)?,
-                self.db,
-            )?
-        } else {
+        let mut result = {
             let mut result = self.s.take();
             self.s = json!({});
             self.s["environment"] = result["environment"].take();

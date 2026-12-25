@@ -12,7 +12,7 @@ console.log('GTIdle', db.version, items.length, 'items;', Object.keys(db.recipes
 
 const cargo = ['--manifest-path','Cargo.toml','--locked','--features','player'];
 const info = JSON.parse(execFileSync('cargo',['metadata','--format-version','1',...cargo],{encoding:'utf8'}));
-const notices = ['GTIdle Test T2 — Third-party notices'];
+const notices = ['GTIdle CLI T3.0 — Third-party notices'];
 for (const pkg of info.packages.filter(p=>p.source)) {
   const dir = dirname(pkg.manifest_path);
   const mit = ['LICENSE-MIT','LICENSE-MIT.md'].map(n=>join(dir,n)).find(existsSync);
@@ -26,9 +26,15 @@ if (!process.argv.includes('--data-only')) {
   const root='target'; mkdirSync(root,{recursive:true});
   const windows = process.platform==='win32';
   const env = {...process.env};
+  if (env.GITHUB_ACTIONS === 'true' && env.GTIDLE_BUILD_SHA !== env.GITHUB_SHA) {
+    throw Error('The build must identify the exact workflow commit');
+  }
+  if (env.GTIDLE_BUILD_SHA && !/^[0-9a-f]{40}$/.test(env.GTIDLE_BUILD_SHA)) {
+    throw Error('GTIDLE_BUILD_SHA must be a full commit SHA');
+  }
   if (windows) env.RUSTFLAGS = `${env.RUSTFLAGS || ''} -C target-feature=+crt-static -C strip=symbols`.trim();
   execFileSync('cargo',['build','--release','--bin','gtidle-test',...cargo],{stdio:'inherit',env});
-  const file = `${root}/GTIdle-v${db.version}-Test-T2.3-${windows?'Windows':process.platform}-${process.arch}${windows?'.exe':''}`;
+  const file = `${root}/GTIdle-v${db.version}-Test-T3.0-${windows?'Windows':process.platform}-${process.arch}${windows?'.exe':''}`;
   copyFileSync(`${root}/release/gtidle-test${windows?'.exe':''}`,file);
   const bytes = readFileSync(file);
   console.log(file, bytes.length, 'bytes, sha256:', createHash('sha256').update(bytes).digest('hex'));

@@ -1,0 +1,33 @@
+stash stockB netherStar
+order lvCompressor hv_form_gemBlock_NetherStar 1
+order mvCutter hv_form_gemPlate_NetherStar 1
+connect jewels lvLathe item
+order lvLathe mv_lensExquisite_Diamond 1
+connect stockB lvAlloySmelter item
+collect desert sand 3
+craft flint 3
+craft tinyFlintDust 3
+craft quartzSandDust 3
+craft glassDust 3
+stash lab
+order lvAlloySmelter nativePlate_Advanced_523_advancedAlloy_glassDust 1
+order mvExtruder mv_extrude_stickStainlessSteel 31
+order lvBender mv_plate_StainlessSteel 26
+@after 2040
+order mvCutter hv_lv_core_CuttingMachineRecipes_107 2
+order mvLathe hv_reinforcedLens 3
+@after 1280
+info mvCutter
+info lvAlloySmelter
+info lvCompressor
+info lvLathe
+info mvLathe
+info lvBender
+info mvExtruder
+info dig
+inventory netherStarPlate
+inventory diamondLens
+inventory reinforced
+flows
+status
+speed

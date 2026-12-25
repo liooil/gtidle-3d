@@ -1,0 +1,21 @@
+disconnect e368
+disable lvDistillery
+pour c288 assembler lubricant
+craft bronzeRod
+craft lv_hand_ring_Bronze
+stash stockA
+order assembler nativeParts_assemble_rotor_Bronze_moltenTin 1
+connect smeltery assembler pipe fluid=moltenTin
+casting smeltery feed tin 1
+order smelter bronzeAlloy 6
+order lvWiremill lv_wire_Tin 5
+@after 720
+disconnect e369
+craft lv_craft_MTERecipeLoader_2382
+parts buildElectricBlastFurnace
+build buildElectricBlastFurnace name=EBF
+info EBF
+info dig
+flows
+status
+speed

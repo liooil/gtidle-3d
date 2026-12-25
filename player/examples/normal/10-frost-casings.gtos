@@ -1,0 +1,32 @@
+craft lv_hand_frame_Aluminium 11
+stash parts
+config assembler circuit=1
+order assembler lv_gt_AssemblerRecipes_2674 22
+config hvAssembler circuit=8
+order hvAssembler lv_gt_AssemblerRecipes_2556 12
+connect sumpO lvMacerator item
+connect sumpW lvMacerator item
+connect sumpAE lvMacerator item
+order lvMacerator hv_nickelCrush 224
+order lvOreWasher hv_nickelWash 448
+@after 1620
+disconnect e1256
+order mvChemicalReactor lv_gt_ChemicalRecipes_745 3
+config assembler circuit=24
+order assembler nativeRubber_tinCable1 27
+connect mvChemicalReactor assembler pipe fluid=moltenRubber
+config hvAssembler circuit=off
+order hvAssembler lv_gt_AssemblerRecipes_2824 7
+@after 4700
+info hvAssembler
+info assembler
+info lvMacerator
+info lvOreWasher
+info mvChemicalReactor
+info dig
+inventory casingFrostProof
+inventory lvHull
+inventory lvCasing
+flows
+status
+speed

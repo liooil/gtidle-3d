@@ -1,0 +1,15 @@
+# Release / S01. Ordinary new save, no offline credit needed.
+collect forest log 2
+collect cave stone 7
+collect cave coal 1
+collect river gravel 15
+craft flint 5
+craft bench
+deploy bench
+craft furnace
+deploy furnace
+craft smoothStone 1
+@after 10
+take furnace smoothStone 1
+status
+fees

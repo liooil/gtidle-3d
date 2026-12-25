@@ -1,0 +1,22 @@
+disconnect e233
+connect warehouse compressor item
+order compressor wroughtIronIngot 8
+@after 260
+craft wroughtIronPlate 4
+craft lvHull 2
+craft lv_craft_MetaGeneratedItem01_4169 4
+craft lv_craft_MetaGeneratedItem01_4248 2
+craft lv_craft_MetaGeneratedItem01_4280 2
+craft lv_craft_MTERecipeLoader_255
+craft lv_craft_MTERecipeLoader_175
+deploy lvBender
+deploy assembler
+connect turbine lvBender wire
+connect turbine assembler wire
+config lvBender circuit=1 feed=order
+config assembler circuit=8 feed=order
+flows
+info lvBender
+info assembler
+status
+speed

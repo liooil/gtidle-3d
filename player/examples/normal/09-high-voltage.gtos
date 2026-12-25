@@ -1,0 +1,32 @@
+take mvExtruder shapeExtruderRod 1 in
+put lvExtruder shapeExtruderRod 1
+connect stockB mvExtruder item
+order mvExtruder mv_extrude_gearGtSmallStainlessSteel 2
+craft lv_hand_rotor_Steel 3
+craft hv_lv_craft_MetaGeneratedItem01_4147 12
+craft itemPipe 12
+@after 510
+take mvExtruder shapeExtruderSmallGear 1 in
+stash parts
+craft hv_lv_craft_MetaGeneratedItem01_4183 2
+craft hv_lv_craft_MetaGeneratedItem01_4294 2
+craft hv_lv_craft_MetaGeneratedItem01_4260 2
+craft hv_lv_craft_MTERecipeLoader_3144
+craft hv_lv_craft_MTERecipeLoader_189
+deploy hvGasTurbine name=peakGas
+deploy hvAssembler
+config peakGas fuelFluid=gas
+config hvAssembler feed=order overclock=off
+connect lvChemicalReactor peakGas pipe fluid=gas
+connect peakGas hvAssembler wire goldCable1
+connect parts hvAssembler item
+connect hvAssembler parts item
+@after 280
+info hvAssembler
+info peakGas
+info lvChemicalReactor
+info dig
+goal
+flows
+status
+speed

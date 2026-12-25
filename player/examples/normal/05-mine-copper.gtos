@@ -1,0 +1,48 @@
+probe cave copperOre
+collect cave copperOre 64 tconIronPick
+probe cave tinOre
+collect cave tinOre 12 tconIronPick
+probe cave sulfur
+collect cave sulfur 20 tconIronPick
+probe cave off
+collect desert sand 6
+craft tinyFlintDust 6
+craft quartzSandDust 6
+craft glassDust 6
+collect forest resin 58
+put smelter moldBall 1 all
+put smelter glassDust 6
+order smelter glassTube 6
+put macerator sulfur 20
+order macerator grindsulfur 20
+put extractor resin 20
+order extractor rawRubber 20
+put boiler coal 7
+smelt copper 64
+@after 960
+take furnace copper 64
+smelt tin 12
+@after 1080
+take furnace tin 12
+take macerator sulfurCrushed 40
+take smelter glassTube 6
+take smelter moldBall 1 in
+take extractor rawRubber 60
+craft handCrushedsulfur 40
+craft cauldronsulfur 40
+put smelter rawRubber 60
+put smelter sulfurDust 20
+order smelter rubber 20
+put extractor resin 20
+order extractor rawRubber 20
+stash warehouse
+order lvWiremill lv_wire_Copper 24
+put boiler coal 6 warehouse
+@after 2460
+take smelter rubber 20
+take extractor rawRubber 60
+flows
+inventory wire
+info brickBlast
+status
+speed

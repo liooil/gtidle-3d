@@ -1,0 +1,24 @@
+order lvWiremill lv_wire_RedAlloy 15
+order furnace tin 96
+@after 320
+order lvWiremill lv_wire_Copper 90
+@after 1350
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Copper 10
+order furnace gold 8
+@after 300
+craft redAlloyRod 10
+craft redAlloyBolt 10
+craft redAlloyCable 30
+craft resistor 20
+craft vacuumTube 20
+collect forest resin 24
+craft coatedBoard 10
+craft circuitBoard 10
+craft circuit 10
+info dig
+inventory circuit
+inventory steel
+flows
+status
+speed

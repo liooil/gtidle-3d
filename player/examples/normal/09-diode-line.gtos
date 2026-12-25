@@ -1,0 +1,43 @@
+craft sawPlank 6
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpAA
+connect dig sumpAA item
+connect sumpAA north item
+connect sumpAA west item
+connect sumpAA boiler item
+connect sumpD lvMacerator item
+connect sumpAA furnace item
+deploy largeChest name=sumpAB
+connect deepmine sumpAB item
+connect sumpAB north item
+connect sumpAB west item
+connect sumpAB boiler item
+connect sumpAB brickBlast item
+connect sumpAB furnace item
+order can lv_fill_steamCell 20
+order splitter lv_crack_GasSeverelySteam 20
+order cracking lv_distill_1029_3 16
+order lvCompressor lv_gt_CompressorRecipes_75 32
+order mvChemicalReactor lv_polymer_airCell 32
+config assembler circuit=4
+order assembler lv_core_AssemblerRecipes_4281 32
+connect mvChemicalReactor assembler pipe fluid=moltenPlastic
+craft lv_craft_GT_CraftingRecipeLoader_546 26
+stash parts
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_625 24
+@after 6250
+info lvCircuitAssembler
+info assembler
+info purifier
+info lvCompressor
+info splitter
+info can
+info dig
+info clean
+inventory diode
+inventory circuitIntegratedGood
+flows
+status
+speed

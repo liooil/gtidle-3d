@@ -1,0 +1,36 @@
+disconnect e1003
+connect baseGas clean wire wire
+connect baseGas dig wire wire
+dim nether
+collect nethercave realgarOre 8 tconSteelPick
+dim overworld
+stash oreLab
+order lvMacerator lv_crush_Realgar 8
+connect warehouse mvExtruder item
+disconnect e637
+connect mvCutter electronics item
+order mvExtruder mv_extrude_stickSilver 16
+order mvCutter nativeParts_cut_bolt_Silver_lubricant 32
+@after 1020
+order lvMacerator lv_dirty_Realgar 16
+order lvCentrifuge lv_clean_realgarImpureDust 16
+order mvExtruder mv_extrude_stickCopper 28
+order mvCutter nativeParts_cut_bolt_Copper_lubricant 56
+@after 2460
+order lvCentrifuge lv_gt_CentrifugeRecipes_825 8
+order EBF lv_core_BlastFurnaceRecipes_798 8
+order lvMacerator lv_core_MaceratorRecipes_77 8
+@after 4050
+info dig
+info clean
+info EBF
+info mvExtruder
+info mvCutter
+info lvMacerator
+info lvCentrifuge
+inventory galliumArsenideDust
+inventory silverBolt
+inventory copperBolt
+flows
+status
+speed

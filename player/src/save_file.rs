@@ -149,11 +149,11 @@ fn replace_after_read(
     updated: &[u8],
     mut wait: impl FnMut(std::time::Duration),
 ) -> Result<(), &'static str> {
-    let mut delays = [10, 25, 50, 100, 200].into_iter();
+    let mut delays = [10, 25, 50, 100, 200, 400, 800].into_iter();
     loop {
         match fs::rename(temp, path) {
             Ok(()) => return Ok(()),
-            Err(e) if matches!(e.raw_os_error(), Some(5 | 32 | 33)) => {
+            Err(e) if matches!(e.raw_os_error(), Some(5 | 32 | 33 | 80 | 183 | 1224)) => {
                 let ms = delays.next().ok_or(ERR_REPLACE)?;
                 wait(std::time::Duration::from_millis(ms));
                 check_input(temp, updated).map_err(|_| ERR_TEMP)?;

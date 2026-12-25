@@ -1,0 +1,14 @@
+# Let the boiler, collector and grinder work for ten real minutes without user intervention.
+collect cave stone 36 tconBronzePick
+put boiler coal 2
+put macerator stone 36
+order macerator stoneDust 36
+flows
+@after 600
+flows
+info boiler
+info macerator
+take macerator stoneDust 36
+goal grinding
+status
+speed

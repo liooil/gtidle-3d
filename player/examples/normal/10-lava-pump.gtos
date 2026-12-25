@@ -1,0 +1,32 @@
+craft bronzePipeMedium 2
+craft bronzePipeLarge 2
+craft lv_craft_MetaGeneratedItem01_4207 4
+craft lv_craft_MTERecipeLoader_3273
+deploy pumpLV name=lavaPump
+connect d140 lavaPump wire wire
+order lavaPump lv_pump_lava 20
+connect lavaPump smeltery pipe fluid=lava
+connect sumpC smeltery item
+order lvFluidSolidifier nativePlate_Aluminium_117_moltenAluminium 156
+casting smeltery feed aluminiumGravelOre 156
+collect river clay 64
+stash stockB
+order lvCompressor lv_gt_CompressorRecipes_96 16
+order lvMacerator nativeMacerate_clayBlock 16
+order mvElectrolyzer lv_core_ElectrolyzerRecipes_164 2
+connect stockB lvBender item
+order lvBender lv_plate_WroughtIron 2
+@after 5640
+info lavaPump
+info oilwell
+info smeltery
+info lvFluidSolidifier
+info mvElectrolyzer
+info lvMacerator
+info lvBender
+info dig
+inventory aluminiumPlate
+inventory aluminiumoxideDust
+flows
+status
+speed

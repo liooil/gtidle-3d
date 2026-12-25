@@ -1,0 +1,13 @@
+config hvAssembler circuit=3
+order hvAssembler hv_lv_core_AssemblerRecipes_7051 2
+@after 1050
+assemble-pad
+info hvAssembler
+inventory rocketEngine
+inventory heavyDutyPlateT1
+inventory launchPad
+goal launch-pad
+space
+flows
+status
+speed

@@ -1,0 +1,26 @@
+connect dig sumpAB item
+connect sumpV lvMacerator item
+@after 1260
+transfer moldIngot 1 stockB inventory
+put lvAlloySmelter moldIngot 1
+config EBF circuit=1
+order EBF hv_earlyPlatinum 36
+order lvAlloySmelter hv_platinumNuggets 8
+order mvExtruder nativeParts_extrude_stick_ingot_Platinum 8
+order mvCutter nativeParts_cut_bolt_Platinum_lubricant 16
+order lvMacerator hv_nickelCrush 160
+order lvOreWasher hv_nickelWash 320
+@after 8150
+info EBF
+info lvAlloySmelter
+info mvExtruder
+info mvCutter
+info lvOreWasher
+info lvMacerator
+info clean
+info dig
+inventory platinumBolt
+inventory nickelOre
+flows
+status
+speed

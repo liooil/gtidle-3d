@@ -1,0 +1,43 @@
+disconnect e653
+disconnect e654
+disconnect e655
+disconnect e537
+connect stockB lvPolarizer item
+craft ironRod 6
+craft cutter
+craft nativeWire_Aluminium_96_aluminiumPlate 16
+stash stockA
+craft bronzeRod 4
+craft lv_hand_ring_Bronze 2
+craft hv_form_bolt_Bronze 2
+stash stockB
+order lvLathe lv_screw_Bronze 4
+order lvPolarizer lv_polarize_Steelstick 4
+config lvWiremill circuit=1
+order lvWiremill nativeWire_Aluminium_82_aluminiumWire1 16
+config assembler circuit=8
+order assembler lv_gt_AssemblerRecipes_2583 5
+connect stockA mvAssembler item
+connect stockB mvAssembler item
+connect ingots mvAssembler item
+connect mvAssembler stockB item
+config mvAssembler circuit=1 feed=order
+order mvAssembler lv_gt_AssemblerRecipes_2170 4
+@after 1820
+craft brassPlate 60
+craft itemPipe 10
+craft lv_hand_rotor_Bronze 2
+craft rubberRing 4
+craft steelPipeMedium
+craft lv_craft_MetaGeneratedItem01_4215 2
+craft lv_craft_MTERecipeLoader_2164 2
+stash stockB
+info dig
+info mvAssembler
+info lvWiremill
+info lvPolarizer
+inventory mVCoil
+inventory electricPumpMV
+flows
+status
+speed

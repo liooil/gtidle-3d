@@ -1,0 +1,46 @@
+collect plains dirt 320
+expand right 32
+collect forest log 80
+craft sawPlank 6
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpBK
+connect dig sumpBK item
+connect sumpBK north item
+connect sumpBK west item
+connect sumpBK east item
+connect sumpBK south item
+connect sumpBK boiler item
+connect sumpBK furnace item
+deploy largeChest name=sumpBL
+connect dig sumpBL item
+connect sumpBL north item
+connect sumpBL west item
+connect sumpBL east item
+connect sumpBL south item
+connect sumpBL boiler item
+connect sumpBL furnace item
+connect deepmine sumpBK item
+connect deepmine sumpBL item
+disconnect e1738
+enable clean
+order lvFluidExtractor lv_melt_SolderingAlloy 3
+connect lvFluidExtractor mvCircuitAssembler pipe steelPipeSmall fluid=moltenSolderingAlloy
+order furnace copper 240
+@after 1510
+order mvCircuitAssembler hv_lv_core_CircuitAssemblerRecipes_736 3
+@after 3760
+disable deepmine
+disable clean
+info mvCircuitAssembler
+info lvFluidExtractor
+info clean
+info deepGas
+info dig
+inventory circuitEV
+inventory circuitIV
+inventory copper
+flows
+status
+speed

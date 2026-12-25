@@ -1,0 +1,7 @@
+collect cave coal 1 tconIronPick
+collect cave tinOre 4 tconIronPick
+smelt tin 5
+@after 50
+take furnace tin 5
+status
+speed

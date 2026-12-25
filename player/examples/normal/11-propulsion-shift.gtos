@@ -1,0 +1,17 @@
+@after 23500
+disable oilStill
+@after 2650
+disable polish
+info oilwell
+info oilStill
+info polish
+info castShop
+info LCR
+info dig
+info west
+info north
+info peakGas
+inventory gelledToluene
+flows
+status
+speed

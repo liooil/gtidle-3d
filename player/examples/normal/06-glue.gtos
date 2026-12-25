@@ -1,0 +1,27 @@
+disconnect e291
+disconnect e339
+disconnect e340
+connect warehouse smeltery item
+connect stockB assembler item
+config lvDistillery circuit=1 feed=order
+order lvDistillery lv_gt_DistilleryRecipes_336 720
+slots smeltery pipe:tinkersGlue:out 1
+connect smeltery lvDistillery pipe fluid=tinkersGlue
+collect desert lava 3000
+casting smeltery lava
+casting smeltery lava
+casting smeltery lava
+collect desert lava 1000
+casting smeltery lava
+casting smeltery feed rubber 40
+config assembler circuit=1
+order assembler lv_gt_AssemblerRecipes_3363 1
+connect lvDistillery assembler pipe fluid=glue
+put assembler chest
+@after 3650
+info lvDistillery
+info dig
+info assembler
+flows
+status
+speed

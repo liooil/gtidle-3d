@@ -1,0 +1,44 @@
+craft lv_wirePack_Silver2 16
+craft mv_packWire_Electrum4 32
+craft steelRod 18
+craft hv_form_bolt_Steel 2
+craft lv_hand_ring_Steel 7
+stash stockB
+order lvLathe lv_screw_Steel 4
+order lvPolarizer lv_polarize_Steelstick 8
+disconnect e1059
+order mvChemicalReactor lv_gt_ChemicalRecipes_745 5
+config assembler circuit=24
+order assembler lv_cable_Silver2 16
+connect mvChemicalReactor assembler pipe fluid=moltenRubber
+@after 2860
+order assembler lv_cable_Gold1 29
+@after 2430
+craft lv_hand_rotor_Steel
+craft hv_lv_craft_MTERecipeLoader_1875 2
+craft hv_lv_craft_MTERecipeLoader_2170 2
+craft hv_lv_craft_MetaGeneratedItem01_4147 8
+craft hv_lv_craft_MetaGeneratedItem01_4183
+craft hv_lv_craft_MetaGeneratedItem01_4294
+craft hv_lv_craft_MetaGeneratedItem01_4260 2
+craft hv_lv_craft_MTERecipeLoader_425
+deploy hvChemicalReactor
+config hvChemicalReactor feed=order overclock=off
+connect peakGas hvChemicalReactor wire goldCable1
+connect parts hvChemicalReactor item
+connect hvChemicalReactor electronics item
+collect encounter ender 1
+collect encounter blazePowder 1
+stash parts
+order hvChemicalReactor hv_lv_gt_ChemicalRecipes_801 1
+@after 1430
+info hvChemicalReactor
+info peakGas
+info assembler
+info clean
+info dig
+inventory enderEyeGem
+inventory goldCable1
+flows
+status
+speed

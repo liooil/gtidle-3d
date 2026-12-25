@@ -1,0 +1,32 @@
+disable boiler
+disable north
+config west fuelItem=diamond fuelLimit=1
+enable dig
+disconnect e510
+disconnect e418
+connect mineStock lvMacerator item
+connect sumpG lvMacerator item
+connect lvMacerator lab item
+connect lab lvOreWasher item
+connect lvOreWasher lab item
+connect lab lvMacerator item
+connect lab lvCentrifuge item
+connect lvCentrifuge lab item
+connect driveGas lvOreWasher wire wire
+order lvMacerator mv_crush_Uvarovite 96
+order lvOreWasher flowVerified_Uvarovite_wash_water 192
+connect collector lvOreWasher pipe fluid=water
+@after 2130
+order lvMacerator flowVerified_Uvarovite_grind_crushedPurified 192
+order lvCentrifuge flowVerified_Uvarovite_clean_dustPure 192
+@after 5910
+info lvCentrifuge
+info lvMacerator
+info lvOreWasher
+info dig
+info driveGas
+info west
+inventory chromeDust
+flows
+status
+speed

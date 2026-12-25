@@ -1,0 +1,10 @@
+order brickBlast steel 80
+@after 39800
+info brickBlast
+info dig
+info east
+info west
+inventory steel
+flows
+status
+speed

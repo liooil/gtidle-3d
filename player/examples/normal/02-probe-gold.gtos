@@ -1,0 +1,9 @@
+# Smelt one real ingot before shaping the probe ring.
+collect cave goldOre 1 tconIronPick
+smelt gold 1
+@after 10
+take furnace gold 1
+craft manual_goldRod
+craft lv_hand_ring_Gold
+status
+speed

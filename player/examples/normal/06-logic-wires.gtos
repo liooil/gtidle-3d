@@ -1,0 +1,22 @@
+order smelter redAlloy 45
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Copper 162
+@after 2760
+order lvWiremill lv_wire_RedAlloy 27
+@after 520
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Copper 18
+@after 480
+craft redAlloyRod 18
+craft redAlloyBolt 18
+craft resistor 36
+craft vacuumTube 36
+craft coatedBoard 18
+craft circuitBoard 18
+stash stockB
+info dig
+inventory circuitBoard
+inventory steel
+flows
+status
+speed

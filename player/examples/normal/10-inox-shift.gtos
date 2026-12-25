@@ -1,0 +1,30 @@
+disable deepmine
+enable EBF
+enable lvElectrolyzer
+config lvBender circuit=1
+order lvBender lv_plate_Steel 40
+order smelter bronzeAlloy 8
+order lvMacerator lv_grind_Steel 6
+@after 2240
+craft wrench 3
+order lvMacerator lv_grind_Iron 3
+@after 680
+order lvMacerator lv_grind_Silver 3
+@after 780
+order lvMacerator lv_grind_Gold 7
+@after 9380
+info EBF
+info lvElectrolyzer
+info mvElectrolyzer
+info mvExtruder
+info purifier
+info deepGas
+info baseGas
+info dig
+info west
+info south
+inventory stainlessSteel
+inventory steelDust
+flows
+status
+speed

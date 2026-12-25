@@ -1,0 +1,29 @@
+# The 112 mB remainder from the LV coil shop supplies all three rotors.
+config north fuelLimit=1 fuelItem=diamond
+config south fuelLimit=1 fuelItem=diamond
+order smelter bronzeAlloy 6
+order lvWiremill lv_wire_Copper 64
+config lvBender circuit=1
+order lvBender lv_plate_Bronze 12
+@after 1350
+craft bronzeRod 3
+craft lv_hand_ring_Bronze 3
+stash stockB
+config assembler circuit=4
+order assembler nativeParts_assemble_rotor_Bronze_moltenTin 3
+pour c289 assembler moltenTin
+@after 1100
+pour c289 assembler moltenTin
+config assembler circuit=24
+order lvChemicalReactor lv_gt_ChemicalRecipes_745 7
+order assembler lv_cable_Copper1 63
+connect lvChemicalReactor assembler pipe fluid=moltenRubber
+@after 60100
+info lvChemicalReactor
+info assembler
+info dig
+inventory copperCable
+inventory bronzeRotor
+flows
+status
+speed

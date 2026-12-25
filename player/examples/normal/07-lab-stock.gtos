@@ -1,0 +1,31 @@
+# Preserve the running 128-steel contract and reserve two chests for electronic batches.
+collect forest log 175
+collect forest resin 141
+collect desert sand 110
+craft sawPlank 8
+craft flint 150
+craft chest 4
+craft largeChest 2
+deploy largeChest name=lab
+deploy largeChest name=ingots
+craft hammer 3
+order furnace smoothStone 80
+@after 900
+craft mortar 16
+craft tinyFlintDust 110
+craft quartzSandDust 110
+craft glassDust 110
+craft woodDustMortar 76
+craft coalDust 32
+stash stockB
+order smelter glassTube 108
+order compressor woodPlate 3
+order furnace iron 160
+@after 8960
+info smelter
+info dig
+info brickBlast
+inventory glassTube
+flows
+status
+speed

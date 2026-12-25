@@ -1,0 +1,13 @@
+# Fourteen ingots for the seven plates of the first iron furnace.
+probe cave coal
+collect cave coal 7 tconBronzePick
+probe cave ironOre
+collect cave ironOre 14 tconBronzePick
+probe cave off
+smelt iron 14
+@after 140
+take furnace iron 14
+craft ironPlate 7
+inventory iron
+status
+speed

@@ -1,0 +1,38 @@
+collect forest log 96
+stash lab
+order lvMacerator lv_upgrade_woodDust 4
+order furnace iron 160
+@after 1940
+craft paperWoodWater 4
+craft blankPattern 2
+craft wideGuardPattern
+craft swordBladePattern
+craft flintSwordBlade
+craft woodToolRod
+craft woodWideGuard
+casting smeltery put item 1=flintSwordBlade
+connect ingots smeltery item
+casting smeltery feed brass 1
+@after 70
+casting smeltery pour 1
+@after 20
+casting smeltery take item 1
+casting smeltery feed steel 1
+@after 70
+casting smeltery pour 1
+@after 20
+casting smeltery take item 1
+craft tconSteelSword
+stash parts
+craft chest 2
+craft largeChest
+deploy largeChest name=trophies
+craft chest 2
+craft largeChest
+deploy largeChest name=bones
+info dig
+inventory sword
+inventory iron
+flows
+status
+speed

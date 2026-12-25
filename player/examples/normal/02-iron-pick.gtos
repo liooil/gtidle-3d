@@ -1,0 +1,10 @@
+# One of the two ingots goes into the second clay mould.
+casting smeltery put heat 0=iron
+casting smeltery put cast 1=tconPickClayCast
+@after 4
+casting smeltery pour 1
+@after 4
+casting smeltery take item 1
+craft tconIronPick
+status
+speed

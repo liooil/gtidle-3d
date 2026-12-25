@@ -1,0 +1,30 @@
+# Run the pump, distillation and the mine from fuel gas. Isolate both turbines.
+disconnect e526
+disconnect e357
+disconnect e365
+disable west
+disable east
+disable south
+disable north
+disable boiler
+craft sawPlank 3
+craft chest 2
+craft largeChest
+deploy largeChest name=sumpP
+connect sumpO brickBlast item
+connect sumpO south item
+connect dig sumpP item
+connect sumpP brickBlast item
+connect sumpP north item
+connect sumpP furnace item
+connect sumpP west item
+connect sumpP boiler item
+@after 4800
+info dig
+info lvDistillery
+info oilwell
+info baseGas
+info driveGas
+flows
+status
+speed

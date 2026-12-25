@@ -1,0 +1,37 @@
+disconnect e1466
+craft hv_shape_ScriptIndustrialCraft_1011
+pour c1468 assembler glue
+order lvFluidExtractor lv_melt_RedAlloy 2
+config assembler circuit=5
+order assembler lv_core_AssemblerRecipes_4091 4
+connect lvFluidExtractor assembler pipe steelPipeSmall fluid=moltenRedAlloy
+order lvBender lv_plate_Tin 16
+craft tinCable 24
+craft ironRod 12
+craft magneticIronRod 4
+craft motor 4
+craft rubberRing 8
+craft tinRod 12
+craft tinBolt 8
+craft tinScrew 8
+craft tinRing 4
+craft bronzePipeMedium 3
+@after 1320
+order lvBender lv_plate_Bronze 12
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_592 8
+craft tinRotor 4
+craft lv_craft_MetaGeneratedItem01_4207 4
+craft lvHull 3
+@after 1620
+info lvBender
+info lvCircuitAssembler
+info lvFluidExtractor
+info assembler
+info dig
+inventory lvHull
+inventory circuit
+inventory electricPumpLV
+inventory bronzePlate
+flows
+status
+speed

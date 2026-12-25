@@ -1,0 +1,7 @@
+# Keep the integration fixtures byte-stable on Windows runners.
+*.z binary
+*.json text eol=lf
+*.gtos text eol=lf
+*.txt text eol=lf
+*.rs text eol=lf
+*.py text eol=lf

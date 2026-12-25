@@ -1,0 +1,46 @@
+craft lv_hand_smallGear_Aluminium
+craft lv_craft_MetaGeneratedItem01_4176
+craft lv_craft_MTERecipeLoader_1871
+craft lv_craft_MTERecipeLoader_2164
+craft nativeWire_Cupronickel_161_cupronickelWire2 4
+craft lv_craft_MTERecipeLoader_816
+deploy mvExtruder
+config mvExtruder feed=order overclock=off
+connect deepGas mvExtruder wire copperCable
+connect ingots mvExtruder item
+connect mvExtruder parts item
+take lvExtruder shapeExtruderRod 1 in
+put mvExtruder shapeExtruderRod 1
+order mvExtruder mv_extrude_stickStainlessSteel 16
+craft bucket 2
+collect desert lava 1000
+casting smeltery lava
+casting smeltery feed brass 1
+@after 75
+casting smeltery pour 1
+@after 15
+casting smeltery take cast 1
+craft lv_craft_GT_CraftingRecipeLoader_1939
+casting smeltery feed steel 4
+@after 110
+casting smeltery put cast 1=shapeSmallGear
+casting smeltery pour 1
+@after 15
+casting smeltery take item 1
+craft steelRod 5
+craft hv_form_bolt_Steel 2
+craft lv_hand_ring_Steel 3
+stash stockB
+order lvLathe lv_screw_Steel 4
+config lvBender circuit=1
+order lvBender lv_plate_Brass 72
+@after 2350
+info lvBender
+info mvExtruder
+info smeltery
+info lvLathe
+info dig
+inventory stainlessSteelRod
+flows
+status
+speed

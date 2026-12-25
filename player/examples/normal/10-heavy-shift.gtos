@@ -1,0 +1,37 @@
+craft sawPlank 6
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpAT
+connect dig sumpAT item
+connect sumpAT north item
+connect sumpAT west item
+connect sumpAT boiler item
+connect sumpAT brickBlast item
+connect sumpAT furnace item
+deploy largeChest name=sumpAU
+connect deepmine sumpAU item
+connect sumpAU north item
+connect sumpAU west item
+connect sumpAU boiler item
+connect sumpAU brickBlast item
+connect sumpAU furnace item
+connect sumpAT east item
+connect sumpAU east item
+@after 40600
+disable oilStill
+@after 3680
+disable polish
+info oilwell
+info oilStill
+info polish
+info castShop
+info LCR
+info dig
+info west
+info north
+info peakGas
+inventory gelledToluene
+flows
+status
+speed

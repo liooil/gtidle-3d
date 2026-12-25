@@ -1,0 +1,12 @@
+# Four ingots for two plates. A stick is kept for the next tool.
+collect cave coal 1 tconIronPick
+collect cave ironOre 4 tconIronPick
+craft plank
+craft sticks
+smelt iron 4
+@after 40
+take furnace iron 4
+craft ironPlate 2
+craft file
+status
+speed

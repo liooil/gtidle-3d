@@ -1,0 +1,35 @@
+disconnect e1420
+disconnect e1421
+craft steelPipeSmall
+order lvMacerator lv_crush_Salt 34
+order lvCentrifuge lv_clean_saltImpureDust 68
+order furnace iron 228
+@after 2040
+order lvMacerator lv_dirty_Salt 68
+config lvElectrolyzer circuit=1
+connect alloys lvElectrolyzer item
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_228 57
+config hvChemicalReactor circuit=13
+order hvChemicalReactor lv_gt_ChemicalRecipes_2278 18
+config hvElectrolyzer circuit=1
+order hvElectrolyzer lv_gt_ElectrolyzerRecipes_256 54
+connect electronics hvChemicalReactor item
+connect stockA hvElectrolyzer item
+connect hvElectrolyzer parts item
+connect lvElectrolyzer hvChemicalReactor pipe steelPipeSmall fluid=chlorine
+connect hvChemicalReactor hvElectrolyzer pipe steelPipeSmall fluid=hydrochloricAcid
+connect hvElectrolyzer hvChemicalReactor pipe steelPipeSmall fluid=chlorine
+@after 6820
+info hvChemicalReactor
+info lvMacerator
+info lvCentrifuge
+info lvElectrolyzer
+info hvElectrolyzer
+info furnace
+info dig
+inventory chloroformCell
+inventory hydrogenCell
+inventory saltDust
+flows
+status
+speed

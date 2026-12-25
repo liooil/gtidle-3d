@@ -1,0 +1,16 @@
+disconnect e566
+disconnect e565
+connect mineStock lvMacerator item
+order lvMacerator lv_crush_Salt 32
+@after 1570
+order lvMacerator lv_dirty_Salt 64
+@after 3260
+craft lv_cauldron_saltImpureDust 64
+stash stockB
+info dig
+info lvMacerator
+info brickBlast
+inventory saltDust
+flows
+status
+speed

@@ -1,0 +1,17 @@
+config EBF circuit=1
+order EBF lv_core_BlastFurnaceRecipes_920 72
+order lvBender lv_plate_Tin 48
+@after 2360
+config lvBender circuit=12
+order lvBender lv_gt_BenderRecipes_264 24
+@after 9980
+info EBF
+info lvBender
+info dig
+info peakGas
+info purifier
+inventory stainlessSteel
+inventory emptyCell
+flows
+status
+speed

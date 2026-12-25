@@ -1,0 +1,45 @@
+order assembler nativeWire_RedAlloy_250_redAlloyWire1_moltenRubber 12
+disconnect e422
+disconnect e423
+connect stockB lvAlloySmelter item
+connect stockA lvBender item
+order lvAlloySmelter lv_gt_AlloySmelterRecipes_107 4
+order lvBender nativeParts_bend_plate_Rubber 4
+craft bronzePipeMedium
+craft steelCasing 7
+craft circuit 3
+craft redAlloyRod 4
+craft redAlloyBolt 4
+craft steelRod 16
+craft ironRod 28
+craft magneticIronRod 9
+craft motor 9
+collect desert sand 8
+craft tinyFlintDust 8
+craft quartzSandDust 8
+craft glassDust 8
+craft woodDustMortar 16
+craft coalDust 8
+stash stockB
+order lvWiremill lv_wire_Copper 48
+order smelter glassTube 8
+order compressor woodPlate 4
+@after 1320
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Copper 4
+@after 470
+take smelter moldBall 1 in
+craft vacuumTube 8
+collect forest resin 32
+craft resistor 8
+craft coatedBoard 4
+craft circuitBoard 4
+craft circuit 4
+info dig
+info assembler
+inventory circuit
+inventory motor
+inventory rubberPlate
+flows
+status
+speed

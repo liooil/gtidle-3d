@@ -1,0 +1,60 @@
+craft sawPlank 6
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpAP
+connect dig sumpAP item
+connect sumpAP north item
+connect sumpAP west item
+connect sumpAP boiler item
+connect sumpAP brickBlast item
+connect sumpAP furnace item
+deploy largeChest name=sumpAQ
+connect deepmine sumpAQ item
+connect sumpAQ north item
+connect sumpAQ west item
+connect sumpAQ boiler item
+connect sumpAQ brickBlast item
+connect sumpAQ furnace item
+connect sumpAP east item
+connect sumpAQ east item
+order purifier lv_gt_ChemicalRecipes_208 6
+order lvCentrifuge lv_gt_CentrifugeRecipes_667 32
+disconnect e1301
+order can lv_fill_steamCell 16
+order splitter lv_crack_GasSeverelySteam 16
+@after 1010
+order can lv_unfill_hydricSulfideCell 36
+disconnect e1338
+connect mvElectrolyzer trashGas pipe fluid=oxygen
+order mvElectrolyzer lv_gt_ElectrolyzerRecipes_193 36
+connect can mvElectrolyzer pipe steelPipeSmall fluid=hydricSulfide
+config hvChemicalReactor circuit=1
+order hvChemicalReactor lv_gt_ChemicalRecipes_4224 18
+connect mvElectrolyzer hvChemicalReactor pipe steelPipeSmall fluid=hydrogen
+connect alloys hvChemicalReactor item
+connect stockA hvChemicalReactor item
+connect stockB hvChemicalReactor item
+order lvMacerator lv_crush_Cryolite 30
+config lvBender circuit=1
+order lvBender lv_plate_Tin 64
+@after 2680
+order lvMacerator lv_dirty_Cryolite 60
+order lvCentrifuge lv_clean_cryoliteImpureDust 60
+config lvBender circuit=12
+order lvBender lv_gt_BenderRecipes_264 32
+@after 4310
+info lvMacerator
+info lvCentrifuge
+info lvBender
+info can
+info mvElectrolyzer
+info hvChemicalReactor
+info dig
+info purifier
+inventory emptyCell
+inventory methaneCell
+inventory cryoliteDust
+flows
+status
+speed

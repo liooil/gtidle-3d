@@ -1,0 +1,28 @@
+disconnect e539
+connect mineSpill lvMacerator item
+collect river clay 136
+craft bootstrapBrickBatch 17
+stash stockB
+config furnace fuelItem=coal
+order furnace brick 136
+order lvMacerator lv_crush_Cryolite 2
+@after 300
+order lvMacerator lv_dirty_Cryolite 4
+@after 1650
+craft lv_cauldron_cryoliteImpureDust 4
+config furnace fuelItem=coal
+craft brickBlock 34
+stash stockB
+order lvMacerator brickBlockDust 34
+order lvElectrolyzer lv_core_ElectrolyzerRecipes_87 2
+order EBF lv_core_BlastFurnaceRecipes_693 1
+order lvExtruder mv_extrude_stickAluminium 4
+@after 2260
+info EBF
+info dig
+info brickBlast
+inventory aluminiumRod
+info lvMacerator
+flows
+status
+speed

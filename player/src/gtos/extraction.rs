@@ -358,7 +358,7 @@ impl Extractor {
             .chain(self.tanks.iter().map(|t| t.edge))
             .chain(self.pipe_totals.iter().map(|p| p.0))
     }
-    fn tick(&mut self, game: &mut Game, factory: &mut Factory) -> Result<()> {
+    pub(super) fn tick(&mut self, game: &mut Game, factory: &mut Factory) -> Result<()> {
         let d = &mut self.device;
         if matches!(st(&d["type"]), "trashGas" | "trashFluid") {
             for ((idx, limit, fluid, _), (_, moved)) in self.pipes.iter().zip(&mut self.pipe_totals)
@@ -411,13 +411,7 @@ impl Extractor {
         }
         if d["casting"]["version"] == 3 {
             self.inputs.transport(d, factory);
-            let c = &d["casting"];
-            if arr(&c["heat"]).iter().any(|v| !v.is_null())
-                || arr(&c["stations"])
-                    .iter()
-                    .any(|p| p["job"].is_object() || p["auto"] == true)
-                || entries(&d["itemBuffer"]["in"]).any(|(_, n)| num(n) > 0)
-            {
+            if casting::busy(d) {
                 self.cast += casting::tick(game.db, d, 0.05)?;
             }
             let c = &mut d["casting"];
@@ -545,13 +539,13 @@ impl Extractor {
         );
         Ok(())
     }
-    pub(super) fn finish(mut self, s: &mut V) {
-        for (_, _, _, edge, n) in self.inputs.pumps {
+    pub(super) fn finish(&self, s: &mut V) {
+        for &(_, _, _, edge, n) in &self.inputs.pumps {
             if n > 0 {
                 add_to(&mut s["edges"][edge], "nativeMoved", n)
             }
         }
-        for outlet in self.outlets.into_iter().chain(self.inputs.chests) {
+        for outlet in self.outlets.iter().chain(&self.inputs.chests) {
             let e = &mut s["edges"][outlet.edge];
             e["credit"] = json!(outlet.credit as f64 / 20.);
             if outlet.moved > 0 {
@@ -560,8 +554,9 @@ impl Extractor {
         }
         for (edge, n) in self
             .pipe_totals
-            .into_iter()
-            .chain(self.tanks.into_iter().map(|t| (t.edge, t.moved)))
+            .iter()
+            .copied()
+            .chain(self.tanks.iter().map(|t| (t.edge, t.moved)))
         {
             if n > 0 {
                 add_to(&mut s["edges"][edge], "nativeMoved", n)
@@ -570,13 +565,22 @@ impl Extractor {
         if self.cast > 0 {
             add_to(&mut s["stats"], "crafted", self.cast)
         }
-        self.device["energy"] = s["devices"][self.index]["energy"].clone();
-        s["devices"][self.index] = self.device;
+        let d = &mut s["devices"][self.index];
+        let energy = d.get("energy").cloned();
+        let generated = d.get("generatedRate").cloned();
+        *d = self.device.clone();
+        if let Some(energy) = energy {
+            d["energy"] = energy
+        }
+        if let Some(generated) = generated {
+            d["generatedRate"] = generated
+        }
         for (k, n) in entries(&self.produced) {
             add_to(&mut s["history"], k, num(n))
         }
     }
 }
+#[cfg(feature = "keeper")]
 pub(super) fn advance(
     game: &mut Game,
     ext: &mut [Extractor],

@@ -1,0 +1,46 @@
+collect river clay 72
+craft bootstrapBrickBatch 9
+stash warehouse
+order furnace brick 72
+order lvMacerator lv_crush_Cryolite 3
+@after 800
+order lvMacerator lv_dirty_Cryolite 6
+order lvCentrifuge lv_clean_cryoliteImpureDust 6
+@after 1120
+craft brickBlock 17
+stash lab
+order lvMacerator brickBlockDust 17
+order lvElectrolyzer lv_core_ElectrolyzerRecipes_87 1
+order EBF lv_core_BlastFurnaceRecipes_693 1
+order mvExtruder mv_extrude_stickAluminium 4
+@after 1860
+craft lv_hand_ring_Aluminium 8
+craft hv_form_bolt_Aluminium 4
+stash stockB
+order lvLathe lv_screw_Aluminium 8
+craft mv_handFrame_StainlessSteel 4
+craft lv_craft_MetaGeneratedItem01_4140 8
+@after 1180
+craft ironRod 8
+craft screwdriver 2
+craft lv_hand_rotor_Aluminium 8
+stash parts
+config mvAssembler circuit=1
+order mvAssembler lv_core_AssemblerRecipes_1125 8
+order lvAlloySmelter lv_nativeAlloy_16ingotingot 8
+order lvWiremill lv_wire_Silver 4
+order furnace gold 80
+@after 3450
+order lvWiremill mv_wire_Electrum 16
+order lvBender mv_plate_Plastic 6
+@after 1070
+info mvAssembler
+info lvBender
+info lvWiremill
+info deepGas
+info dig
+inventory casingVent
+parts build_cleanroom
+flows
+status
+speed

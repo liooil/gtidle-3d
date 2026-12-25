@@ -1,0 +1,15 @@
+# Real furnace job. Use the pick to save charged stone hits.
+collect cave stone 15 pick
+collect cave coal 2 pick
+collect river gravel 15
+craft flint 5
+smelt smoothStone 15
+@after 150
+take furnace smoothStone 15
+craft mortar 3
+collect river clay 320
+craft clayBlock 80
+craft clayDust 80
+stash warehouse
+status
+speed

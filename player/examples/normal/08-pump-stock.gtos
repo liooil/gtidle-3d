@@ -1,0 +1,35 @@
+disconnect e622
+disconnect e623
+disconnect e630
+disconnect e631
+disconnect e636
+disconnect e651
+connect mineStock smeltery item
+collect desert lava 3000
+casting smeltery lava
+casting smeltery lava
+casting smeltery lava
+collect desert lava 1000
+casting smeltery lava
+order lvFluidSolidifier nativePlate_Aluminium_117_moltenAluminium 40
+connect smeltery lvFluidSolidifier pipe fluid=moltenAluminium
+casting smeltery feed aluminiumGravelOre 40
+config lvBender circuit=1
+order lvBender lv_plate_Bronze 8
+order furnace zinc 32
+@after 910
+order smelter brass 32
+config lvChemicalReactor circuit=1
+order lvChemicalReactor lv_gt_ChemicalRecipes_745 3
+order lvFluidSolidifier nativeRubber_solid_plate 27
+connect lvChemicalReactor lvFluidSolidifier pipe fluid=moltenRubber
+@after 2310
+info smelter
+info lvFluidSolidifier
+info lvChemicalReactor
+info dig
+inventory aluminiumPlate
+inventory rubberPlate
+flows
+status
+speed

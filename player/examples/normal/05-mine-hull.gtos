@@ -1,0 +1,38 @@
+# Electronics for the sensor and the LV miner.
+collect forest log 28
+craft woodDustMortar 12
+put compressor woodDust 24
+order compressor woodPlate 3
+craft ironNugget 4
+smelt wroughtIron 36
+@after 360
+take furnace wroughtIronNugget 36
+take compressor woodPlate 3
+put compressor wroughtIronNugget 36
+order compressor wroughtIronIngot 4
+probe cave coal
+collect cave coal 96 tconIronPick
+probe cave off
+repair t3 full
+probe cave ironOre
+collect cave ironOre 48 tconIronPick
+probe cave off
+smelt iron 48
+@after 4161
+take furnace iron 48
+take compressor wroughtIron 4
+take brickBlast steel 16
+craft wroughtIronPlate 2
+craft steelPlate 5
+craft steelBoiler
+deploy steelBoiler name=east
+connect collector east pipe fluid=water
+connect west turbine pipe fluid=steam
+connect east turbine pipe fluid=steam
+order brickBlast steel 16
+put brickBlast iron 16
+put brickBlast coal 64
+info east
+flows
+status
+speed

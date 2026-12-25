@@ -1,0 +1,13 @@
+connect stockB mvCircuitAssembler item
+@after 2360
+info clean
+info mvCircuitAssembler
+info deepGas
+info dig
+info west
+inventory circuitEV
+goal hv-chips
+goal hv-computers
+flows
+status
+speed

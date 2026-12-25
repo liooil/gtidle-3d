@@ -3,6 +3,7 @@
 mod balance;
 mod board;
 mod casting;
+mod clock;
 mod craft;
 mod dismantle;
 mod extraction;
@@ -12,33 +13,41 @@ mod inventory;
 pub(crate) mod keeper;
 mod links;
 mod machines;
+mod metrics;
+#[path = "player.rs"]
+pub(crate) mod player;
 mod portal;
 pub(crate) mod profile;
+mod runtime;
 mod sandbox;
 mod space;
 mod steel;
 mod time;
 mod validate;
 mod wither;
+mod world;
+mod writer;
 use crate::save_file;
 use serde_json::{json, Value as V};
+#[cfg(test)]
+use std::fs;
+#[cfg(feature = "keeper")]
+use std::io::Read;
 use std::{
     collections::HashSet,
-    fs,
-    io::{self, BufRead, IsTerminal, Read, Write},
-    path::{Path, PathBuf},
-    process::ExitCode,
+    io::{self, BufRead, Write},
+    path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
 
 type Result<T> = std::result::Result<T, String>;
 const DEV: bool = cfg!(all(feature = "gtos-dev", debug_assertions));
 const MAX_BYTES: usize = 32 * 1024 * 1024;
-const USAGE:&str="gtidle-test gtos [--new] 存档.json [--read-only] [--seed 整数] [-c 命令 | --script 文件] ...\n省略命令可交互或从标准输入逐行执行。每条变更独立提交，脚本遇错即停。";
 const HELP:&str="status  progress  goal [目标]  dim [维度]  items 关键词  inventory [关键词]
-pools [池]  gather 池 [工具] [点击]  explore 池 [目标]  default 池  probe 池 目标|off
-collect 池 物品 数量 [工具]  bucket 桶类型  recipe 物品或配方 [批数]  craft 配方 [批数]
-bookmark 配方 [off]  plan 配方 [批数]  auto 配方 [批数]  jobs  run 秒（真实计时）  smelt 配方 [批数]  speed [on|off]（开启立即用完余量）
+pools [池]  gather 池 [工具|hand] [点击]  explore 池 [目标]  default 池  probe 池 目标|off
+collect 池 物品 数量 [工具|hand]  bucket 桶类型  recipe 物品或配方 [批数]  craft 配方 [批数]
+gather 和 collect 每次点击按当前资源选采集预设，不可用时空手。gather forest 2 点击两次，显式工具或 hand 全程优先，液体仍需桶。
+bookmark 配方 [off]  plan 配方 [批数]  auto 配方 [批数]  jobs  smelt 配方 [批数]  speed [on|off]（开启立即用完余量）
 config 燃气轮机或内燃机 fuelFluid=燃料ID（空槽选择燃料）
 config 固体锅炉 fuelLimit=1..64|off（物品管补料上限）
 config 固体锅炉或熔炉 fuelItem=coal|any（自动补料可指定一种燃料）
@@ -46,9 +55,10 @@ process 机器 配方 [批数]  cancel 机器  casting 设备 [操作]  casting 
 cell 单元 机器 流体  power 设备
 storage  unload  discard  wither [fight 剑|claim|retry]  fees  flows  expand left|right|top|bottom [次数]
 stock  structures  parts  find  info  deploy  build  pack 机器 confirm  dismantle 结构 confirm  node  attach  rename  move  config 机器 cleanroom=洁净室ID|off
-pause  resume  recipes  order  materials  ports  slots  gate  connect  links  disconnect
+disable 设备  enable 设备  recipes  order  materials  ports  slots  gate  connect  links  disconnect
 space  bench  assemble-pad  assemble-rocket  deploy-pad  deploy-rocket  fuel  launch
 take  put  refill  stash  transfer 物品或便携容器ID 数量 来源 目标  repair  locate  filter  quit
+save  autosave [秒|off]  quit
 沙盒专用 give weather time date wind tp";
 fn now() -> u64 {
     SystemTime::now()
@@ -376,8 +386,8 @@ impl<'a> Game<'a> {
             "连接" => "connect",
             "线路" => "links",
             "断开" => "disconnect",
-            "暂停" => "pause",
-            "启动" | "恢复" => "resume",
+            "停用" => "disable",
+            "启用" => "enable",
             "配方" => "recipes",
             "下单" => "order",
             "添加卡片" => "attach",
@@ -481,19 +491,20 @@ impl<'a> Game<'a> {
             }
             "speed" => self.speed(a),
             "clock" if DEV && a == ["tick"] => self.advance(0.05),
-            "run" | "wait" if cmd == "run" || DEV => {
+            "run" | "wait" if DEV => {
                 arity(a, 1, 1)?;
                 let n = arg
                     .parse::<f64>()
                     .ok()
                     .filter(|&n| (0.000001..=86400.).contains(&n))
                     .ok_or("等待秒数须大于零且不超过 86400")?;
-                if cmd == "run" {
-                    std::thread::sleep(std::time::Duration::from_secs_f64(n));
-                }
+
                 self.advance(n)
             }
-            "wait" | "clock" => Err("当前构建未启用该开发命令".into()),
+            "run" | "wait" | "clock" => Err("世界已实时运行，脚本请使用 @after 或 @until".into()),
+            "pause" | "resume" | "暂停" | "恢复" | "启动" => {
+                Err("请用 disable 设备 或 enable 设备，世界持续运行".into())
+            }
             "items" | "inventory" => {
                 arity(a, usize::from(cmd == "items"), 1)?;
                 Ok(rows(entries(&self.db["items"]).filter_map(|(id, i)| {
@@ -522,196 +533,6 @@ impl<'a> Game<'a> {
         }
     }
 }
-struct Session<'a> {
-    persist_rng: bool,
-    fixed: Option<u64>,
-    path: PathBuf,
-    original: Vec<u8>,
-    game: Game<'a>,
-    read_only: bool,
-}
-impl<'a> Session<'a> {
-    fn open(
-        path: PathBuf,
-        db: &'a V,
-        new: bool,
-        read_only: bool,
-        seed: Option<u32>,
-        fixed: Option<u64>,
-    ) -> Result<Self> {
-        let now = fixed.unwrap_or_else(now);
-        let (original, s) = if new {
-            if read_only {
-                return Err("只读不能新建存档".into());
-            }
-            let mut s = db["initial"].clone();
-            s["nativeStarter"] = json!(balance::STARTER);
-            s["last"] = json!(now);
-            s["timeBottle"]["seenAt"] = json!(now);
-            let bytes = validate::encode(&s, db)?;
-            save_file::publish_new(&path, &bytes)?;
-            (bytes, s)
-        } else {
-            let mut bytes = vec![];
-            fs::File::open(&path)
-                .and_then(|f| f.take((MAX_BYTES + 1) as u64).read_to_end(&mut bytes))
-                .map_err(|e| e.to_string())?;
-            let s = validate::decode(&bytes, db)?;
-            (bytes, s)
-        };
-        // An explicit seed starts a replay stream for this invocation. Ordinary sessions
-        // resume the action stream independently of the factory recipe roll stream.
-        let saved = s
-            .get("nativeActionRng")
-            .and_then(V::as_u64)
-            .map(|n| n as u32);
-        let persist_rng = seed.is_none() || saved.is_some();
-        let rng = seed.or(saved).unwrap_or(now as u32);
-        let mut game = Game {
-            db,
-            s,
-            dim: "overworld".into(),
-            rng,
-        };
-        game.login(now);
-        Ok(Self {
-            persist_rng,
-            fixed,
-            path,
-            original,
-            game,
-            read_only,
-        })
-    }
-    fn line(&mut self, line: &str) -> Result<bool> {
-        let line = line.trim_start_matches('\u{feff}').trim();
-        if line.is_empty() || line.starts_with('#') {
-            return Ok(true);
-        }
-        let tokens = words(line)?;
-        if tokens.is_empty() {
-            return Err("请输入命令".into());
-        }
-        if matches!(tokens[0].as_str(), "quit" | "exit" | "退出") {
-            return Ok(false);
-        }
-        let mut next = self.game.clone();
-        let output = next.execute(&tokens, self.read_only)?;
-        let debit =
-            real(&self.game.s["timeBottle"]["seconds"]) - real(&next.s["timeBottle"]["seconds"]);
-        let allowance =
-            num(&self.game.s["nativeStarter"]).saturating_sub(num(&next.s["nativeStarter"]));
-        if next.s != self.game.s {
-            if self.read_only {
-                return Err("只读会话不能修改存档".into());
-            }
-            let now = self.fixed.unwrap_or_else(now);
-            next.s["last"] = json!(now);
-            next.s["timeBottle"]["seenAt"] = json!(num(&next.s["timeBottle"]["seenAt"]).max(now));
-            if self.persist_rng && next.rng != self.game.rng {
-                next.s["nativeActionRng"] = json!(next.rng);
-            }
-            let bytes = validate::encode(&next.s, next.db)?;
-            save_file::commit(&self.path, &self.original, &bytes)?;
-            self.original = bytes;
-        }
-        self.game = next;
-        println!("{output}");
-        if debit > 0. || allowance > 0 {
-            println!(
-                "耗瓶 {debit} 秒  开局额度消耗 {allowance}  余瓶 {} 秒",
-                self.game.s["timeBottle"]["seconds"]
-            );
-        }
-        Ok(true)
-    }
-    fn run(&mut self, mut input: impl BufRead, interactive: bool) -> Result<bool> {
-        let mut line = String::new();
-        let mut n = 0;
-        loop {
-            if interactive {
-                print!("gtos> ");
-                io::stdout().flush().map_err(|e| e.to_string())?;
-            }
-            line.clear();
-            if input.read_line(&mut line).map_err(|e| e.to_string())? == 0 {
-                return Ok(true);
-            }
-            n += 1;
-            match self.line(&line) {
-                Ok(true) => (),
-                Ok(false) => return Ok(false),
-                Err(e) if interactive => eprintln!("错误 {e}"),
-                Err(e) => return Err(format!("第 {n} 行 {} — {e}", line.trim())),
-            }
-        }
-    }
-}
-fn run() -> Result<()> {
-    let mut args = std::env::args().skip(2).peekable();
-    if args.peek().is_none() {
-        println!("{USAGE}");
-        return Ok(());
-    }
-    let mut fixed = None;
-    let mut path = None;
-    let mut commands = vec![];
-    let (mut new, mut ro, mut seed) = (false, false, None);
-    while let Some(a) = args.next() {
-        match a.as_str() {
-            "--help" | "-h" => {
-                println!("{USAGE}\n{HELP}");
-                return Ok(());
-            }
-            "--new" => new = true,
-            "--read-only" => ro = true,
-            "--now-ms" if DEV => {
-                fixed = Some(quantity(
-                    &args.next().ok_or(USAGE)?,
-                    1,
-                    9_000_000_000_000_000,
-                )?)
-            }
-            "--seed" => {
-                seed = Some(
-                    args.next()
-                        .ok_or(USAGE)?
-                        .parse()
-                        .map_err(|_| "种子应为 u32")?,
-                )
-            }
-            "-c" | "--command" => commands.push(args.next().ok_or(USAGE)?),
-            "--script" => commands.push(
-                fs::read_to_string(Path::new(&args.next().ok_or(USAGE)?))
-                    .map_err(|e| e.to_string())?,
-            ),
-            _ if !a.starts_with('-') && path.is_none() => path = Some(PathBuf::from(a)),
-            _ => return Err(USAGE.into()),
-        }
-    }
-    let db = catalog()?;
-    let mut session = Session::open(path.ok_or(USAGE)?, &db, new, ro, seed, fixed)?;
-    if commands.is_empty() {
-        let stdin = io::stdin();
-        session.run(stdin.lock(), stdin.is_terminal())?;
-    }
-    for c in commands {
-        if !session.run(c.as_bytes(), false)? {
-            break;
-        }
-    }
-    Ok(())
-}
-pub fn main() -> ExitCode {
-    match run() {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("GTOS 错误  {e}");
-            ExitCode::FAILURE
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

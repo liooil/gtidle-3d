@@ -1,0 +1,49 @@
+# Mining pipe is the permanent drill head. Feed the second drill from desulfurized gas.
+disable boiler
+connect d140 lvDistillery wire wire
+collect forest log 48
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpQ
+deploy largeChest name=sumpR
+deploy mvMiner name=deepmine
+put deepmine miningPipe 1 warehouse
+connect deepmine sumpQ item
+connect deepmine sumpR item
+connect sumpQ furnace item
+connect sumpR furnace item
+connect sumpQ brickBlast item
+connect sumpR brickBlast item
+connect sumpQ north item
+connect sumpR north item
+connect sumpQ boiler item
+connect sumpR boiler item
+connect sumpQ west item
+connect sumpR west item
+connect deepGas deepmine wire copperCable
+connect driveGas lvChemicalReactor wire wire
+connect stockA lvElectrolyzer item
+connect stockA lvChemicalReactor item
+config lvElectrolyzer circuit=3
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 8
+channel trashGas fluid oxygen
+connect lvElectrolyzer trashGas pipe fluid=oxygen
+connect collector lvElectrolyzer pipe fluid=water
+config lvChemicalReactor circuit=4
+order lvChemicalReactor lv_gt_ChemicalRecipes_208 8
+connect lvChemicalReactor deepGas pipe fluid=gas
+connect lvDistillery lvChemicalReactor pipe fluid=sulfuricGas
+@after 6200
+disconnect e673
+connect sumpR lvMacerator item
+order lvMacerator lv_upgrade_macerateiron 110
+info dig
+info deepmine
+info deepGas
+info driveGas
+info lvElectrolyzer
+info lvChemicalReactor
+info lvDistillery
+flows
+status
+speed

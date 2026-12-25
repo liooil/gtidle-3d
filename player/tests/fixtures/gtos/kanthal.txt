@@ -1,0 +1,145 @@
+# batch 0 oxygen
+craft ironRod 12
+craft ironRing 4
+craft ironBolt 8
+craft ironScrew 8
+collect ocean water 1000
+craft strengthGlass
+craft ironRod 6
+craft ironRing 2
+craft ironBolt 4
+craft ironScrew 4
+craft glassTank 3
+deploy glassTank name=recovered
+deploy glassTank name=spent
+deploy glassTank name=condensate
+connect mvChemicalBath spent pipe fluid=ic2Hotcoolant
+probe deep diamond
+repair t3 full
+collect deep diamond 144 tconIronPick
+probe deep off
+stash bunker diamond
+collect forest sugarCane 160
+process lvMacerator lv_gt_Pulverizer_124 60
+process lvMacerator lv_gt_Pulverizer_124 60
+process lvMacerator lv_gt_Pulverizer_124 40
+order mvElectrolyzer community_sugar_electrolysis 5
+connect mvElectrolyzer condensate pipe fluid=water
+connect mvElectrolyzer recovered pipe fluid=water
+config EBF circuit=11
+order EBF lv_core_BlastFurnaceRecipes_1095 128
+connect mvElectrolyzer EBF pipe fluid=oxygen
+connect EBF mvChemicalBath item
+craft sawPlank 1
+craft chest
+deploy chest name=feed
+stash feed sugarDust
+connect feed mvElectrolyzer item
+transfer cryoliteDust 2 parts inventory
+connect parts EBF item
+wait 1600
+info EBF
+info mvElectrolyzer
+info mvChemicalBath
+links EBF
+flows
+status
+# batch 0 hot
+wait 45000
+flows
+info EBF
+info mvChemicalBath
+info steam12
+status
+# batch 0 quench
+wait 40000
+flows
+info mvChemicalBath
+info spent
+info recovered
+info condensate
+info EBF
+info steam12
+status
+# batch 0 unpack
+disconnect e436
+transfer cryoliteDust 2 inventory parts
+disconnect e433
+disconnect e435
+disconnect e432
+unload mvChemicalBath
+unload mvElectrolyzer
+take EBF kanthalDust 4 in
+stash chem
+inventory kanthal
+# batch 0 mica
+clock tick
+probe deep micaOre
+repair t3 full
+collect deep micaOre 18 tconIronPick
+probe deep asbestosOre
+collect deep asbestosOre 6 tconIronPick
+probe deep nickelOre
+collect deep nickelOre 8 tconIronPick
+probe deep off
+smelt nickel_smelt_ore 8
+process lvMacerator lv_crush_Mica 18
+process lvMacerator lv_dirty_Mica 36
+process lvMacerator lv_crush_Asbestos 6
+process lvMacerator lv_dirty_Asbestos 12
+collect ocean water 1000
+craft lv_cauldron_micaImpureDust 36
+craft lv_cauldron_asbestosImpureDust 12
+config lvMixer circuit=2
+process lvMixer lv_core_MixerRecipes_624 12
+config lvFormingPress circuit=1
+process lvFormingPress lv_core_FormingPressRecipes_38 12
+process lvAlloySmelter lv_core_AlloySmelterRecipes_32 12
+config lvBender circuit=1
+process lvBender lv_core_BendingMachineRecipes_28 16
+process lvBender lv_core_BendingMachineRecipes_28 16
+process lvBender lv_core_BendingMachineRecipes_28 16
+process lvAlloySmelter lv_nativeAlloy_4ingotingot 8
+stash store
+inventory mica
+inventory kanthal
+info mvChemicalBath
+info EBF
+inventory coal
+# batch 0 kanthal
+clock tick
+craft formAudit_Iron_grind 8
+process EBF lv_core_BlastFurnaceRecipes_719 8 1100
+config lvWiremill circuit=1
+process lvWiremill mv_wire_Kanthal 32
+craft mv_packWire_Kanthal2 32
+process lvWiremill mv_wire_Kanthal 32
+craft mv_packWire_Kanthal2 32
+process lvWiremill mv_wire_Kanthal 32
+craft mv_packWire_Kanthal2 32
+process lvWiremill mv_wire_Kanthal 32
+craft mv_packWire_Kanthal2 32
+stash ingots
+process lvFluidExtractor lv_melt_Cupronickel 16
+pour c118 mvAssembler lubricant
+config mvAssembler circuit=3 overclock=off
+order mvAssembler lv_core_AssemblerRecipes_9447 16
+connect lvFluidExtractor mvAssembler pipe fluid=moltenCupronickel
+connect store mvAssembler item
+connect ingots mvAssembler item
+wait 560
+wait 560
+info mvAssembler
+unload mvAssembler
+inventory casingCoil
+flows
+disconnect e439
+disconnect e440
+dismantle EBF confirm
+build buildMVKanthalBlastFurnace name=EBF
+connect mvSteamTurbine EBF wire copperCable
+config EBF circuit=1 overclock=off
+stash warehouse
+links mvAssembler
+goal
+status

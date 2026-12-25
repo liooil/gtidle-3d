@@ -1,0 +1,24 @@
+disconnect e1184
+disconnect e1186
+disconnect e1188
+craft hv_shape_ScriptIndustrialCraft_1011
+pour c1189 mvChemicalReactor ethylene
+connect oreLab splitter item
+config splitter circuit=2
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_228 128
+order splitter lv_gt_ChemicalRecipes_1031 32
+order mvChemicalReactor lv_gt_ChemicalRecipes_959 32
+connect lvElectrolyzer splitter pipe steelPipeSmall fluid=chlorine
+connect splitter mvChemicalReactor pipe fluid=siliconTetrachloride
+order furnace copper 160
+@after 11650
+info splitter
+info mvChemicalReactor
+info lvElectrolyzer
+info clean
+info dig
+inventory siliconSGDust
+inventory saltDust
+flows
+status
+speed

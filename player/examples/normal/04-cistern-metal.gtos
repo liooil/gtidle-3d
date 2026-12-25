@@ -1,0 +1,18 @@
+# Early reserve for the cauldron, a file, hand repair and three 16 B tanks.
+probe cave ironOre
+collect cave ironOre 40 tconIronPick
+probe cave off
+smelt iron 40
+@after 400
+take furnace iron 40
+repair t3 full
+craft ironPlate 9
+craft file
+craft cauldron
+deploy cauldron
+craft ironRod 18
+craft ironBolt 12
+craft ironScrew 12
+craft ironRing 6
+status
+speed

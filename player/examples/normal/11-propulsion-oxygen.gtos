@@ -1,0 +1,19 @@
+config LCR circuit=24
+order LCR hv_lv_gt_ChemicalRecipes_5472 20
+order lavaPump lv_pump_lava 180
+order quench hv_lv_gt_FluidSolidifierRecipes_92 180
+order lvMacerator storage_obsidianDust 180
+order mvElectrolyzer community_obsidian_electrolysis 15
+@after 16500
+info LCR
+info lavaPump
+info quench
+info lvMacerator
+info mvElectrolyzer
+info can
+info dig
+info west
+info south
+flows
+status
+speed

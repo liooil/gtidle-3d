@@ -1,6 +1,58 @@
 use super::*;
 
+// Matches the UI's resourceSlot. Click pricing uses a different classification.
+fn resource_slot(id: &str, item: &V) -> &'static str {
+    if real(&item["mobHealth"]) > 0. {
+        return "sword";
+    }
+    if item["fluid"] == true {
+        return "bucket";
+    }
+    match id {
+        "log" | "resin" => "axe",
+        "dirt" | "sand" | "gravel" | "clay" | "snowBlock" | "aluminiumGravelOre" => "shovel",
+        "stick" | "string" | "sugarCane" | "slimeBall" | "wool" | "gunpowder" | "dyeSquidInk"
+        | "blaze" | "blazePowder" => "sword",
+        _ => "pick",
+    }
+}
+
+fn click_wear(tool: &V) -> u64 {
+    if tool["electric"] == true {
+        10
+    } else {
+        1
+    }
+}
+
 impl Game<'_> {
+    fn preset_tool(&self, id: &str) -> &str {
+        let items = &self.db["items"];
+        let resource = &items[id];
+        if let Some(required) = resource["requiredTool"].as_str() {
+            // Forestry takes the first usable candidate in the original catalog order.
+            return entries(items)
+                .find_map(|(name, tool)| {
+                    let role = tool["harvestRole"]
+                        .as_str()
+                        .unwrap_or_else(|| st(&tool["toolKind"]));
+                    (tool["tool"] == true
+                        && matches!(role, "scoop" | "grafter")
+                        && role == required
+                        && num(&self.s["tools"][name]) >= 1)
+                        .then_some(name.as_str())
+                })
+                .unwrap_or("hand");
+        }
+        let mounted = st(&self.s["settings"]["gatherTools"][resource_slot(id, resource)]);
+        let tool = &items[mounted];
+        // A bucket is a container and is handled separately by hit().
+        if tool["tool"] == true && self.count(mounted, true) >= click_wear(tool) {
+            mounted
+        } else {
+            "hand"
+        }
+    }
     fn roll(&mut self, key: &str, def: &V, item: &str) {
         let i = &self.db["items"][item];
         let range = if def["itemRanges"][item].is_object() {
@@ -120,10 +172,19 @@ impl Game<'_> {
         }
         Err("探索达到上限".into())
     }
-    fn hit(&mut self, key: &str, def: &V, tool: &str) -> Result<()> {
+    fn hit(&mut self, key: &str, def: &V, explicit: Option<&str>) -> Result<()> {
         let p = &self.s["pools"][key];
         let id = st(&p["item"]).to_owned();
         let id = id.as_str();
+        // Resolve after each roll, then release the borrow on settings before spending.
+        let selected;
+        let tool = match explicit {
+            Some(tool) => tool,
+            None => {
+                selected = self.preset_tool(id).to_owned();
+                selected.as_str()
+            }
+        };
         let i = &self.db["items"][id];
         let t = &self.db["items"][tool];
         if id.is_empty() {
@@ -202,7 +263,7 @@ impl Game<'_> {
         let work = real(&p["work"]) + increment;
         self.charge_click(id)?;
         if tool != "hand" {
-            self.spend(tool, if t["electric"] == true { 10 } else { 1 })?;
+            self.spend(tool, click_wear(t))?;
         }
         add_to(&mut self.s["stats"], "clicks", 1);
         let p = &mut self.s["pools"][key];
@@ -350,13 +411,13 @@ impl Game<'_> {
                 }
                 if cmd == "gather" {
                     arity(a, 1, 3)?;
-                    let (tool, times) = if a.len() == 2 && arg.parse::<u64>().is_ok() {
-                        ("hand", arg)
+                    let (tool, times) = if a.len() == 2 && arg.bytes().all(|b| b.is_ascii_digit()) {
+                        (None, arg)
                     } else {
-                        (*a.get(1).unwrap_or(&"hand"), *a.get(2).unwrap_or(&"1"))
+                        (a.get(1).copied(), a.get(2).copied().unwrap_or("1"))
                     };
                     for _ in 0..quantity(times, 1, 100000)? {
-                        self.hit(&key, def, tool)?
+                        self.hit(&key, def, tool)?;
                     }
                 } else {
                     arity(a, 3, 4)?;
@@ -368,7 +429,7 @@ impl Game<'_> {
                         if self.s["pools"][&key]["item"] != arg {
                             self.seek(&key, def, arg)?
                         }
-                        self.hit(&key, def, a.get(3).unwrap_or(&"hand"))?;
+                        self.hit(&key, def, a.get(3).copied())?;
                     }
                 }
             }
@@ -379,5 +440,61 @@ impl Game<'_> {
             num(&self.s["stats"]["clicks"]) - before,
             self.s["pools"][&key]
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preset_electric_threshold_and_slot_mapping() {
+        let mut db = catalog().unwrap();
+        // Current catalog has no electric gathering tool. Exercise the host's
+        // electric flag separately from electricTool and its charge store.
+        db["items"]["testAxe"] = json!({"tool":true,"electric":true,"targets":["log"],"eff":4});
+        let mut g = Game {
+            db: &db,
+            s: db["initial"].clone(),
+            dim: "overworld".into(),
+            rng: 1,
+        };
+        g.s["settings"]["gatherTools"] = json!({"axe":"testAxe","bucket":"bucket"});
+        g.s["timeBottle"]["seconds"] = json!(100);
+        g.s["tools"]["testAxe"] = json!(9);
+        assert_eq!(g.preset_tool("log"), "hand");
+        g.s["tools"]["testAxe"] = json!(10);
+        assert_eq!(g.preset_tool("resin"), "testAxe");
+        assert_eq!(g.preset_tool("water"), "hand");
+        g.resources("gather", &["forest", "2"]).unwrap();
+        assert_eq!(g.s["tools"]["testAxe"], 0);
+        assert_eq!(g.s["inventory"]["log"], 1);
+        assert_eq!(g.s["pools"]["overworld:forest"]["work"].as_f64(), Some(1.));
+        for id in [
+            "dirt",
+            "sand",
+            "gravel",
+            "clay",
+            "snowBlock",
+            "aluminiumGravelOre",
+        ] {
+            assert_eq!(resource_slot(id, &db["items"][id]), "shovel");
+        }
+        for id in [
+            "stick",
+            "string",
+            "sugarCane",
+            "slimeBall",
+            "wool",
+            "gunpowder",
+            "dyeSquidInk",
+            "blaze",
+            "blazePowder",
+        ] {
+            assert_eq!(resource_slot(id, &db["items"][id]), "sword");
+        }
+        assert_eq!(resource_slot("other", &json!({"mobHealth":10})), "sword");
+        assert_eq!(resource_slot("stone", &db["items"]["stone"]), "pick");
+        assert_eq!(resource_slot("water", &db["items"]["water"]), "bucket");
     }
 }

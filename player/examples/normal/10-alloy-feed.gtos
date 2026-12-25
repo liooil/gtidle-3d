@@ -1,0 +1,50 @@
+craft sawPlank 6
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpAV
+connect dig sumpAV item
+connect sumpAV north item
+connect sumpAV west item
+connect sumpAV east item
+connect sumpAV south item
+connect sumpAV boiler item
+connect sumpAV furnace item
+deploy largeChest name=sumpAW
+connect dig sumpAW item
+connect sumpAW north item
+connect sumpAW west item
+connect sumpAW east item
+connect sumpAW south item
+connect sumpAW boiler item
+connect sumpAW furnace item
+order lvMacerator lv_crush_Pyrolusite 12
+order lvCentrifuge lv_clean_pyrolusiteImpureDust 24
+config lvElectrolyzer circuit=3
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 10
+order purifier lv_gt_ChemicalRecipes_208 10
+order furnace iron 128
+@after 1210
+order lvMacerator lv_dirty_Pyrolusite 24
+order mvElectrolyzer nativeOre_electrolyze_Pyrolusite 8
+order EBF lv_core_BlastFurnaceRecipes_719 26
+@after 2140
+order lvMacerator mv_grindRuby 48
+order mvElectrolyzer lv_core_ElectrolyzerRecipes_199 8
+@after 1320
+order lvMacerator lv_grind_Iron 26
+config mvMixer circuit=2
+order mvMixer lv_core_MixerRecipes_739 8
+@after 1830
+info mvElectrolyzer
+info lvElectrolyzer
+info lvMacerator
+info mvMixer
+info EBF
+info purifier
+info dig
+inventory chromeDust
+inventory stainlessSteelDust
+flows
+status
+speed

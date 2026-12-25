@@ -1,0 +1,114 @@
+# batch 0 refinery-train
+disconnect e1687
+disconnect e1688
+disconnect e1689
+disconnect e1690
+disconnect e1691
+disconnect e1692
+disconnect e1693
+disconnect e425
+disconnect e429
+disconnect e438
+disconnect e446
+disconnect e528
+disconnect e548
+craft hv_shape_ScriptIndustrialCraft_1011 5
+pour c1696 d183 severelySteamCrackedGas
+pour c1697 d183 severelySteamCrackedGas
+pour c1698 d183 severelySteamCrackedGas
+pour c1699 d183 severelySteamCrackedGas
+pour c1700 d183 severelySteamCrackedGas
+probe deep diamond
+collect deep diamond 60 tconSteelPick
+probe deep off
+stash bunker diamond
+config d183 circuit=1
+order oilwell lv_pump_oil 640
+order d183 lv_distill_658_1 infinite
+config LCR circuit=4
+order LCR hv_lv_gt_ChemicalRecipes_280_lcr 24
+order polish hv_lv_gt_DistilleryRecipes_286 infinite
+order lvFluidSolidifier hv_lv_gt_FluidSolidifierRecipes_228 768
+connect oilwell d183 pipe fluid=oil
+connect d183 LCR pipe fluid=sulfuricHeavyFuel
+connect LCR polish pipe fluid=heavyFuel
+connect polish lvFluidSolidifier pipe fluid=toluene
+connect lvFluidSolidifier lab item
+config mvElectrolyzer circuit=1
+order mvElectrolyzer lv_gt_ElectrolyzerRecipes_27 24
+order lvFluidCanner lv_unfill_oxygenCell 24
+connect collector mvElectrolyzer pipe fluid=water
+connect parts mvElectrolyzer item
+connect mvElectrolyzer lvFluidCanner item
+connect lvFluidCanner parts item
+connect mvElectrolyzer LCR pipe fluid=hydrogen
+connect lvFluidCanner LCR pipe fluid=oxygen
+disconnect e1287
+disconnect e465
+disconnect e1457
+wait 2700
+disconnect e1458
+connect collector steam12 pipe fluid=water
+connect lvFluidCanner recovered pipe fluid=oxygen
+wait 38300
+flows
+info LCR
+info d183
+info polish
+info steam12
+status
+# batch 0 refinery-oxidation
+cancel d183
+cancel polish
+config LCR circuit=24
+order LCR hv_lv_gt_ChemicalRecipes_5472 24
+connect recovered LCR pipe fluid=oxygen
+order lvMacerator lv_upgrade_grindsulfur 48
+order lvForgeHammer nativeOre_hammer_Sulfur_crushed 96
+order lvCentrifuge nativeOre_clean_Sulfur_dustImpure 96
+connect lunarD lvMacerator item
+connect lvMacerator lvForgeHammer item
+connect lvForgeHammer lvCentrifuge item
+connect lvCentrifuge store item
+wait 2650
+disconnect e1705
+disconnect e1715
+disconnect e1716
+disconnect e1717
+disconnect e1718
+probe deep diamond
+collect deep diamond 27 tconSteelPick
+probe deep off
+stash bunker diamond
+take lvFluidSolidifier moldBall 1 in
+refill lvFluidSolidifier shapeMoldBlock 1
+order oilwell lv_pump_lava 216
+order lvFluidSolidifier hv_lv_gt_FluidSolidifierRecipes_92 216
+order lvMacerator storage_obsidianDust 216
+order mvElectrolyzer community_obsidian_electrolysis 18
+connect oilwell lvFluidSolidifier pipe fluid=lava
+connect lvFluidSolidifier lvMacerator item
+connect lvMacerator mvElectrolyzer item
+connect mvElectrolyzer store item
+connect mvElectrolyzer LCR pipe fluid=oxygen
+wait 15400
+flows
+info steam12
+info LCR
+info mvElectrolyzer
+status
+# batch 0 refinery-batch
+order LCR hv_lv_gt_ChemicalRecipes_5454 24
+connect store LCR item
+connect collector LCR pipe fluid=water
+wait 1520
+config LCR circuit=1
+order LCR hv_lv_gt_ChemicalRecipes_167_lcr 192
+connect lab LCR item
+connect LCR warehouse item
+wait 3310
+flows
+info steam12
+info LCR
+inventory tnt
+status

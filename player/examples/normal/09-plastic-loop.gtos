@@ -1,0 +1,32 @@
+casting smeltery feed brass 1
+@after 60
+casting smeltery pour 1
+@after 15
+casting smeltery take cast 1
+craft moldFormIngot
+casting smeltery feed steel 4
+@after 110
+casting smeltery put cast 1=moldFormIngot
+casting smeltery pour 1
+@after 15
+casting smeltery take item 1
+take lvFluidSolidifier moldPlate 1 in
+put lvFluidSolidifier moldIngot 1
+stash stockB
+connect driveGas lvFluidSolidifier wire wire
+order lvFluidSolidifier lv_plasticSolidify 75
+config mvChemicalReactor circuit=1
+order mvChemicalReactor lv_polymer_airCell 75
+connect mvChemicalReactor lvFluidSolidifier pipe fluid=moltenPlastic
+@after 3540
+info splitter
+info can
+info cracking
+info mvChemicalReactor
+info lvCompressor
+info lvFluidSolidifier
+info dig
+inventory plastic
+flows
+status
+speed

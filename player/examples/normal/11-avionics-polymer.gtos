@@ -1,0 +1,31 @@
+disconnect e1302
+order can lv_fill_steamCell 16
+connect boiler can pipe fluid=steam
+order splitter lv_crack_GasSeverelySteam 16
+config cracking circuit=3
+order cracking lv_distill_1029_3 26
+config mvChemicalReactor circuit=1
+order mvChemicalReactor lv_polymer_airCell 56
+order lvCompressor lv_gt_CompressorRecipes_75 56
+config lvBender circuit=10
+order lvBender nativeParts_bend_foil_ingot_Copper 24
+order lvCentrifuge lv_gt_CentrifugeRecipes_667 48
+@after 2140
+config assembler circuit=6
+order assembler lv_core_AssemblerRecipes_4018 3
+connect mvChemicalReactor assembler pipe steelPipeSmall fluid=moltenPlastic
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Tin 14
+@after 4510
+info splitter
+info can
+info cracking
+info mvChemicalReactor
+info assembler
+info lvCompressor
+info dig
+inventory circuitBoard
+inventory carbonDust
+flows
+status
+speed

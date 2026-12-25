@@ -1,0 +1,18 @@
+@after 600
+info dig
+info oilwell
+info oilStill
+info polish
+info LCR
+info castShop
+info baseGas
+info driveGas
+info peakGas
+info west
+info east
+info north
+info south
+inventory gelledToluene
+flows
+status
+speed

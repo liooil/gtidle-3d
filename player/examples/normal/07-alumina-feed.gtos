@@ -1,0 +1,34 @@
+# Use the mined cryolite and 102 brick blocks. Recover temporarily idle solder feeds.
+disconnect e521
+disconnect e522
+disconnect e513
+disconnect e515
+disconnect e516
+connect mineSpill lvMacerator item
+connect stockB lvMacerator item
+connect stockB lvElectrolyzer item
+connect stockB EBF item
+connect stockA EBF item
+collect river clay 408
+craft bootstrapBrickBatch 51
+stash stockB
+order furnace brick 408
+order lvMacerator lv_crush_Cryolite 8
+order lvAlloySmelter lv_nativeAlloy_4ingotingot 36
+@after 810
+order lvMacerator lv_dirty_Cryolite 16
+@after 3650
+craft lv_cauldron_cryoliteImpureDust 16
+craft brickBlock 102
+stash stockB
+order lvMacerator brickBlockDust 102
+order lvElectrolyzer lv_core_ElectrolyzerRecipes_87 6
+@after 1450
+info lvElectrolyzer
+info lvMacerator
+inventory aluminiumoxideDust
+info dig
+info brickBlast
+flows
+status
+speed

@@ -1,0 +1,64 @@
+disconnect e605
+disconnect e606
+craft hv_shape_ScriptIndustrialCraft_1011 2
+pour c607 lvChemicalReactor sulfuricGas
+# Expand mine storage before the gas switch to avoid a blocked drill.
+craft sawPlank 3
+craft chest 2
+craft largeChest
+deploy largeChest name=sumpO
+connect dig sumpO item
+connect sumpO west item
+connect sumpO furnace item
+connect sumpO east item
+config east fuelItem=diamond fuelLimit=1
+@after 20
+config east fuelItem=coal fuelLimit=8
+connect sumpD furnace item
+connect sumpD boiler item
+connect sumpK boiler item
+connect mineStock brickBlast item
+craft lv_craft_MTERecipeLoader_518
+deploy lvCompressor
+connect powerB lvCompressor wire wire
+config lvCompressor feed=order
+connect stockA lvCompressor item
+connect lvCompressor stockB item
+order lvCompressor lv_gt_CompressorRecipes_75 8
+connect stockB lvChemicalReactor item
+connect lvChemicalReactor stockB item
+config lvChemicalReactor circuit=3
+order lvChemicalReactor lv_crack_GasSeverelySteam 5
+craft lv_craft_MTERecipeLoader_2164
+craft lv_craft_MetaGeneratedItem01_4254
+craft lv_craft_MTERecipeLoader_564
+deploy mvCutter
+connect mvSteamTurbine mvCutter wire copperCable
+config mvCutter feed=order
+order mvCutter mv_cutSilicon_lubricant 1
+config lvDistillery circuit=24
+order lvDistillery lv_gt_DistilleryRecipes_59 200
+connect lvDistillery mvCutter pipe fluid=lubricant
+@after 1330
+config lvDistillery circuit=3
+order lvDistillery lv_distill_1029_3 4
+connect lvChemicalReactor lvDistillery pipe fluid=severelySteamCrackedGas
+connect stockB mvChemicalReactor item
+connect mvChemicalReactor stockB item
+config mvChemicalReactor circuit=1
+order mvChemicalReactor lv_polymer_airCell 8
+connect lvDistillery mvChemicalReactor pipe fluid=ethylene
+config assembler circuit=1
+order assembler lv_gt_AssemblerRecipes_658 2
+connect mvChemicalReactor assembler pipe fluid=moltenPlastic
+@after 1950
+info lvCompressor
+info lvChemicalReactor
+info lvDistillery
+info mvChemicalReactor
+info assembler
+info dig
+inventory itemFilter
+flows
+status
+speed

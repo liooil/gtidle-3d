@@ -1,0 +1,19 @@
+disconnect e556
+order lvChemicalReactor lv_gt_ChemicalRecipes_745 2
+order lvFluidSolidifier nativeRubber_solid_plate 18
+connect lvChemicalReactor lvFluidSolidifier pipe fluid=moltenRubber
+@after 1060
+craft lv_hand_smallGear_Aluminium 2
+craft lv_craft_MetaGeneratedItem01_4176 2
+craft lv_craft_MetaGeneratedItem01_4287 2
+craft lv_craft_MetaGeneratedItem01_4254 2
+craft lv_craft_MTERecipeLoader_182
+deploy mvAssembler
+connect mvSteamTurbine mvAssembler wire copperCable
+config mvAssembler feed=order
+power mvAssembler
+info dig
+info mvAssembler
+goal mv-processing
+status
+speed

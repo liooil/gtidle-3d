@@ -180,7 +180,7 @@ pub(super) fn tick(db: &V, d: &mut V, dt: f64) -> Result<u64> {
             h["paid"] = json!(true)
         }
         let sec = real(&r["seconds"]);
-        let progress = (real(&h["progress"]) + dt).min(sec);
+        let progress = rounded_seconds(real(&h["progress"]) + dt).min(sec);
         h["progress"] = json!(progress);
         let q = num(&r["volume"]);
         if progress >= sec && volume + q <= cap {
@@ -199,7 +199,7 @@ pub(super) fn tick(db: &V, d: &mut V, dt: f64) -> Result<u64> {
         if p["job"].is_null() {
             continue;
         }
-        let left = (real(&p["job"]["remaining"]) - dt).max(0.);
+        let left = rounded_seconds(real(&p["job"]["remaining"]) - dt).max(0.);
         if left > 0. {
             p["job"]["remaining"] = json!(left);
             continue;
@@ -224,7 +224,20 @@ pub(super) fn tick(db: &V, d: &mut V, dt: f64) -> Result<u64> {
     d["buffer"]["lava"] = json!(lava);
     Ok(completed)
 }
+fn rounded_seconds(value: f64) -> f64 {
+    (value * 1e9).round() / 1e9
+}
+
+pub(super) fn busy(d: &V) -> bool {
+    let c = &d["casting"];
+    arr(&c["heat"]).iter().any(|v| !v.is_null())
+        || arr(&c["stations"])
+            .iter()
+            .any(|p| p["job"].is_object() || p["auto"] == true)
+        || entries(&d["itemBuffer"]["in"]).any(|(_, n)| num(n) > 0)
+}
 impl Game<'_> {
+    #[cfg(feature = "keeper")]
     pub(super) fn tick_casting(&mut self, dt: f64) -> Result<()> {
         let mut completed = 0;
         let linked: HashSet<_> = arr(&self.s["devices"])
@@ -243,12 +256,7 @@ impl Game<'_> {
             if linked.contains(st(&d["id"])) {
                 continue;
             }
-            if inventory::slots(&d["itemBuffer"]["in"]) == 0
-                && arr(&d["casting"]["stations"])
-                    .iter()
-                    .all(|p| p["job"].is_null() && p["auto"] != true)
-                && arr(&d["casting"]["heat"]).iter().all(V::is_null)
-            {
+            if !busy(d) {
                 continue;
             }
             let mut left = dt;

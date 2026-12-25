@@ -214,7 +214,7 @@ impl Game<'_> {
             }
             self.submit(r, n)?;
             return Ok(format!(
-                "熔炉已接单 {id} ×{n}，使用 run 或 speed on 推进，完成后 take"
+                "熔炉已接单 {id} ×{n}，实时生产中，可用 speed on 加速，完成后 take"
             ));
         }
         let mut left = n;

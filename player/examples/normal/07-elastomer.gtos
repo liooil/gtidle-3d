@@ -1,0 +1,25 @@
+disconnect e586
+disconnect e587
+connect stockB lvCentrifuge item
+connect sumpB lvMacerator item
+order lvCentrifuge lv_gt_CentrifugeRecipes_385 21
+order lvMacerator lv_upgrade_grindsulfur 15
+order lvWiremill lv_wire_Tin 37
+@after 1520
+order lvMacerator nativeOre_grind_Sulfur_crushed 30
+@after 1620
+craft cauldronsulfur 30
+stash stockB
+order lvChemicalReactor lv_gt_ChemicalRecipes_745 7
+config assembler circuit=24
+order assembler nativeRubber_tinCable1 63
+connect lvChemicalReactor assembler pipe fluid=moltenRubber
+@after 3180
+info dig
+info lvCentrifuge
+info lvMacerator
+info lvChemicalReactor
+info assembler
+flows
+status
+speed

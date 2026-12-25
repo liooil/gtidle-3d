@@ -1,0 +1,47 @@
+collect forest log 56
+craft sawPlank 6
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpAL
+connect dig sumpAL item
+connect sumpAL north item
+connect sumpAL west item
+connect sumpAL boiler item
+connect sumpAL brickBlast item
+connect sumpAL furnace item
+deploy largeChest name=sumpAM
+connect deepmine sumpAM item
+connect sumpAM north item
+connect sumpAM west item
+connect sumpAM boiler item
+connect sumpAM brickBlast item
+connect sumpAM furnace item
+connect sumpAL east item
+connect sumpAM east item
+enable clean
+disconnect e1162
+order lvFluidExtractor lv_melt_SolderingAlloy 3
+connect lvFluidExtractor mvCircuitAssembler pipe steelPipeSmall fluid=moltenSolderingAlloy
+craft sawPlank 6
+craft flint 4
+craft chest 4
+config assembler circuit=1
+order assembler lv_gt_AssemblerRecipes_3371 2
+put assembler chest 2
+@after 1100
+config assembler circuit=2
+order assembler lv_gt_AssemblerRecipes_3657 2
+put assembler chest 2
+order mvCircuitAssembler hv_lv_core_CircuitAssemblerRecipes_736 3
+@after 1860
+info assembler
+info mvCircuitAssembler
+info clean
+info peakGas
+info dig
+inventory circuitEV
+inventory hatch
+flows
+status
+speed

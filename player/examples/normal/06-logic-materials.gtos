@@ -1,0 +1,38 @@
+config west fuelLimit=8 fuelItem=coal
+config east fuelLimit=8 fuelItem=coal
+config boiler fuelLimit=6 fuelItem=coal
+disconnect e328
+connect sumpI furnace item
+order furnace smoothStone 45
+order lvBender lv_plate_Iron 12
+collect forest log 136
+collect forest resin 210
+collect desert sand 70
+craft flint 60
+@after 600
+craft mortar 9
+craft sawPlank 4
+craft sawSticks 4
+craft file 4
+craft hammer 2
+craft steelRod 72
+craft coalDust 36
+craft tinyFlintDust 36
+craft quartzSandDust 36
+craft glassDust 36
+craft woodDustMortar 72
+stash stockB
+disconnect e338
+connect stockA smelter item
+order smelter glassTube 36
+order compressor woodPlate 18
+order furnace glass 34
+@after 3350
+take smelter moldBall 1 in
+info dig
+inventory glassTube
+inventory woodPlate
+info smelter
+flows
+status
+speed

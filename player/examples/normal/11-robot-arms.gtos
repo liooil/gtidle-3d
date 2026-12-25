@@ -1,0 +1,16 @@
+take hvLaserEngraver reinforcedGlassLense 1 in
+craft redAlloyRod 6
+craft lv_hand_ring_RedAlloy 6
+craft hv_lv_craft_MetaGeneratedItem01_4294 3
+craft hv_shape_ScriptGalacticraft_571 3
+craft hv_shape_ScriptGalaxySpace_765 3
+stash parts
+info hvLaserEngraver
+inventory mod_GalaxySpace_item_RobotArm_0
+inventory circuitIV
+inventory emitterHV
+inventory advancedCircuit
+goal nasa
+flows
+status
+speed

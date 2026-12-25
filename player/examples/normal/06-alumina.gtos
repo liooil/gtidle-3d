@@ -1,0 +1,44 @@
+craft sawPlank 4
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpH
+deploy largeChest name=sumpI
+connect dig sumpH item
+connect dig sumpI item
+connect sumpH west item
+connect sumpH east item
+connect sumpI west item
+connect sumpI east item
+connect sumpH boiler item
+connect sumpI boiler item
+connect sumpH furnace item
+collect river clay 272
+craft bootstrapBrickBatch 34
+stash stockB
+order furnace brick 272
+@after 2840
+craft bootstrapMortarBrick 272
+craft brickDust 68
+stash stockB
+config lvElectrolyzer feed=order
+config EBF feed=order
+connect stockB lvElectrolyzer item
+connect stockB EBF item
+connect lvElectrolyzer EBF item
+connect lvElectrolyzer stockA item
+connect EBF warehouse item
+order lvElectrolyzer lv_core_ElectrolyzerRecipes_87 4
+order EBF lv_core_BlastFurnaceRecipes_693 2
+connect mineSpill north item
+connect sumpE south item
+@after 460
+info lvElectrolyzer
+info dig
+info EBF
+info north
+info south
+power EBF
+flows
+status
+speed

@@ -1,0 +1,35 @@
+craft hv_lv_craft_MTERecipeLoader_2052 2
+craft hv_lv_craft_GT_CraftingRecipeLoader_1228 2
+stash parts
+order mvFluidExtractor mv_melt_StainlessSteel 1
+config hvAssembler circuit=2
+order hvAssembler hv_lv_core_AssemblerRecipes_7012 2
+disconnect e1469
+disconnect e1383
+craft hv_shape_ScriptIndustrialCraft_1011
+pour c1651 assembler moltenRedAlloy
+craft sticks
+stash parts
+config assembler circuit=off
+order assembler lv_gt_AssemblerRecipes_3024 2
+connect sumpAY assembler item
+@after 850
+config assembler circuit=1
+order assembler hv_activityDetector 2
+order lvFluidExtractor lv_melt_SolderingAlloy 1
+connect lvFluidExtractor assembler pipe steelPipeSmall fluid=moltenSolderingAlloy
+craft mixedMetal 12
+stash stockB
+order lvCompressor lv_upgrade_advancedAlloy 12
+@after 1860
+info hvAssembler
+info assembler
+info lvFluidExtractor
+info lvCompressor
+info dig
+inventory smallFuel
+inventory advancedAlloy
+inventory coverActivityDetector
+flows
+status
+speed

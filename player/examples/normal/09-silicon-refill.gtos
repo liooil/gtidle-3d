@@ -1,0 +1,33 @@
+disconnect e891
+disconnect e958
+disconnect e988
+disconnect e824
+disconnect e874
+craft steelPipeSmall
+craft hv_shape_ScriptIndustrialCraft_1011
+pour c989 mvChemicalReactor ethylene
+order lvCentrifuge lv_gt_CentrifugeRecipes_667 48
+config lvBender circuit=1
+order lvBender lv_plate_Steel 24
+order furnace iron 192
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Tin 24
+@after 2900
+channel trashGas fluid carbonMonoxide
+order EBF lv_gt_BlastFurnaceRecipes_223 24
+connect EBF trashGas pipe fluid=carbonMonoxide
+order lvMacerator mv_grind_Silicon 24
+order lvBender mv_plate_StainlessSteel 24
+@after 2260
+info EBF
+info lvCentrifuge
+info lvMacerator
+info lvBender
+info lvWiremill
+info dig
+inventory siliconDust
+inventory carbonDust
+inventory stainlessSteel
+flows
+status
+speed

@@ -1,0 +1,18 @@
+order lavaPump lv_pump_lava 144
+order quench hv_lv_gt_FluidSolidifierRecipes_92 144
+order lvMacerator storage_obsidianDust 144
+order mvElectrolyzer community_obsidian_electrolysis 12
+order lvBender lv_plate_Steel 90
+@after 16530
+info EBF
+info quench
+info lvMacerator
+info mvElectrolyzer
+info lvBender
+info dig
+info peakGas
+inventory steelPlate
+inventory steel
+flows
+status
+speed

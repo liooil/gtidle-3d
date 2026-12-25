@@ -49,7 +49,12 @@ pub(super) fn check(s: &V, db: &V) -> Result<()> {
         "groups",
         "boardCards",
     ] {
-        if !s[k].is_array() || arr(&s[k]).len() > 10000 {
+        let limit = match k {
+            "devices" | "containers" => 16384,
+            "edges" => 65536,
+            _ => 10000,
+        };
+        if !s[k].is_array() || arr(&s[k]).len() > limit {
             return Err(format!("无效存档列表 {k}"));
         }
     }
@@ -197,7 +202,7 @@ pub(super) fn check(s: &V, db: &V) -> Result<()> {
                         && (item["wirelessTransmitter"] == true || item["wirelessCharger"] == true)
                     {
                         return Err(format!(
-                            "wireless device {} requires GTIdle 0.13.12",
+                            "无线设备 wireless device {} requires GTIdle 0.13.12",
                             st(&d["type"])
                         ));
                     }
@@ -209,7 +214,9 @@ pub(super) fn check(s: &V, db: &V) -> Result<()> {
                     if d["active"]["keepOutputs"] == true
                         || (d["config"]["voidOverflow"] == true && d["output"] != "machine")
                     {
-                        return Err("paid batch keepOutputs requires GTIdle 0.13.12".into());
+                        return Err(
+                            "已付款产物 paid batch keepOutputs requires GTIdle 0.13.12".into()
+                        );
                     }
                     if let Some(fuel) = d.get("nativeFuelItem") {
                         if !(accepts_solid_fuel(item) || d["type"] == "furnace")
@@ -306,9 +313,8 @@ pub(super) fn check(s: &V, db: &V) -> Result<()> {
                     }
                 }
                 'e' if !ids.contains(st(&d["from"])) || !ids.contains(st(&d["to"])) => {
-                    return Err(format!("连接端点错误 {id}"));
+                    return Err(format!("连接端点错误 {id}"))
                 }
-                'e' => (),
                 _ => (),
             }
         }

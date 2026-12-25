@@ -1,0 +1,27 @@
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_228 9
+order mvChemicalReactor lv_gt_ChemicalRecipes_1889 9
+connect lvElectrolyzer mvChemicalReactor pipe steelPipeSmall fluid=chlorine
+order lvMacerator lv_grind_Iron 3
+order EBF hv_earlyPlatinum 18
+order lvAlloySmelter hv_platinumNuggets 4
+order mvExtruder nativeParts_extrude_stick_ingot_Platinum 4
+order mvCutter nativeParts_cut_bolt_Platinum_lubricant 8
+@after 2220
+order mvChemicalReactor lv_gt_ChemicalRecipes_112 3
+@after 1250
+order mvChemicalReactor lv_core_ChemicalReactorRecipes_127 12
+@after 2680
+info mvChemicalReactor
+info mvCircuitAssembler
+info mvExtruder
+info mvCutter
+info EBF
+info lvAlloySmelter
+info dig
+info clean
+inventory platinumBolt
+inventory circuitBoardPlasticAdvanced
+goal hv-chips
+flows
+status
+speed

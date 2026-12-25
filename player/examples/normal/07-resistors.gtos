@@ -1,0 +1,27 @@
+# Keep the smelter supplied from the next redstone bin. Use the centrifuge's stored glue first.
+disconnect e303
+disconnect e305
+connect sumpA smelter item
+connect warehouse assembler item
+config boiler fuelItem=diamond fuelLimit=1
+config west fuelItem=diamond fuelLimit=1
+config east fuelItem=diamond fuelLimit=1
+config assembler circuit=3
+order assembler lv_core_AssemblerRecipes_4129 24
+order lvCentrifuge lv_gt_CentrifugeRecipes_385 16
+connect lvCentrifuge assembler pipe fluid=glue
+@after 2600
+config assembler circuit=6
+order assembler lv_core_AssemblerRecipes_4010 6
+config lvWiremill circuit=1
+order lvWiremill lv_wire_RedAlloy 40
+@after 14140
+inventory resistor
+inventory circuitBoard
+info dig
+info brickBlast
+info smelter
+info assembler
+flows
+status
+speed

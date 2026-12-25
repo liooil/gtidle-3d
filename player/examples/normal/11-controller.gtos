@@ -1,0 +1,13 @@
+disconnect e1775
+config hvAssembler cleanroom=clean
+order hvAssembler hv_lv_core_ScriptGalaxySpace_153 1
+order lvFluidExtractor lv_melt_SolderingAlloy 4
+connect lvFluidExtractor hvAssembler pipe steelPipeSmall fluid=moltenSolderingAlloy
+@after 1840
+info hvAssembler
+info clean
+disable clean
+inventory rocketControlComputerT1
+inventory heavyDutyPlateT1
+flows
+status

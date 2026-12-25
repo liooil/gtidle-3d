@@ -1,0 +1,1308 @@
+{
+  "summary": {
+    "version": "0.13.11",
+    "profile": "release",
+    "clock": "wall",
+    "snapshots": 66,
+    "lines": 1031,
+    "gameSeconds": 27245,
+    "offline": 21423,
+    "charged": 21421,
+    "clicks": 3929,
+    "last": {
+      "name": "04-steel",
+      "lines": 27,
+      "gameSeconds": 5761,
+      "offline": 1,
+      "charged": 0,
+      "remaining": 2,
+      "clicks": 0,
+      "completed": 17,
+      "main": 14,
+      "all": 18,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 0,
+        "end": 16000,
+        "consumed": 0
+      },
+      "workshopAudit": {
+        "consumed": 0,
+        "generated": 0,
+        "sent": 0,
+        "byType": {
+          "smelter": 0,
+          "macerator": 0,
+          "compressor": 0,
+          "extractor": 0
+        },
+        "reservoirs": {
+          "in": 36000,
+          "used": 36000,
+          "end": 48000
+        }
+      }
+    }
+  },
+  "report": [
+    {
+      "name": "01-furnace",
+      "lines": 14,
+      "gameSeconds": 10,
+      "offline": 0,
+      "charged": 0,
+      "remaining": 0,
+      "clicks": 104,
+      "completed": 2,
+      "main": 2,
+      "all": 2,
+      "moonLanded": false
+    },
+    {
+      "name": "01-paper",
+      "lines": 22,
+      "gameSeconds": 50,
+      "offline": 770,
+      "charged": 513,
+      "remaining": 257,
+      "clicks": 72,
+      "completed": 4,
+      "main": 3,
+      "all": 4,
+      "moonLanded": false
+    },
+    {
+      "name": "01-workshop",
+      "lines": 57,
+      "gameSeconds": 50,
+      "offline": 1233,
+      "charged": 1417,
+      "remaining": 73,
+      "clicks": 402,
+      "completed": 6,
+      "main": 5,
+      "all": 6,
+      "moonLanded": false
+    },
+    {
+      "name": "02-copper",
+      "lines": 24,
+      "gameSeconds": 80,
+      "offline": 1163,
+      "charged": 467,
+      "remaining": 769,
+      "clicks": 119,
+      "completed": 6,
+      "main": 5,
+      "all": 6,
+      "moonLanded": false
+    },
+    {
+      "name": "02-mortar",
+      "lines": 14,
+      "gameSeconds": 150,
+      "offline": 544,
+      "charged": 490,
+      "remaining": 823,
+      "clicks": 227,
+      "completed": 6,
+      "main": 5,
+      "all": 6,
+      "moonLanded": false
+    },
+    {
+      "name": "02-grout",
+      "lines": 26,
+      "gameSeconds": 320,
+      "offline": 216,
+      "charged": 685,
+      "remaining": 354,
+      "clicks": 139,
+      "completed": 6,
+      "main": 5,
+      "all": 6,
+      "moonLanded": false
+    },
+    {
+      "name": "02-masonry-queued",
+      "lines": 13,
+      "gameSeconds": 0,
+      "offline": 20,
+      "charged": 340,
+      "remaining": 34,
+      "clicks": 68,
+      "completed": 6,
+      "main": 5,
+      "all": 6,
+      "moonLanded": false
+    },
+    {
+      "name": "02-masonry",
+      "lines": 5,
+      "gameSeconds": 160,
+      "offline": 1899,
+      "charged": 0,
+      "remaining": 1933,
+      "clicks": 0,
+      "completed": 6,
+      "main": 5,
+      "all": 6,
+      "moonLanded": false
+    },
+    {
+      "name": "02-bricks",
+      "lines": 42,
+      "gameSeconds": 640,
+      "offline": 16,
+      "charged": 1366,
+      "remaining": 583,
+      "clicks": 278,
+      "completed": 6,
+      "main": 5,
+      "all": 6,
+      "moonLanded": false
+    },
+    {
+      "name": "02-brick-stock",
+      "lines": 34,
+      "gameSeconds": 480,
+      "offline": 461,
+      "charged": 1037,
+      "remaining": 7,
+      "clicks": 207,
+      "completed": 6,
+      "main": 5,
+      "all": 6,
+      "moonLanded": false
+    },
+    {
+      "name": "02-pottery",
+      "lines": 10,
+      "gameSeconds": 150,
+      "offline": 286,
+      "charged": 285,
+      "remaining": 8,
+      "clicks": 68,
+      "completed": 6,
+      "main": 5,
+      "all": 6,
+      "moonLanded": false
+    },
+    {
+      "name": "02-buckets",
+      "lines": 10,
+      "gameSeconds": 160,
+      "offline": 300,
+      "charged": 208,
+      "remaining": 100,
+      "clicks": 160,
+      "completed": 6,
+      "main": 5,
+      "all": 6,
+      "moonLanded": false
+    },
+    {
+      "name": "02-lava",
+      "lines": 4,
+      "gameSeconds": 0,
+      "offline": 253,
+      "charged": 242,
+      "remaining": 111,
+      "clicks": 2,
+      "completed": 6,
+      "main": 5,
+      "all": 6,
+      "moonLanded": false
+    },
+    {
+      "name": "02-casings",
+      "lines": 5,
+      "gameSeconds": 0,
+      "offline": 199,
+      "charged": 240,
+      "remaining": 70,
+      "clicks": 4,
+      "completed": 6,
+      "main": 5,
+      "all": 6,
+      "moonLanded": false
+    },
+    {
+      "name": "02-casing-stock",
+      "lines": 5,
+      "gameSeconds": 0,
+      "offline": 322,
+      "charged": 360,
+      "remaining": 32,
+      "clicks": 6,
+      "completed": 6,
+      "main": 5,
+      "all": 6,
+      "moonLanded": false
+    },
+    {
+      "name": "02-controller",
+      "lines": 15,
+      "gameSeconds": 0,
+      "offline": 193,
+      "charged": 66,
+      "remaining": 159,
+      "clicks": 10,
+      "completed": 7,
+      "main": 5,
+      "all": 7,
+      "moonLanded": false
+    },
+    {
+      "name": "02-tank",
+      "lines": 5,
+      "gameSeconds": 0,
+      "offline": 38,
+      "charged": 182,
+      "remaining": 15,
+      "clicks": 1,
+      "completed": 7,
+      "main": 5,
+      "all": 7,
+      "moonLanded": false
+    },
+    {
+      "name": "02-smeltery",
+      "lines": 9,
+      "gameSeconds": 0,
+      "offline": 176,
+      "charged": 180,
+      "remaining": 11,
+      "clicks": 3,
+      "completed": 8,
+      "main": 6,
+      "all": 8,
+      "moonLanded": false
+    },
+    {
+      "name": "02-copper-pick",
+      "lines": 12,
+      "gameSeconds": 8,
+      "offline": 52,
+      "charged": 60,
+      "remaining": 3,
+      "clicks": 1,
+      "completed": 8,
+      "main": 6,
+      "all": 8,
+      "moonLanded": false
+    },
+    {
+      "name": "02-iron",
+      "lines": 10,
+      "gameSeconds": 20,
+      "offline": 113,
+      "charged": 96,
+      "remaining": 20,
+      "clicks": 8,
+      "completed": 9,
+      "main": 7,
+      "all": 9,
+      "moonLanded": false
+    },
+    {
+      "name": "02-iron-pick",
+      "lines": 9,
+      "gameSeconds": 8,
+      "offline": 0,
+      "charged": 0,
+      "remaining": 20,
+      "clicks": 0,
+      "completed": 9,
+      "main": 7,
+      "all": 9,
+      "moonLanded": false
+    },
+    {
+      "name": "02-hammer",
+      "lines": 8,
+      "gameSeconds": 50,
+      "offline": 110,
+      "charged": 114,
+      "remaining": 16,
+      "clicks": 11,
+      "completed": 9,
+      "main": 7,
+      "all": 9,
+      "moonLanded": false
+    },
+    {
+      "name": "02-file",
+      "lines": 11,
+      "gameSeconds": 40,
+      "offline": 97,
+      "charged": 106,
+      "remaining": 7,
+      "clicks": 9,
+      "completed": 9,
+      "main": 7,
+      "all": 9,
+      "moonLanded": false
+    },
+    {
+      "name": "02-tin",
+      "lines": 3,
+      "gameSeconds": 0,
+      "offline": 54,
+      "charged": 34,
+      "remaining": 27,
+      "clicks": 3,
+      "completed": 10,
+      "main": 8,
+      "all": 10,
+      "moonLanded": false
+    },
+    {
+      "name": "02-probe-rods",
+      "lines": 10,
+      "gameSeconds": 30,
+      "offline": 80,
+      "charged": 102,
+      "remaining": 5,
+      "clicks": 8,
+      "completed": 10,
+      "main": 8,
+      "all": 10,
+      "moonLanded": false
+    },
+    {
+      "name": "02-probe-gold",
+      "lines": 8,
+      "gameSeconds": 10,
+      "offline": 35,
+      "charged": 38,
+      "remaining": 2,
+      "clicks": 3,
+      "completed": 10,
+      "main": 8,
+      "all": 10,
+      "moonLanded": false
+    },
+    {
+      "name": "02-probe",
+      "lines": 5,
+      "gameSeconds": 0,
+      "offline": 156,
+      "charged": 156,
+      "remaining": 2,
+      "clicks": 9,
+      "completed": 10,
+      "main": 8,
+      "all": 10,
+      "moonLanded": false
+    },
+    {
+      "name": "02-diamond",
+      "lines": 6,
+      "gameSeconds": 0,
+      "offline": 42,
+      "charged": 42,
+      "remaining": 2,
+      "clicks": 4,
+      "completed": 11,
+      "main": 9,
+      "all": 11,
+      "moonLanded": false
+    },
+    {
+      "name": "02-repair-stock",
+      "lines": 10,
+      "gameSeconds": 10,
+      "offline": 52,
+      "charged": 52,
+      "remaining": 2,
+      "clicks": 3,
+      "completed": 11,
+      "main": 9,
+      "all": 11,
+      "moonLanded": false
+    },
+    {
+      "name": "03-tin",
+      "lines": 7,
+      "gameSeconds": 50,
+      "offline": 181,
+      "charged": 134,
+      "remaining": 49,
+      "clicks": 13,
+      "completed": 11,
+      "main": 9,
+      "all": 11,
+      "moonLanded": false
+    },
+    {
+      "name": "03-copper",
+      "lines": 14,
+      "gameSeconds": 230,
+      "offline": 74,
+      "charged": 122,
+      "remaining": 1,
+      "clicks": 11,
+      "completed": 11,
+      "main": 9,
+      "all": 11,
+      "moonLanded": false
+    },
+    {
+      "name": "03-bronze-pick",
+      "lines": 13,
+      "gameSeconds": 8,
+      "offline": 31,
+      "charged": 2,
+      "remaining": 30,
+      "clicks": 2,
+      "completed": 11,
+      "main": 9,
+      "all": 11,
+      "moonLanded": false
+    },
+    {
+      "name": "03-tin-batch",
+      "lines": 10,
+      "gameSeconds": 80,
+      "offline": 236,
+      "charged": 264,
+      "remaining": 2,
+      "clicks": 26,
+      "completed": 11,
+      "main": 9,
+      "all": 11,
+      "moonLanded": false
+    },
+    {
+      "name": "03-copper-batch",
+      "lines": 8,
+      "gameSeconds": 240,
+      "offline": 244,
+      "charged": 244,
+      "remaining": 2,
+      "clicks": 24,
+      "completed": 11,
+      "main": 9,
+      "all": 11,
+      "moonLanded": false
+    },
+    {
+      "name": "03-bronze",
+      "lines": 19,
+      "gameSeconds": 290,
+      "offline": 63,
+      "charged": 63,
+      "remaining": 2,
+      "clicks": 14,
+      "completed": 12,
+      "main": 10,
+      "all": 12,
+      "moonLanded": false
+    },
+    {
+      "name": "03-iron",
+      "lines": 12,
+      "gameSeconds": 140,
+      "offline": 214,
+      "charged": 214,
+      "remaining": 2,
+      "clicks": 21,
+      "completed": 12,
+      "main": 10,
+      "all": 12,
+      "moonLanded": false
+    },
+    {
+      "name": "03-rod",
+      "lines": 8,
+      "gameSeconds": 10,
+      "offline": 12,
+      "charged": 12,
+      "remaining": 2,
+      "clicks": 1,
+      "completed": 13,
+      "main": 10,
+      "all": 13,
+      "moonLanded": false
+    },
+    {
+      "name": "03-masonry",
+      "lines": 14,
+      "gameSeconds": 80,
+      "offline": 97,
+      "charged": 97,
+      "remaining": 2,
+      "clicks": 37,
+      "completed": 13,
+      "main": 10,
+      "all": 13,
+      "moonLanded": false
+    },
+    {
+      "name": "03-firebox-metal",
+      "lines": 23,
+      "gameSeconds": 140,
+      "offline": 103,
+      "charged": 104,
+      "remaining": 1,
+      "clicks": 10,
+      "completed": 14,
+      "main": 11,
+      "all": 14,
+      "moonLanded": false
+    },
+    {
+      "name": "03-water-iron",
+      "lines": 11,
+      "gameSeconds": 160,
+      "offline": 224,
+      "charged": 224,
+      "remaining": 1,
+      "clicks": 22,
+      "completed": 14,
+      "main": 11,
+      "all": 14,
+      "moonLanded": false
+    },
+    {
+      "name": "03-collector",
+      "lines": 12,
+      "gameSeconds": 30,
+      "offline": 123,
+      "charged": 122,
+      "remaining": 2,
+      "clicks": 84,
+      "completed": 14,
+      "main": 11,
+      "all": 14,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 600,
+        "end": 600,
+        "consumed": 0
+      }
+    },
+    {
+      "name": "03-workshop-tin",
+      "lines": 12,
+      "gameSeconds": 80,
+      "offline": 244,
+      "charged": 244,
+      "remaining": 2,
+      "clicks": 24,
+      "completed": 14,
+      "main": 11,
+      "all": 14,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 1600,
+        "end": 2200,
+        "consumed": 0
+      }
+    },
+    {
+      "name": "03-workshop-copper",
+      "lines": 9,
+      "gameSeconds": 240,
+      "offline": 243,
+      "charged": 244,
+      "remaining": 1,
+      "clicks": 24,
+      "completed": 14,
+      "main": 11,
+      "all": 14,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 4800,
+        "end": 7000,
+        "consumed": 0
+      }
+    },
+    {
+      "name": "03-workshop-bronze",
+      "lines": 17,
+      "gameSeconds": 290,
+      "offline": 71,
+      "charged": 70,
+      "remaining": 2,
+      "clicks": 23,
+      "completed": 14,
+      "main": 11,
+      "all": 14,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 9000,
+        "end": 16000,
+        "consumed": 0
+      }
+    },
+    {
+      "name": "03-workshop-smelter",
+      "lines": 18,
+      "gameSeconds": 240,
+      "offline": 190,
+      "charged": 190,
+      "remaining": 2,
+      "clicks": 78,
+      "completed": 14,
+      "main": 11,
+      "all": 14,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 0,
+        "end": 16000,
+        "consumed": 0
+      }
+    },
+    {
+      "name": "03-workshop-feed",
+      "lines": 9,
+      "gameSeconds": 120,
+      "offline": 122,
+      "charged": 122,
+      "remaining": 2,
+      "clicks": 12,
+      "completed": 14,
+      "main": 11,
+      "all": 14,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 0,
+        "end": 16000,
+        "consumed": 0
+      }
+    },
+    {
+      "name": "03-workshop-alloy",
+      "lines": 16,
+      "gameSeconds": 420,
+      "offline": 334,
+      "charged": 334,
+      "remaining": 2,
+      "clicks": 33,
+      "completed": 14,
+      "main": 11,
+      "all": 14,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 303,
+        "end": 16000,
+        "consumed": 303
+      },
+      "workshopSteam": {
+        "batches": 12,
+        "generated": 48480,
+        "inlet": 48474,
+        "used": 38400,
+        "creditIn": 0,
+        "creditOut": 0
+      }
+    },
+    {
+      "name": "03-workshop-stock",
+      "lines": 11,
+      "gameSeconds": 80,
+      "offline": 244,
+      "charged": 244,
+      "remaining": 2,
+      "clicks": 24,
+      "completed": 14,
+      "main": 11,
+      "all": 14,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 60,
+        "end": 16000,
+        "consumed": 60
+      },
+      "workshopSteam": {
+        "batches": 0,
+        "generated": 9600,
+        "inlet": 5926,
+        "used": 0,
+        "creditIn": 0,
+        "creditOut": 0
+      }
+    },
+    {
+      "name": "03-workshop-casting",
+      "lines": 17,
+      "gameSeconds": 940,
+      "offline": 243,
+      "charged": 244,
+      "remaining": 1,
+      "clicks": 24,
+      "completed": 14,
+      "main": 11,
+      "all": 14,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 602,
+        "end": 16000,
+        "consumed": 602
+      },
+      "workshopSteam": {
+        "batches": 8,
+        "generated": 96314,
+        "inlet": 99988,
+        "used": 102400,
+        "creditIn": 0,
+        "creditOut": 6
+      }
+    },
+    {
+      "name": "03-workshop-refill",
+      "lines": 13,
+      "gameSeconds": 90,
+      "offline": 407,
+      "charged": 406,
+      "remaining": 2,
+      "clicks": 40,
+      "completed": 14,
+      "main": 11,
+      "all": 14,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 68,
+        "end": 16000,
+        "consumed": 68
+      },
+      "workshopSteam": {
+        "batches": 0,
+        "generated": 10800,
+        "inlet": 2412,
+        "used": 0,
+        "creditIn": 6,
+        "creditOut": 86
+      }
+    },
+    {
+      "name": "03-workshop-pipes",
+      "lines": 17,
+      "gameSeconds": 1130,
+      "offline": 274,
+      "charged": 274,
+      "remaining": 2,
+      "clicks": 27,
+      "completed": 14,
+      "main": 11,
+      "all": 14,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 692,
+        "end": 16000,
+        "consumed": 692
+      },
+      "workshopSteam": {
+        "batches": 9,
+        "generated": 110800,
+        "inlet": 115200,
+        "used": 115200,
+        "creditIn": 86,
+        "creditOut": 6
+      },
+      "workshopAudit": {
+        "consumed": 692,
+        "generated": 110800,
+        "sent": 115200,
+        "byType": {
+          "smelter": 115200
+        }
+      }
+    },
+    {
+      "name": "03-workshop-tools",
+      "lines": 10,
+      "gameSeconds": 320,
+      "offline": 643,
+      "charged": 644,
+      "remaining": 1,
+      "clicks": 64,
+      "completed": 14,
+      "main": 11,
+      "all": 14,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 75,
+        "end": 16000,
+        "consumed": 75
+      },
+      "workshopAudit": {
+        "consumed": 75,
+        "generated": 12006,
+        "sent": 0,
+        "byType": {
+          "smelter": 0
+        }
+      }
+    },
+    {
+      "name": "03-workshop-gears",
+      "lines": 23,
+      "gameSeconds": 320,
+      "offline": 691,
+      "charged": 691,
+      "remaining": 1,
+      "clicks": 109,
+      "completed": 14,
+      "main": 11,
+      "all": 14,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 0,
+        "end": 16000,
+        "consumed": 0
+      },
+      "workshopAudit": {
+        "consumed": 0,
+        "generated": 0,
+        "sent": 0,
+        "byType": {
+          "smelter": 0
+        }
+      }
+    },
+    {
+      "name": "03-workshop-machines",
+      "lines": 19,
+      "gameSeconds": 10,
+      "offline": 106,
+      "charged": 106,
+      "remaining": 1,
+      "clicks": 12,
+      "completed": 15,
+      "main": 12,
+      "all": 15,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 0,
+        "end": 16000,
+        "consumed": 0
+      },
+      "workshopAudit": {
+        "consumed": 0,
+        "generated": 0,
+        "sent": 0,
+        "byType": {
+          "smelter": 0,
+          "macerator": 0,
+          "compressor": 0,
+          "extractor": 0
+        }
+      }
+    },
+    {
+      "name": "03-grinding",
+      "lines": 13,
+      "gameSeconds": 600,
+      "offline": 360,
+      "charged": 360,
+      "remaining": 1,
+      "clicks": 36,
+      "completed": 16,
+      "main": 13,
+      "all": 16,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 450,
+        "end": 16000,
+        "consumed": 450
+      },
+      "workshopAudit": {
+        "consumed": 450,
+        "generated": 72000,
+        "sent": 72448,
+        "byType": {
+          "smelter": 0,
+          "macerator": 56448,
+          "compressor": 0,
+          "extractor": 0
+        }
+      }
+    },
+    {
+      "name": "04-brass-metal",
+      "lines": 15,
+      "gameSeconds": 120,
+      "offline": 246,
+      "charged": 246,
+      "remaining": 1,
+      "clicks": 24,
+      "completed": 16,
+      "main": 13,
+      "all": 16,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 3,
+        "end": 16000,
+        "consumed": 3
+      },
+      "workshopAudit": {
+        "consumed": 3,
+        "generated": 448,
+        "sent": 0,
+        "byType": {
+          "smelter": 0,
+          "macerator": 0,
+          "compressor": 0,
+          "extractor": 0
+        }
+      }
+    },
+    {
+      "name": "04-brass",
+      "lines": 9,
+      "gameSeconds": 360,
+      "offline": 1,
+      "charged": 0,
+      "remaining": 2,
+      "clicks": 0,
+      "completed": 16,
+      "main": 13,
+      "all": 17,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 240,
+        "end": 16000,
+        "consumed": 240
+      },
+      "workshopAudit": {
+        "consumed": 240,
+        "generated": 38400,
+        "sent": 38400,
+        "byType": {
+          "smelter": 38400,
+          "macerator": 0,
+          "compressor": 0,
+          "extractor": 0
+        }
+      }
+    },
+    {
+      "name": "04-cistern-metal",
+      "lines": 17,
+      "gameSeconds": 400,
+      "offline": 805,
+      "charged": 806,
+      "remaining": 1,
+      "clicks": 80,
+      "completed": 16,
+      "main": 13,
+      "all": 17,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 0,
+        "end": 16000,
+        "consumed": 0
+      },
+      "workshopAudit": {
+        "consumed": 0,
+        "generated": 0,
+        "sent": 0,
+        "byType": {
+          "smelter": 0,
+          "macerator": 0,
+          "compressor": 0,
+          "extractor": 0
+        }
+      }
+    },
+    {
+      "name": "04-cistern-glass",
+      "lines": 38,
+      "gameSeconds": 80,
+      "offline": 184,
+      "charged": 184,
+      "remaining": 1,
+      "clicks": 27,
+      "completed": 16,
+      "main": 13,
+      "all": 17,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 20,
+        "end": 16000,
+        "consumed": 20
+      },
+      "workshopAudit": {
+        "consumed": 20,
+        "generated": 3200,
+        "sent": 3200,
+        "byType": {
+          "smelter": 0,
+          "macerator": 3200,
+          "compressor": 0,
+          "extractor": 0
+        },
+        "reservoirs": {
+          "in": 0,
+          "used": 0,
+          "end": 0
+        }
+      }
+    },
+    {
+      "name": "04-calcite",
+      "lines": 18,
+      "gameSeconds": 1460,
+      "offline": 610,
+      "charged": 610,
+      "remaining": 1,
+      "clicks": 60,
+      "completed": 16,
+      "main": 13,
+      "all": 17,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 720,
+        "end": 16000,
+        "consumed": 720
+      },
+      "workshopAudit": {
+        "consumed": 720,
+        "generated": 115200,
+        "sent": 115200,
+        "byType": {
+          "smelter": 0,
+          "macerator": 115200,
+          "compressor": 0,
+          "extractor": 0
+        },
+        "items": {
+          "in": 36,
+          "out": 72
+        },
+        "reservoirs": {
+          "in": 48000,
+          "used": 0,
+          "end": 48000
+        }
+      }
+    },
+    {
+      "name": "04-gypsum",
+      "lines": 25,
+      "gameSeconds": 1460,
+      "offline": 730,
+      "charged": 730,
+      "remaining": 1,
+      "clicks": 72,
+      "completed": 16,
+      "main": 13,
+      "all": 17,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 720,
+        "end": 16000,
+        "consumed": 720
+      },
+      "workshopAudit": {
+        "consumed": 720,
+        "generated": 115200,
+        "sent": 115200,
+        "byType": {
+          "smelter": 0,
+          "macerator": 115200,
+          "compressor": 0,
+          "extractor": 0
+        },
+        "items": {
+          "in": 36,
+          "out": 72
+        },
+        "reservoirs": {
+          "in": 0,
+          "used": 1000,
+          "end": 47000
+        }
+      }
+    },
+    {
+      "name": "04-clay",
+      "lines": 19,
+      "gameSeconds": 640,
+      "offline": 1200,
+      "charged": 1200,
+      "remaining": 1,
+      "clicks": 446,
+      "completed": 16,
+      "main": 13,
+      "all": 17,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 289,
+        "end": 16000,
+        "consumed": 289
+      },
+      "workshopAudit": {
+        "consumed": 289,
+        "generated": 46240,
+        "sent": 46240,
+        "byType": {
+          "smelter": 0,
+          "macerator": 46240,
+          "compressor": 0,
+          "extractor": 0
+        },
+        "items": {
+          "in": 85,
+          "out": 170
+        },
+        "reservoirs": {
+          "in": 1000,
+          "used": 0,
+          "end": 48000
+        }
+      }
+    },
+    {
+      "name": "04-bricks",
+      "lines": 43,
+      "gameSeconds": 3800,
+      "offline": 1,
+      "charged": 0,
+      "remaining": 2,
+      "clicks": 0,
+      "completed": 16,
+      "main": 13,
+      "all": 17,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 216,
+        "end": 16000,
+        "consumed": 216
+      },
+      "workshopAudit": {
+        "consumed": 216,
+        "generated": 34560,
+        "sent": 34560,
+        "byType": {
+          "smelter": 0,
+          "macerator": 34560,
+          "compressor": 0,
+          "extractor": 0
+        },
+        "items": {
+          "in": 108,
+          "out": 108
+        },
+        "reservoirs": {
+          "in": 0,
+          "used": 0,
+          "end": 48000
+        }
+      }
+    },
+    {
+      "name": "04-compression",
+      "lines": 23,
+      "gameSeconds": 1900,
+      "offline": 1859,
+      "charged": 1860,
+      "remaining": 1,
+      "clicks": 184,
+      "completed": 16,
+      "main": 13,
+      "all": 17,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 1425,
+        "end": 16000,
+        "consumed": 1425
+      },
+      "workshopAudit": {
+        "consumed": 1425,
+        "generated": 228000,
+        "sent": 243994,
+        "byType": {
+          "smelter": 0,
+          "macerator": 0,
+          "compressor": 243992,
+          "extractor": 0
+        },
+        "items": {
+          "in": 216,
+          "out": 190
+        },
+        "reservoirs": {
+          "in": 0,
+          "used": 0,
+          "end": 48000
+        }
+      }
+    },
+    {
+      "name": "04-firebrick",
+      "lines": 36,
+      "gameSeconds": 2500,
+      "offline": 1132,
+      "charged": 1132,
+      "remaining": 1,
+      "clicks": 312,
+      "completed": 16,
+      "main": 13,
+      "all": 17,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 403,
+        "end": 16000,
+        "consumed": 403
+      },
+      "workshopAudit": {
+        "consumed": 403,
+        "generated": 64480,
+        "sent": 48486,
+        "byType": {
+          "smelter": 0,
+          "macerator": 0,
+          "compressor": 32488,
+          "extractor": 0
+        },
+        "items": {
+          "in": 0,
+          "out": 26
+        },
+        "reservoirs": {
+          "in": 0,
+          "used": 0,
+          "end": 48000
+        }
+      }
+    },
+    {
+      "name": "04-steel",
+      "lines": 27,
+      "gameSeconds": 5761,
+      "offline": 1,
+      "charged": 0,
+      "remaining": 2,
+      "clicks": 0,
+      "completed": 17,
+      "main": 14,
+      "all": 18,
+      "moonLanded": false,
+      "boilerWater": {
+        "collectorIn": 0,
+        "end": 16000,
+        "consumed": 0
+      },
+      "workshopAudit": {
+        "consumed": 0,
+        "generated": 0,
+        "sent": 0,
+        "byType": {
+          "smelter": 0,
+          "macerator": 0,
+          "compressor": 0,
+          "extractor": 0
+        },
+        "reservoirs": {
+          "in": 36000,
+          "used": 36000,
+          "end": 48000
+        }
+      }
+    }
+  ]
+}

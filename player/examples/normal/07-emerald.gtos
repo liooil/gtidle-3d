@@ -1,0 +1,32 @@
+config south fuelItem=diamond fuelLimit=1
+disconnect e628
+disconnect e629
+disconnect e632
+disconnect e633
+craft lv_craft_MTERecipeLoader_1632
+deploy lvSifter
+connect d140 lvSifter wire wire
+config lvSifter feed=order
+config lvOreWasher feed=order
+connect warehouse mvCutter item
+connect mvCutter stockA item
+connect mineStock lvMacerator item
+connect stockB lvOreWasher item
+connect lvOreWasher stockB item
+connect stockB lvSifter item
+connect lvSifter stockB item
+order lvMacerator lv_crush_Emerald 32
+order lvOreWasher lv_wash_Emerald 64
+connect collector lvOreWasher pipe fluid=water
+order lvSifter mv_sift_Emerald 64
+@after 13010
+info dig
+info mvCutter
+info lvMacerator
+info lvOreWasher
+info lvSifter
+inventory emeraldExquisiteGem
+inventory circuitSiliconWafer
+flows
+status
+speed

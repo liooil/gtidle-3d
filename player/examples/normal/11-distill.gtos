@@ -1,0 +1,16 @@
+config LCR circuit=24
+order LCR hv_lv_gt_ChemicalRecipes_5636 1
+config splitter circuit=4
+order splitter lv_gt_ChemicalRecipes_256 2
+config cracking circuit=2
+order cracking lv_distill_658_2 480
+connect crude cracking pipe fluid=oil
+connect cracking splitter pipe fluid=sulfuricLightFuel
+connect splitter LCR pipe fluid=lightFuel
+@after 3510
+info LCR
+info cracking
+info splitter
+info oilwell
+flows
+status

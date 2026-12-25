@@ -1,0 +1,23 @@
+craft ironNugget 32
+stash warehouse
+disconnect e330
+connect warehouse furnace item
+order furnace wroughtIron 252
+order compressor wroughtIronIngot 28
+order lvBender nativeParts_bend_plate_Rubber 104
+@after 1820
+order lvBender lv_plate_Steel 28
+@after 1150
+order lvBender lv_plate_WroughtIron 28
+@after 760
+craft tinCable 64
+craft lvHull 14
+craft steelCasing 10
+info dig
+info lvBender
+info furnace
+info compressor
+inventory lvHull
+flows
+status
+speed

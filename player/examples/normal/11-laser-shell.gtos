@@ -1,0 +1,41 @@
+take mvExtruder shapeExtruderRod 1 in
+stash parts
+transfer shapeExtruderSmallGear 1 parts inventory
+put mvExtruder shapeExtruderSmallGear 1
+order mvExtruder mv_extrude_gearGtSmallStainlessSteel 2
+collect encounter ender 2
+collect encounter blazePowder 2
+stash parts
+order hvChemicalReactor hv_lv_gt_ChemicalRecipes_801 2
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 8
+connect washTower lvElectrolyzer pipe fluid=water
+order purifier lv_gt_ChemicalRecipes_208 8
+order lvBender lv_plate_Tin 40
+@after 2140
+craft hv_lv_craft_MetaGeneratedItem01_4147
+craft hv_lv_craft_MetaGeneratedItem01_4183 2
+craft hv_lv_craft_MTERecipeLoader_1875
+craft hv_lv_craft_MTERecipeLoader_2170
+craft hv_lv_craft_MetaGeneratedItem01_4330 2
+craft hv_lv_craft_MTERecipeLoader_1145
+deploy hvLaserEngraver
+connect peakGas hvLaserEngraver wire goldCable1
+config hvLaserEngraver feed=order overclock=off
+transfer reinforcedGlassLense 1 electronics inventory
+put hvLaserEngraver reinforcedGlassLense 1
+order hvLaserEngraver hv_lv_core_LaserEngraverRecipes_206 2
+connect electronics hvLaserEngraver item
+connect hvLaserEngraver parts item
+config lvBender circuit=12
+order lvBender lv_gt_BenderRecipes_264 20
+@after 1910
+info hvLaserEngraver
+info hvChemicalReactor
+info lvElectrolyzer
+info purifier
+info dig
+inventory mod_GalacticraftCore_item_basicItem_13
+inventory advancedCircuit
+flows
+status
+speed

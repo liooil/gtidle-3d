@@ -81,9 +81,15 @@ impl Game<'_> {
         if !matches!(st(&s["phase"]), "countdown" | "ascent") {
             return Ok(());
         }
-        let total = real(&s["fraction"]) + dt * 20.;
-        s["fraction"] = json!(total.fract());
-        for _ in 0..total.floor() as u64 {
+        // A full player pulse cannot consume a legacy sub-tick a second time.
+        let ticks = if dt == 0.05 {
+            1
+        } else {
+            let total = real(&s["fraction"]) + dt * 20.;
+            s["fraction"] = json!(total.fract());
+            total.floor() as u64
+        };
+        for _ in 0..ticks {
             if s["phase"] == "countdown" {
                 let n = num(&s["countdown"]).saturating_sub(1);
                 s["countdown"] = json!(n);

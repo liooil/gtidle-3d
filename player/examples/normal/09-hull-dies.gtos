@@ -1,0 +1,49 @@
+take mvExtruder shapeExtruderRod 1 in
+transfer shapeExtruderSmallGear 1 parts inventory
+put mvExtruder shapeExtruderSmallGear 1
+order mvExtruder mv_extrude_gearGtSmallStainlessSteel 1
+casting smeltery feed brass 1
+@after 80
+casting smeltery pour 1
+@after 15
+casting smeltery take cast 1
+craft lv_craft_GT_CraftingRecipeLoader_1888
+casting smeltery feed steel 4
+@after 110
+casting smeltery put cast 1=shapeNormalPipe
+casting smeltery pour 1
+@after 15
+casting smeltery take item 1
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Silver 16
+config lvBender circuit=1
+order lvBender mv_plate_Plastic 6
+order mvChemicalReactor lv_gt_ChemicalRecipes_745 2
+order lvFluidSolidifier nativeRubber_solid_plate 18
+@after 2410
+take mvExtruder shapeExtruderSmallGear 1 in
+put mvExtruder shapeExtruderPipeMedium 1
+connect stockA mvExtruder item
+order mvExtruder mv_extrude_pipeMediumPlastic 2
+config EBF circuit=1
+order EBF hv_form_blastChrome 2
+order lvWiremill mv_wire_Electrum 64
+@after 3300
+take mvExtruder shapeExtruderPipeMedium 1 in
+put mvExtruder shapeExtruderRod 1
+order mvExtruder nativeParts_extrude_stick_ingot_Chrome 2
+order lvWiremill lv_wire_Gold 8
+stash parts
+@after 1620
+info EBF
+info mvExtruder
+info lvWiremill
+info lvFluidSolidifier
+info dig
+info clean
+inventory chromeRod
+inventory plasticMediumPipe
+inventory silverWire1
+flows
+status
+speed

@@ -1,0 +1,20 @@
+collect river clay 256
+stash stockB
+order lvCompressor lv_gt_CompressorRecipes_96 64
+order lvMacerator nativeMacerate_clayBlock 64
+order mvElectrolyzer lv_core_ElectrolyzerRecipes_164 8
+order lvBender lv_plate_Iron 96
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Tin 24
+@after 6240
+info lvCompressor
+info lvMacerator
+info mvElectrolyzer
+info lvBender
+info dig
+info peakGas
+inventory aluminiumoxideDust
+inventory ironPlate
+flows
+status
+speed

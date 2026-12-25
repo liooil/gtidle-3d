@@ -63,11 +63,7 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
             let chest = ctx.stores_by_id.get(from).copied();
             let store = ctx.stores_by_id.get(to).copied();
             let plain = |i: usize| ctx.stores[i]["slots"].as_u64().unwrap_or(0) > 0;
-            let feed = chest.is_some_and(plain)
-                && dest.is_some_and(|i| {
-                    let m = &ctx.machines[i];
-                    ctx.gtos || !m["furnace"].is_null() || !m["boiler"].is_null()
-                });
+            let feed = chest.is_some_and(plain) && dest.is_some();
             if (source.is_none() && !feed) || (dest.is_none() && !store.is_some_and(plain)) {
                 continue;
             }
@@ -86,7 +82,7 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
             let fluid = ctx.item(name)?;
             let turbine = ctx.devices.get(to).copied().filter(|i| {
                 (name == "steam" && ctx.turbines.contains(i))
-                    || (ctx.gtos && ctx.fuel_ids.get(i).is_some_and(|key| key == name))
+                    || ctx.fuel_ids.get(i).is_some_and(|key| key == name)
             });
             let accepts = dest.is_some_and(|i| {
                 let m = &ctx.machines[i];
@@ -112,7 +108,7 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
                 m["boiler"]["steam"] == fluid || has_fluid(&m["fluidsOut"], fluid)
                     // An idle auto book no longer carries its last recipe's outputs.
                     // The actual stored fluid still leaves through its saved port.
-                    || (ctx.gtos && has_fluid(&m["buffer"], fluid)
+                    || (has_fluid(&m["buffer"], fluid)
                         && e["fromPort"].as_str().is_some_and(|p|p.starts_with(&format!("{name}Out"))))
             });
             if !produces && !tank.is_some_and(|(_, f)| f == name) {
@@ -171,15 +167,13 @@ pub(super) fn export(c: &Context, s: &mut V, x: &V) -> Result<(), String> {
                 return Err(INVALID.into());
             }
             edge[field] = (credit as f64 / 20.0).into();
-            if c.gtos {
-                let moved = route["moved"].as_u64().ok_or(INVALID)?;
-                if moved > 0 {
-                    edge["nativeMoved"] = edge["nativeMoved"]
-                        .as_u64()
-                        .unwrap_or(0)
-                        .saturating_add(moved)
-                        .into();
-                }
+            let moved = route["moved"].as_u64().ok_or(INVALID)?;
+            if moved > 0 {
+                edge["nativeMoved"] = edge["nativeMoved"]
+                    .as_u64()
+                    .unwrap_or(0)
+                    .saturating_add(moved)
+                    .into();
             }
         }
     }

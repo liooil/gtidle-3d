@@ -1,0 +1,30 @@
+craft hv_shape_ScriptIndustrialCraft_1011 3
+pour c1832 cracking severelySteamCrackedGas
+pour c1833 cracking severelySteamCrackedGas
+transfer emptyCell 3 stockA inventory
+cell emptyCell LCR nitrogen
+cell emptyCell LCR nitrogen
+cell emptyCell LCR nitrogen
+stash stockA nitrogenCell
+pour c1834 LCR nitrogen
+order mvCutter lv_bolt_Iron 1
+order lvLathe lv_screw_Iron 4
+@after 150
+craft lv_hand_ring_Iron 2
+craft glassTank
+deploy glassTank name=propellant
+disconnect e1480
+config LCR circuit=4
+order LCR hv_lv_gt_ChemicalRecipes_280_lcr 1
+order mvElectrolyzer lv_gt_ElectrolyzerRecipes_27 1
+order can lv_fill_hydricSulfideCell 1
+connect LCR can pipe steelPipeSmall fluid=hydricSulfide
+@after 600
+order can lv_fill_heavyFuelCell 4
+connect LCR can pipe fluid=heavyFuel
+@after 5
+disconnect e1837
+@after 50
+info LCR
+info can
+status

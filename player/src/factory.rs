@@ -1,9 +1,11 @@
 //! 20 Hz factory orders. No strings or JS callbacks in the hot path.
 mod cleanroom;
+mod delivery;
 mod recipes;
 use crate::boiler::Boiler;
 use crate::power::{Grid, PowerSpec};
 use crate::stock::{Stack, Stock, StockSpec};
+use delivery::Deliveries;
 use recipes::{Book, Recipe, Roll};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -292,10 +294,10 @@ impl Machine {
         cap.saturating_sub(have)
     }
 
-    fn deliver(&mut self, produced: &mut [u64], stock: &mut Stock) {
+    fn deliver(&mut self, produced: &mut [u64], stock: &mut Stock, deliveries: &mut Deliveries) {
         if let Some(store) = self.to_store {
             let (id, n) = self.outputs[0];
-            if !stock.deliver_one(store, id, n) {
+            if deliveries.deposit(stock, store, id, n, true) != n {
                 self.status = Status::Full;
                 return;
             }
@@ -382,6 +384,7 @@ impl Machine {
     fn pulse(
         &mut self,
         stock: &mut Stock,
+        deliveries: &mut Deliveries,
         grid: &mut Grid,
         produced: &mut [u64],
         totals: &mut Counters,
@@ -482,6 +485,12 @@ impl Machine {
             };
             *left = (*left - work).max(0.);
             if *left > 1e-8 {
+                // A partial EU packet can leave a fractional tick. Use the
+                // exact value the seconds-based save will reimport, including
+                // on the uninterrupted path.
+                if left.fract() != 0. {
+                    *left = (*left / 20.) * 20.;
+                }
                 self.status = if work > 0. {
                     Status::Working
                 } else {
@@ -491,12 +500,14 @@ impl Machine {
             }
             *left = 0.;
         }
-        self.deliver(produced, stock);
+        self.deliver(produced, stock, deliveries);
     }
 }
 
 #[derive(Clone)]
 pub struct Factory {
+    deliveries: Deliveries,
+    by_device: Vec<Option<usize>>,
     rooms: Vec<cleanroom::Room>,
     books: Arc<[Book]>,
     grid: Grid,
@@ -528,20 +539,20 @@ impl Factory {
             .into();
         let turn = p.turn;
         let grid = Grid::new(p.power)?;
-        let mut seen = vec![false; grid.len()];
-        for m in &p.machines {
-            if m.device >= seen.len() || seen[m.device] {
+        let mut by_device = vec![None; grid.len()];
+        for (index, m) in p.machines.iter().enumerate() {
+            if m.device >= by_device.len() || by_device[m.device].replace(index).is_some() {
                 return Err("invalid or duplicate machine".into());
             }
-            seen[m.device] = true;
             if m.book.is_some_and(|i| {
                 i >= books.len()
+                    || books[i].rows.is_empty()
                     || m.boiler.is_some()
                     || m.furnace.is_some()
                     || m.steam.is_some()
                     || m.to_store.is_some()
-                    || !m.fluids_in.is_empty()
-                    || !m.fluids_out.is_empty()
+                    || ((m.selected.is_some() || m.remaining.is_none() || m.remaining == Some(0))
+                        && (!m.fluids_in.is_empty() || !m.fluids_out.is_empty()))
             }) || m
                 .selected
                 .is_some_and(|i| m.book.is_none_or(|b| i >= books[b].rows.len()))
@@ -634,6 +645,8 @@ impl Factory {
         let mut outlets: Vec<Vec<usize>> = groups.into_values().collect();
         outlets.sort_unstable_by_key(|group| group[0]);
         Ok(Self {
+            deliveries: Deliveries::default(),
+            by_device,
             rooms: Vec::new(),
             books,
             outlets,
@@ -660,6 +673,14 @@ impl Factory {
             let first = self.turn % group.len();
             for &index in group[first..].iter().chain(&group[..first]) {
                 let e = &mut self.pipes[index];
+                // Manual fluid inputs cease to be ports at handoff to a
+                // solid-only automatic book. Keep residual output drainable.
+                if e.dest.is_some_and(|i| {
+                    let m = &self.machines[i];
+                    m.book.is_some() && m.fluids_in.is_empty()
+                }) {
+                    continue;
+                }
                 e.credit += e.rate;
                 let mut limit = e.credit / 20;
                 e.credit %= 20;
@@ -766,7 +787,8 @@ impl Factory {
                     put(&mut dest.input, item, accepted);
                     accepted
                 } else {
-                    self.stock.deposit(e.store.unwrap(), item, n)
+                    self.deliveries
+                        .deposit(&mut self.stock, e.store.unwrap(), item, n, false)
                 };
                 self.machines[src].output[k].1 -= accepted;
                 self.moved_items += accepted;
@@ -776,6 +798,9 @@ impl Factory {
                     break;
                 }
             }
+            // Refilled items must have the same belt priority as after
+            // loading a save, which omits depleted stacks.
+            self.machines[src].output.retain(|&(_, n)| n != 0);
         }
     }
 
@@ -783,12 +808,56 @@ impl Factory {
         self.machines.iter().map(|m| m.completed).sum()
     }
     #[cfg(feature = "player")]
-    #[allow(dead_code)] // Only the player binary has GTOS commands.
-    pub(crate) fn device_completed(&self, device: usize) -> Option<u64> {
+    #[allow(dead_code)] // Player and Keeper, absent from the batch host.
+    pub(crate) fn production(&self) -> (u64, &[u64]) {
+        (
+            self.completed() - self.totals.boiler_batches,
+            &self.produced,
+        )
+    }
+    // A prepaid job finishes after transport, so its output is first visible
+    // to a belt on the following pulse. The job owner records production.
+    #[cfg(feature = "player")]
+    #[allow(dead_code)] // Player and Keeper, absent from the batch host.
+    pub(crate) fn prepaid_output(&mut self, machine: usize, goods: &[Stack]) -> bool {
+        let m = &mut self.machines[machine];
+        let mut used = slots(&m.output);
+        for &(id, n) in goods {
+            let old = amount(&m.output, id);
+            used += (old + n).div_ceil(64) - old.div_ceil(64);
+        }
+        if used > m.output_slots {
+            return false;
+        }
+        for &(id, n) in goods {
+            put(&mut m.output, id, n);
+        }
+        true
+    }
+    #[cfg(feature = "player")]
+    #[allow(dead_code)] // Player and Keeper, absent from the batch host.
+    pub(crate) fn order_count(&self) -> usize {
         self.machines
             .iter()
-            .find(|m| m.device == device)
-            .map(|m| m.completed)
+            .filter(|m| m.remaining != Some(0) && (m.selected.is_none() || m.paid.is_some()))
+            .count()
+    }
+    #[cfg(feature = "player")]
+    #[allow(dead_code)] // Player and Keeper, absent from the batch host.
+    pub(crate) fn resume_boiler(&mut self, machine: usize) -> bool {
+        let m = &mut self.machines[machine];
+        if m.remaining != Some(0) {
+            return false;
+        }
+        m.remaining = None;
+        true
+    }
+    #[cfg(feature = "player")]
+    #[allow(dead_code)] // Only the player binary has GTOS commands.
+    pub(crate) fn device_completed(&self, device: usize) -> Option<u64> {
+        self.by_device
+            .get(device)?
+            .map(|i| self.machines[i].completed)
     }
 
     #[allow(dead_code)]
@@ -817,9 +886,10 @@ impl Factory {
 
     #[allow(dead_code)]
     pub(crate) fn drain_fluid(&mut self, device: usize, fluid: usize, limit: u64) -> u64 {
-        let Some(m) = self.machines.iter_mut().find(|m| m.device == device) else {
+        let Some(&Some(i)) = self.by_device.get(device) else {
             return 0;
         };
+        let m = &mut self.machines[i];
         let Some((_, stored)) = m.buffer.iter_mut().find(|(id, _)| *id == fluid) else {
             return 0;
         };
@@ -830,9 +900,10 @@ impl Factory {
 
     #[allow(dead_code)]
     pub(crate) fn feed_fluid(&mut self, device: usize, fluid: usize, offered: u64) -> u64 {
-        let Some(m) = self.machines.iter_mut().find(|m| m.device == device) else {
+        let Some(&Some(i)) = self.by_device.get(device) else {
             return 0;
         };
+        let m = &mut self.machines[i];
         if !m.fluids_in.iter().any(|&(id, _)| id == fluid) {
             return 0;
         }
@@ -845,9 +916,10 @@ impl Factory {
 
     #[allow(dead_code)]
     pub(crate) fn pump_water(&mut self, device: usize, offered: u64) -> u64 {
-        let Some(m) = self.machines.iter_mut().find(|m| m.device == device) else {
+        let Some(&Some(i)) = self.by_device.get(device) else {
             return 0;
         };
+        let m = &mut self.machines[i];
         let Some(b) = &m.boiler else { return 0 };
         if b.dry_hot(amount(&m.buffer, b.water)) {
             return 0;
@@ -858,7 +930,7 @@ impl Factory {
     }
 
     pub fn advance(&mut self, ticks: u32) -> u64 {
-        let before = self.completed();
+        let mut completed = 0;
         for _ in 0..ticks {
             self.transport();
             for m in &mut self.machines {
@@ -879,17 +951,37 @@ impl Factory {
                 let before = m.completed;
                 m.pulse(
                     &mut self.stock,
+                    &mut self.deliveries,
                     &mut self.grid,
                     &mut self.produced,
                     &mut self.totals,
                     &self.fuels,
                 );
+                let batches = m.completed - before;
+                completed += batches;
                 if m.selected.is_some() {
-                    self.totals.auto_batches += m.completed - before;
+                    self.totals.auto_batches += batches;
+                    // No energy means an unpaid selection, not a reservation.
+                    if m.paid.is_none() {
+                        m.remaining = Some(0);
+                    }
+                } else if batches != 0 && m.remaining == Some(0) {
+                    if let Some(book) = m.book {
+                        if !m.fluids_in.is_empty() || !m.fluids_out.is_empty() || m.needs_clean {
+                            // These manual recipes cannot be rows in the auto
+                            // book. An idle reload would start with row zero.
+                            let first = &self.books[book].rows[0];
+                            m.inputs.clone_from(&first.inputs);
+                            m.catalysts.clone_from(&first.catalysts);
+                            m.fluids_in.clear();
+                            m.fluids_out.clear();
+                            m.needs_clean = false;
+                        }
+                    }
                 }
             }
         }
-        self.completed() - before
+        completed
     }
     pub fn summary(&self) -> Value {
         let mut counts = std::collections::BTreeMap::new();

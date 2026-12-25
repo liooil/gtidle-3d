@@ -1,0 +1,26 @@
+craft mv_handFrame_Steel 9
+stash parts
+order smelter brass 30
+order lvBender lv_plate_Brass 132
+config assembler circuit=1
+order assembler lv_gt_AssemblerRecipes_2664 18
+@after 1580
+disconnect e1382
+disconnect e1384
+config assembler circuit=6
+order assembler hv_lv_gt_AssemblerRecipes_2799 18
+connect hvChemicalReactor assembler pipe steelPipeSmall fluid=moltenPolytetrafluoroethylene
+order furnace tin 128
+@after 4850
+craft itemPipe 22
+info assembler
+info smelter
+info lvBender
+info hvChemicalReactor
+info furnace
+info dig
+inventory casingChemicallyInert
+inventory itemPipe
+flows
+status
+speed

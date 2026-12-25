@@ -1,0 +1,37 @@
+disconnect e600
+disconnect e601
+disconnect e602
+connect mineStock north item
+connect mineStock south item
+transfer emptyCell 6 stockA inventory
+cell emptyCell lvElectrolyzer oxygen
+cell emptyCell boiler steam
+cell emptyCell boiler steam
+cell emptyCell boiler steam
+cell emptyCell boiler steam
+cell emptyCell boiler steam
+stash stockB
+disconnect e367
+enable lvDistillery
+config lvDistillery circuit=4
+order lvDistillery lv_distill_658_4 272
+config lvChemicalReactor circuit=4
+order lvChemicalReactor lv_gt_ChemicalRecipes_208 1
+disconnect e452
+connect stockA lvChemicalReactor item
+connect lvDistillery lvChemicalReactor pipe fluid=sulfuricGas
+order furnace zinc 32
+@after 525
+order smelter brass 28
+order furnace copper 300
+@after 3450
+craft brassPlate 60
+craft itemPipe 10
+info dig
+info furnace
+info smelter
+info lvChemicalReactor
+info lvDistillery
+flows
+status
+speed

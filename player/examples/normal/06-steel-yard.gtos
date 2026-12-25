@@ -1,0 +1,44 @@
+craft sawPlank 6
+craft flint 6
+craft chest 6
+craft largeChest 3
+deploy largeChest name=sumpE
+deploy largeChest name=sumpF
+deploy largeChest name=sumpG
+craft brassPlate 78
+craft itemPipe 13
+connect dig sumpE item
+connect dig sumpF item
+connect dig sumpG item
+connect sumpE west item
+connect sumpE east item
+connect sumpF west item
+connect sumpF east item
+connect sumpG west item
+connect sumpG east item
+connect sumpB brickBlast item
+connect sumpC brickBlast item
+connect sumpD brickBlast item
+connect sumpE brickBlast item
+connect sumpF brickBlast item
+connect sumpC furnace item
+connect sumpD furnace item
+connect sumpE furnace item
+connect sumpF furnace item
+connect sumpB boiler item
+connect sumpD boiler item
+connect sumpE boiler item
+connect warehouse compressor item
+connect stockA compressor item
+connect sumpC smelter item
+connect sumpA smelter item
+connect sumpB smelter item
+order furnace iron 192
+order brickBlast steel 16
+@after 5770
+info dig
+info furnace
+info brickBlast
+flows
+status
+speed

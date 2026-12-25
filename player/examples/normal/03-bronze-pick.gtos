@@ -1,0 +1,14 @@
+# Reuse the fuel already in the smeltery. One bronze ingot buys the tier-four pick.
+collect river clay 4
+craft tconBlankClayCast
+craft tconPickClayCast
+casting smeltery put heat 0=bronze
+casting smeltery put cast 1=tconPickClayCast
+@after 4
+casting smeltery pour 1
+@after 4
+casting smeltery take item 1
+craft tconBronzePick
+craft wrench
+status
+speed

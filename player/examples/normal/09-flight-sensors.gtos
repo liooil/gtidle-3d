@@ -1,0 +1,25 @@
+collect encounter ender 2
+collect encounter blazePowder 2
+stash parts
+order hvChemicalReactor hv_lv_gt_ChemicalRecipes_801 2
+order lvBender mv_plate_StainlessSteel 8
+order lvMacerator mv_grindRuby 26
+connect oreLab mvElectrolyzer item
+order mvElectrolyzer lv_core_ElectrolyzerRecipes_199 5
+config EBF circuit=1
+order EBF hv_form_blastChrome 1
+order mvExtruder nativeParts_extrude_stick_ingot_Chrome 1
+@after 2750
+craft hv_lv_craft_MetaGeneratedItem01_4366 2
+stash electronics
+info hvChemicalReactor
+info EBF
+info mvExtruder
+info dig
+info clean
+inventory sensorHV
+inventory circuitIV
+goal hv-components
+flows
+status
+speed

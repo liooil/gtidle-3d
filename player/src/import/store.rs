@@ -10,15 +10,19 @@ fn positive(map: &V) -> impl Iterator<Item = (&String, &V)> {
         .filter(|(_, n)| n.as_f64().is_some_and(|q| q > 0.0))
 }
 
-pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
+pub(super) fn build(
+    ctx: &mut Context,
+    s: &V,
+    db: &V,
+    reserved: &super::HashMap<String, u64>,
+) -> Result<(), String> {
     let backpack = ctx.stacks(&s["inventory"])?;
     ctx.stores.push(json!({"dim": null, "stacks": backpack}));
     let devices = s["devices"].as_array().ok_or("missing devices")?;
     let containers = s["containers"].as_array().ok_or("missing containers")?;
-    if ctx.gtos
-        && devices
-            .iter()
-            .any(|d| matches!(d["type"].as_str(), Some("lvMiner" | "mvMiner" | "hvMiner")))
+    if devices
+        .iter()
+        .any(|d| matches!(d["type"].as_str(), Some("lvMiner" | "mvMiner" | "hvMiner")))
     {
         let ores = db["ores"].as_array().ok_or(INVALID)?;
         ctx.ids.reserve(ores.len());
@@ -52,8 +56,10 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
                 }
                 store["forms"] = json!(forms);
             }
-            // Occupied and manually split chests contribute stock but cannot accept deposits.
-            if (kind == "chest" || ctx.gtos && kind == "largeChest") && !occupied.contains(id) {
+            // Occupied chests need a physical slot count from the entity owner.
+            if matches!(kind, "chest" | "largeChest")
+                && (!occupied.contains(id) || reserved.contains_key(id))
+            {
                 let used = c["slotLayout"]
                     .as_array()
                     .into_iter()
@@ -61,19 +67,23 @@ pub(super) fn build(ctx: &mut Context, s: &V, db: &V) -> Result<(), String> {
                     .filter(|v| !v.is_null() && **v != false && **v != 0 && **v != "")
                     .count();
                 let needed: u64 = stacks.iter().map(|(_, q)| q.div_ceil(64)).sum();
-                if used as u64 <= needed {
+                let packed = reserved.get(id).copied().unwrap_or(0);
+                if used as u64 <= needed + packed {
                     store["slots"] = db[if kind == "largeChest" {
                         "largeChestSlots"
                     } else {
                         "chestSlots"
                     }]
                     .clone();
+                    if packed > 0 {
+                        ctx.reserved_slots.push((ctx.stores.len(), packed));
+                    }
                 }
             }
             ctx.stores_by_id.insert(id.to_owned(), ctx.stores.len());
             ctx.stores.push(store);
         }
-        if ctx.gtos && db["tanks"][kind].is_u64() {
+        if db["tanks"][kind].is_u64() {
             let limit = db["tanks"][kind].as_u64().ok_or(INVALID)?;
             let mut liquids = positive(&c["fluids"]);
             let content = liquids.next();
@@ -127,7 +137,7 @@ pub(super) fn export(c: &Context, s: &mut V, x: &V) -> Result<(), String> {
         let id = container["id"].as_str().ok_or(INVALID)?;
         let tank = c.tanks_by_id.get(id);
         if let Some(&index) = c.stores_by_id.get(id) {
-            let inventory = c.unpack(stores.get(index).ok_or(INVALID)?)?;
+            let inventory = c.unpack_stacks(stores.get(index).ok_or(INVALID)?, true)?;
             // The game reconciles slotLayout against totals on load. Keep split stacks
             // and stored entity positions, even if a different item changed quantity.
             if inventory != container["inventory"] {

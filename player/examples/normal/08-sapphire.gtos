@@ -1,0 +1,16 @@
+order lvLathe mv_lensExquisite_Ruby 1
+order lvMacerator mv_gemCrush_GreenSapphire 32
+order lvOreWasher mv_gemWash_GreenSapphire 64
+order lvSifter mv_sift_GreenSapphire 64
+@after 5860
+order lvLathe mv_lensExquisite_GreenSapphire 1
+@after 970
+info lvLathe
+info lvSifter
+info dig
+info deepmine
+inventory greenSapphireLens
+inventory rubyLens
+flows
+status
+speed

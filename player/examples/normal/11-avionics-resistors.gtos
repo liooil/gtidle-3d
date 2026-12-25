@@ -1,0 +1,38 @@
+craft wrench 2
+craft hv_shape_ScriptIndustrialCraft_1011 3
+pour c1731 assembler moltenPlastic
+pour c1732 assembler moltenPlastic
+pour c1733 assembler moltenPlastic
+collect forest resin 64
+craft woodDustMortar 4
+stash lab
+order lvCentrifuge lv_gt_CentrifugeRecipes_385 64
+config assembler circuit=5
+order assembler lv_core_AssemblerRecipes_4214 20
+connect lvCentrifuge assembler pipe steelPipeSmall fluid=glue
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Gold 76
+order smelter redAlloy 56
+order lvMacerator lv_crush_Stibnite 6
+@after 4930
+order lvMacerator lv_dirty_Stibnite 12
+order lvCentrifuge lv_clean_stibniteImpureDust 12
+connect alloys lvElectricFurnace item
+order lvElectricFurnace lv_mineralSmelt_Stibnite 12
+order lvAlloySmelter lv_nativeAlloy_14ingotingot 6
+config assembler circuit=1
+order assembler lv_core_AssemblerRecipes_4061 2
+@after 2570
+info assembler
+info lvWiremill
+info lvCentrifuge
+info lvElectricFurnace
+info lvAlloySmelter
+info smelter
+info dig
+inventory resistor
+inventory phenolicBoard
+inventory solderingAlloy
+flows
+status
+speed

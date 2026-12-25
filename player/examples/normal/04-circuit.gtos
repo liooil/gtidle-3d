@@ -1,0 +1,30 @@
+probe cave redstone
+collect cave redstone 18 tconIronPick
+probe cave off
+put boiler coal 2 warehouse
+put smelter copper 5 all
+put smelter redstone 20 all
+order smelter redAlloy 5
+@after 180
+take smelter redAlloy 5
+craft redAlloyPlate 3
+craft redAlloyWire 3
+craft redAlloyCable 3
+craft redAlloyRod
+craft redAlloyBolt
+craft copperPlate 31
+craft copperWire 27
+craft copperFoil 4
+craft copperFineWire 8
+craft steelRod 4
+craft steelPlate
+craft steelCasing
+craft vacuumTube 2
+craft coalDust 2
+craft resistor 2
+craft coatedBoard
+craft circuitBoard
+craft circuit
+inventory circuit
+status
+speed

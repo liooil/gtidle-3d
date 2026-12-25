@@ -1,0 +1,41 @@
+# Two more steady 300 mB/s branches. Use one explicitly selected diamond at a time.
+order lvBender lv_plate_Bronze 12
+order furnace iron 112
+collect river clay 16
+craft bootstrapBrickBatch 2
+stash stockB
+@after 1180
+order furnace brick 16
+order lvBender lv_plate_Iron 14
+craft bronzePipeMedium 2
+craft tinCable 4
+craft ironRod 2
+craft magneticIronRod 2
+craft motor 2
+craft turbine 2
+deploy turbine name=powerB
+deploy turbine name=powerC
+@after 410
+order lvBender lv_plate_Steel 10
+craft brickBlock 4
+craft flint 6
+craft furnace 2
+craft ironFurnace 2
+@after 380
+craft steelBoiler 2
+deploy steelBoiler name=north
+deploy steelBoiler name=south
+connect collector north pipe fluid=water
+connect collector south pipe fluid=water
+connect north powerB pipe fluid=steam
+connect south powerC pipe fluid=steam
+connect d140 EBF wire wire
+connect powerB EBF wire wire
+connect powerC EBF wire wire
+config north fuelItem=diamond fuelLimit=1
+config south fuelItem=diamond fuelLimit=1
+info dig
+power EBF
+flows
+status
+speed

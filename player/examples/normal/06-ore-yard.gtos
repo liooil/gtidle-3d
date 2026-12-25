@@ -1,0 +1,34 @@
+# Expand before ore accumulates in the miner's output slots.
+collect forest log 20
+craft sawPlank 2
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpC
+deploy largeChest name=sumpD
+disconnect e260
+disconnect e255
+connect dig sumpC item
+connect dig sumpD item
+order furnace zinc 20
+order smelter bronzeAlloy 3
+@after 470
+craft wrench
+order furnace copper 64
+order smelter brass 20
+@after 2560
+craft hammer
+craft brassPlate 42
+craft itemPipe 7
+connect sumpC west item
+connect sumpC east item
+connect sumpD west item
+connect sumpD east item
+connect warehouse lvWiremill item
+connect compressor warehouse item
+connect mineSpill boiler item
+connect sumpC boiler item
+info dig
+flows
+status
+speed

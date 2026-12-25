@@ -1,0 +1,10 @@
+# The last three casing batches finish the structure, leaving one bucket for fuel.
+collect desert lava 3000
+craft searedCasing 3
+build smeltery
+casting smeltery install faucet
+casting smeltery install castingTable 1
+info smeltery
+inventory seared
+status
+speed

@@ -1,0 +1,29 @@
+transfer moldIngot 1 stockB inventory
+put lvAlloySmelter moldIngot 1
+order EBF hv_earlyPlatinum 27
+order lvAlloySmelter hv_platinumNuggets 6
+order mvExtruder nativeParts_extrude_stick_ingot_Platinum 6
+order mvCutter nativeParts_cut_bolt_Platinum_water 12
+take mvLaserEngraver garnetYellowLens 1 in
+stash electronics
+order mvLaserEngraver mv_wafer_ILC 3
+order furnace gold 128
+config lvBender circuit=10
+order lvBender nativeParts_bend_foil_ingot_Copper 16
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Gold 32
+@after 7740
+info EBF
+info mvCutter
+info mvLaserEngraver
+info lvOreWasher
+info lvMacerator
+info lvCentrifuge
+info peakGas
+info west
+info dig
+inventory platinumBolt
+inventory circuitWaferILC
+flows
+status
+speed

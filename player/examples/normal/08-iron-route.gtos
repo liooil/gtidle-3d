@@ -1,0 +1,32 @@
+# Let the stocked ore supply high-temperature manufacturing.
+disable deepmine
+disable dig
+enable boiler
+connect stockB lvForgeHammer item
+connect lvForgeHammer stockB item
+connect driveGas lvElectricFurnace wire wire
+config lvForgeHammer feed=order
+order lvForgeHammer lv_upgrade_hammerCrushediron 220
+order lvElectricFurnace lv_upgrade_steam_smeltImpureiron 220
+config lvBender circuit=1
+order lvBender lv_plate_Brass 54
+order brickBlast steel 72
+order furnace copper 240
+order smelter bronzeAlloy 9
+@after 3350
+craft wrench
+craft itemPipe 9
+order furnace gold 40
+@after 560
+order furnace silver 12
+@after 260
+order furnace tin 100
+@after 1330
+info lvForgeHammer
+info lvElectricFurnace
+info lvMacerator
+info brickBlast
+info furnace
+flows
+status
+speed

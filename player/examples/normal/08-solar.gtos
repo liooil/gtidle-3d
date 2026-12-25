@@ -1,0 +1,19 @@
+disable dig
+disconnect e821
+order lvMacerator lv_grindGem_Lapis 8
+config mvMixer circuit=4
+order mvMixer lv_gt_MixerRecipes_698 8
+order EBF lv_core_BlastFurnaceRecipes_657 4
+order mvChemicalBath lv_core_ChemicalBathRecipes_88 4
+connect EBF mvChemicalBath item
+config lvBender circuit=1
+order lvBender mv_plate_SiliconSG 4
+@after 1500
+info lvBender
+info EBF
+info mvChemicalBath
+info deepGas
+inventory siliconSGPlate
+flows
+status
+speed

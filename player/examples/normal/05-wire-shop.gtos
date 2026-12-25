@@ -1,0 +1,27 @@
+# Use the idle steel feed pipes to run the copper / red alloy / wire line.
+disconnect e214
+disconnect e215
+disconnect e216
+disconnect e217
+disconnect e218
+connect furnace warehouse item
+connect warehouse lvWiremill item
+connect lvWiremill stockA item
+config smelter feed=order
+connect warehouse smelter item
+connect mineStock smelter item
+connect mineSpill smelter item
+connect smelter warehouse item
+order furnace copper 64
+order lvWiremill lv_wire_Copper 84
+order smelter redAlloy 15
+put boiler coal 4 warehouse
+@after 1160
+info lvWiremill
+info smelter
+info furnace
+flows
+inventory redAlloy
+inventory wire
+status
+speed

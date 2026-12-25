@@ -1,0 +1,19 @@
+disconnect e548
+craft lv_craft_MetaGeneratedItem01_4140 18
+craft steelPipeMedium
+craft lv_craft_MTERecipeLoader_3169
+craft lv_craft_MTERecipeLoader_417
+deploy mvSteamTurbine
+deploy mvChemicalReactor
+connect north mvSteamTurbine pipe fluid=steam
+connect mvSteamTurbine mvChemicalReactor wire copperCable
+config mvChemicalReactor feed=order
+@after 230
+power mvChemicalReactor
+info mvSteamTurbine
+info mvChemicalReactor
+info dig
+info brickBlast
+flows
+status
+speed

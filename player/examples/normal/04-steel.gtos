@@ -1,0 +1,28 @@
+# All 36 B of water come from the three RC-fed glass tanks.
+craft concrete_clayBucket 6
+craft firebrickCasing 6
+craft concrete_clayBucket 6
+craft firebrickCasing 6
+craft concrete_clayBucket 6
+craft firebrickCasing 6
+craft concrete_clayBucket 6
+craft firebrickCasing 6
+craft concrete_clayBucket 6
+craft firebrickCasing 6
+craft concrete_clayBucket 6
+craft firebrickCasing 6
+craft ironPlate 28
+craft furnace 4
+craft ironFurnace 4
+craft blastController
+build brickBlast
+order brickBlast steel 16
+put brickBlast iron 16 all
+put brickBlast coal 64 warehouse
+flows
+@after 5761
+info brickBlast
+take brickBlast steel 16
+flows
+status
+speed

@@ -1,0 +1,15 @@
+dismantle EBF confirm
+build buildMVBlastFurnace name=EBF
+connect mvSteamTurbine EBF wire copperCable
+connect stockA EBF item
+connect stockB EBF item
+connect EBF warehouse item
+config EBF feed=order
+info EBF
+info dig
+info mvSteamTurbine
+links EBF
+flows
+goal
+status
+speed

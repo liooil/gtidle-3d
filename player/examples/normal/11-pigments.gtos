@@ -1,0 +1,23 @@
+pour c1396 hvChemicalReactor tetrafluoroethylene
+take castShop moldPlate 1 in
+stash stockB moldPlate
+transfer moldBall 1 stockB inventory
+put castShop moldBall 1
+order castShop hv_lv_core_FluidSolidifierRecipes_49 4
+connect hvChemicalReactor castShop pipe steelPipeSmall fluid=dyeChemicalDyered
+@after 180
+disconnect e1784
+order hvChemicalReactor hv_chemicalDyelime 1
+order castShop hv_lv_core_FluidSolidifierRecipes_85 4
+connect hvChemicalReactor castShop pipe steelPipeSmall fluid=dyeChemicalDyelime
+@after 180
+disconnect e1785
+order hvChemicalReactor hv_chemicalDyeblue 1
+order castShop hv_lv_core_FluidSolidifierRecipes_61 4
+connect sumpS hvChemicalReactor item
+connect hvChemicalReactor castShop pipe steelPipeSmall fluid=dyeChemicalDyeblue
+@after 180
+info castShop
+info hvChemicalReactor
+inventory color
+status

@@ -1,0 +1,12 @@
+# One rod per ingot. Eight collector blocks need 16 rods in total.
+probe cave coal
+collect cave coal 6 tconBronzePick
+probe cave ironOre
+collect cave ironOre 16 tconBronzePick
+probe cave off
+smelt iron 16
+@after 160
+take furnace iron 16
+craft ironRod 16
+status
+speed

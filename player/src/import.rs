@@ -12,12 +12,13 @@ use std::collections::{HashMap, HashSet};
 const INVALID: &str = "存档结构或数量无效，请用游戏重新导出 JSON。";
 const LEGACY: &str = "存档版本不兼容。请先在 GTIdle 0.13.12 中载入并重新导出。";
 const BAD_CATALOG: &str = "内嵌游戏数据无法读取，请重新获取测试版。";
+#[cfg(any(test, feature = "keeper"))]
 const RELOAD_ERROR: &str = "结果未通过原生重新加载校验，未回写。";
+#[cfg(any(test, feature = "keeper"))]
 const MAX_OVERLAY: usize = 32 << 20;
 
 #[derive(Default)]
 pub(crate) struct Context {
-    gtos: bool,
     names: Vec<&'static str>,
     wire_edges: Vec<usize>,
     pipe_edges: Vec<usize>,
@@ -28,6 +29,7 @@ pub(crate) struct Context {
     ids: HashMap<&'static str, usize>,
     devices: HashMap<String, usize>,
     stores_by_id: HashMap<String, usize>,
+    reserved_slots: Vec<(usize, u64)>,
     machines_by_id: HashMap<String, usize>,
     dims: HashMap<String, usize>,
     skipped: HashMap<String, usize>,
@@ -45,6 +47,9 @@ pub(crate) struct Context {
 }
 
 impl Context {
+    pub(crate) fn item_names(&self) -> &[&'static str] {
+        &self.names
+    }
     fn name(&self, v: &V) -> Result<&str, String> {
         self.names
             .get(v.as_u64().ok_or(INVALID)? as usize)
@@ -52,9 +57,15 @@ impl Context {
             .ok_or_else(|| INVALID.into())
     }
     fn unpack(&self, list: &V) -> Result<V, String> {
+        self.unpack_stacks(list, false)
+    }
+    fn unpack_stacks(&self, list: &V, store: bool) -> Result<V, String> {
         let entries = list.as_array().ok_or(INVALID)?;
         let mut out = V::Object(serde_json::Map::with_capacity(entries.len()));
         for e in entries {
+            if store && e[0] == self.names.len() {
+                continue;
+            }
             let n = e[1].as_u64().filter(|&x| x < 1 << 53).ok_or(INVALID)?;
             if n > 0 {
                 out[self.name(&e[0])?] = json!(n);
@@ -91,7 +102,7 @@ impl Context {
                     .as_u64()
                     .or_else(|| {
                         n.as_f64()
-                            .filter(|v| self.gtos && *v >= 0. && v.fract() == 0.)
+                            .filter(|v| *v >= 0. && v.fract() == 0.)
                             .map(|v| v as u64)
                     })
                     .filter(|&v| v < 1 << 53)
@@ -222,12 +233,8 @@ fn uint(s: &V, key: &str, default: u64) -> Result<u64, String> {
         .ok_or_else(|| INVALID.into())
 }
 
-pub struct Save {
-    pub(crate) state: V,
-    pub(crate) ctx: Context,
-}
-
 impl Context {
+    #[cfg(feature = "keeper")]
     pub(crate) fn routes(&self) -> impl Iterator<Item = usize> + '_ {
         self.wire_edges
             .iter()
@@ -237,6 +244,12 @@ impl Context {
     }
     pub(crate) fn has_machine(&self, id: &str) -> bool {
         self.machines_by_id.contains_key(id)
+    }
+    pub(crate) fn machine_index(&self, id: &str) -> Option<usize> {
+        self.machines_by_id.get(id).copied()
+    }
+    pub(crate) fn device_index(&self, id: &str) -> Option<usize> {
+        self.devices.get(id).copied()
     }
     #[allow(dead_code)]
     pub(crate) fn item_index(&self, id: &str) -> Option<usize> {
@@ -257,10 +270,9 @@ impl Context {
 
     // Counters and order completions are cumulative since startup. Never apply them
     // to a previous export, otherwise each autosave would double-count production.
-    fn overlay(&self, s: &mut V, factory: &Factory) -> Result<(), String> {
+    pub(crate) fn overlay(&self, s: &mut V, factory: &Factory) -> Result<(), String> {
         let c = self;
         let x = measure("snapshot", || factory.export_view(&self.cells));
-        let first = measure("summary", || factory.summary());
         recipes::export(c, s, &x)?;
         store::export(c, s, &x)?;
         routes::export(c, s, &x)?;
@@ -271,25 +283,22 @@ impl Context {
         if !s["history"].is_object() || !s["stats"].is_object() {
             return Err(INVALID.into());
         }
-        for entry in first["produced"].as_array().ok_or(INVALID)? {
-            let id = c.name(&entry[0])?;
-            increment(&mut s["history"], id, entry[1].as_u64().ok_or(INVALID)?)?;
+        let (count, produced) = factory.production();
+        for (id, &n) in self.names.iter().zip(produced) {
+            if n != 0 {
+                increment(&mut s["history"], id, n)?;
+            }
         }
-        let count = first["completed"]
-            .as_u64()
-            .ok_or(INVALID)?
-            .checked_sub(first["thermal"]["boilerBatches"].as_u64().ok_or(INVALID)?)
-            .ok_or(INVALID)?;
         increment(&mut s["stats"], "crafted", count)?;
         Ok(())
     }
 
-    // The keeper owns a disposable decoded state. Rebuild the full plan on
-    // that state, with the same checks as encode(), without parsing it again.
+    // Keeper checks the disposable transaction before handing it back.
+    #[cfg(feature = "keeper")]
     pub(crate) fn apply(self, s: &mut V, factory: &Factory) -> Result<(), String> {
         self.overlay(s, factory)?;
         measure("sizeCheck", || check_overlay_size(s, MAX_OVERLAY))?;
-        measure("rebuild", || compile_state(s, false, self.gtos)).map_err(|_| RELOAD_ERROR)?;
+        measure("rebuild", || compile_state(s, &HashMap::new())).map_err(|_| RELOAD_ERROR)?;
         Ok(())
     }
 }
@@ -298,6 +307,7 @@ impl Context {
 // needs at most six bytes (a control-character escape); even a negative f64
 // in exponent notation fits in 32. Count quotes, colons and separators too.
 // If inconclusive, use the full byte check. Match serde_json's depth limit.
+#[cfg(any(test, feature = "keeper"))]
 fn check_overlay_size(s: &V, limit: usize) -> Result<(), String> {
     fn bound(v: &V, depth: u8) -> Result<usize, String> {
         let mut size = 2;
@@ -340,21 +350,6 @@ fn overlay_limits_match_compact_json_and_parser_depth() {
     }
 }
 
-impl Save {
-    pub fn encode(&self, factory: &Factory) -> Result<Vec<u8>, String> {
-        let mut s = self.state.clone();
-        self.ctx.overlay(&mut s, factory)?;
-        let bytes = serde_json::to_vec(&s).map_err(|_| INVALID)?;
-        if bytes.len() > MAX_OVERLAY {
-            return Err("结果超过 32 MiB，未回写。".into());
-        }
-        drop(s);
-        // Finished finite orders may leave no runnable work. Rebuild anyway to validate the saved plan.
-        compile(&bytes, false, self.ctx.gtos).map_err(|_| RELOAD_ERROR)?;
-        Ok(bytes)
-    }
-}
-
 fn increment(map: &mut V, key: &str, delta: u64) -> Result<(), String> {
     let n = uint(map, key, 0)?
         .checked_add(delta)
@@ -362,10 +357,6 @@ fn increment(map: &mut V, key: &str, delta: u64) -> Result<(), String> {
         .ok_or(INVALID)?;
     map[key] = json!(n);
     Ok(())
-}
-
-pub fn load(bytes: &[u8]) -> Result<(Factory, V, Save), String> {
-    compile(bytes, true, false)
 }
 
 pub(crate) fn catalog() -> Result<&'static V, String> {
@@ -382,36 +373,28 @@ pub(crate) fn catalog() -> Result<&'static V, String> {
     .map_err(Clone::clone)
 }
 
-pub(crate) fn compile(
-    bytes: &[u8],
-    require_work: bool,
-    gtos: bool,
-) -> Result<(Factory, V, Save), String> {
-    let mut s: V = serde_json::from_slice(bytes.strip_prefix(&[239, 187, 191]).unwrap_or(bytes))
-        .map_err(|_| INVALID)?;
-    let (factory, coverage, ctx) = compile_state(&mut s, require_work, gtos)?;
-    Ok((factory, coverage, Save { state: s, ctx }))
-}
-
 pub(crate) fn compile_state(
     s: &mut V,
-    require_work: bool,
-    gtos: bool,
+    occupied: &HashMap<String, u64>,
 ) -> Result<(Factory, V, Context), String> {
     let db = catalog()?;
-    let mut c = Context {
-        gtos,
-        ..Context::default()
-    };
+    let mut c = Context::default();
     validate(s, db, &mut c)?;
     let s = &*s;
     let rng = u32::try_from(uint(s, "nativeRecipeRng", 0x5eed1234)?).map_err(|_| INVALID)?;
     let pipe_turn = uint(s, "nativePipeTurn", 0)?;
     let turn = uint(s, "euPacketTurn", 0)?;
-    measure("stores", || store::build(&mut c, s, &db["store"]))
+    measure("stores", || store::build(&mut c, s, &db["store"], occupied))
         .map_err(|_| "背包、储罐或仓库数据不兼容。")?;
     measure("recipes", || recipes::build(&mut c, s, &db["recipes"]))
         .map_err(|_| "机器、原料或配方数据不兼容。")?;
+    for job in s["jobs"].as_array().ok_or(INVALID)? {
+        if let Some(outputs) = job["outputs"].as_object() {
+            for id in outputs.keys() {
+                c.item(id)?;
+            }
+        }
+    }
     measure("grid", || grid::build(&mut c, s, &db["grid"])).map_err(|_| "电网数据不兼容。")?;
     measure("routes", || routes::build(&mut c, s, &db["routes"]))
         .map_err(|_| "物流数据不兼容。")?;
@@ -439,16 +422,21 @@ pub(crate) fn compile_state(
         })
         .count();
     let auto = c.machines.iter().filter(|m| m["book"].is_number()).count();
-    if require_work && native_orders == 0 && auto == 0 {
-        return Err("没有可模拟的订单或自动机器，请导出正在生产的工厂。".into());
-    }
     let coverage = json!({"gameVersion":db["version"],"devices":devices.len(),"orders":orders,"nativeOrders":native_orders,
         "autoMachines":auto,"skippedOrders":c.skipped,"autoBooks":c.books.len(),
         "edges":s["edges"].as_array().ok_or(INVALID)?.len(),"wires":c.wires.len(),"itemRoutes":c.belts.len(),
         "fluidRoutes":c.pipes.len(),"stores":c.stores.len()});
     let items = c.ids.len();
+    // The last stock ID is private to physical slot reservations. It is
+    // outside the machine item table, so no recipe can consume it.
+    for &(index, slots) in &c.reserved_slots {
+        c.stores[index]["stacks"]
+            .as_array_mut()
+            .ok_or(INVALID)?
+            .push(json!([items, slots * 64]));
+    }
     let mut plan = json!({"items":items,"rng":rng,"turn":pipe_turn,"fuels":fuels,
-        "stock":{"dims":c.dims.len(),"items":items},"power":{"turn":turn}});
+        "stock":{"dims":c.dims.len(),"items":items+1},"power":{"turn":turn}});
     plan["stock"]["stores"] = V::Array(std::mem::take(&mut c.stores));
     plan["power"]["cells"] = V::Array(c.cells.clone());
     plan["power"]["wires"] = V::Array(std::mem::take(&mut c.wires));

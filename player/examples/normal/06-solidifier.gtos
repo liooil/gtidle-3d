@@ -1,0 +1,27 @@
+craft rubberRing 4
+craft lv_craft_MetaGeneratedItem01_4207 2
+craft chest
+craft lv_craft_MTERecipeLoader_1008
+deploy lvFluidSolidifier
+connect d140 lvFluidSolidifier wire wire
+config lvFluidSolidifier feed=order
+disconnect e458
+disconnect e457
+disconnect e424
+connect stockB lvFluidSolidifier item
+connect lvFluidSolidifier stockA item
+order lvChemicalReactor lv_gt_ChemicalRecipes_745 2
+order lvFluidSolidifier nativeRubber_solid_plate 18
+connect lvChemicalReactor lvFluidSolidifier pipe fluid=moltenRubber
+config assembler circuit=8
+order assembler lv_gt_AssemblerRecipes_2556 3
+@after 1420
+craft lvHull 3
+info lvFluidSolidifier
+info assembler
+info dig
+inventory rubberPlate
+inventory lvHull
+flows
+status
+speed

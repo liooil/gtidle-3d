@@ -1,0 +1,24 @@
+take castShop moldBall 1 in
+stash stockB moldBall
+transfer moldPlate 1 stockB inventory
+put castShop moldPlate 1
+order castShop nativePlate_Aluminium_117_moltenAluminium 13
+casting smeltery feed aluminiumGravelOre 13
+craft hv_form_bolt_Aluminium
+stash stockB aluminiumBolt
+order lvLathe lv_screw_Aluminium 2
+config lvBender circuit=10
+order lvBender nativeParts_bend_foil_ingot_Copper 5
+@after 1280
+craft lv_hand_ring_Aluminium 2
+craft lv_hand_rotor_Aluminium 2
+craft lv_craft_MTERecipeLoader_1871
+craft nativePlate_Aluminium_418_aluminiumPlate 3
+stash stockB
+transfer circuit 1 electronics stockB
+order mvAssembler hv_lv_core_AssemblerRecipes_5799 1
+@after 250
+info mvAssembler
+inventory aluminium
+inventory keyboard
+status

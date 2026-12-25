@@ -1,0 +1,23 @@
+collect river clay 4
+craft tconBlankClayCast
+craft tconPickClayCast
+craft woodToolRod
+craft woodBinding
+connect warehouse smeltery item
+casting smeltery feed steel 1
+@after 35
+casting smeltery put cast 1=tconPickClayCast
+casting smeltery pour 1
+@after 20
+casting smeltery take item 1
+craft tconSteelPick
+probe deep rubyOre
+collect deep rubyOre 29 tconSteelPick
+probe deep off
+stash lab
+info dig
+info deepmine
+inventory rubyOre
+flows
+status
+speed

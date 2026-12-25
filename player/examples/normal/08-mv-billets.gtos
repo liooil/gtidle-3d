@@ -1,0 +1,17 @@
+enable north
+enable brickBlast
+connect driveGas lvExtruder wire wire
+config EBF overclock=off
+order EBF lv_core_BlastFurnaceRecipes_693 4
+order lvExtruder mv_extrude_stickAluminium 16
+@after 8140
+info dig
+info lvExtruder
+info EBF
+info north
+info brickBlast
+info mvSteamTurbine
+inventory aluminiumRod
+flows
+status
+speed

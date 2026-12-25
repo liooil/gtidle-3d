@@ -1,0 +1,19 @@
+# Use sulfur from mining stock. Feed the small boiler from the first overflow reserve.
+disconnect e220
+disconnect e221
+disconnect e223
+disconnect e224
+connect mineStock macerator item
+connect mineSpill macerator item
+connect macerator stockB item
+config boiler fuelLimit=6
+connect sumpA boiler item
+order macerator grindsulfur 81
+@after 3260
+flows
+info boiler
+info dig
+info macerator
+inventory sulfurCrushed
+status
+speed

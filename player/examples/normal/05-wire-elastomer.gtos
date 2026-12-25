@@ -1,0 +1,32 @@
+put boiler coal 5
+put smelter rawRubber 54
+put smelter sulfurDust 18
+order smelter rubber 18
+probe cave copperOre
+collect cave copperOre 24 tconIronPick
+probe cave redstone
+collect cave redstone 76 tconIronPick
+probe cave off
+smelt copper 24
+@after 1040
+take furnace copper 24
+take smelter rubber 18
+put smelter rubber 36
+put smelter moldPlate 1 all
+order smelter rubberPlate 18
+@after 100
+take smelter rubberPlate 18
+take smelter moldPlate 1 in
+put smelter copper 14
+put smelter redstone 56
+order smelter redAlloy 14
+collect forest log 10
+craft sawPlank 1
+craft sawSticks 2
+craft hammer 2
+@after 1640
+take smelter redAlloy 14
+take brickBlast steel 16
+flows
+status
+speed

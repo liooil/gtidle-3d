@@ -1,0 +1,11 @@
+# Feed the lead boiler from fresh mine output and keep the second on its own reserve.
+connect mineStock west item
+put east coal 8 warehouse
+@after 1200
+flows
+info west
+info east
+info dig
+info mineStock
+status
+speed

@@ -1,0 +1,45 @@
+craft hv_lv_craft_MTERecipeLoader_1875 2
+craft hv_lv_craft_MTERecipeLoader_2170 2
+craft hv_lv_craft_MTERecipeLoader_696
+deploy hvElectrolyzer
+connect peakGas hvElectrolyzer wire goldCable1
+config hvElectrolyzer feed=order overclock=off
+craft hv_lv_craft_MetaGeneratedItem01_4147
+craft hv_form_bolt_StainlessSteel
+stash stockB
+order lvLathe mv_screw_StainlessSteel 1
+craft hv_shape_ScriptIndustrialCraft_1011 2
+pour c1395 mvChemicalBath moltenConcrete
+pour c1396 mvChemicalBath moltenConcrete
+config EBF circuit=1
+connect electronics EBF item
+order EBF lv_core_BlastFurnaceRecipes_657 4
+connect ingots mvChemicalBath item
+order mvChemicalBath lv_core_ChemicalBathRecipes_88 4
+order lvBender mv_plate_SiliconSG 4
+config assembler circuit=2
+order assembler lv_core_AssemblerRecipes_4395 4
+order can lv_fill_steamCell 3
+order splitter lv_crack_GasSeverelySteam 3
+order cracking lv_distill_1029_3 2
+order lvCompressor lv_gt_CompressorRecipes_75 4
+order mvChemicalReactor lv_polymer_airCell 4
+@after 2970
+craft hv_form_ring_StainlessSteel
+craft hv_form_rotor_StainlessSteel
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_650 6
+@after 2070
+info hvElectrolyzer
+info EBF
+info mvMixer
+info mvChemicalBath
+info assembler
+info lvCircuitAssembler
+info lvLathe
+info dig
+inventory advancedCircuit
+inventory stainlessSteelRotor
+inventory hullHV
+flows
+status
+speed

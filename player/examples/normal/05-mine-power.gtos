@@ -1,0 +1,33 @@
+put smelter rawRubber 60
+put smelter sulfurDust 20 warehouse
+order smelter rubber 20
+put boiler coal 4 warehouse
+order lvWiremill lv_wire_Tin 6
+@after 1270
+take smelter rubber 20
+take brickBlast steel 16
+craft steelPlate 5
+craft steelBoiler
+deploy steelBoiler name=west
+probe cave coal
+collect cave coal 96 tconIronPick
+probe cave off
+repair t3 full
+probe cave ironOre
+collect cave ironOre 64 tconIronPick
+probe cave off
+smelt iron 64
+@after 640
+take furnace iron 64
+put brickBlast iron 16
+put brickBlast coal 64
+order brickBlast steel 16
+put smelter moldPlate 1 all
+put smelter rubber 40
+order smelter rubberPlate 20
+@after 120
+take smelter rubberPlate 20
+take smelter moldPlate 1 in
+flows
+status
+speed

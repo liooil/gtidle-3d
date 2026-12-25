@@ -1,0 +1,8 @@
+order LCR hv_lv_gt_ChemicalRecipes_5644 1
+connect LCR propellant pipe fluid=nitroFuel
+@after 620
+info LCR
+info propellant
+space
+goal fuel
+status

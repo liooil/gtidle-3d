@@ -1,0 +1,31 @@
+order mvLaserEngraver mv_wafer_Ram 3
+order mvCutter lv_core_CuttingMachineRecipes_34 3
+config lvBender circuit=1
+order lvBender lv_plate_Tin 64
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Copper 20
+craft lv_partSplit_dustSmallGalliumArsenide 16
+stash parts
+order furnace copper 240
+@after 2940
+take mvLaserEngraver greenSapphireLens 1 in
+stash stockB
+connect parts mvLaserEngraver item
+order mvLaserEngraver mv_wafer_ILC 5
+order mvCutter lv_core_CuttingMachineRecipes_31 5
+config lvBender circuit=12
+order lvBender lv_gt_BenderRecipes_264 38
+@after 4460
+info mvLaserEngraver
+info mvCutter
+info lvBender
+info lvWiremill
+info furnace
+info dig
+info clean
+inventory circuitChipRam
+inventory circuitChipILC
+inventory emptyCell
+flows
+status
+speed

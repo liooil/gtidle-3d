@@ -1,0 +1,6 @@
+# Two magnetic rods take eight redstone, the detector itself another two.
+collect cave redstone 10 tconIronPick
+craft magneticIronRod 2
+craft ifuProbe
+status
+speed
