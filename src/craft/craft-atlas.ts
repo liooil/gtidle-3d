@@ -3,6 +3,7 @@ import { getCandidateRecipes, isManualCraftRecipe, recipeInputsMap, recipeOutput
 import { formatCount } from '../gtidle/format';
 import { CatalogQuery } from './catalog-query';
 import { readBookmarks } from './bookmarks';
+import { itemCapacity, itemPage } from './atlas-layout';
 
 interface AtlasHost {
   dim(): string;
@@ -11,7 +12,7 @@ interface AtlasHost {
   machine(recipe: string, action: 'order' | 'locate', batches: number): void;
 }
 
-const PAGE = 32, CARDS = 4;
+const CARDS = 4;
 /** 批次快捷值按常见组数递进；仍可直接输入 1–999 的其他批数。 */
 export const BATCH_PRESETS = [1, 8, 16, 32, 64] as const;
 const esc = (s: string) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -26,7 +27,11 @@ export class CraftAtlas {
   private list: HTMLElement;
   private detail: HTMLElement;
   private filter = 'all';
-  private page = 0;
+  private grid: HTMLElement;
+  private pagerEl: HTMLElement;
+  private empty: HTMLElement;
+  private capacity = 1;
+  private anchor = 0;
   private selected: Selection = { id: '', uses: false, page: 0 };
   private history: Selection[] = [];
   private drafts = new Map<string, number>();
@@ -40,17 +45,26 @@ export class CraftAtlas {
 
   constructor(private root: HTMLElement, private bridge: GtIdleLiveBridge, private host: AtlasHost) {
     root.innerHTML = `
+      <div class="ca-row ca-switch"><button data-pane="index">物品列表</button><button data-pane="detail">配方详情</button></div>
       <aside class="ca-index">
         <div class="ca-row"><input type="search" placeholder="物品名 / 拼音 / ID" aria-label="搜索物品" autocomplete="off"><select aria-label="物品分类"></select></div>
         <div class="ca-row ca-filters"><button data-filter="all">全部</button><button data-filter="manual">手工</button><button data-filter="ready">可合成</button></div>
         <div class="ca-row ca-filters"><button data-filter="items">物品收藏</button><button data-filter="recipes">配方收藏</button></div>
-        <div class="ca-list"></div>
+        <div class="ca-row ca-pages"></div>
+        <div class="ca-list"><div class="ca-grid"></div><div class="ca-empty" hidden></div></div>
         <div class="ca-tip">点击 / R 查配方 · 右键 / U 查用途</div>
       </aside><div class="ca-detail"></div>`;
     this.query = root.querySelector('input')!;
     this.group = root.querySelector('select')!;
     this.list = root.querySelector('.ca-list')!;
     this.detail = root.querySelector('.ca-detail')!;
+    this.grid = this.list.querySelector('.ca-grid')!;
+    this.empty = this.list.querySelector('.ca-empty')!;
+    this.pagerEl = root.querySelector('.ca-index .ca-pages')!;
+    this.setPane('detail');
+    new ResizeObserver(() => {
+      if (this.measure()) this.showList();
+    }).observe(this.list);
     this.sync = new CatalogQuery(bridge, this.query, () => document.querySelector<HTMLInputElement>('#catalog-search'));
     const submit = (composing: boolean) => {
       if (!this.sync.fromCraft(composing)) return;
@@ -98,6 +112,23 @@ export class CraftAtlas {
     };
   }
 
+  private setPane(pane: 'index' | 'detail') {
+    this.root.dataset.activePane = pane;
+    this.root.querySelectorAll<HTMLButtonElement>('button[data-pane]').forEach(button =>
+      button.setAttribute('aria-pressed', String(button.dataset.pane === pane)));
+  }
+
+  private measure() {
+    const height = this.list.getBoundingClientRect().height;
+    if (!height) return false;
+    const css = getComputedStyle(this.grid);
+    const columns = css.gridTemplateColumns.split(' ').length;
+    const capacity = itemCapacity(height, columns, parseFloat(css.gridAutoRows), parseFloat(css.rowGap));
+    if (capacity === this.capacity) return false;
+    this.capacity = capacity;
+    return true;
+  }
+
   private initialize() {
     if (this.group.options.length) return;
     const groups = new Set(Object.values(this.bridge.ITEMS).map(i => String(i.group || '')).filter(Boolean));
@@ -116,7 +147,9 @@ export class CraftAtlas {
       this.history.push(this.selected);
       if (this.history.length > 40) this.history.shift();
     }
+    this.setPane('detail');
     this.selected = { id, uses, page: 0 };
+    this.anchorSelection();
     this.showList();
     this.showRecipes();
     this.detail.scrollTop = 0;
@@ -125,7 +158,8 @@ export class CraftAtlas {
   private resetSelection() {
     window.clearTimeout(this.timer);
     this.timer = 0;
-    this.page = 0;
+    this.anchor = 0;
+    this.setPane('index');
     this.selected = { id: '', uses: false, page: 0 };
     this.detail.scrollTop = 0;
     this.list.scrollTop = 0;
@@ -169,7 +203,12 @@ export class CraftAtlas {
         return this.max(r) > 0;
       }));
     }
-    if (!this.selected.id) this.selected.id = (!q && !group && this.results.includes('bench') ? 'bench' : this.results[0]) || '';
+    this.measure();
+    if (!this.selected.id) {
+      this.selected.id = (!q && !group && this.results.slice(0, this.capacity).includes('bench') ? 'bench' : this.results[0]) || '';
+      if (!this.selected.id) this.setPane('index');
+    }
+    this.anchorSelection();
     this.showList();
     this.showRecipes();
   }
@@ -182,17 +221,25 @@ export class CraftAtlas {
     return `<button data-${kind}="-1" aria-label="上一页" ${page ? '' : 'disabled'}>‹</button> ${page + 1} / ${pages} <button data-${kind}="1" aria-label="下一页" ${page + 1 < pages ? '' : 'disabled'}>›</button>`;
   }
 
+  // 查材料时若物品不在筛选结果中，仍保留此前浏览的位置。
+  private anchorSelection() {
+    const index = this.results.indexOf(this.selected.id);
+    if (index >= 0) this.anchor = index;
+    else if (this.anchor >= this.results.length) this.anchor = Math.max(0, this.results.length - 1);
+  }
+
   private showList() {
     this.root.querySelectorAll<HTMLElement>('[data-filter]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.filter === this.filter)));
-    const pages = Math.max(1, Math.ceil(this.results.length / PAGE));
-    this.page = Math.min(pages - 1, Math.max(0, this.page));
-    const grid = this.results.slice(this.page * PAGE, (this.page + 1) * PAGE).map(id => {
+    const { page, pages, start, end } = itemPage(this.results.length, this.capacity, this.anchor);
+    this.pagerEl.innerHTML = `<span>${this.results.length} 种物品</span>${this.pager('items', page, pages)}`;
+    this.grid.innerHTML = this.results.slice(start, end).map(id => {
       const name = esc(this.label(id)), owned = this.owned(id);
       return `<button data-gt3d-item="${esc(id)}" aria-pressed="${this.selected.id === id}" title="${name} · 持有 ${owned}">${this.icon(id)}<span>${name}</span>${owned ? `<small>${formatCount(owned)}</small>` : ''}</button>`;
     }).join('');
-    this.list.innerHTML = `<div class="ca-row ca-pages"><span>${this.results.length} 种物品</span>${this.pager('items', this.page, pages)}</div>
-      ${grid ? `<div class="ca-grid">${grid}</div>` : `<div class="ca-empty">${this.filter === 'items' ? '暂无匹配的物品收藏。点物品名称旁的 ☆ 即可收藏。'
-        : this.filter === 'recipes' ? '暂无匹配的配方收藏。点配方卡上的 ☆ 即可收藏。' : '没有符合条件的物品'}<br><button data-reset>查看全部</button></div>`}`;
+    this.list.scrollTop = 0;
+    this.empty.hidden = !!this.results.length;
+    if (!this.results.length) this.empty.innerHTML = `${this.filter === 'items' ? '暂无匹配的物品收藏。点物品名称旁的 ☆ 即可收藏。'
+        : this.filter === 'recipes' ? '暂无匹配的配方收藏。点配方卡上的 ☆ 即可收藏。' : '没有符合条件的物品'}<br><button data-reset>查看全部</button>`;
   }
 
   private showRecipes() {
@@ -263,7 +310,9 @@ export class CraftAtlas {
     const button = (e.target as HTMLElement).closest('button');
     if (!button) return;
     const d = button.dataset;
-    if (d.filter || 'reset' in d) {
+    if (button.disabled) return;
+    if (d.pane) this.setPane(d.pane === 'detail' ? 'detail' : 'index');
+    else if (d.filter || 'reset' in d) {
       this.filter = d.filter || 'all';
       if (!d.filter) {
         this.group.value = this.query.value = '';
@@ -271,14 +320,19 @@ export class CraftAtlas {
       }
       this.search();
     } else if (d.items) {
-      this.page += Number(d.items);
+      const { start } = itemPage(this.results.length, this.capacity, this.anchor);
+      const next = start + Number(d.items) * this.capacity;
+      if (!this.results[next]) return;
+      this.anchor = next;
+      this.selected = { id: this.results[next], uses: false, page: 0 };
       this.showList();
-      this.list.scrollTop = 0;
+      this.showRecipes();
+      this.detail.scrollTop = 0;
     } else if (d.gt3dItem) this.lookup(d.gt3dItem, false);
     else if (d.mode) this.lookup(this.selected.id, d.mode === 'uses');
     else if ('back' in d || d.recipes) {
       if (d.recipes) this.selected.page += Number(d.recipes);
-      else this.selected = this.history.pop() ?? this.selected;
+      else { this.selected = this.history.pop() ?? this.selected; this.anchorSelection(); }
       this.showList();
       this.showRecipes();
       this.detail.scrollTop = 0;

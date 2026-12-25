@@ -4,12 +4,243 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
-const assets = process.argv[2] || '../gtidle-multiplayer/public';
-const template = readFileSync(join(assets, 'index.html'), 'utf8').replace('<script src="mp-client.js"></script>', '');
+const assets = process.argv.slice(2).find(arg => !arg.startsWith('--')) || '../gtidle-multiplayer/public';
+const template = readFileSync(join(assets, 'index.html'), 'utf8')
+  .replace(/<script src="(?:mp-client|gtidle-craft)\.js"><\/script>/g, '');
 const browser = await chromium.launch({
   headless: true, args: ['--enable-unsafe-swiftshader'],
   executablePath: process.env.CHROME_PATH || ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/chromium'].find(existsSync),
 });
+
+async function checkLayout(page) {
+  const panel = page.locator('#gt3d-checklist');
+  const find = selector => panel.locator(selector);
+  const click = selector => find(selector).first().click();
+  const selected = () => find('.ca-heading b').getAttribute('data-gt3d-item');
+  const mini = () => click('#gt3d-chk-mini');
+  const launch = () => page.locator('#gtidle-craft-launch').click();
+  const fill = async value => {
+    const query = find('.ca-index input');
+    await query.fill(value);
+    await query.press('Enter');
+  };
+  const drag = async (selector, dx, dy) => {
+    const box = await find(selector).boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 5 });
+    await page.mouse.up();
+  };
+  const inspect = async label => {
+    const m = await panel.evaluate(async root => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const get = s => root.querySelector(s);
+      const list = get('.ca-list'), grid = get('.ca-grid'), rect = list.getBoundingClientRect();
+      const buttons = [...grid.children];
+      const style = getComputedStyle(grid);
+      const cols = style.gridTemplateColumns.split(' ').length;
+      const row = parseFloat(style.gridAutoRows), gap = parseFloat(style.rowGap);
+      const capacity = cols * Math.floor((rect.height + gap) / (row + gap));
+      const pager = get('.ca-index .ca-pages');
+      const [total, current, pages] = pager.textContent.match(/\d+/g).map(Number);
+      const box = root.getBoundingClientRect();
+      const overflow = [...root.querySelectorAll('.ca-index,.ca-detail,.ca-row,.gt3d-chk-head,.ca-list,.ca-card')].filter(el =>
+        el.scrollWidth > el.clientWidth || (el.matches('.ca-index,.ca-list') && el.scrollHeight > el.clientHeight)
+      ).map(el => [el.className, el.clientWidth, el.scrollWidth, el.clientHeight, el.scrollHeight]);
+      return {
+        size: [box.width, box.height], cols, capacity, height: rect.height, count: buttons.length,
+        scroll: [list.scrollHeight, list.clientHeight, list.scrollTop], total, current, pages, overflow,
+        ids: buttons.map(b => b.dataset.gt3dItem),
+        fits: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight &&
+          pager.getBoundingClientRect().bottom <= rect.top && buttons.every(b => {
+            const r = b.getBoundingClientRect();
+            return r.top >= rect.top && r.bottom <= rect.bottom && r.left >= rect.left && r.right <= rect.right;
+          }),
+      };
+    });
+    const { ids, ...report } = m;
+    console.log(label, JSON.stringify(report));
+    assert.ok(m.fits && m.capacity > 0 && m.scroll[2] === 0);
+    assert.deepEqual(m.overflow, []);
+    assert.equal(m.pages, Math.max(1, Math.ceil(m.total / m.capacity)));
+    assert.ok(m.current >= 1 && m.current <= m.pages);
+    assert.equal(ids.length, Math.min(m.capacity, m.total - (m.current - 1) * m.capacity));
+    return m;
+  };
+  assert.equal(await page.evaluate(() => EDITION.version), '0.13.12');
+  assert.deepEqual(await page.evaluate(() => [...document.scripts].filter(s => s.src).map(s => new URL(s.src).pathname)),
+    ['/script.bundle.js', '/gtidle-craft.user.js']);
+  await page.evaluate(() => {
+    Game.sandbox({ powerGrid: false });
+    ui.dim = 'overworld';
+    Game.setDimension(ui.dim);
+    Game.discard('plank', 64, ui.dim);
+  });
+  await launch();
+  const initial = await inspect('default');
+  assert.deepEqual(initial.size, [960, 670]);
+  const next = '[data-items="1"]';
+  const pos = await find(next).boundingBox();
+  await click(next);
+  const second = await inspect('next');
+  assert.equal(second.current, 2);
+  assert.equal(await selected(), second.ids[0]);
+  assert.deepEqual(second.ids, await page.evaluate(n => Catalog.search('').slice(n, n * 2), initial.capacity));
+  assert.deepEqual(await find(next).boundingBox(), pos);
+  await click('.ca-grid button:last-child');
+  const anchor = await selected();
+  await mini();
+  const small = await inspect('mini');
+  assert.deepEqual(small.size, [340, 480]);
+  assert.equal(await panel.getAttribute('data-view'), 'atlas');
+  assert.ok(small.ids.includes(anchor) && await find('.ca-detail').isVisible());
+  await click('button[data-pane=index]');
+  assert.ok(await find('.ca-index input').isVisible());
+  await mini();
+  assert.deepEqual((await inspect('expanded')).ids, second.ids);
+  assert.equal(await selected(), anchor);
+
+  await drag('.gt3d-chk-head strong', -250, -20);
+  assert.equal((await panel.boundingBox()).x, 1440 - 18 - 960 - 250);
+  await drag('.ca-resize', 160, 140);
+  const large = await inspect('large');
+  assert.deepEqual(large.size, [1120, 810]);
+  assert.ok(large.capacity > initial.capacity && large.ids.includes(anchor));
+  await page.keyboard.press('Escape');
+  await launch();
+  assert.deepEqual((await inspect('reopen')).size, large.size);
+  await page.reload();
+  await launch();
+  assert.deepEqual((await inspect('reload')).size, large.size);
+  await page.setViewportSize({ width: 1024, height: 700 });
+  assert.deepEqual((await inspect('clamp')).size, [1000, 676]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  assert.deepEqual((await inspect('restore')).size, large.size);
+  await drag('.ca-resize', -500, -500);
+  const minimum = await inspect('minimum');
+  assert.deepEqual(minimum.size, [760, 420]);
+  assert.ok(minimum.capacity < initial.capacity);
+  await find('.ca-resize').press('ArrowRight');
+  assert.equal((await panel.boundingBox()).width, 780);
+  await drag('.ca-resize', 180, 250);
+  await panel.evaluate(el => { el.style.fontSize = '22px'; });
+  assert.ok((await inspect('font')).capacity < initial.capacity);
+  await panel.evaluate(el => { el.style.fontSize = ''; });
+  assert.equal((await inspect('font-reset')).capacity, initial.capacity);
+
+  // Send actual touch input through Edge's compositor to test pointer capture.
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  const grip = await find('.ca-resize').boundingBox();
+  const touch = (type, delta) => session.send('Input.dispatchTouchEvent', { type, touchPoints:
+    type === 'touchEnd' ? [] : [{ x: grip.x + 12, y: grip.y + 12 + delta }] });
+  await touch('touchStart', 0);
+  await touch('touchMove', -80);
+  await touch('touchEnd');
+  await session.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await session.detach();
+  assert.deepEqual((await inspect('touch')).size, [960, 590]);
+  await drag('.ca-resize', 0, 80);
+
+  await fill('木板');
+  await click('.ca-grid [data-gt3d-item=plank]');
+  await click('[data-mode=uses]');
+  await click('[data-recipes="1"]');
+  const cards = () => find('[data-rid]').evaluateAll(nodes => nodes.map(n => n.dataset.rid));
+  const pageTwo = await cards();
+  assert.equal(pageTwo.length, 4);
+  await mini();
+  assert.deepEqual(await cards(), pageTwo);
+  await click('button[data-pane=index]');
+  await click('button[data-pane=detail]');
+  await mini();
+  assert.deepEqual(await cards(), pageTwo);
+  assert.equal((await inspect('recipes-page-2')).current, 1);
+  await fill('');
+  for (const theme of ['classic', 'ae', 'endfield']) {
+    await page.evaluate(theme => { Game.state.settings.uiTheme = theme; applyUITheme(); }, theme);
+    assert.equal(await page.locator('html').getAttribute('data-ui-theme'), theme);
+    for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      const regular = await inspect(theme + width);
+      assert.deepEqual(regular.size, width === 390 ? [390, 844] : [960, 670]);
+      assert.equal(await find('.ca-resize').isVisible(), width > 820);
+      await click(next);
+      await mini();
+      assert.ok(!await find('.ca-resize').isVisible());
+      await click('button[data-pane=index]');
+      await inspect('mini-' + theme + width);
+      await click('.ca-grid button');
+      assert.ok(await find('.ca-detail').isVisible());
+      await mini();
+      await click('[data-filter=all]');
+    }
+  }
+  for (const [width, height] of [[820, 600], [844, 390], [390, 360]]) {
+    await page.setViewportSize({ width, height });
+    await inspect('short-' + width);
+    assert.equal(await find('.ca-resize').isVisible(), width > 820);
+    await mini();
+    await click('button[data-pane=index]');
+    await inspect('mini-short-' + width);
+    await mini();
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => {
+    Game.sandbox({ powerGrid: false });
+    ui.dim = 'overworld';
+    Game.setDimension(ui.dim);
+    Game.discard('plank', 64, ui.dim);
+  });
+  const group = await page.evaluate(() => ITEMS.plank.group);
+  await find('.ca-index select').selectOption(group);
+  const filtered = await inspect('category');
+  assert.equal(filtered.total, await page.evaluate(g => Catalog.search('', g).length, group));
+  await mini();
+  await click('button[data-pane=index]');
+  await fill('zzzz-no-match');
+  assert.equal((await inspect('empty')).total, 0);
+  await fill('木板');
+  await click('[data-filter=ready]');
+  const ready = await inspect('ready');
+  assert.ok(ready.ids.includes('plank') && ready.current === 1);
+  await click('.ca-grid [data-gt3d-item=plank]');
+  await click('[data-bookmark-item=plank]');
+  await click('[data-bookmark-recipe=plank]');
+  await click('[data-rid=plank] [data-n="8"]');
+  await mini();
+  assert.equal(await find('.ca-index input').inputValue(), '木板');
+  assert.equal(await find('.ca-index select').inputValue(), group);
+  assert.equal(await find('[data-filter=ready]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await selected(), 'plank');
+  await mini();
+  assert.equal(await find('[data-batch=plank]').inputValue(), '8');
+  const count = () => page.evaluate(() => Game.count('plank'));
+  const before = await count();
+  await click('[data-rid=plank] [data-make]');
+  assert.equal(await count(), before + 16);
+  console.log('mini craft plank', before, '->', await count());
+  await click('button[data-pane=index]');
+  for (const filter of ['items', 'recipes']) {
+    await click('[data-filter=' + filter + ']');
+    assert.deepEqual((await inspect(filter)).ids, ['plank']);
+  }
+  await click('.ca-grid button');
+  await click('[data-rid=plank] [data-plan]');
+  assert.equal(await panel.getAttribute('data-view'), 'plan');
+  assert.ok(await find('.gt3d-chk-mini-bar').isVisible());
+  await drag('.gt3d-chk-head strong', -500, 600);
+  const planBox = await panel.boundingBox();
+  assert.equal(planBox.x, 6);
+  assert.ok(planBox.y + planBox.height <= 900);
+  await click('button[data-view=atlas]');
+  await inspect('after-plan-drag');
+  assert.equal(await selected(), 'plank');
+  assert.equal(await find('#gt3d-chk-mini').textContent(), '展开');
+  await page.keyboard.press('Escape');
+  await panel.waitFor({ state: 'hidden' });
+}
 
 async function check(plugins) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -27,6 +258,14 @@ async function check(plugins) {
     return existsSync(path) ? route.fulfill({ path }) : route.abort();
   });
   await page.goto('http://localhost/');
+  if (plugins.length === 1 && process.argv.includes('--layout')) {
+    await page.locator('#gtidle-craft-launch').waitFor();
+    await checkLayout(page);
+    assert.deepEqual(errors, []);
+    await page.close();
+    console.log('OK layout', browser.version());
+    return;
+  }
   const panel = page.locator('#gt3d-checklist');
   const search = panel.locator('.ca-index input');
   const launch = page.locator('#app .topbar #gtidle-craft-launch');
@@ -116,7 +355,7 @@ async function check(plugins) {
     await page.evaluate(() => selectCatalogItem('plank'));
     await original.fill('木板');
     assert.equal(await search.inputValue(), '木板');
-    assert.deepEqual(await grid(), await page.evaluate(() => Catalog.search('木板').slice(0, 32)));
+    assert.deepEqual(await grid(), await page.evaluate(() => Catalog.search('木板')));
     for (const [source, target, final] of [[search, original, '铜'], [original, search, '铁']]) {
       const previous = await target.inputValue();
       await source.evaluate(el => {
@@ -210,7 +449,7 @@ async function check(plugins) {
 }
 
 try {
-  for (const plugins of [['craft'], ['craft', '3d'], ['3d', 'craft']]) await check(plugins);
+  for (const plugins of process.argv.includes('--craft-only') || process.argv.includes('--layout') ? [['craft']] : [['craft'], ['craft', '3d'], ['3d', 'craft']]) await check(plugins);
 } finally {
   await browser.close();
 }

@@ -17,6 +17,7 @@ import {
 } from './checklist-engine';
 import { formatCount } from '../gtidle/format';
 
+const SIZE_KEY = 'gtidle.craft.atlasSize.v1';
 const STORAGE_KEY = 'gtidle3d.checklists.v1';
 
 interface PersistedChecklistStore {
@@ -55,7 +56,7 @@ export class CraftingChecklistUI {
   private addQtyEl: HTMLInputElement;
   private addDropEl: HTMLElement;
   private pickerOverlayEl: HTMLElement;
-  private drag: { startX: number; startY: number; left: number; top: number } | null = null;
+  private size = { width: 960, height: 670 };
   private refreshTimer = 0;
   private injectObserver: MutationObserver | null = null;
   private lastRenderSig = '';
@@ -90,6 +91,12 @@ export class CraftingChecklistUI {
       make: (rid, n) => this.executeCraftStep(rid, n),
       machine: (rid, action, n) => this.openMachineChooser(rid, action, n),
     });
+    try {
+      const size = JSON.parse(localStorage.getItem(SIZE_KEY) || 'null');
+      if (size && Number.isFinite(size.width) && Number.isFinite(size.height) && size.width > 0 && size.height > 0) {
+        this.setSize(size.width, size.height);
+      }
+    } catch {}
     this.bindEvents();
     this.syncPlanSelector();
     this.install2DRecipeButtons();
@@ -100,13 +107,14 @@ export class CraftingChecklistUI {
     return `
       <div class="gt3d-chk-head" id="gt3d-chk-head">
         <strong>合成中心</strong>
-        <button class="gt3d-btn gt3d-chk-hide-mini" data-view="atlas">配方</button>
+        <button class="gt3d-btn" data-view="atlas">配方</button>
         <button class="gt3d-btn" data-view="plan">清单 <span id="gt3d-target-count"></span></button>
         <span class="gt3d-feedback" role="status"></span>
-        <button type="button" class="gt3d-btn" id="gt3d-chk-mini" title="切换迷你悬浮清单模式">迷你</button>
+        <button type="button" class="gt3d-btn" id="gt3d-chk-mini" title="切换迷你模式">迷你</button>
         <button type="button" class="gt3d-btn" id="gt3d-chk-close">×</button>
       </div>
       <div class="gt3d-atlas"></div>
+      <button class="ca-resize" type="button" aria-label="调整窗口大小，方向键缩放" title="拖动或按方向键调整大小"></button>
       <div class="gt3d-plan-bar gt3d-chk-hide-mini">
         <select class="gt3d-chk-sel" id="gt3d-chk-plan-sel" title="切换合成计划"></select>
         <button type="button" class="gt3d-btn gt3d-chk-hide-mini" id="gt3d-chk-new" title="新建一份合成计划">+</button>
@@ -175,7 +183,7 @@ export class CraftingChecklistUI {
     this.atlas.lookup(itemId, uses);
   }
 
-  private setView(view: 'atlas' | 'plan', mini = false): void {
+  private setView(view: 'atlas' | 'plan', mini = this.mini): void {
     this.view = view;
     this.mini = mini;
     this.rootEl.classList.toggle('mini', mini);
@@ -184,10 +192,70 @@ export class CraftingChecklistUI {
     this.rootEl.querySelectorAll<HTMLElement>('button[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === view));
     this.pickerOverlayEl.classList.remove('open');
     this.addDropEl.classList.remove('open');
-    if (this.rootEl.style.left) {
-      this.rootEl.style.left = `${Math.max(0, Math.min(this.rootEl.offsetLeft, innerWidth - this.rootEl.offsetWidth))}px`;
-      this.rootEl.style.top = `${Math.max(0, Math.min(this.rootEl.offsetTop, innerHeight - this.rootEl.offsetHeight))}px`;
+    this.clampPosition();
+  }
+
+  private clampPosition() {
+    const el = this.rootEl;
+    if (!this.open || !el.style.left || matchMedia('(max-width: 820px)').matches) return;
+    this.position(el.offsetLeft, el.offsetTop);
+  }
+
+  private position(x: number, y: number) {
+    const el = this.rootEl;
+    el.style.right = 'auto';
+    el.style.left = `${Math.max(6, Math.min(x, innerWidth - el.offsetWidth - 6))}px`;
+    el.style.top = `${Math.max(6, Math.min(y, innerHeight - el.offsetHeight - 6))}px`;
+  }
+
+  private setSize(width: number, height: number) {
+    this.size = { width: Math.max(760, Math.round(width)), height: Math.max(420, Math.round(height)) };
+    this.rootEl.style.setProperty('--atlas-width', this.size.width + 'px');
+    this.rootEl.style.setProperty('--atlas-height', this.size.height + 'px');
+  }
+
+  private bindWindowControls(head: HTMLElement) {
+    const el = this.rootEl;
+    const grip = el.querySelector<HTMLButtonElement>('.ca-resize')!;
+    const save = () => {
+      try { localStorage.setItem(SIZE_KEY, JSON.stringify(this.size)); } catch {}
+    };
+    // CSS 约束恢复尺寸，小视口不会覆盖上一次在大屏上保存的偏好。
+    const resize = (width: number, height: number, x: number, y: number) => {
+      this.setSize(Math.min(width, innerWidth - 24), Math.min(height, innerHeight - 24));
+      this.position(x, y);
+    };
+    for (const target of [head, grip]) {
+      target.onpointerdown = e => {
+        if (!e.isPrimary || e.button !== 0 || matchMedia('(max-width: 820px)').matches) return;
+        if (target === head && (e.target as Element).closest('button,select,input')) return;
+        const rect = el.getBoundingClientRect();
+        target.setPointerCapture(e.pointerId);
+        target.onpointermove = move => {
+          if (move.pointerId !== e.pointerId) return;
+          const dx = move.clientX - e.clientX, dy = move.clientY - e.clientY;
+          if (target === grip) resize(rect.width + dx, rect.height + dy, rect.left, rect.top);
+          else this.position(rect.left + dx, rect.top + dy);
+        };
+        target.onlostpointercapture = lost => {
+          if (lost.pointerId !== e.pointerId) return;
+          target.onpointermove = null;
+          if (target === grip) save();
+        };
+        e.preventDefault();
+      };
     }
+    grip.onkeydown = e => {
+      const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
+      const dy = Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp');
+      if (!dx && !dy) return;
+      e.preventDefault();
+      e.stopPropagation();
+      resize(el.offsetWidth + dx * 20, el.offsetHeight + dy * 20, el.offsetLeft, el.offsetTop);
+      save();
+    };
+    window.addEventListener('resize', () => this.clampPosition());
+    new ResizeObserver(() => this.clampPosition()).observe(el);
   }
 
   private feedback(message: string, ok: boolean): void {
@@ -248,31 +316,13 @@ export class CraftingChecklistUI {
 
   private bindEvents(): void {
     const head = this.rootEl.querySelector('#gt3d-chk-head') as HTMLElement;
-    head.addEventListener('pointerdown', e => {
-      const pe = e as PointerEvent;
-      if (pe.button !== 0 || (pe.target as HTMLElement).closest('button,select,input')) return;
-      const r = this.rootEl.getBoundingClientRect();
-      this.rootEl.style.left = `${r.left}px`;
-      this.rootEl.style.top = `${r.top}px`;
-      this.rootEl.style.right = 'auto';
-      this.rootEl.style.bottom = 'auto';
-      this.drag = { startX: pe.clientX, startY: pe.clientY, left: r.left, top: r.top };
-      pe.preventDefault();
-    });
-    window.addEventListener('pointermove', e => {
-      if (!this.drag) return;
-      const nx = Math.max(6, Math.min(window.innerWidth - this.rootEl.offsetWidth - 6, this.drag.left + e.clientX - this.drag.startX));
-      const ny = Math.max(6, Math.min(window.innerHeight - this.rootEl.offsetHeight - 6, this.drag.top + e.clientY - this.drag.startY));
-      this.rootEl.style.left = `${nx}px`;
-      this.rootEl.style.top = `${ny}px`;
-    });
-    window.addEventListener('pointerup', () => { this.drag = null; });
+    this.bindWindowControls(head);
 
     this.rootEl.querySelector('#gt3d-chk-close')!.addEventListener('click', () => this.toggle(false));
     head.querySelectorAll<HTMLButtonElement>('button[data-view]').forEach(button => {
       button.onclick = () => { this.setView(button.dataset.view === 'plan' ? 'plan' : 'atlas'); this.refresh(true); };
     });
-    this.miniBtnEl.onclick = () => { this.setView('plan', !this.mini); this.refresh(true); };
+    this.miniBtnEl.onclick = () => { this.setView(this.view, !this.mini); this.refresh(true); };
     this.deductBtnEl.addEventListener('click', () => {
       this.activePlan.deductStock = !this.activePlan.deductStock;
       this.saveStore();
