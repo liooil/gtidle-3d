@@ -612,6 +612,20 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
 }
 .gtag-disclosure.open > .gtag-disc-body, .gtag-turn.open .gtag-turn-process-wrap, .gtag-live .gtag-turn-process-wrap { grid-template-rows: 1fr; }
 .gtag-disclosure:not(.open) > .gtag-disc-body, .gtag-turn:not(.open) .gtag-turn-process-wrap { visibility: hidden; }
+/* Skip both levels so opening a turn still leaves its closed tool details cheap.
+   Keep the contents sized until the closing grid transition has finished. */
+@supports (content-visibility: hidden) and (transition-behavior: allow-discrete) {
+  .gtag-turn:not(.open) > .gtag-turn-process-wrap,
+  /* An expanded reasoning row can still reflow on each delta under a closed group. */
+  .gtag-process-group:not(.open) .gtag-process[data-streaming] > .gtag-disc-body,
+  .gtag-disclosure:not(.open) > .gtag-disc-body { content-visibility: hidden; }
+  @media (prefers-reduced-motion: no-preference) {
+    .gtag-disc-body, .gtag-turn-process-wrap {
+      transition: grid-template-rows 180ms cubic-bezier(0.4, 0, 0.2, 1),
+                  content-visibility 180ms allow-discrete;
+    }
+  }
+}
 .gtag-disc-inner, .gtag-turn-process-inner { min-height: 0; min-width: 0; overflow: hidden; }
 /* Child icons and details align with the parent title (16px icon + 6px gap). */
 .gtag-disc-inner { padding-left: 22px; }

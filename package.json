@@ -16,6 +16,7 @@
     "verify:gtos": "node scripts/verify-gtos-browser.mjs",
     "build:local": "node scripts/build-userscript.mjs --local",
     "build:agent": "tsc --noEmit && node scripts/build-agent.mjs",
+    "verify:agent:perf": "node scripts/verify-agent-perf.mjs",
     "build:agent:mp": "tsc --noEmit && node scripts/build-agent.mjs --mp-only",
     "build:agent:local": "tsc --noEmit && node scripts/build-agent.mjs --local",
     "release:agent": "npm test && npm run build:agent && npm --prefix ../gtidle-multiplayer run build && node scripts/check-agent-release.mjs",
