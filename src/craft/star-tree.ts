@@ -1,5 +1,5 @@
 import type { GtIdleLiveBridge, GtIdleRecipe } from '../gtidle/bridge';
-import { getCandidateRecipes, isManualCraftRecipe, recipeInputsMap, recipeOutputsMap } from './checklist-engine';
+import { type CraftingPlanSpec, pickRecipeForItem, getCandidateRecipes, isManualCraftRecipe, recipeInputsMap, recipeOutputsMap } from './checklist-engine';
 import { orderRecipes } from './bookmarks';
 
 export const STAR_LIMIT = 216;
@@ -18,6 +18,7 @@ export interface Star {
   recipe?: GtIdleRecipe;
   alternatives: number;
   stop?: 'cycle' | 'limit';
+  boundary?: string;
   color: string;
   x: number;
   y: number;
@@ -36,7 +37,8 @@ export function starFavorites(star: Star, marks: { savedItems: ReadonlySet<strin
 }
 
 // 每颗星是某一条路径上的一次需求。同种原料可分属不同分枝，只沿祖先链判环。
-export function starTree(bridge: GtIdleLiveBridge, target: string, saved: ReadonlySet<string>) {
+export function starTree(bridge: GtIdleLiveBridge, target: string, saved: ReadonlySet<string>,
+  route?: { plan: CraftingPlanSpec; rootRecipe?: string }) {
   const strict = (bridge.Game.state.settings as { strict?: boolean } | undefined)?.strict;
   const manual = (r: GtIdleRecipe) => !r.castingOnly && isManualCraftRecipe(bridge, r);
   const cache = new Map<string, readonly GtIdleRecipe[]>();
@@ -56,6 +58,35 @@ export function starTree(bridge: GtIdleLiveBridge, target: string, saved: Readon
     const pending = layer.map(s => {
       const ancestors = new Set<string>();
       for (let p = s.parent; p; p = p.parent) ancestors.add(p.id);
+      if (route) {
+        const plan = route.plan;
+        const explicit = s.parent ? undefined : route.rootRecipe;
+        const forced = explicit || plan.recipeOverrides[s.id];
+        const choice = pickRecipeForItem(bridge, s.id, plan, [...saved], explicit);
+        const r = choice.recipe;
+        if (forced && r?.id !== (bridge.Catalog?.recipeId?.(forced) ?? forced)) {
+          s.boundary = '清单指定配方已不可用';
+          return [];
+        }
+        if (!r) {
+          s.boundary = plan.stopItems.includes(s.id) ? '清单到此为止' :
+            choice.candidates.length ? '清单未选方' : '底层原料';
+          return [];
+        }
+        if ((strict && !r.audited) || !Number.isFinite(recipeOutputsMap(r)[s.id])) {
+          s.boundary = '当前配方不可用';
+          return [];
+        }
+        for (let p = s.parent; p; p = p.parent) {
+          if (p.recipe?.id === r.id) { s.stop = 'cycle'; return []; }
+        }
+        s.recipe = r;
+        s.alternatives = choice.candidates.length - 1;
+        const n = Math.ceil(s.count / recipeOutputsMap(r)[s.id]);
+        return Object.entries(recipeInputsMap(r, manual(r)))
+          .filter(([id, q]) => Number.isFinite(q) && q > 0 && !bridge.ITEMS[id]?.tool)
+          .map(([id, q]) => ({ id: norm(id), count: q * n }));
+      }
       let rows = cache.get(s.id);
       if (!rows) {
         rows = orderRecipes(getCandidateRecipes(bridge, s.id).filter(r =>

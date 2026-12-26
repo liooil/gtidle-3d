@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 合成中心
 // @namespace    https://github.com/liooil/gtidle-3d/gtidle-craft
-// @version      1.2.0
+// @version      1.3.0
 // @description  独立配方图鉴与合成清单，支持原版物品和配方收藏、同步搜索、批量合成与机器下单（Shift+C）。
 // @author       liooil
 // @license      MIT
@@ -156,6 +156,38 @@
       if (!bridge.Game.craft) throw Error("当前版本不支持手动合成");
       bridge.Game.craft(id, batches2, dim);
     });
+  }
+  function orderContext(d, bridge) {
+    const { Game, ITEMS } = bridge;
+    const item = ITEMS[d.type];
+    const state = Game.state;
+    const job = state.jobs?.find((j) => j.machines?.includes(d.id));
+    if (job) return { kind: "prepaid", job };
+    const group = state.groups?.find((g) => g.members.includes(d.id));
+    if (group || d.groupOrder) return { kind: "group", name: group?.name ?? d.groupOrder?.group };
+    if (Game.isSmeltery?.(d) || item?.machineType === "smeltery") return { kind: "smeltery" };
+    if (d.casting?.job || Game.minerSpec?.(d.type) || Game.isTrash?.(d) || Game.isForestryFarm?.(d) || item?.forestryHive || item?.manual || item?.manualOnly || d.type === "bench") {
+      return { kind: "special" };
+    }
+    const recipes = Game.machineRecipes?.(d.type);
+    if (item?.boiler || Game.automaticOnlyMachine?.(d.type)) {
+      return { kind: "auto", canView: !item?.boiler && !!recipes?.length };
+    }
+    const limit = Game.orderSlots?.();
+    if (!limit || !Number.isInteger(limit) || limit < 1 || !recipes?.length) {
+      return { kind: "special" };
+    }
+    return { kind: "manual", limit };
+  }
+  function orderSlots(d, limit) {
+    const slots = Array.from({ length: limit }, (_, position) => {
+      const index = position - 1;
+      const order = position === 0 ? d.order : d.queue?.[index];
+      const status = !order ? "空槽" : position === 0 ? d.paused ? "已暂停" : d.active ? "执行中" : "当前" : order.runNext ? "下一批优先" : `排队 ${position}`;
+      return { position, index, order, status };
+    });
+    const count = Number(!!d.order) + (d.queue?.length ?? 0);
+    return { slots, count, full: count >= limit, pending: d.pendingOrder?.recipe };
   }
   function isManualCraftRecipe(bridge, r) {
     if (!r) return false;
@@ -618,6 +650,55 @@
       counts
     };
   }
+  function inspectMachine(b, dim, id, r) {
+    const g = b.Game;
+    const dev = g.state.devices.find((d2) => d2.id === id && d2.dim === dim && d2.deployed);
+    if (!dev) return;
+    const d = dev;
+    const context = orderContext(d, b);
+    const list = [d.order, ...d.queue || []].filter((x) => !!x);
+    const same = list.some((o) => o.recipe === r.id);
+    const status = dev.paused ? "已暂停" : dev.status || "状态未知";
+    const recipe = g.machineRecipes?.(dev.type)?.find((row) => row.id === r.id);
+    const reason = typeof g.order !== "function" || typeof g.save !== "function" || !g.automaticOnlyMachine ? "请去原版下单" : dev.paused ? "已暂停，请先在设备恢复" : context.kind !== "manual" || !recipe || d.pendingOrder || !d.order && (d.active || list.length) ? context.kind === "group" ? "设备组，请去原版下单" : "特殊设备或正在换方，请去原版下单" : orderSlots(d, context.limit).full ? "订单槽已满" : list.some((o) => o.automatic || o.mode !== "finite") ? "自动或循环订单，请去原版处理" : /缺电|缺少电力|等待供电|电力不足|电量不足|供电不足|电压不足|能量不足/.test(status) ? "供电不足，请检查设备" : "";
+    const number = g.containerNumber?.(dev) ?? id;
+    const name = (dev.label?.trim() || b.ITEMS[dev.type]?.name || dev.type) + " #" + number;
+    const fluids = readDeviceFluids(b, dev).filter((f) => (recipe?.input?.[f.fluidId] || r.catalogInput?.[f.fluidId] || 0) > 0).map((f) => "机内 " + (b.ITEMS[f.fluidId]?.name || f.fluidId) + " " + Math.floor(f.n) + " mB");
+    const stamp = JSON.stringify([id, dev.type, dim, name, recipe, list.map((o) => [o.recipe, o.mode, o.batch, o.output]), d.output, d.config]);
+    return {
+      id,
+      dev,
+      list,
+      name,
+      reason,
+      stamp,
+      recipe,
+      fluids,
+      status: status + " · 订单 " + list.length + (same ? " · 已有同配方" : "")
+    };
+  }
+  function submitOrder(b, dim, r, previous) {
+    const g = b.Game;
+    const next = inspectMachine(b, dim, previous.id, r);
+    if (!next || next.dev !== previous.dev || !g.order || !g.save || next.reason || next.stamp !== previous.stamp || next.list.some((o, i) => previous.list[i] !== o))
+      return next?.reason || "设备或队列已变化，请重新选择";
+    const { id, list } = next;
+    let accepted = false;
+    try {
+      g.order(id, r.id, "finite", 1, "machine", false);
+      accepted = true;
+      const saved = g.save();
+      b.render();
+      const d = g.state.devices.find((x) => x.id === id && x.deployed && x.dim === dim);
+      const queued = list.length > 0;
+      const added = queued ? d?.queue?.[list.length - 1] : d?.order;
+      if (saved !== true || !d || !added || added.recipe !== r.id || added.batch !== 1 || added.mode !== "finite" || added.remaining !== 1 || added.done !== 0 || added.automatic || (queued ? added.output : d.output) !== "machine" || list.includes(added) || (d.queue?.length ?? 0) !== list.length || list.some((o, i) => o !== (i ? d.queue?.[i - 1] : d.order)))
+        return "写入或保存未确认，请核对设备，勿重复提交";
+      return { text: queued ? "已排队 · 前有 " + list.length + " 单" : "已接单 · 定量 1 批", id };
+    } catch (err) {
+      return accepted ? "保存或刷新未确认，请核对设备" : err instanceof Error ? err.message : "未确认，请核对设备";
+    }
+  }
   function ensureBookmarks(state) {
     const marks = state.bookmarks ??= {};
     if (!Array.isArray(marks.items)) marks.items = [];
@@ -645,6 +726,68 @@
       else manual.push(row);
     }
     return favorites.concat(ready, manual, other);
+  }
+  function manualIssue(b, dim, r, n) {
+    const g = b.Game;
+    if (!g.craft || !g.craftMax || !g.craftError) return "当前版本不支持安全合成";
+    if (r.castingOnly || r.structure || !isManualCraftRecipe(b, r)) return "非手工配方";
+    if (!Number.isSafeInteger(n) || n < 1 || n > 999) return "批数超出范围";
+    const max = g.craftMax(r.id, dim);
+    return g.craftError(r, n, dim) || (!(max >= n) ? "材料或空间不足" : "");
+  }
+  function makeManual(b, dim, r, n, visiting) {
+    const msg = visiting ? "参观中，无法合成" : manualIssue(b, dim, r, n);
+    return msg ? { ok: false, msg } : liveCraftRecipe(b, dim, r.id, n);
+  }
+  function validRecipe(b, id, r) {
+    const strict = b.Game.state.settings?.strict;
+    const live = b.RECIPE_BY_ID?.[r.id];
+    return !!live && (!strict || !!live.audited) && !live.blocked && !live.buildingOnly && Number.isFinite(recipeOutputsMap(live)[id]) && recipeOutputsMap(live)[id] > 0 && getCandidateRecipes(b, id).some((c) => c.id === r.id) && JSON.stringify(live) === JSON.stringify(r);
+  }
+  function costs(b, r, manual) {
+    const label = (id) => b.ITEMS[id]?.name || id;
+    const rows = (map) => Object.entries(map).filter(([, n]) => n > 0).map(([id, n]) => label(id) + " ×" + n + (b.ITEMS[id]?.fluid ? " mB" : "")).join("、");
+    const wear = Object.entries(recipeToolsMap(r)).map(([id, n]) => (b.Catalog?.toolLabel?.(id) || label(id)) + " 耐久 −" + n);
+    return [
+      "产出　" + rows(recipeOutputsMap(r)),
+      (manual && b.Game.state.mode === "sandbox" ? "沙盒免材料　" : "用料　") + (rows(r.input ?? recipeInputsMap(r, manual)) || "无"),
+      ...wear,
+      ...r.catalysts ? ["保留　" + rows(r.catalysts)] : [],
+      ...r.circuit != null ? ["电路配置 " + r.circuit] : [],
+      ...r.eut ? [r.eut + " EU/t"] : [],
+      ...r.steam ? ["蒸汽基准 " + r.steam + " mB"] : [],
+      ...r.fuelTicks ? ["燃料 " + r.fuelTicks + " 刻"] : [],
+      ...r.chanceOutputs ? ["另有概率产物"] : []
+    ];
+  }
+  function relation(plan, solved, id, r) {
+    if (!plan.targets.length) return { text: "还没有目标" };
+    const step = solved.steps.find((x) => x.recipeId === r?.id && recipeOutputsMap(x.recipe)[id] > 0);
+    const t = solved.targets.find((x) => x.itemId === id);
+    if (t && t.recipeId !== r?.id) return { text: "也是目标 · 清单用方不同", row: { kind: "target", id }, different: true };
+    if (step) return {
+      text: "同配方" + (plan.deductStock ? "共 " : "理论 ") + step.batches + " 批" + (step.manualChecked ? " · 已手动勾选" : ""),
+      row: { kind: "step", id: step.itemId, recipe: step.recipeId }
+    };
+    if (t) return { text: "目标 " + t.targetQty + " · 现有 " + t.owned, row: { kind: "target", id } };
+    const m = solved.materials.find((x) => !x.isTool && x.itemId === id);
+    if (m) return {
+      text: (m.missing ? "清单缺 " + m.missing : "清单需 " + m.needed) + (m.isFluid ? " mB" : ""),
+      row: { kind: "material", id }
+    };
+    const uses = solved.steps.find((x) => x.inputs.some((i) => i.itemId === id));
+    if (uses) return { text: "直接用于工序", row: { kind: "step", id: uses.itemId, recipe: uses.recipeId } };
+    if (solved.byproducts.some((x) => x.itemId === id)) return { text: "计划预计会产出它" };
+    return { text: "当前清单没有对应行" };
+  }
+  function newOpportunities(before, after, produced, excluded) {
+    if (before.dim !== after.dim || before.deductStock !== after.deductStock) return [];
+    return after.targets.filter((t) => {
+      if (!t.recipeId || t.itemId === excluded || t.done || !before.targets.some((x) => x.itemId === t.itemId && x.recipeId === t.recipeId && x.targetQty === t.targetQty)) return false;
+      const prev = before.steps.find((s) => s.recipeId === t.recipeId);
+      const step = after.steps.find((s) => s.recipeId === t.recipeId);
+      return step && prev && step.status === "ready" && !step.manualChecked && step.isManual && step.canCraftNow && prev.status === "blocked" && !prev.manualChecked && !prev.canCraftNow && recipeOutputsMap(step.recipe)[t.itemId] > 0 && step.inputs.some((i) => produced.has(i.itemId) && prev.inputs.some((p) => p.itemId === i.itemId && p.owned < i.owned));
+    });
   }
   const paths = {
     grid: "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z",
@@ -702,6 +845,830 @@
   function stockBar(owned, needed) {
     const percent = needed > 0 ? Math.max(0, Math.min(100, owned / needed * 100)) : 0;
     return `<span class="ca-meter" aria-hidden="true"><i style="width:${percent}%"></i></span>`;
+  }
+  function starNote(b, host, dialog, current, shine, linked, go, locate, refreshUsage) {
+    const note = dialog.querySelector(".cs-note");
+    const face = note.querySelector(".cs-face");
+    const label = (id) => b.ITEMS[id]?.name || id;
+    const game = b.Game;
+    const btn = (key, text) => '<button data-cs="' + key + '"' + (key.endsWith("-machine") ? ' aria-label="' + (key === "next-machine" ? "下一台机器" : "上一台机器") + '"' : "") + ">" + escapeHtml(text) + "</button>";
+    const unit = (id) => b.ITEMS[id]?.fluid ? " mB" : "";
+    const title = () => "<strong>" + escapeHtml(label(current().id)) + "</strong>";
+    const signature = () => JSON.stringify([
+      host.dim(),
+      host.plan(),
+      readBookmarks(b).signature,
+      game.state.mode,
+      game.state.settings?.strict,
+      current().recipe
+    ]);
+    let informed = false;
+    let stamp = "";
+    let jump;
+    let choice;
+    let machineIds = [];
+    let watching = "";
+    const dimAtOpen = host.dim(), stateAtOpen = game.state;
+    let opener = "";
+    function reset(restore = false) {
+      stamp = "";
+      jump = choice = void 0;
+      watching = "";
+      machineIds = [];
+      face.hidden = true;
+      face.replaceChildren();
+      note.classList.remove("flipped");
+      if (restore) refreshUsage();
+      if (restore) note.querySelector('[data-cs="' + opener + '"]')?.focus({ preventScroll: true });
+    }
+    function show(lines, extra = "", picker = "") {
+      note.classList.add("flipped");
+      face.hidden = false;
+      face.innerHTML = title() + picker + '<div class="cs-lines" role="status">' + lines.map((l) => "<div>" + escapeHtml(l) + "</div>").join("") + '</div><div class="cs-actions">' + btn("dismiss", "返回") + extra + "</div>";
+      note.scrollTop = 0;
+      const list = face.querySelector(".cs-lines");
+      if (list.scrollHeight > list.clientHeight) list.tabIndex = 0;
+      face.querySelector("[data-cs=dismiss]")?.focus({ preventScroll: true });
+    }
+    function onRoute(s) {
+      const origin = linked();
+      if (!origin) return true;
+      const plan = host.plan();
+      const target = plan.targets.find((t) => t.itemId === origin.id);
+      if (origin.kind === "target" && !target) return false;
+      const explicit = s.parent ? void 0 : origin.kind === "target" ? target?.recipeId ?? "" : origin.recipe;
+      return pickRecipeForItem(b, s.id, plan, [...readBookmarks(b).savedRecipes], explicit).recipe?.id === s.recipe?.id;
+    }
+    const ready = (s) => !!s?.recipe && onRoute(s) && validRecipe(b, s.id, s.recipe) && !manualIssue(b, host.dim(), s.recipe, 1);
+    function tick() {
+      if (!watching || document.hidden) return;
+      const d = game.state.devices.find((x) => x.id === watching && x.dim === host.dim() && x.deployed);
+      const status = "设备 · " + (!d ? "已不可用" : d.paused ? "已暂停" : d.status || "状态未知");
+      const line = face.querySelector(".cs-lines>div:last-child");
+      if (line && line.textContent !== status) line.textContent = status;
+    }
+    function preview(direction = 0) {
+      const s = current(), r = s.recipe;
+      if (host.dim() !== dimAtOpen || game.state !== stateAtOpen || !r || !validRecipe(b, s.id, r) || host.visiting()) return show(["当前无法操作，请重新查看"]);
+      if (!onRoute(s)) return show(["清单选方已变化，请重新打开星图"]);
+      const plan = host.plan();
+      const fact = relation(plan, host.solve(), s.id, r);
+      const owned = game.craftQuantityReader?.(host.dim()).owned(s.id) ?? game.count?.(s.id, host.dim());
+      const manual = isManualCraftRecipe(b, r) && !r.castingOnly;
+      const lines = [
+        ...fact.row ? ["《" + plan.name + "》" + fact.text + (fact.different ? " · 按本图配方" : "")] : [],
+        ...manual && owned != null ? ["现有 " + owned + unit(s.id)] : [],
+        ...costs(b, r, manual)
+      ];
+      if (!manual) {
+        stamp = "";
+        if (!direction) machineIds = findDeployedMachinesForRecipe(b, host.dim(), r);
+        if (!machineIds.length) return show(["本维度未部署匹配设备", ...lines]);
+        const n = machineIds.length;
+        const i = direction && choice ? (machineIds.indexOf(choice.id) + direction + n) % n : 0;
+        choice = inspectMachine(b, host.dim(), machineIds[i], r);
+        if (!choice) return show(["设备不可用，请重新查看"]);
+        const picker = '<div class="cs-machine">' + (n > 1 ? btn("prev-machine", "‹") : "") + "<span>" + escapeHtml(choice.name) + (n > 1 ? " · " + (i + 1) + "/" + n : "") + "</span>" + (n > 1 ? btn("next-machine", "›") : "") + "</div>";
+        if (!choice.reason) stamp = signature();
+        show(
+          [
+            choice.reason || "定量 1 批 · 输出到机器",
+            choice.status,
+            ...choice.fluids,
+            ...fact.row ? [lines[0]] : [],
+            ...costs(b, choice.recipe || r, false)
+          ],
+          choice.reason ? "" : btn("order", choice.list.length ? "排队 1 批" : "下单 1 批"),
+          picker
+        );
+        if (direction) face.querySelector(direction > 0 ? "[data-cs=next-machine]" : "[data-cs=prev-machine]")?.focus();
+        return;
+      }
+      if (typeof game.state.stats?.crafted !== "number")
+        return show(["当前版本无法核对合成回执"]);
+      const issue = manualIssue(b, host.dim(), r, 1);
+      if (issue) return show([issue, ...lines]);
+      stamp = signature();
+      show(lines, btn("make", "合成 1 批"));
+    }
+    function submit(order) {
+      const saved = stamp;
+      stamp = "";
+      const s = current(), r = s.recipe, dim = host.dim();
+      if (dim !== dimAtOpen || game.state !== stateAtOpen || !saved || !r || host.visiting() || document.hidden || saved !== signature() || !validRecipe(b, s.id, r))
+        return show(["预览已失效，请重新查看"]);
+      if (order) {
+        if (!choice || !findDeployedMachinesForRecipe(b, dim, r).includes(choice.id)) return show(["设备已变化，请重新选择"]);
+        const result2 = submitOrder(b, dim, r, choice);
+        if (typeof result2 === "string") return show([result2]);
+        watching = result2.id;
+        show([choice.name, result2.text, "输出到机器 · 清单按库存计算", ""]);
+        tick();
+        return;
+      }
+      const before = host.solve();
+      const countCrafted = () => game.state.stats?.crafted;
+      const count = countCrafted();
+      const wasReady = ready(s.parent);
+      const result = makeManual(b, dim, r, 1, host.visiting());
+      if (!result.ok) return show([result.msg || "操作未确认，请核对库存"]);
+      if (typeof count !== "number" || countCrafted() !== count + 1)
+        return show(["合成结果未确认，请核对库存"]);
+      const reaches = !wasReady && ready(s.parent);
+      shine(s, reaches);
+      const owned = game.craftQuantityReader?.(dim).owned(s.id) ?? game.count?.(s.id, dim);
+      const lines = [
+        "已合成 1 批 · " + label(s.id) + " ×" + recipeOutputsMap(r)[s.id] + unit(s.id),
+        ...owned == null ? [] : ["现有 " + owned + unit(s.id)]
+      ];
+      const outputs = new Set(Object.keys(recipeOutputsMap(r)).filter((k) => recipeOutputsMap(r)[k] > 0));
+      outputs.forEach((id) => host.produced.add(id));
+      if (!linked() && !informed || signature() !== saved) {
+        if (reaches) lines.push(label(s.parent.id) + "现在可以做了");
+        return show(lines);
+      }
+      const after = host.solve();
+      const loss = after.targets.find((t) => !t.done && before.targets.some((x) => x.itemId === t.itemId && x.done));
+      const enough = after.targets.find((t) => outputs.has(t.itemId) && t.done && before.targets.some((x) => x.itemId === t.itemId && !x.done));
+      if (loss) lines.push(label(loss.itemId) + "已低于目标数量");
+      else if (enough) lines.push(label(enough.itemId) + "已够 " + enough.targetQty + unit(enough.itemId));
+      else if (reaches) lines.push(label(s.parent.id) + "现在可以做了");
+      else {
+        let root = s;
+        while (root.parent) root = root.parent;
+        const opportunity = (now = host.solve()) => newOpportunities(before, now, outputs, root.id).find((t2) => {
+          const next = b.RECIPE_BY_ID?.[t2.recipeId];
+          return next && validRecipe(b, t2.itemId, next) && !manualIssue(b, dim, next, 1);
+        });
+        const t = opportunity(after);
+        if (t) {
+          lines.push("《" + host.plan().name + "》的" + label(t.itemId) + "现在可以做了");
+          jump = () => {
+            if (saved !== signature() || opportunity()?.itemId !== t.itemId) return show(["计划或库存已变化，请重新查看"]);
+            go({ kind: "target", id: t.itemId });
+          };
+          return show(lines, btn("jump", "去看 ›"));
+        }
+      }
+      show(lines);
+    }
+    function handle(key) {
+      if (key === "dismiss") reset(true);
+      else if (key === "preview") {
+        opener = key;
+        preview();
+      } else if (key === "next-machine" || key === "prev-machine") preview(key === "next-machine" ? 1 : -1);
+      else if ((key === "make" || key === "order") && stamp) submit(key === "order");
+      else if (key === "jump") jump?.();
+      else if (key === "relation") {
+        opener = key;
+        const s = current();
+        informed = true;
+        const fact = relation(host.plan(), host.solve(), s.id, s.recipe);
+        const row = fact.row;
+        jump = () => row && locate(row);
+        show(
+          ["《" + host.plan().name + "》", fact.text + (row?.kind === "target" && !fact.different ? unit(s.id) : "") + (fact.text === "直接用于工序" && row ? " · " + label(row.id) : "")],
+          row ? btn("jump", "在清单中看") : ""
+        );
+      } else if (key === "free") go({ kind: "branch", id: current().id });
+      else return false;
+      return true;
+    }
+    return { reset, handle, tick, active: () => !face.hidden };
+  }
+  const STAR_LIMIT = 216;
+  const rings = [0, 132, 222, 301, 371, 432, 488];
+  const capacity = [1, 12, 26, 38, 55, 75, 90];
+  const tau = Math.PI * 2;
+  const starlight = ["#57ffe1", "#ffc36c", "#bf94ff"];
+  function starFavorites(star, marks) {
+    return {
+      item: marks.savedItems.has(star.id),
+      recipe: !!star.recipe && marks.savedRecipes.has(star.recipe.id)
+    };
+  }
+  function starTree(bridge, target, saved, route) {
+    const strict = bridge.Game.state.settings?.strict;
+    const manual = (r) => !r.castingOnly && isManualCraftRecipe(bridge, r);
+    const cache = /* @__PURE__ */ new Map();
+    const norm = (id) => bridge.Catalog?.itemId?.(id) ?? id;
+    const stars = [];
+    function add(id, count, parent) {
+      const depth = parent ? parent.depth + 1 : 0;
+      const s = {
+        id,
+        index: stars.length,
+        parent,
+        children: [],
+        depth,
+        count,
+        alternatives: 0,
+        color: "#a6faff",
+        x: 0,
+        y: 0,
+        angle: 0,
+        radius: 0,
+        size: 0,
+        weight: 0
+      };
+      stars.push(s);
+      parent?.children.push(s);
+      return s;
+    }
+    const root = add(norm(target), 1);
+    let layer = [root];
+    while (layer.length) {
+      const pending = layer.map((s) => {
+        const ancestors = /* @__PURE__ */ new Set();
+        for (let p = s.parent; p; p = p.parent) ancestors.add(p.id);
+        if (route) {
+          const plan = route.plan;
+          const explicit = s.parent ? void 0 : route.rootRecipe;
+          const forced = explicit || plan.recipeOverrides[s.id];
+          const choice = pickRecipeForItem(bridge, s.id, plan, [...saved], explicit);
+          const r2 = choice.recipe;
+          if (forced && r2?.id !== (bridge.Catalog?.recipeId?.(forced) ?? forced)) {
+            s.boundary = "清单指定配方已不可用";
+            return [];
+          }
+          if (!r2) {
+            s.boundary = plan.stopItems.includes(s.id) ? "清单到此为止" : choice.candidates.length ? "清单未选方" : "底层原料";
+            return [];
+          }
+          if (strict && !r2.audited || !Number.isFinite(recipeOutputsMap(r2)[s.id])) {
+            s.boundary = "当前配方不可用";
+            return [];
+          }
+          for (let p = s.parent; p; p = p.parent) {
+            if (p.recipe?.id === r2.id) {
+              s.stop = "cycle";
+              return [];
+            }
+          }
+          s.recipe = r2;
+          s.alternatives = choice.candidates.length - 1;
+          const n = Math.ceil(s.count / recipeOutputsMap(r2)[s.id]);
+          return Object.entries(recipeInputsMap(r2, manual(r2))).filter(([id, q]) => Number.isFinite(q) && q > 0 && !bridge.ITEMS[id]?.tool).map(([id, q]) => ({ id: norm(id), count: q * n }));
+        }
+        let rows = cache.get(s.id);
+        if (!rows) {
+          rows = orderRecipes(getCandidateRecipes(bridge, s.id).filter((r2) => (!strict || r2.audited) && Number.isFinite(recipeOutputsMap(r2)[s.id])), saved, false, manual);
+          cache.set(s.id, rows);
+        }
+        if (ancestors.has(s.id)) s.stop = "cycle";
+        ancestors.add(s.id);
+        const inputs = (r2) => Object.entries(recipeInputsMap(r2, manual(r2))).filter(([, n]) => Number.isFinite(n) && n > 0);
+        const r = s.recipe = rows.find((row) => !inputs(row).some(([id]) => ancestors.has(norm(id)))) ?? rows[0];
+        if (!r) return [];
+        s.alternatives = rows.length - 1;
+        if (s.stop) return [];
+        const batches2 = Math.ceil(s.count / recipeOutputsMap(r)[s.id]);
+        return inputs(r).map(([id, n]) => ({ id: norm(id), count: batches2 * n }));
+      });
+      const next = [];
+      const cap = capacity[layer[0].depth + 1] ?? 0;
+      for (let i = 0; pending.some((entries) => i < entries.length); i++) {
+        if (stars.length >= STAR_LIMIT || next.length >= cap) break;
+        pending.forEach((entries, j) => {
+          const entry = entries[i];
+          if (!entry || stars.length >= STAR_LIMIT || next.length >= cap) return;
+          next.push(add(entry.id, entry.count, layer[j]));
+        });
+      }
+      layer.forEach((s, j) => {
+        if (pending[j].length > s.children.length) s.stop = "limit";
+      });
+      layer = next;
+    }
+    const last = stars[stars.length - 1].depth;
+    const sparse = stars.length < 24;
+    for (let i = stars.length - 1; i >= 0; i--) {
+      const s = stars[i], d = s.depth;
+      s.radius = d ? rings[d] * Math.min(2.25, 488 / rings[last]) : 0;
+      s.size = d ? [0, 64, 48, 39, 33, 28, 23][d] * (sparse ? 1.25 : 1) : sparse ? 124 : 100;
+      s.weight = Math.max((s.size + 9) / Math.max(1, s.radius), s.children.reduce((n, c) => n + c.weight, 0));
+    }
+    function fan(s, center, span) {
+      const total = s.children.reduce((n, c) => n + c.weight, 0);
+      let a = center - span / 2;
+      for (const [i, c] of s.children.entries()) {
+        const arc = span * c.weight / total;
+        c.color = s === root ? starlight[Math.floor(3 * i / s.children.length)] : s.color;
+        c.size = Math.min(c.size, arc * c.radius * 0.82);
+        const mid = a + arc / 2;
+        c.angle = mid + 0.105 * (c.depth - 1);
+        c.x = Math.cos(c.angle) * c.radius;
+        c.y = Math.sin(c.angle) * c.radius;
+        fan(c, mid, Math.min(arc, 2.35));
+        a += arc;
+      }
+    }
+    const first = root.children[0];
+    if (first) {
+      const total = root.children.reduce((n, c) => n + c.weight, 0);
+      const cyan = root.children.slice(0, Math.ceil(root.children.length / 3)).reduce((n, c) => n + c.weight, 0);
+      fan(root, Math.PI / 2 - Math.PI * cyan / total - 0.18, tau);
+    }
+    return stars;
+  }
+  function paintSky(canvas) {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    const scale = Math.min(devicePixelRatio, 2, 3200 / Math.max(w, h));
+    canvas.width = w * scale;
+    canvas.height = h * scale;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(scale, scale);
+    let seed = 7812;
+    const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    const cloud = document.createElement("canvas");
+    cloud.width = Math.ceil(w / 3);
+    cloud.height = Math.ceil(h / 3);
+    const brush = cloud.getContext("2d");
+    const pixels = brush.createImageData(cloud.width, cloud.height);
+    const field = Float32Array.from({ length: 65536 }, random);
+    const at = (x, y) => field[(x & 255) + ((y & 255) << 8)];
+    const mix = (a, b, f) => a + (b - a) * f * f * (3 - 2 * f);
+    function noise(x, y) {
+      const i = Math.floor(x), j = Math.floor(y);
+      return mix(mix(at(i, j), at(i + 1, j), x - i), mix(at(i, j + 1), at(i + 1, j + 1), x - i), y - j);
+    }
+    for (let y = 0, i = 0; y < cloud.height; y++) {
+      for (let x = 0; x < cloud.width; x++) {
+        const u = x / cloud.width, v = y / cloud.height;
+        const a = 8 * u, b = 6 * v;
+        const t = v - 0.8 + 0.64 * u + (noise(a, b) - 0.5) * 0.23;
+        const mist = Math.pow(0.46 * noise(a, b) + 0.3 * noise(3 * a, 3 * b) + 0.16 * noise(9 * a, 9 * b) + 0.08 * noise(25 * a, 25 * b), 3) * Math.exp(-14 * t * t);
+        pixels.data[i++] = mist * (170 - 125 * u);
+        pixels.data[i++] = mist * (85 + 150 * u);
+        pixels.data[i++] = mist * 320;
+        pixels.data[i++] = 155;
+      }
+    }
+    brush.putImageData(pixels, 0, 0);
+    ctx.globalCompositeOperation = "lighter";
+    ctx.drawImage(cloud, 0, 0, w, h);
+    for (let i = 0; i < w * h / 285; i++) {
+      const x = random() * w, y = random() * h, r = random() ** 5;
+      ctx.fillStyle = i % 6 ? "#c7eaff" : "#ffd995";
+      ctx.globalAlpha = 0.13 + 0.64 * random();
+      ctx.beginPath();
+      ctx.arc(x, y, 0.35 + 0.8 * r, 0, Math.PI * 2);
+      ctx.fill();
+      if (r > 0.954) {
+        const size = 5 + random() * 13;
+        const halo = ctx.createRadialGradient(x, y, 0, x, y, size);
+        halo.addColorStop(0, "#97ddffbb");
+        halo.addColorStop(0.22, "#68baff38");
+        halo.addColorStop(1, "#318fff00");
+        ctx.fillStyle = halo;
+        ctx.fillRect(x - size, y - size, 2 * size, 2 * size);
+        ctx.fillStyle = "#c3eeff88";
+        ctx.fillRect(x - size / 3, y, size * 2 / 3, 0.7);
+        ctx.fillRect(x, y - size / 2, 0.7, size);
+      }
+    }
+  }
+  const round = Math.round;
+  const turn = Math.PI * 2;
+  const point = (r, a) => round(Math.cos(a) * r) + " " + round(Math.sin(a) * r);
+  function orbits(stars) {
+    let ticks = "";
+    for (let i = 0; i < 360; i++) {
+      const a = i * turn / 360;
+      ticks += "M" + point(i % 15 ? i % 5 ? 532 : 527 : 520, a) + "L" + point(535, a);
+    }
+    const paths2 = stars.slice(1).map((s) => {
+      const p = s.parent;
+      const gap = s.radius - p.radius;
+      const d = "M" + point(p.radius, p.angle) + "C" + point(p.radius + gap * 0.6, p.depth ? p.angle : s.angle - 0.48) + " " + point(s.radius - gap * 0.48, s.angle - 0.07) + " " + point(s.radius, s.angle);
+      return `<path data-ray="${s.index}" d="${d}" pathLength="1" stroke="${s.color}" stroke-width="${s.depth < 3 ? 2.4 : 1.5}" style="--delay:${delay(s) - 260}ms"/>`;
+    }).join("");
+    const rings2 = [...new Set(stars.map((s) => round(s.radius)).filter(Boolean))];
+    return `<svg class="cs-sky" viewBox="-550 -550 1100 1100" aria-hidden="true" fill="none">
+    <g class="cs-orbits" stroke="#a2dfff">
+      <circle r="94" opacity=".42" stroke-dasharray="1 5"/>
+      <circle r="74" stroke="#70f4ff" stroke-width="2" stroke-dasharray="41 8 4 8 8 86" opacity=".8"/>
+      <circle r="80" stroke="#70f4ff" stroke-dasharray="2 3 16 65"/>
+      <path d="${ticks}" opacity=".49"/><circle r="518" opacity=".23"/>
+      <circle r="540" opacity=".14"/><circle r="513" stroke-dasharray="2 10" opacity=".5"/>
+      ${[.../* @__PURE__ */ new Set([...rings2, 86, 222, 371])].map((r) => `<circle r="${r}" opacity=".15"/>`).join("")}
+      ${Array.from({ length: 8 }, (_, i) => `<g transform="rotate(${45 * i})">
+        <path d="M-7 -517L0 -528L7 -517L0 -506Z" fill="#0a2034" stroke="#9acbd7"/>
+        <path d="M0 -521V-513 M-3 -517H3" stroke="#fff"/>
+        <path d="M0 -495V-65" opacity=".12" stroke-dasharray="2 9"/>
+      </g>`).join("")}
+      ${stars[0].children.map((s) => `<g stroke="${s.color}" transform="rotate(${s.angle * 360 / turn})">
+        <circle r="518" stroke-width="3" stroke-dasharray="104 4000" stroke-dashoffset="52"/>
+        <circle cx="518" r="4" fill="white"/>
+      </g>`).join("")}
+    </g><g class="cs-rays">${paths2}</g>
+    <g class="cs-dust">${stars.slice(1).map((s) => {
+      const r = s.radius + s.size / 2 + 6;
+      return `<path stroke="${s.color}" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.5 5 0.1 7" d="M${point(r, s.angle)}L${point(r + 15, s.angle + 0.012)}"/>`;
+    }).join("")}</g>
+  </svg>`;
+  }
+  const delay = (s) => s.depth ? 225 + s.depth * 242 + s.index % 8 * 17 : 0;
+  const view = (id) => ({ id, selected: 0, zoom: 1, x: 0, y: 0 });
+  function openStarMap(bridge, target, trigger, host, origin, leave) {
+    const dialog = document.createElement("dialog");
+    dialog.id = "craft-stars";
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    dialog.setAttribute("aria-labelledby", "cs-title");
+    dialog.setAttribute("aria-description", "左右逐星选择，上下沿枝移动，回车换中心，退格返回。WASD 平移，加减缩放，0 复位。");
+    const action = (key, label2, text = label2) => `<button type="button" data-cs="${key}" ${hint(label2)}>${text}</button>`;
+    dialog.innerHTML = `<canvas aria-hidden="true"></canvas>
+    <div class="cs-window"><div class="cs-stage"><div class="cs-world"></div></div></div>
+    <div class="cs-title"><div>✦　溯 光　 /　合 成 星 图</div><div id="cs-title"></div></div>
+    <div class="cs-trail">${action("back", "上一颗", "← 上一颗")}${action("home", "回到原目标", "起点")}</div>
+    <div class="cs-exit">${action("skip", "跳过展开")}${action("close", "关闭星图", glyph("remove"))}</div>
+    <div class="cs-branches"></div>
+    <div class="cs-note"><div class="cs-caption" aria-live="polite"></div>
+      <div class="cs-face" hidden></div><div class="cs-pins">
+        <button type="button" class="cs-crown"></button>
+        <button type="button" class="cs-ribbon"></button>
+      </div>
+      <div class="cs-actions">${action("root", "以此为中心")}${action("lookup", "查看配方")}</div>
+    </div>
+    <div class="cs-poem">循着微光，回到造物诞生之前。<div></div></div>
+    <div class="cs-legend"><span class="cs-crown">收藏物品</span><span class="cs-ribbon">收藏配方</span></div>
+    <div class="cs-tools">${action("out", "缩小", "−")}<span></span>${action("in", "放大", "＋")}${action("reset", "重置视角", glyph("locate"))}</div>
+    <div class="cs-help">拖动平移　滚轮缩放　双击换星心</div>`;
+    const el = (selector) => dialog.querySelector(selector);
+    const stage = el(".cs-stage"), world = el(".cs-world");
+    const label = (id) => bridge.ITEMS[id]?.name || id;
+    const icon = (id) => craftIcon(bridge.itemImage?.(id)) || "✦";
+    const unit = (id) => bridge.ITEMS[id]?.fluid ? " mB" : "";
+    const amount = (s) => "× " + s.count.toLocaleString(void 0, { maximumSignificantDigits: 15 }) + unit(s.id);
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const trail = [];
+    let marks = readBookmarks(bridge);
+    let state = view(target);
+    let stars = [], buttons;
+    state.origin = origin;
+    const initialDim = host.dim(), gameState = bridge.Game.state;
+    const planId = host.plan().id;
+    const linked = () => state.origin && host.plan().id === planId;
+    let timer = 0, lightTimer = 0;
+    function extinguish() {
+      window.clearTimeout(lightTimer);
+      world.querySelector(".cs-return")?.remove();
+      world.querySelectorAll(".cs-glow").forEach((b) => b.classList.remove("cs-glow"));
+    }
+    function shine(s, reaches) {
+      extinguish();
+      buttons[s.index].classList.add("cs-glow");
+      if (s.parent && reaches) buttons[s.parent.index].classList.add("cs-glow");
+      const ray = world.querySelector('[data-ray="' + s.index + '"]');
+      if (ray && !motion.matches) {
+        const path = ray.cloneNode(false);
+        path.removeAttribute("data-ray");
+        path.setAttribute("class", "cs-return" + (reaches ? " reaches" : ""));
+        ray.after(path);
+      }
+      lightTimer = window.setTimeout(extinguish, 980);
+    }
+    const face = starNote(
+      bridge,
+      host,
+      dialog,
+      () => stars[state.selected],
+      shine,
+      () => linked() ? state.origin : void 0,
+      (o) => travel(stars[state.selected], o),
+      (o) => close(void 0, o),
+      () => {
+        if (!state.selected && state.origin?.kind === "target") {
+          const t = host.solve().targets.find((x) => x.itemId === state.id);
+          if (t) el(".cs-usage").textContent = "目标 " + t.targetQty + unit(t.itemId) + " · 现有 " + t.owned + unit(t.itemId);
+        }
+      }
+    );
+    function settle() {
+      extinguish();
+      window.clearTimeout(timer);
+      dialog.classList.remove("growing");
+    }
+    function visibility() {
+      settle();
+      if (face.active()) face.reset(true);
+      if (!document.hidden) {
+        refreshBookmarks();
+        select(stars[state.selected], !!dialog.querySelector("[data-cs=relation]"));
+      }
+    }
+    function close(id, locate) {
+      if (!dialog.isConnected) return;
+      settle();
+      window.removeEventListener("resize", resize);
+      document.removeEventListener("visibilitychange", visibility);
+      motion.removeEventListener("change", settle);
+      dialog.close();
+      dialog.remove();
+      trigger.focus({ preventScroll: true });
+      face.reset();
+      leave(id, locate);
+    }
+    function move() {
+      dialog.classList.toggle("panned", !!state.x || !!state.y || state.zoom > 1);
+      world.style.transform = `translate(-50%,-50%) translate(${state.x}px,${state.y}px) scale(${state.zoom * stage.clientWidth / 1100})`;
+      el(".cs-tools span").textContent = round(state.zoom * 100) + "%";
+    }
+    function resize() {
+      paintSky(el("canvas"));
+      move();
+    }
+    function zoom(factor, x = 0, y = 0) {
+      settle();
+      const z = Math.max(0.45, Math.min(6, state.zoom * factor));
+      state.x = x + (state.x - x) * z / state.zoom;
+      state.y = y + (state.y - y) * z / state.zoom;
+      state.zoom = z;
+      move();
+    }
+    function trace(s) {
+      world.querySelectorAll(".lit").forEach((e) => e.classList.remove("lit"));
+      for (let p = s; p?.parent; p = p.parent) {
+        world.querySelector(`[data-ray="${p.index}"]`)?.classList.add("lit");
+      }
+    }
+    function markStar(s) {
+      const b = buttons[s.index];
+      const { item, recipe } = starFavorites(s, marks);
+      b.toggleAttribute("data-favorite-item", item);
+      b.toggleAttribute("data-favorite-recipe", recipe);
+      const status = (item ? "，已收藏物品" : "") + (recipe ? "，已收藏配方" : "");
+      b.dataset.craftTip = label(s.id) + "　" + amount(s) + status;
+      b.setAttribute("aria-label", label(s.id) + "，第 " + s.depth + " 层，" + amount(s) + status);
+    }
+    function showPins(s) {
+      const { item, recipe } = starFavorites(s, marks);
+      const pin = (button, kind, saved) => {
+        button.textContent = (saved ? "已收藏" : "收藏") + kind;
+        button.setAttribute("aria-pressed", String(saved));
+        button.dataset.craftTip = saved ? "取消" + kind + "收藏" : "收藏" + kind;
+      };
+      const crown = el(".cs-pins .cs-crown"), ribbon = el(".cs-pins .cs-ribbon");
+      crown.dataset.bookmarkItem = s.id;
+      pin(crown, "物品", item);
+      ribbon.hidden = !s.recipe;
+      if (s.recipe) {
+        ribbon.dataset.bookmarkRecipe = s.recipe.id;
+        pin(ribbon, "配方", recipe);
+      } else delete ribbon.dataset.bookmarkRecipe;
+    }
+    function refreshBookmarks() {
+      const next = readBookmarks(bridge);
+      if (marks.signature === next.signature) return;
+      const previous = marks;
+      marks = next;
+      for (const s of stars) {
+        const old = starFavorites(s, previous), now = starFavorites(s, marks);
+        if (old.item !== now.item || old.recipe !== now.recipe) markStar(s);
+      }
+      showPins(stars[state.selected]);
+    }
+    function select(s, active = false) {
+      extinguish();
+      face.reset();
+      const prev = buttons[state.selected];
+      prev.tabIndex = -1;
+      prev.setAttribute("aria-pressed", "false");
+      state.selected = s.index;
+      const b = buttons[s.index];
+      b.tabIndex = 0;
+      b.setAttribute("aria-pressed", "true");
+      trace(s);
+      const r = s.recipe;
+      const manual = r && !r.castingOnly && isManualCraftRecipe(bridge, r);
+      const machine = r && (manual ? "手工" : bridge.Game.recipeMachineLabel?.(r) || r.machine && label(r.machine) || "加工");
+      const route = r && machine ? escapeHtml(machine) + " · 每批 " + recipeOutputsMap(r)[s.id] + unit(s.id) : "暂无可展开的配方";
+      const actionable = active && r && (manual || r.machine) && !host.visiting() && s.stop !== "cycle" && !r.structure && !r.castingOnly;
+      const rootTarget = linked() && state.origin?.kind === "target" && !s.parent ? host.solve().targets.find((t) => t.itemId === s.id) : void 0;
+      const usage = s.parent ? "用于 " + escapeHtml(label(s.parent.id)) : rootTarget ? "目标 " + rootTarget.targetQty + unit(s.id) + " · 现有 " + rootTarget.owned + unit(s.id) : "";
+      const note = s.boundary || (s.stop === "cycle" ? "与上游形成回环，止于此处" : s.stop ? "更远的星光未全部展开" : "");
+      el(".cs-note").style.setProperty("--light", s.color);
+      el(".cs-caption").innerHTML = `<div class="cs-portrait">${icon(s.id)}</div>
+      <div class="cs-layer">${s.depth ? "第 " + s.depth + " 层" : "星 心"}　 /　${amount(s)}</div>
+      <strong>${escapeHtml(label(s.id))}</strong>
+      <div ${r ? hint("配方 · " + r.id) : ""}>${actionable ? '<button data-cs="preview" class="cs-inline">' + route + (manual ? "　合成 ›" : "　下单 ›") + "</button>" : s.boundary ? '<button class="cs-inline" data-cs="free">自由追溯 ›</button>' : route + (s.alternatives ? " · 另 " + s.alternatives + " 条" : "")}</div>
+      <div><span class="cs-usage">${usage}</span>${active ? ' <button data-cs="relation" class="cs-inline">看清单 ›</button>' : ""}</div>
+      ${note ? '<div class="cs-stop">' + note + "</div>" : ""}`;
+      el("[data-cs=root]").hidden = !s.parent || s.id === stars[0].id;
+      showPins(s);
+    }
+    let automatic = false;
+    function focusStar(s, silent = false) {
+      automatic = silent;
+      const b = buttons[s.index];
+      const r = b.getBoundingClientRect(), area = stage.getBoundingClientRect();
+      if (r.left < area.left || r.right > area.right || r.top < area.top || r.bottom > area.bottom) {
+        state.x = -s.x * state.zoom * area.width / 1100;
+        state.y = -s.y * state.zoom * area.width / 1100;
+        move();
+      }
+      b.focus({ preventScroll: true });
+      automatic = false;
+    }
+    function draw(grow, previous) {
+      settle();
+      const o = linked() ? state.origin : void 0;
+      const plan = host.plan();
+      const index = plan.targets.findIndex((t) => t.itemId === state.id);
+      const target2 = o?.kind === "target" ? plan.targets[index] : void 0;
+      el(".cs-title>div").textContent = o ? "✧ " + plan.name + " · " + (target2 ? "目标 " + (index + 1) + "/" + plan.targets.length : o.kind === "step" ? "工序" : o.kind === "material" ? "查原料" : "分枝") : origin ? "✧ 自由追溯" : "✦　溯 光　 /　合 成 星 图";
+      stars = previous ?? starTree(bridge, state.id, marks.savedRecipes, o ? {
+        plan,
+        rootRecipe: target2 ? target2.recipeId ?? "" : o.recipe
+      } : void 0);
+      const root = stars[0];
+      el(".cs-poem div").textContent = "本图 " + stars.length + " 颗星" + (stars.some((s) => s.stop === "limit") ? "　·　部分枝条未展开" : "");
+      el("#cs-title").innerHTML = `${icon(root.id)}<strong>${escapeHtml(label(root.id))}</strong><span>${amount(root)}</span>`;
+      el(".cs-trail").hidden = !trail.length;
+      el(".cs-branches").innerHTML = root.children.length ? `<div>主 枝　 /　${root.children.length}</div>` + root.children.map((s) => `<button data-branch="${s.index}" style="--light:${s.color}" ${hint(label(s.id))}>
+        <i>${icon(s.id)}</i><span>${escapeHtml(label(s.id))}</span></button>`).join("") : "";
+      world.innerHTML = orbits(stars) + stars.map((s) => `<button type="button" data-star="${s.index}" tabindex="-1"
+      style="--light:${s.color};--delay:${delay(s)}ms;left:${550 + s.x}px;top:${550 + s.y}px;width:${s.size}px;height:${s.size}px">${icon(s.id)}</button>`).join("");
+      buttons = [...world.querySelectorAll("button")];
+      stars.forEach(markStar);
+      select(stars[state.selected]);
+      move();
+      if (grow && !motion.matches && !document.hidden) {
+        dialog.classList.add("growing");
+        timer = window.setTimeout(settle, 2200);
+      }
+    }
+    function travel(s, destination) {
+      if (!destination && stars[0].id === s.id) return;
+      const next = destination ? destination.kind === "branch" ? void 0 : destination : linked() && !s.boundary ? { kind: "branch", id: s.id, recipe: s.recipe?.id } : void 0;
+      trail.push({ view: state, stars });
+      state = view(destination?.id ?? s.id);
+      state.origin = next;
+      draw(true);
+      focusStar(stars[0], true);
+    }
+    function back(home = false) {
+      if (!trail.length) return;
+      const previous = home ? trail[0] : trail[trail.length - 1];
+      state = previous.view;
+      trail.length = home ? 0 : trail.length - 1;
+      draw(false, previous.stars);
+      focusStar(stars[state.selected]);
+    }
+    dialog.oncancel = (e) => {
+      e.preventDefault();
+      if (face.active()) face.reset(true);
+      else close();
+    };
+    dialog.onclose = () => close();
+    dialog.onkeydown = (e) => {
+      e.stopPropagation();
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      const key = e.key.toLowerCase(), s = stars[state.selected];
+      if (e.repeat && (key === "enter" || key === " ")) {
+        e.preventDefault();
+        return;
+      }
+      if (key === "escape") {
+        if (face.active()) face.reset(true);
+        else close();
+      } else if (key === "backspace") back();
+      else if (key === "+" || key === "=") zoom(1.25);
+      else if (key === "-") zoom(0.8);
+      else if (key === "0") {
+        Object.assign(state, { x: 0, y: 0, zoom: 1 });
+        move();
+      } else if (["w", "a", "s", "d"].includes(key)) {
+        state.x += (Number(key === "a") - Number(key === "d")) * 60;
+        state.y += (Number(key === "w") - Number(key === "s")) * 60;
+        move();
+      } else if (key.startsWith("arrow") && e.target.closest(".cs-lines")) return;
+      else if (key.startsWith("arrow")) {
+        const step = key === "arrowleft" ? -1 : 1;
+        focusStar(key === "arrowup" ? s.parent || s : key === "arrowdown" ? s.children[0] || s : stars[(s.index + step + stars.length) % stars.length]);
+      } else if (key === "enter" && world.contains(document.activeElement)) {
+        if (s.parent) travel(s);
+        else {
+          settle();
+          select(s, true);
+        }
+      } else if (key !== "tab") return;
+      else {
+        settle();
+        const all = [...dialog.querySelectorAll("button:not(:disabled),.cs-lines[tabindex]")].filter((b) => b.tabIndex >= 0 && b.getClientRects().length);
+        const i = all.indexOf(document.activeElement);
+        all[(i + (e.shiftKey ? -1 : 1) + all.length) % all.length].focus();
+      }
+      e.preventDefault();
+      if (key !== "enter") settle();
+    };
+    const starAt = (t) => stars[Number(t?.closest("[data-star]")?.dataset.star)];
+    world.addEventListener("focusin", (e) => {
+      const s = starAt(e.target);
+      if (s && !automatic) select(s, true);
+    });
+    world.onpointerover = (e) => {
+      const s = starAt(e.target);
+      if (s && !e.buttons) trace(s);
+    };
+    world.onpointerout = () => trace(stars[state.selected]);
+    world.ondblclick = (e) => {
+      const s = starAt(e.target);
+      if (s) travel(s);
+    };
+    dialog.onwheel = (e) => {
+      if (e.target.closest(".cs-branches,.cs-note")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const r = stage.getBoundingClientRect();
+      zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
+    };
+    let drag;
+    let moved = false;
+    dialog.onpointerdown = (e) => {
+      moved = false;
+      if (e.button || !e.isPrimary || e.target.closest("button:not([data-star]),.cs-note,.cs-branches")) return;
+      settle();
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: state.x, oy: state.y };
+    };
+    dialog.onpointermove = (e) => {
+      if (drag?.id !== e.pointerId) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!moved && Math.hypot(dx, dy) < 5) return;
+      moved = true;
+      dialog.setPointerCapture(e.pointerId);
+      state.x = drag.ox + dx;
+      state.y = drag.oy + dy;
+      move();
+    };
+    dialog.onpointerup = dialog.onpointercancel = () => {
+      drag = void 0;
+    };
+    dialog.onclick = (e) => {
+      const b = e.target.closest("button");
+      if (b?.matches("[data-bookmark-item],[data-bookmark-recipe]")) return;
+      e.stopPropagation();
+      if (moved && e.detail) return;
+      if (!b) {
+        if (face.active() && !e.target.closest(".cs-note")) face.reset(true);
+        return;
+      }
+      if (b.closest(".cs-note") && dialog.classList.contains("growing")) settle();
+      if (e.detail > 1 && b.matches("[data-cs=make],[data-cs=order]")) return;
+      if (face.handle(b.dataset.cs || "")) return;
+      if (b.dataset.star && face.active()) face.reset();
+      const s = stars[state.selected];
+      if (b.dataset.star && (!el(".cs-caption").querySelector(".cs-inline") || Number(b.dataset.star) !== state.selected))
+        select(stars[Number(b.dataset.star)], true);
+      if (b.dataset.branch) focusStar(stars[Number(b.dataset.branch)]);
+      switch (b.dataset.cs) {
+        case "close":
+          close();
+          break;
+        case "skip":
+          settle();
+          focusStar(s);
+          break;
+        case "back":
+          back();
+          break;
+        case "home":
+          back(true);
+          break;
+        case "root":
+          travel(s);
+          break;
+        case "lookup":
+          close(s.id);
+          break;
+        case "in":
+          zoom(1.25);
+          break;
+        case "out":
+          zoom(0.8);
+          break;
+        case "reset":
+          settle();
+          Object.assign(state, { x: 0, y: 0, zoom: 1 });
+          move();
+          break;
+      }
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+    draw(true);
+    resize();
+    focusStar(stars[0], true);
+    window.addEventListener("resize", resize);
+    document.addEventListener("visibilitychange", visibility);
+    motion.addEventListener("change", settle);
+    return { close, tick(force) {
+      if (initialDim !== host.dim() || gameState !== bridge.Game.state || planId !== host.plan().id) return close();
+      if (force) refreshBookmarks();
+      face.tick();
+    } };
   }
   const planControlsHtml = `
   <div class="gt3d-plan-bar gt3d-chk-hide-mini">
@@ -1065,517 +2032,6 @@
     const page = Math.min(pages - 1, Math.floor(natural(anchor) / size));
     return { page, pages, start: page * size, end: (page + 1) * size };
   }
-  const STAR_LIMIT = 216;
-  const rings = [0, 132, 222, 301, 371, 432, 488];
-  const capacity = [1, 12, 26, 38, 55, 75, 90];
-  const tau = Math.PI * 2;
-  const starlight = ["#57ffe1", "#ffc36c", "#bf94ff"];
-  function starFavorites(star, marks) {
-    return {
-      item: marks.savedItems.has(star.id),
-      recipe: !!star.recipe && marks.savedRecipes.has(star.recipe.id)
-    };
-  }
-  function starTree(bridge, target, saved) {
-    const strict = bridge.Game.state.settings?.strict;
-    const manual = (r) => !r.castingOnly && isManualCraftRecipe(bridge, r);
-    const cache = /* @__PURE__ */ new Map();
-    const norm = (id) => bridge.Catalog?.itemId?.(id) ?? id;
-    const stars = [];
-    function add(id, count, parent) {
-      const depth = parent ? parent.depth + 1 : 0;
-      const s = {
-        id,
-        index: stars.length,
-        parent,
-        children: [],
-        depth,
-        count,
-        alternatives: 0,
-        color: "#a6faff",
-        x: 0,
-        y: 0,
-        angle: 0,
-        radius: 0,
-        size: 0,
-        weight: 0
-      };
-      stars.push(s);
-      parent?.children.push(s);
-      return s;
-    }
-    const root = add(norm(target), 1);
-    let layer = [root];
-    while (layer.length) {
-      const pending = layer.map((s) => {
-        const ancestors = /* @__PURE__ */ new Set();
-        for (let p = s.parent; p; p = p.parent) ancestors.add(p.id);
-        let rows = cache.get(s.id);
-        if (!rows) {
-          rows = orderRecipes(getCandidateRecipes(bridge, s.id).filter((r2) => (!strict || r2.audited) && Number.isFinite(recipeOutputsMap(r2)[s.id])), saved, false, manual);
-          cache.set(s.id, rows);
-        }
-        if (ancestors.has(s.id)) s.stop = "cycle";
-        ancestors.add(s.id);
-        const inputs = (r2) => Object.entries(recipeInputsMap(r2, manual(r2))).filter(([, n]) => Number.isFinite(n) && n > 0);
-        const r = s.recipe = rows.find((row) => !inputs(row).some(([id]) => ancestors.has(norm(id)))) ?? rows[0];
-        if (!r) return [];
-        s.alternatives = rows.length - 1;
-        if (s.stop) return [];
-        const batches2 = Math.ceil(s.count / recipeOutputsMap(r)[s.id]);
-        return inputs(r).map(([id, n]) => ({ id: norm(id), count: batches2 * n }));
-      });
-      const next = [];
-      const cap = capacity[layer[0].depth + 1] ?? 0;
-      for (let i = 0; pending.some((entries) => i < entries.length); i++) {
-        if (stars.length >= STAR_LIMIT || next.length >= cap) break;
-        pending.forEach((entries, j) => {
-          const entry = entries[i];
-          if (!entry || stars.length >= STAR_LIMIT || next.length >= cap) return;
-          next.push(add(entry.id, entry.count, layer[j]));
-        });
-      }
-      layer.forEach((s, j) => {
-        if (pending[j].length > s.children.length) s.stop = "limit";
-      });
-      layer = next;
-    }
-    const last = stars[stars.length - 1].depth;
-    const sparse = stars.length < 24;
-    for (let i = stars.length - 1; i >= 0; i--) {
-      const s = stars[i], d = s.depth;
-      s.radius = d ? rings[d] * Math.min(2.25, 488 / rings[last]) : 0;
-      s.size = d ? [0, 64, 48, 39, 33, 28, 23][d] * (sparse ? 1.25 : 1) : sparse ? 124 : 100;
-      s.weight = Math.max((s.size + 9) / Math.max(1, s.radius), s.children.reduce((n, c) => n + c.weight, 0));
-    }
-    function fan(s, center, span) {
-      const total = s.children.reduce((n, c) => n + c.weight, 0);
-      let a = center - span / 2;
-      for (const [i, c] of s.children.entries()) {
-        const arc = span * c.weight / total;
-        c.color = s === root ? starlight[Math.floor(3 * i / s.children.length)] : s.color;
-        c.size = Math.min(c.size, arc * c.radius * 0.82);
-        const mid = a + arc / 2;
-        c.angle = mid + 0.105 * (c.depth - 1);
-        c.x = Math.cos(c.angle) * c.radius;
-        c.y = Math.sin(c.angle) * c.radius;
-        fan(c, mid, Math.min(arc, 2.35));
-        a += arc;
-      }
-    }
-    const first = root.children[0];
-    if (first) {
-      const total = root.children.reduce((n, c) => n + c.weight, 0);
-      const cyan = root.children.slice(0, Math.ceil(root.children.length / 3)).reduce((n, c) => n + c.weight, 0);
-      fan(root, Math.PI / 2 - Math.PI * cyan / total - 0.18, tau);
-    }
-    return stars;
-  }
-  function paintSky(canvas) {
-    const w = canvas.clientWidth, h = canvas.clientHeight;
-    const scale = Math.min(devicePixelRatio, 2, 3200 / Math.max(w, h));
-    canvas.width = w * scale;
-    canvas.height = h * scale;
-    const ctx = canvas.getContext("2d");
-    ctx.scale(scale, scale);
-    let seed = 7812;
-    const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-    const cloud = document.createElement("canvas");
-    cloud.width = Math.ceil(w / 3);
-    cloud.height = Math.ceil(h / 3);
-    const brush = cloud.getContext("2d");
-    const pixels = brush.createImageData(cloud.width, cloud.height);
-    const field = Float32Array.from({ length: 65536 }, random);
-    const at = (x, y) => field[(x & 255) + ((y & 255) << 8)];
-    const mix = (a, b, f) => a + (b - a) * f * f * (3 - 2 * f);
-    function noise(x, y) {
-      const i = Math.floor(x), j = Math.floor(y);
-      return mix(mix(at(i, j), at(i + 1, j), x - i), mix(at(i, j + 1), at(i + 1, j + 1), x - i), y - j);
-    }
-    for (let y = 0, i = 0; y < cloud.height; y++) {
-      for (let x = 0; x < cloud.width; x++) {
-        const u = x / cloud.width, v = y / cloud.height;
-        const a = 8 * u, b = 6 * v;
-        const t = v - 0.8 + 0.64 * u + (noise(a, b) - 0.5) * 0.23;
-        const mist = Math.pow(0.46 * noise(a, b) + 0.3 * noise(3 * a, 3 * b) + 0.16 * noise(9 * a, 9 * b) + 0.08 * noise(25 * a, 25 * b), 3) * Math.exp(-14 * t * t);
-        pixels.data[i++] = mist * (170 - 125 * u);
-        pixels.data[i++] = mist * (85 + 150 * u);
-        pixels.data[i++] = mist * 320;
-        pixels.data[i++] = 155;
-      }
-    }
-    brush.putImageData(pixels, 0, 0);
-    ctx.globalCompositeOperation = "lighter";
-    ctx.drawImage(cloud, 0, 0, w, h);
-    for (let i = 0; i < w * h / 285; i++) {
-      const x = random() * w, y = random() * h, r = random() ** 5;
-      ctx.fillStyle = i % 6 ? "#c7eaff" : "#ffd995";
-      ctx.globalAlpha = 0.13 + 0.64 * random();
-      ctx.beginPath();
-      ctx.arc(x, y, 0.35 + 0.8 * r, 0, Math.PI * 2);
-      ctx.fill();
-      if (r > 0.954) {
-        const size = 5 + random() * 13;
-        const halo = ctx.createRadialGradient(x, y, 0, x, y, size);
-        halo.addColorStop(0, "#97ddffbb");
-        halo.addColorStop(0.22, "#68baff38");
-        halo.addColorStop(1, "#318fff00");
-        ctx.fillStyle = halo;
-        ctx.fillRect(x - size, y - size, 2 * size, 2 * size);
-        ctx.fillStyle = "#c3eeff88";
-        ctx.fillRect(x - size / 3, y, size * 2 / 3, 0.7);
-        ctx.fillRect(x, y - size / 2, 0.7, size);
-      }
-    }
-  }
-  const round = Math.round;
-  const turn = Math.PI * 2;
-  const point = (r, a) => round(Math.cos(a) * r) + " " + round(Math.sin(a) * r);
-  function orbits(stars) {
-    let ticks = "";
-    for (let i = 0; i < 360; i++) {
-      const a = i * turn / 360;
-      ticks += "M" + point(i % 15 ? i % 5 ? 532 : 527 : 520, a) + "L" + point(535, a);
-    }
-    const paths2 = stars.slice(1).map((s) => {
-      const p = s.parent;
-      const gap = s.radius - p.radius;
-      const d = "M" + point(p.radius, p.angle) + "C" + point(p.radius + gap * 0.6, p.depth ? p.angle : s.angle - 0.48) + " " + point(s.radius - gap * 0.48, s.angle - 0.07) + " " + point(s.radius, s.angle);
-      return `<path data-ray="${s.index}" d="${d}" pathLength="1" stroke="${s.color}" stroke-width="${s.depth < 3 ? 2.4 : 1.5}" style="--delay:${delay(s) - 260}ms"/>`;
-    }).join("");
-    const rings2 = [...new Set(stars.map((s) => round(s.radius)).filter(Boolean))];
-    return `<svg class="cs-sky" viewBox="-550 -550 1100 1100" aria-hidden="true" fill="none">
-    <g class="cs-orbits" stroke="#a2dfff">
-      <circle r="94" opacity=".42" stroke-dasharray="1 5"/>
-      <circle r="74" stroke="#70f4ff" stroke-width="2" stroke-dasharray="41 8 4 8 8 86" opacity=".8"/>
-      <circle r="80" stroke="#70f4ff" stroke-dasharray="2 3 16 65"/>
-      <path d="${ticks}" opacity=".49"/><circle r="518" opacity=".23"/>
-      <circle r="540" opacity=".14"/><circle r="513" stroke-dasharray="2 10" opacity=".5"/>
-      ${[.../* @__PURE__ */ new Set([...rings2, 86, 222, 371])].map((r) => `<circle r="${r}" opacity=".15"/>`).join("")}
-      ${Array.from({ length: 8 }, (_, i) => `<g transform="rotate(${45 * i})">
-        <path d="M-7 -517L0 -528L7 -517L0 -506Z" fill="#0a2034" stroke="#9acbd7"/>
-        <path d="M0 -521V-513 M-3 -517H3" stroke="#fff"/>
-        <path d="M0 -495V-65" opacity=".12" stroke-dasharray="2 9"/>
-      </g>`).join("")}
-      ${stars[0].children.map((s) => `<g stroke="${s.color}" transform="rotate(${s.angle * 360 / turn})">
-        <circle r="518" stroke-width="3" stroke-dasharray="104 4000" stroke-dashoffset="52"/>
-        <circle cx="518" r="4" fill="white"/>
-      </g>`).join("")}
-    </g><g class="cs-rays">${paths2}</g>
-    <g class="cs-dust">${stars.slice(1).map((s) => {
-      const r = s.radius + s.size / 2 + 6;
-      return `<path stroke="${s.color}" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.5 5 0.1 7" d="M${point(r, s.angle)}L${point(r + 15, s.angle + 0.012)}"/>`;
-    }).join("")}</g>
-  </svg>`;
-  }
-  const delay = (s) => s.depth ? 225 + s.depth * 242 + s.index % 8 * 17 : 0;
-  const view = (id) => ({ id, selected: 0, zoom: 1, x: 0, y: 0 });
-  function openStarMap(bridge, target, trigger, leave) {
-    const dialog = document.createElement("dialog");
-    dialog.id = "craft-stars";
-    dialog.setAttribute("role", "dialog");
-    dialog.setAttribute("aria-modal", "true");
-    dialog.setAttribute("aria-labelledby", "cs-title");
-    dialog.setAttribute("aria-description", "左右逐星选择，上下沿枝移动，回车换中心，退格返回。WASD 平移，加减缩放，0 复位。");
-    const action = (key, label2, text = label2) => `<button type="button" data-cs="${key}" ${hint(label2)}>${text}</button>`;
-    dialog.innerHTML = `<canvas aria-hidden="true"></canvas>
-    <div class="cs-window"><div class="cs-stage"><div class="cs-world"></div></div></div>
-    <div class="cs-title"><div>✦　溯 光　 /　合 成 星 图</div><div id="cs-title"></div></div>
-    <div class="cs-trail">${action("back", "上一颗", "← 上一颗")}${action("home", "回到原目标", "起点")}</div>
-    <div class="cs-exit">${action("skip", "跳过展开")}${action("close", "关闭星图", glyph("remove"))}</div>
-    <div class="cs-branches"></div>
-    <div class="cs-note"><div class="cs-caption" aria-live="polite"></div>
-      <div class="cs-pins">
-        <button type="button" class="cs-crown"></button>
-        <button type="button" class="cs-ribbon"></button>
-      </div>
-      <div class="cs-actions">${action("root", "以此为中心")}${action("lookup", "查看配方")}</div>
-    </div>
-    <div class="cs-poem">循着微光，回到造物诞生之前。<div></div></div>
-    <div class="cs-legend"><span class="cs-crown">收藏物品</span><span class="cs-ribbon">收藏配方</span></div>
-    <div class="cs-tools">${action("out", "缩小", "−")}<span></span>${action("in", "放大", "＋")}${action("reset", "重置视角", glyph("locate"))}</div>
-    <div class="cs-help">拖动平移　滚轮缩放　双击换星心</div>`;
-    const el = (selector) => dialog.querySelector(selector);
-    const stage = el(".cs-stage"), world = el(".cs-world");
-    const label = (id) => bridge.ITEMS[id]?.name || id;
-    const icon = (id) => craftIcon(bridge.itemImage?.(id)) || "✦";
-    const unit = (id) => bridge.ITEMS[id]?.fluid ? " mB" : "";
-    const amount = (s) => "× " + s.count.toLocaleString(void 0, { maximumSignificantDigits: 15 }) + unit(s.id);
-    const motion = matchMedia("(prefers-reduced-motion: reduce)");
-    const trail = [];
-    let marks = readBookmarks(bridge);
-    let state = view(target);
-    let stars = [], buttons;
-    let timer = 0;
-    function settle() {
-      window.clearTimeout(timer);
-      dialog.classList.remove("growing");
-    }
-    function close(id) {
-      if (!dialog.isConnected) return;
-      settle();
-      window.removeEventListener("resize", resize);
-      document.removeEventListener("visibilitychange", settle);
-      motion.removeEventListener("change", settle);
-      dialog.close();
-      dialog.remove();
-      trigger.focus({ preventScroll: true });
-      leave(id);
-    }
-    function move() {
-      dialog.classList.toggle("panned", !!state.x || !!state.y || state.zoom > 1);
-      world.style.transform = `translate(-50%,-50%) translate(${state.x}px,${state.y}px) scale(${state.zoom * stage.clientWidth / 1100})`;
-      el(".cs-tools span").textContent = round(state.zoom * 100) + "%";
-    }
-    function resize() {
-      paintSky(el("canvas"));
-      move();
-    }
-    function zoom(factor, x = 0, y = 0) {
-      settle();
-      const z = Math.max(0.45, Math.min(6, state.zoom * factor));
-      state.x = x + (state.x - x) * z / state.zoom;
-      state.y = y + (state.y - y) * z / state.zoom;
-      state.zoom = z;
-      move();
-    }
-    function trace(s) {
-      world.querySelectorAll(".lit").forEach((e) => e.classList.remove("lit"));
-      for (let p = s; p?.parent; p = p.parent) {
-        world.querySelector(`[data-ray="${p.index}"]`)?.classList.add("lit");
-      }
-    }
-    function markStar(s) {
-      const b = buttons[s.index];
-      const { item, recipe } = starFavorites(s, marks);
-      b.toggleAttribute("data-favorite-item", item);
-      b.toggleAttribute("data-favorite-recipe", recipe);
-      const status = (item ? "，已收藏物品" : "") + (recipe ? "，已收藏配方" : "");
-      b.dataset.craftTip = label(s.id) + "　" + amount(s) + status;
-      b.setAttribute("aria-label", label(s.id) + "，第 " + s.depth + " 层，" + amount(s) + status);
-    }
-    function showPins(s) {
-      const { item, recipe } = starFavorites(s, marks);
-      const pin = (button, kind, saved) => {
-        button.textContent = (saved ? "已收藏" : "收藏") + kind;
-        button.setAttribute("aria-pressed", String(saved));
-        button.dataset.craftTip = saved ? "取消" + kind + "收藏" : "收藏" + kind;
-      };
-      const crown = el(".cs-pins .cs-crown"), ribbon = el(".cs-pins .cs-ribbon");
-      crown.dataset.bookmarkItem = s.id;
-      pin(crown, "物品", item);
-      ribbon.hidden = !s.recipe;
-      if (s.recipe) {
-        ribbon.dataset.bookmarkRecipe = s.recipe.id;
-        pin(ribbon, "配方", recipe);
-      } else delete ribbon.dataset.bookmarkRecipe;
-    }
-    function refreshBookmarks() {
-      const next = readBookmarks(bridge);
-      if (marks.signature === next.signature) return;
-      const previous = marks;
-      marks = next;
-      for (const s of stars) {
-        const old = starFavorites(s, previous), now = starFavorites(s, marks);
-        if (old.item !== now.item || old.recipe !== now.recipe) markStar(s);
-      }
-      showPins(stars[state.selected]);
-    }
-    function select(s) {
-      const prev = buttons[state.selected];
-      prev.tabIndex = -1;
-      prev.setAttribute("aria-pressed", "false");
-      state.selected = s.index;
-      const b = buttons[s.index];
-      b.tabIndex = 0;
-      b.setAttribute("aria-pressed", "true");
-      trace(s);
-      const r = s.recipe;
-      const machine = r && (!r.castingOnly && isManualCraftRecipe(bridge, r) ? "手工" : bridge.Game.recipeMachineLabel?.(r) || r.machine && label(r.machine) || "加工");
-      const route = r && machine ? escapeHtml(machine) + " · 每批 " + recipeOutputsMap(r)[s.id] + unit(s.id) : "暂无可展开的配方";
-      const note = s.stop === "cycle" ? "与上游形成回环，止于此处" : s.stop ? "更远的星光未全部展开" : "";
-      el(".cs-note").style.setProperty("--light", s.color);
-      el(".cs-caption").innerHTML = `<div class="cs-portrait">${icon(s.id)}</div>
-      <div class="cs-layer">${s.depth ? "第 " + s.depth + " 层" : "星 心"}　 /　${amount(s)}</div>
-      <strong>${escapeHtml(label(s.id))}</strong>
-      <div ${r ? hint("配方 · " + r.id) : ""}>${route}${s.alternatives ? " · 另 " + s.alternatives + " 条" : ""}</div>
-      <div>${s.parent ? "用于 " + escapeHtml(label(s.parent.id)) : ""}</div>
-      ${note ? '<div class="cs-stop">' + note + "</div>" : ""}`;
-      el("[data-cs=root]").hidden = !s.parent || s.id === stars[0].id;
-      showPins(s);
-    }
-    function focusStar(s) {
-      const b = buttons[s.index];
-      const r = b.getBoundingClientRect(), area = stage.getBoundingClientRect();
-      if (r.left < area.left || r.right > area.right || r.top < area.top || r.bottom > area.bottom) {
-        state.x = -s.x * state.zoom * area.width / 1100;
-        state.y = -s.y * state.zoom * area.width / 1100;
-        move();
-      }
-      b.focus({ preventScroll: true });
-    }
-    function draw(grow, previous) {
-      settle();
-      stars = previous ?? starTree(bridge, state.id, marks.savedRecipes);
-      const root = stars[0];
-      el(".cs-poem div").textContent = "本图 " + stars.length + " 颗星" + (stars.some((s) => s.stop === "limit") ? "　·　部分枝条未展开" : "");
-      el("#cs-title").innerHTML = `${icon(root.id)}<strong>${escapeHtml(label(root.id))}</strong><span>${amount(root)}</span>`;
-      el(".cs-trail").hidden = !trail.length;
-      el(".cs-branches").innerHTML = root.children.length ? `<div>主 枝　 /　${root.children.length}</div>` + root.children.map((s) => `<button data-branch="${s.index}" style="--light:${s.color}" ${hint(label(s.id))}>
-        <i>${icon(s.id)}</i><span>${escapeHtml(label(s.id))}</span></button>`).join("") : "";
-      world.innerHTML = orbits(stars) + stars.map((s) => `<button type="button" data-star="${s.index}" tabindex="-1"
-      style="--light:${s.color};--delay:${delay(s)}ms;left:${550 + s.x}px;top:${550 + s.y}px;width:${s.size}px;height:${s.size}px">${icon(s.id)}</button>`).join("");
-      buttons = [...world.querySelectorAll("button")];
-      stars.forEach(markStar);
-      select(stars[state.selected]);
-      move();
-      if (grow && !motion.matches && !document.hidden) {
-        dialog.classList.add("growing");
-        timer = window.setTimeout(settle, 2200);
-      }
-    }
-    function travel(s) {
-      if (stars[0].id === s.id) return;
-      trail.push({ view: state, stars });
-      state = view(s.id);
-      draw(true);
-      focusStar(stars[0]);
-    }
-    function back(home = false) {
-      if (!trail.length) return;
-      const previous = home ? trail[0] : trail[trail.length - 1];
-      state = previous.view;
-      trail.length = home ? 0 : trail.length - 1;
-      draw(false, previous.stars);
-      focusStar(stars[state.selected]);
-    }
-    dialog.oncancel = (e) => {
-      e.preventDefault();
-      close();
-    };
-    dialog.onclose = () => close();
-    dialog.onkeydown = (e) => {
-      e.stopPropagation();
-      if (e.ctrlKey || e.altKey || e.metaKey) return;
-      const key = e.key.toLowerCase(), s = stars[state.selected];
-      if (key === "escape") close();
-      else if (key === "backspace") back();
-      else if (key === "+" || key === "=") zoom(1.25);
-      else if (key === "-") zoom(0.8);
-      else if (key === "0") {
-        Object.assign(state, { x: 0, y: 0, zoom: 1 });
-        move();
-      } else if (["w", "a", "s", "d"].includes(key)) {
-        state.x += (Number(key === "a") - Number(key === "d")) * 60;
-        state.y += (Number(key === "w") - Number(key === "s")) * 60;
-        move();
-      } else if (key.startsWith("arrow")) {
-        const step = key === "arrowleft" ? -1 : 1;
-        focusStar(key === "arrowup" ? s.parent || s : key === "arrowdown" ? s.children[0] || s : stars[(s.index + step + stars.length) % stars.length]);
-      } else if (key === "enter" && world.contains(document.activeElement)) travel(s);
-      else if (key !== "tab") return;
-      else {
-        settle();
-        const all = [...dialog.querySelectorAll("button")].filter((b) => b.tabIndex >= 0 && b.getClientRects().length);
-        const i = all.indexOf(document.activeElement);
-        all[(i + (e.shiftKey ? -1 : 1) + all.length) % all.length].focus();
-      }
-      e.preventDefault();
-      if (key !== "enter") settle();
-    };
-    const starAt = (t) => stars[Number(t?.closest("[data-star]")?.dataset.star)];
-    world.addEventListener("focusin", (e) => {
-      const s = starAt(e.target);
-      if (s) select(s);
-    });
-    world.onpointerover = (e) => {
-      const s = starAt(e.target);
-      if (s && !e.buttons) trace(s);
-    };
-    world.onpointerout = () => trace(stars[state.selected]);
-    world.ondblclick = (e) => {
-      const s = starAt(e.target);
-      if (s) travel(s);
-    };
-    dialog.onwheel = (e) => {
-      if (e.target.closest(".cs-branches,.cs-note")) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const r = stage.getBoundingClientRect();
-      zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
-    };
-    let drag;
-    let moved = false;
-    dialog.onpointerdown = (e) => {
-      moved = false;
-      if (e.button || !e.isPrimary || e.target.closest("button:not([data-star]),.cs-note,.cs-branches")) return;
-      settle();
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: state.x, oy: state.y };
-    };
-    dialog.onpointermove = (e) => {
-      if (drag?.id !== e.pointerId) return;
-      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-      if (!moved && Math.hypot(dx, dy) < 5) return;
-      moved = true;
-      dialog.setPointerCapture(e.pointerId);
-      state.x = drag.ox + dx;
-      state.y = drag.oy + dy;
-      move();
-    };
-    dialog.onpointerup = dialog.onpointercancel = () => {
-      drag = void 0;
-    };
-    dialog.onclick = (e) => {
-      const b = e.target.closest("button");
-      if (b?.matches("[data-bookmark-item],[data-bookmark-recipe]")) return;
-      e.stopPropagation();
-      if (!b || moved && e.detail) return;
-      const s = stars[state.selected];
-      if (b.dataset.star && Number(b.dataset.star) !== state.selected) select(stars[Number(b.dataset.star)]);
-      if (b.dataset.branch) focusStar(stars[Number(b.dataset.branch)]);
-      switch (b.dataset.cs) {
-        case "close":
-          close();
-          break;
-        case "skip":
-          settle();
-          focusStar(s);
-          break;
-        case "back":
-          back();
-          break;
-        case "home":
-          back(true);
-          break;
-        case "root":
-          travel(s);
-          break;
-        case "lookup":
-          close(s.id);
-          break;
-        case "in":
-          zoom(1.25);
-          break;
-        case "out":
-          zoom(0.8);
-          break;
-        case "reset":
-          settle();
-          Object.assign(state, { x: 0, y: 0, zoom: 1 });
-          move();
-          break;
-      }
-    };
-    document.body.append(dialog);
-    dialog.showModal();
-    draw(true);
-    resize();
-    focusStar(stars[0]);
-    window.addEventListener("resize", resize);
-    document.addEventListener("visibilitychange", settle);
-    motion.addEventListener("change", settle);
-    return { close, refreshBookmarks };
-  }
   const CARDS = 4;
   const BATCH_PRESETS = [1, 8, 16, 32, 64];
   const batches = (value) => Math.min(999, Math.max(1, Math.floor(Number(value)) || 1));
@@ -1682,10 +2138,6 @@
     bookmarkSignature = "";
     results = [];
     timer = 0;
-    stars;
-    closeStars() {
-      this.stars?.close();
-    }
     rendered = /* @__PURE__ */ new WeakMap();
     // 500 ms 的库存刷新不应让内容未变的控件丢失焦点和悬浮提示。
     updateContent(el, html) {
@@ -1735,10 +2187,7 @@
       this.refresh(true);
     }
     refresh(force, navigate = false) {
-      if (this.stars) {
-        if (force) this.stars.refreshBookmarks();
-        return;
-      }
+      if (this.host.starsOpen()) return;
       if (this.sync.pull()) {
         this.resetList();
         force = true;
@@ -1922,17 +2371,11 @@
       const d = button.dataset;
       if (button.disabled) return;
       if ("starmap" in d) {
-        if (this.stars) return;
+        if (this.host.starsOpen()) return;
         window.clearTimeout(this.timer);
         this.timer = 0;
         this.group.close();
-        this.stars = openStarMap(this.bridge, this.selected.id, button, (id) => {
-          this.stars = void 0;
-          if (id) {
-            this.lookup(id, false);
-            this.detail.querySelector("[data-starmap]")?.focus({ preventScroll: true });
-          } else this.refresh(true);
-        });
+        this.host.openStars(this.selected.id, button);
       } else if (d.pane) this.setPane(d.pane === "detail" ? "detail" : "index");
       else if (d.filter) {
         this.filter = d.filter;
@@ -2025,6 +2468,8 @@
       this.addDropEl = this.rootEl.querySelector("#gt3d-chk-drop");
       this.pickerOverlayEl = this.rootEl.querySelector("#gt3d-chk-picker");
       this.atlas = new CraftAtlas(this.rootEl.querySelector(".gt3d-atlas"), bridge, {
+        starsOpen: () => !!this.stars,
+        openStars: (id, trigger) => this.openStars(id, trigger),
         dim: () => this.currentDim(),
         add: (id, n, recipe) => this.addTarget(id, n, recipe),
         make: (rid, n) => this.executeCraftStep(rid, n),
@@ -2043,6 +2488,7 @@
       this.install2DMachineDialogEnhancer();
     }
     store;
+    stars;
     atlas;
     view = "atlas";
     feedbackTimer = 0;
@@ -2136,7 +2582,7 @@
       this.atlas.lookup(itemId, uses);
     }
     setView(view2, mini = this.mini) {
-      this.atlas.closeStars?.();
+      this.stars?.close();
       this.controls.close();
       this.view = view2;
       this.mini = mini;
@@ -2242,7 +2688,7 @@
           }, 500);
         }
       } else {
-        this.atlas.closeStars?.();
+        this.stars?.close();
         this.controls.close();
         this.atlas.group.close();
         this.pickerOverlayEl.classList.remove("open");
@@ -2449,7 +2895,78 @@
       const obs = new MutationObserver(() => decorateDialog());
       obs.observe(dlg, { childList: true, subtree: true });
     }
+    openStars(id, trigger, origin) {
+      if (this.stars) return;
+      const body = this.bodyEl;
+      const top = body.scrollTop;
+      const rowKey = (b) => b.dataset.sky + ":" + (b.dataset.rid || b.dataset.item);
+      const buttons = () => [...body.querySelectorAll("[data-sky]")];
+      const rows = buttons();
+      const start = rows.indexOf(trigger);
+      const anchors = rows.map((b, i) => ({ key: rowKey(b), y: b.getBoundingClientRect().top, distance: Math.abs(start - i) })).sort((a, b) => a.distance - b.distance);
+      const solve = () => solveCraftingChecklist(this.bridge, this.activePlan, this.currentDim());
+      const planId = this.activePlan.id;
+      const snapshot = JSON.stringify(this.activePlan);
+      const entry = origin ? solve() : void 0;
+      const produced = /* @__PURE__ */ new Set();
+      this.stars = openStarMap(this.bridge, id, trigger, {
+        plan: () => this.activePlan,
+        dim: () => this.currentDim(),
+        visiting: this.visiting,
+        solve,
+        produced
+      }, origin, (lookup, locate) => {
+        this.stars = void 0;
+        if (!this.open) return;
+        if (lookup) {
+          this.lookup(lookup, false);
+          this.rootEl.querySelector("[data-starmap]")?.focus({ preventScroll: true });
+          return;
+        }
+        if (locate) {
+          if (this.view !== "plan") this.setView("plan");
+          if (locate.kind === "step" && locate.recipe) this.expandedStepFeeds.add(locate.recipe);
+          if (locate.kind === "material") {
+            this.sections.set(this.mini + "materials", true);
+            this.showStock = this.showOkMats = true;
+          }
+          if (locate.kind === "target") this.sections.set(this.mini + "targets", true);
+        }
+        this.refresh(true);
+        if (this.view !== "plan") return;
+        let focus;
+        if (locate) {
+          focus = buttons().find((b) => b.dataset.sky === locate.kind && (locate.kind === "step" ? b.dataset.rid === locate.recipe : b.dataset.item === locate.id));
+          focus?.scrollIntoView({ block: "nearest" });
+        } else if (planId === this.activePlan.id) {
+          body.scrollTop = top;
+          const byKey = new Map(buttons().map((b) => [rowKey(b), b]));
+          for (const a of anchors) {
+            focus = byKey.get(a.key);
+            if (focus) {
+              body.scrollTop += focus.getBoundingClientRect().top - a.y;
+              break;
+            }
+          }
+        }
+        if (!locate && entry && this.lastSolved && produced.size && snapshot === JSON.stringify(this.activePlan)) {
+          const now = this.lastSolved;
+          const change = now.targets.find((t) => produced.has(t.itemId) && t.done && entry.targets.some((x) => x.itemId === t.itemId && !x.done)) || newOpportunities(entry, now, produced)[0];
+          const mark = change && buttons().find((b) => b.dataset.sky === "target" && b.dataset.item === change.itemId);
+          if (mark) {
+            mark.classList.add("ca-echo");
+            mark.addEventListener("animationend", () => mark.classList.remove("ca-echo"), { once: true });
+            mark.addEventListener("pointerdown", () => mark.classList.remove("ca-echo"), { once: true });
+          }
+        }
+        (focus || this.rootEl.querySelector("button[data-view=plan]"))?.focus({ preventScroll: true });
+      });
+    }
     refresh(force) {
+      if (this.stars) {
+        this.stars.tick(force);
+        return;
+      }
       const plan = this.activePlan;
       this.rootEl.querySelector("#gt3d-target-count").textContent = String(plan.targets.length);
       if (this.view === "atlas") {
@@ -2518,6 +3035,7 @@
         const unit = this.bridge.ITEMS[t.itemId]?.fluid ? " mB" : "";
         return `<div class="gt3d-chk-target" data-gt3d-item="${id}" data-recipe-item="${id}">
             <button class="ca-link" data-lookup="${id}" ${hint(name + " · 查配方")}>${this.itemIcon(t.itemId)}<b>${escapeHtml(name)}</b></button>
+            <button data-sky="target" data-item="${id}" aria-haspopup="dialog" ${hint("打开" + name + "的合成星图")}>✧</button>
             <span class="ca-owned" ${hint(`持有 ${t.owned}${unit}`)}>${t.done ? glyph("done") : glyph("stock")}${formatCount(t.owned)}${unit} /</span>
             <input type="number" class="gt3d-num-input" data-tqty="${id}" min="1" max="999999" value="${t.targetQty}" ${hint(name + " · 目标数量" + unit)}>
             ${t.recipeId ? `<button data-pick-rec="${id}" ${hint(name + " · 换配方")}>${glyph("swap")}</button>` : ""}
@@ -2566,6 +3084,7 @@
       </button>
       ${locations ? `<button data-find-item="${id}" ${hint(`查库存 · ${locations} 处`)}>${glyph("locate")}</button>` : ""}
       ${!m.isTool && m.expandable ? `<button data-pick-rec="${id}" ${hint(`${m.stopped ? "重展" : "展开"} · ${m.recipeCount} 条配方`)}>${m.stopped ? "重展" : glyph("split")}</button>` : ""}
+      ${this.showStock && !m.isTool ? `<button data-sky="material" data-item="${id}" aria-haspopup="dialog">✧ 看来路</button>` : ""}
       ${this.showStock ? `<span class="ca-stock-info">持有 / 需求　${m.owned}/${m.needed}${unit}${m.machineOwned ? ` · 机内 ${m.machineOwned}${unit}` : ""}${locations ? ` · ${locations} 处` : ""}</span>` : ""}
     </div>`;
     }
@@ -2605,6 +3124,7 @@
           </button>`;
       }).join("")}
         <div class="ca-step-actions">
+          <button data-sky="step" data-item="${id}" data-rid="${rid}" aria-haspopup="dialog">✧ 星图</button>
           ${s.altRecipeCount > 1 ? `<button data-pick-rec="${id}">${glyph("swap")}换配方 ${s.altRecipeCount}</button>` : ""}
           <button data-stop-item="${id}" ${hint("停止拆解上游")}>视为原料</button>
         </div>
@@ -2636,6 +3156,12 @@
       }
     }
     handleBodyClick(e) {
+      const sky = e.target.closest("[data-sky]");
+      if (sky) {
+        const id = sky.dataset.item;
+        this.openStars(id, sky, { kind: sky.dataset.sky, id, recipe: sky.dataset.rid });
+        return;
+      }
       if (e.target.closest("[data-stock]")) {
         this.showStock = !this.showStock;
         this.refresh(true);
@@ -2729,13 +3255,7 @@
         return;
       }
       const dim = this.currentDim();
-      const max = typeof this.bridge.Game.craftMax === "function" ? Math.max(0, this.bridge.Game.craftMax(rid, dim) || 0) : batches2;
-      if (!isManualCraftRecipe(this.bridge, r) || batches2 < 1 || batches2 > Math.min(999, max)) {
-        this.feedback(this.bridge.Game.craftError?.(r, batches2, dim) || "库存已变化，请重新选择批次", false);
-        this.refresh(true);
-        return;
-      }
-      const result = liveCraftRecipe(this.bridge, dim, rid, batches2);
+      const result = makeManual(this.bridge, dim, r, batches2, this.visiting());
       this.refresh(true);
       this.feedback(result.ok ? `✓ ${this.itemLabel(r.out)} × ${batches2 * (recipeOutputsMap(r)[r.out] || r.n || 1)}` : result.msg || "合成失败", result.ok);
     }
@@ -3917,6 +4437,55 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   #craft-stars .cs-caption { text-align:center; padding:0; }
   #craft-stars .cs-actions { gap:5px; margin-top:8px; }
   #craft-stars .cs-actions button { padding:4px; font-size:12px; }
+}
+
+.gt3d-chk-body .ca-echo { outline:1px solid var(--ca-accent); }
+@media (prefers-reduced-motion:no-preference) {
+  .gt3d-chk-body .ca-echo { animation:ca-echo .85s ease-out both; }
+}
+@keyframes ca-echo { 45% { box-shadow:0 0 10px var(--ca-accent); } to { outline-color:transparent; } }
+.gt3d-chk-body [data-sky=target] { flex:none; color:var(--ca-accent); font-size:18px; padding:2px 6px; }
+#craft-stars .cs-title>div:first-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#craft-stars button.cs-inline { border:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; background:none; padding:0; min-height:0; font:inherit; letter-spacing:0; color:var(--light); }
+@media (max-width:1160px) {
+  #craft-stars button[data-cs=preview] { font-size:12px; }
+}
+#craft-stars .cs-inline:hover { text-decoration:underline; }
+#craft-stars .flipped :is(.cs-pins,.cs-caption> :not(.cs-portrait)), #craft-stars .flipped>.cs-actions { display:none; }
+#craft-stars .cs-machine { display:flex; align-items:center; justify-content:center; gap:6px; }
+#craft-stars .cs-machine button { padding:2px; min-width:36px; font-size:21px; }
+#craft-stars .cs-machine span { overflow-wrap:anywhere; }
+#craft-stars .cs-face strong { font-size:17px; color:#effaff; }
+#craft-stars .cs-lines { max-height:28dvh; overflow:auto; touch-action:pan-y; overscroll-behavior:contain; }
+#craft-stars .cs-lines>div:first-child { color:var(--light); }
+#craft-stars .cs-face .cs-actions button:last-child { border-color:var(--light); color:var(--light); }
+#craft-stars .cs-glow { box-shadow:0 0 13px 4px var(--light),inset 0 0 9px white; }
+#craft-stars .cs-return { stroke:#edffff; stroke-width:4; stroke-dasharray:.19 2; stroke-linecap:round; pointer-events:none;
+  filter:drop-shadow(0 0 5px #aff); animation:cs-flow .66s ease-out both; --end:-.36; }
+#craft-stars .cs-return.reaches { --end:.19; }
+@keyframes cs-flow { from { stroke-dashoffset:-1; } 66% {opacity:1} to { stroke-dashoffset:var(--end); opacity:0; } }
+@media (prefers-reduced-motion:no-preference) {
+  #craft-stars .cs-glow { animation:cs-wake .42s ease-out forwards; }
+  #craft-stars .cs-glow:not([aria-pressed=true]) { animation-delay:.48s; animation-fill-mode:both; }
+}
+@keyframes cs-wake { 0%,100% { box-shadow:none; } 45% { box-shadow:0 0 0 2px #efffff, 0 0 18px 6px var(--light), inset 0 0 8px #fff; } }
+@media (max-width:890px), (max-aspect-ratio:6/5) {
+  #craft-stars .flipped .cs-caption { min-height:0; }
+  #craft-stars .cs-face { text-align:left; }
+  #craft-stars .cs-face .cs-machine { margin-left:100px; justify-content:flex-start; }
+  #craft-stars .cs-face :is(strong,.cs-lines) { display:block; margin-left:100px; }
+  #craft-stars .cs-lines { min-height:64px; max-height:100px; }
+  #craft-stars .cs-face .cs-actions { margin-top:8px; }
+  #craft-stars .cs-face:has(.cs-machine) .cs-lines { max-height:96px; }
+  #craft-stars .cs-machine button { min-height:32px; font-size:17px; }
+}
+@media (max-height:570px) and (min-aspect-ratio:6/5) {
+  #craft-stars .cs-face :is(strong,.cs-lines,.cs-machine) { margin:0; text-align:center; }
+  #craft-stars .cs-note { max-height:64dvh; overflow:auto; touch-action:pan-y; }
+  #craft-stars .cs-face .cs-machine { justify-content:center; gap:3px; }
+  #craft-stars .cs-lines { max-height:27dvh; }
+  #craft-stars .cs-machine button { min-width:30px; }
+  #craft-stars .cs-face .cs-actions { margin-top:4px; }
 }
 `;
   function mountLauncher(ui) {

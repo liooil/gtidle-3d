@@ -5,7 +5,7 @@
 | 点击安装 | 入口和用途 | 单独构建 |
 | --- | --- | --- |
 | [3D 工厂视图 0.20.1](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js) | `F9` 打开等距工厂，布线、编辑、查看机器全家福 | `npm run build:3d` |
-| [合成中心 1.2.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-craft.user.js) | `Shift+C` 查配方、管理合成清单。在物品详情点「✧ 星图」，双击换星心。金色星芒标记收藏物品，粉色双弧标记收藏配方，点星注可切换收藏 | `npm run build:craft` |
+| [合成中心 1.3.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-craft.user.js) | `Shift+C` 查配方、管理合成清单。从图鉴或清单点 ✧ 进入星图，点星查计划、手作一批或选机下单。沿回光看下一步，Esc 回到来处 | `npm run build:craft` |
 | [AI 助手 0.2.11](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-agent.user.js) | `F8` 打开工程助手，本地检索或使用自己的 DeepSeek API Key | `npm run build:agent` |
 | [GTOS+ 1.1.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtos-plus.user.js) | 原版 **GTOS** 按钮或 `~`，增加 59 条命令，查询进度、采集、生产和登月 | `npm run build:gtos` |
 

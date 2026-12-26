@@ -152,6 +152,7 @@ export interface GtIdleLiveBridge {
     isTrash?: (device: unknown) => boolean;
     isSmeltery?: (device: unknown) => boolean;
     minerSpec?: (type: string) => unknown;
+    order?: (id: string, rid: string, mode: 'finite', batches: number, output: 'machine', priority: false) => void;
     orderSlots?: () => number;
     cancel?: (id: string) => void;
     prioritizeMachineOrder?: (id: string, index: number) => void;

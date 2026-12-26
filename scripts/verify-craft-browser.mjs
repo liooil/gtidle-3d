@@ -1,3 +1,4 @@
+import { checkEcho, seedEcho } from './verify-craft-echo.mjs';
 // Only local fixtures, disposable browser contexts and in-memory game profiles.
 import { chromium } from 'playwright-core';
 import { existsSync, readFileSync } from 'node:fs';
@@ -1576,6 +1577,7 @@ async function check(plugins, planTest) {
     const path = join(pathname.endsWith('.user.js') ? 'dist' : assets, pathname);
     return existsSync(path) ? route.fulfill({ path }) : route.abort();
   });
+  if (planTest === checkEcho) await page.addInitScript(seedEcho);
   await page.goto('http://localhost/');
   assert.equal(await page.evaluate(() => EDITION.version), '0.13.12');
   assert.deepEqual(await page.evaluate(() => [...document.scripts].filter(s => s.src).map(s => new URL(s.src).pathname)),
@@ -1813,10 +1815,11 @@ async function check(plugins, planTest) {
 }
 
 try {
-  if (process.argv.includes('--starmap')) await check(['craft'], checkStarMap);
+  if (process.argv.includes('--echo')) await check(['craft'], checkEcho);
+  else if (process.argv.includes('--starmap')) await check(['craft'], checkStarMap);
   else if (process.argv.includes('--layout')) await check(['craft'], checkPlanLayout);
   else if (!process.argv.includes('--tooltip')) await check(['craft'], checkPlanControls);
-  if (!process.argv.includes('--starmap')) {
+  if (!process.argv.includes('--echo') && !process.argv.includes('--starmap')) {
     const solo = process.argv.includes('--craft-only') || process.argv.includes('--layout');
     for (const plugins of solo ? [['craft']] : [['craft'], ['craft', '3d'], ['3d', 'craft']]) await check(plugins);
   }
