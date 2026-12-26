@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.20.10';
+export const PLUGIN_VERSION = '0.20.11';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.20.11',
+    date: '2026-12-26',
+    highlights: ['全家福中的匠魂冶炼炉按炉内分层顺序只显示最顶层的熔液，不再并排显示多种熔液。空炉时演示银灰色熔融钢。'],
+  },
   {
     version: '0.20.10',
     date: '2026-12-26',

@@ -254,7 +254,7 @@ export interface PortraitView {
   x: number; y: number; width: number; height: number;
   def: RenderVisual;
   running: boolean;
-  melt?: { color: number; share: number }[];
+  surfaceColor?: number;
   shadow?: boolean;
   /** Album views share one camera scale and reserve space even when unlit. */
   pixelsPerUnit?: number;
@@ -1601,7 +1601,7 @@ export class Renderer {
     try {
       this.effects = [];
       this.portraitTime = seconds ?? 0;
-      for (const { def, running, melt, width, height, shadow, pixelsPerUnit, rise: reserved } of views) {
+      for (const { def, running, surfaceColor, width, height, shadow, pixelsPerUnit, rise: reserved } of views) {
         const shadowStart = mesh.count;
         if (shadow) {
           const white = this.atlas.uvOf('__white');
@@ -1613,7 +1613,7 @@ export class Renderer {
           status: running ? 'running' : 'idle', progress: 0 };
         this.effects.length = 0;
         this.drawMachine(mesh, def, m, [1, 1, 1], this.machineModel(def, m), seconds === undefined ? 'portrait' : 'scene');
-        if (running && seconds !== undefined) this.drawPortraitProcess(mesh, def, melt);
+        if (running && seconds !== undefined) this.drawPortraitProcess(mesh, def, surfaceColor);
         if (seconds !== undefined && this.effects.length) this.drawIndustry(mesh, seconds);
 
         const rise = this.effects.some(e => e.kind === 'steam' && e.z >= def.h - 1) ? 1.2 : 0;
@@ -1693,30 +1693,14 @@ export class Renderer {
   }
 
   /** Process samples for the collection only. Never add these to the live factory. */
-  private drawPortraitProcess(mesh: MeshBuilder, def: RenderVisual, melt: PortraitView['melt']) {
+  private drawPortraitProcess(mesh: MeshBuilder, def: RenderVisual, surfaceColor: PortraitView['surfaceColor']) {
     const key = def.tileKey;
-    if (key === 'shape:smeltery' && melt) {
-      const white = this.atlas.uvOf('__white');
-      const z = def.h - .18, t = this.portraitTime ?? 0;
-      // Adjacent bands share the same rippling edge. Keep the rim fixed.
-      const edge = (u: number, v: number) => 1 + (def.w - 2) * (u + Math.sin(Math.PI * u) *
-        (.09 * Math.sin(7 * v + 4 * u + t) + .034 * Math.sin(16 * v - t * 1.5)));
-      let u = 0;
-      for (const { color, share } of melt) {
-        const rgb: RGB = [(color >> 16) / 255, ((color >> 8) & 255) / 255, (color & 255) / 255];
-        for (let i = 0; i < 24; i++) {
-          const a = i / 24, b = (i + 1) / 24;
-          const y = 1 + a * (def.d - 2), end = 1 + b * (def.d - 2);
-          const ripple = Math.sin(17 * a - 9 * u + t);
-          const light = Math.cos(11 * a + 15 * u + ripple - t * 1.6);
-          const glint = .24 * Math.max(0, light) ** 10;
-          const shade = .94 + .14 * light + .08 * ripple;
-          const surface: RGB = [rgb[0] * shade + glint, rgb[1] * shade + glint, rgb[2] * shade + glint];
-          mesh.quad([edge(u, a), y, z], [edge(u + share, a), y, z],
-            [edge(u + share, b), end, z], [edge(u, b), end, z], white, surface, 1);
-        }
-        u += share;
-      }
+    if (key === 'shape:smeltery' && surfaceColor !== undefined) {
+      const rgb: RGB = [(surfaceColor >> 16) / 255, ((surfaceColor >> 8) & 255) / 255, (surfaceColor & 255) / 255];
+      const x = def.w - 1, y = def.d - 1, z = def.h - .18;
+      const t = this.portraitTime ?? 0;
+      const sheen = 1 + .08 * Math.sin(2 * t) + .035 * Math.sin(4.7 * t);
+      mesh.quad([1, 1, z], [x, 1, z], [x, y, z], [1, y, z], this.atlas.uvOf('__white'), rgb, sheen);
     } else if (key === 'shape:steamFuser' || key === 'shape:steamOven' || key === 'gt_printer_lv') {
       // Rear-facing steam hatches aren't visible in the fixed isometric view.
       // Show their exhaust above the roof, as for GT's TOP_SMOKE printer.

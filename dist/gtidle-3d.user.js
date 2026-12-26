@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.20.10
+// @version      0.20.11
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -2582,22 +2582,26 @@
     water: 3097844,
     tinkersGlue: 14276053
   };
-  function contents(molten) {
-    return Object.entries(colors).flatMap(([key, color]) => {
-      const amount = molten?.[key] ?? 0;
-      return Number.isFinite(amount) && amount > 0 ? [{ color, amount }] : [];
-    });
-  }
-  function smelteryBands(molten, devices = []) {
-    let metals = contents(molten);
-    for (const d of devices) {
-      if (metals.length) break;
-      if (d.deployed && d.type === "smeltery") metals = contents(d.casting?.molten);
+  function topColor(casting) {
+    if (!casting?.molten) return;
+    const { molten, order = [] } = casting;
+    const valid = (key) => Object.hasOwn(colors, key) && Number.isFinite(molten[key]) && molten[key] > 0;
+    const layers = order.filter(valid);
+    for (const key of Object.keys(molten)) {
+      if (valid(key) && !layers.includes(key)) layers.push(key);
     }
-    if (!metals.length) metals = contents({ tin: 1, cobalt: 1, aluminium: 1, gold: 1 });
-    const largest = metals.sort((a, b) => b.amount - a.amount).slice(0, 4);
-    const total = largest.reduce((sum, m) => sum + Math.sqrt(m.amount), 0);
-    return largest.map(({ color, amount }) => ({ color, share: Math.sqrt(amount) / total }));
+    const top = layers.at(-1);
+    return top === void 0 ? void 0 : colors[top];
+  }
+  function smelterySurface(casting, devices = []) {
+    const selected = topColor(casting);
+    if (selected !== void 0) return selected;
+    for (const d of devices) {
+      if (!d.deployed || d.type !== "smeltery") continue;
+      const other = topColor(d.casting);
+      if (other !== void 0) return other;
+    }
+    return colors.steel;
   }
   function pack(sheet, views) {
     let x = 0, y = 0, rowHeight = 0, width = 0;
@@ -2798,14 +2802,14 @@
         if (lit && (id === "collector" || id === "largeChemicalReactor") && !def.liquid?.level) {
           def.liquid = { level: 0.73, color: [0.22, 0.53, 0.94] };
         }
-        const melt = lit && id === "smeltery" ? smelteryBands(instance && "casting" in instance ? instance.casting?.molten : void 0, devices) : void 0;
-        next[i] = JSON.stringify([lit, def.liquid && instance?.id, def.tileKey, def.w, def.d, def.h, melt]);
+        const surfaceColor = lit && id === "smeltery" ? smelterySurface(instance && "casting" in instance ? instance.casting : void 0, devices) : void 0;
+        next[i] = JSON.stringify([lit, def.liquid && instance?.id, def.tileKey, def.w, def.d, def.h, surfaceColor]);
         if (!resized && next[i] === this.signatures[i]) return this.views[i];
         return {
           id,
           slot,
           def,
-          melt,
+          surfaceColor,
           playback,
           running: playback !== "idle",
           lit,
@@ -4566,7 +4570,7 @@ void main() {
       try {
         this.effects = [];
         this.portraitTime = seconds ?? 0;
-        for (const { def, running, melt, width: width2, height: height2, shadow, pixelsPerUnit, rise: reserved } of views) {
+        for (const { def, running, surfaceColor, width: width2, height: height2, shadow, pixelsPerUnit, rise: reserved } of views) {
           const shadowStart = mesh.count;
           if (shadow) {
             const white = this.atlas.uvOf("__white");
@@ -4585,7 +4589,7 @@ void main() {
           };
           this.effects.length = 0;
           this.drawMachine(mesh, def, m, [1, 1, 1], this.machineModel(def, m), seconds === void 0 ? "portrait" : "scene");
-          if (running && seconds !== void 0) this.drawPortraitProcess(mesh, def, melt);
+          if (running && seconds !== void 0) this.drawPortraitProcess(mesh, def, surfaceColor);
           if (seconds !== void 0 && this.effects.length) this.drawIndustry(mesh, seconds);
           const rise = this.effects.some((e) => e.kind === "steam" && e.z >= def.h - 1) ? 1.2 : 0;
           const vp = portraitProjection(def, width2, height2, reserved ?? rise, pixelsPerUnit);
@@ -4658,35 +4662,14 @@ void main() {
       ctx.putImageData(image, 0, 0);
     }
     /** Process samples for the collection only. Never add these to the live factory. */
-    drawPortraitProcess(mesh, def, melt) {
+    drawPortraitProcess(mesh, def, surfaceColor) {
       const key = def.tileKey;
-      if (key === "shape:smeltery" && melt) {
-        const white = this.atlas.uvOf("__white");
-        const z = def.h - 0.18, t = this.portraitTime ?? 0;
-        const edge = (u2, v) => 1 + (def.w - 2) * (u2 + Math.sin(Math.PI * u2) * (0.09 * Math.sin(7 * v + 4 * u2 + t) + 0.034 * Math.sin(16 * v - t * 1.5)));
-        let u = 0;
-        for (const { color, share } of melt) {
-          const rgb = [(color >> 16) / 255, (color >> 8 & 255) / 255, (color & 255) / 255];
-          for (let i = 0; i < 24; i++) {
-            const a = i / 24, b = (i + 1) / 24;
-            const y = 1 + a * (def.d - 2), end = 1 + b * (def.d - 2);
-            const ripple = Math.sin(17 * a - 9 * u + t);
-            const light = Math.cos(11 * a + 15 * u + ripple - t * 1.6);
-            const glint = 0.24 * Math.max(0, light) ** 10;
-            const shade = 0.94 + 0.14 * light + 0.08 * ripple;
-            const surface = [rgb[0] * shade + glint, rgb[1] * shade + glint, rgb[2] * shade + glint];
-            mesh.quad(
-              [edge(u, a), y, z],
-              [edge(u + share, a), y, z],
-              [edge(u + share, b), end, z],
-              [edge(u, b), end, z],
-              white,
-              surface,
-              1
-            );
-          }
-          u += share;
-        }
+      if (key === "shape:smeltery" && surfaceColor !== void 0) {
+        const rgb = [(surfaceColor >> 16) / 255, (surfaceColor >> 8 & 255) / 255, (surfaceColor & 255) / 255];
+        const x = def.w - 1, y = def.d - 1, z = def.h - 0.18;
+        const t = this.portraitTime ?? 0;
+        const sheen = 1 + 0.08 * Math.sin(2 * t) + 0.035 * Math.sin(4.7 * t);
+        mesh.quad([1, 1, z], [x, 1, z], [x, y, z], [1, y, z], this.atlas.uvOf("__white"), rgb, sheen);
       } else if (key === "shape:steamFuser" || key === "shape:steamOven" || key === "gt_printer_lv") {
         this.effects.push({ kind: "steam", x: (def.w - 1) / 2, y: (def.d - 1) / 2, z: def.h - 1, side: false, level: 0 });
       } else if (key === "gt_ebf") {
@@ -5982,8 +5965,13 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.20.10";
+  const PLUGIN_VERSION = "0.20.11";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.20.11",
+      date: "2026-12-26",
+      highlights: ["全家福中的匠魂冶炼炉按炉内分层顺序只显示最顶层的熔液，不再并排显示多种熔液。空炉时演示银灰色熔融钢。"]
+    },
     {
       version: "0.20.10",
       date: "2026-12-26",

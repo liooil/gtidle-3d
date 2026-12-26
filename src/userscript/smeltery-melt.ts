@@ -13,25 +13,31 @@ const colors = {
   quartz: 0xdad7d0, ender: 0x14584d, glue: 0xa29f00, water: 0x2f44f4, tinkersGlue: 0xd9d5d5,
 };
 
-function contents(molten?: Record<string, number>) {
-  return Object.entries(colors).flatMap(([key, color]) => {
-    const amount = molten?.[key] ?? 0;
-    return Number.isFinite(amount) && amount > 0 ? [{ color, amount }] : [];
-  });
+type Casting = GtIdleRawDevice['casting'];
+
+function topColor(casting: Casting): number | undefined {
+  if (!casting?.molten) return;
+  const { molten, order = [] } = casting;
+  const valid = (key: string): key is keyof typeof colors => Object.hasOwn(colors, key) &&
+    Number.isFinite(molten[key]) && molten[key] > 0;
+
+  // Mirror smelteryLayers bottom-to-top without mutating the live order.
+  const layers = order.filter(valid);
+  for (const key of Object.keys(molten)) {
+    if (valid(key) && !layers.includes(key)) layers.push(key);
+  }
+  const top = layers.at(-1);
+  return top === undefined ? undefined : colors[top];
 }
 
-export function smelteryBands(molten?: Record<string, number>, devices: GtIdleRawDevice[] = []) {
-  let metals = contents(molten);
-  // A running furnace may be empty while a second one holds a real melt.
+export function smelterySurface(casting?: Casting, devices: GtIdleRawDevice[] = []): number {
+  const selected = topColor(casting);
+  if (selected !== undefined) return selected;
   for (const d of devices) {
-    if (metals.length) break;
-    if (d.deployed && d.type === 'smeltery') metals = contents(d.casting?.molten);
+    if (!d.deployed || d.type !== 'smeltery') continue;
+    const other = topColor(d.casting);
+    if (other !== undefined) return other;
   }
-  // Collection demonstration only. Never write these samples into the save.
-  if (!metals.length) metals = contents({ tin: 1, cobalt: 1, aluminium: 1, gold: 1 });
-  // Limit the bands to four legible colours. Compress the quantity range
-  // so a smaller ingredient can still be seen at the default zoom.
-  const largest = metals.sort((a, b) => b.amount - a.amount).slice(0, 4);
-  const total = largest.reduce((sum, m) => sum + Math.sqrt(m.amount), 0);
-  return largest.map(({ color, amount }) => ({ color, share: Math.sqrt(amount) / total }));
+  // Empty collection portrait only. Never add a layer to the actual furnace.
+  return colors.steel;
 }
