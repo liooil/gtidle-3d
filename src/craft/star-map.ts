@@ -2,10 +2,11 @@ import { starNote } from './star-note';
 import type { Origin, StarHost } from './star-actions';
 import type { GtIdleLiveBridge } from '../gtidle/bridge';
 import { craftIcon, escapeHtml as esc, glyph, hint } from './presentation';
-import { isManualCraftRecipe, recipeOutputsMap } from './checklist-engine';
+import { isManualCraftRecipe, pickRecipeForItem, recipeOutputsMap } from './checklist-engine';
 import { readBookmarks } from './bookmarks';
 import { starFavorites, starTree, type Star } from './star-tree';
 import { paintSky } from './star-sky';
+import { nameLayer, placeNames, starFacts, type StarFact } from './star-names';
 
 const round = Math.round;
 const turn = Math.PI * 2;
@@ -78,7 +79,8 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
       <div class="cs-actions">${action('root','以此为中心')}${action('lookup','查看配方')}</div>
     </div>
     <div class="cs-poem">循着微光，回到造物诞生之前。<div></div></div>
-    <div class="cs-legend"><span class="cs-crown">收藏物品</span><span class="cs-ribbon">收藏配方</span></div>
+    <div class="cs-legend"><span class="cs-crown">收藏物品</span><span class="cs-ribbon">收藏配方</span>
+      <button data-cs="materials" hidden></button><button data-cs="lens" hidden></button></div>
     <div class="cs-tools">${action('out','缩小','−')}<span></span>${action('in','放大','＋')}${action('reset','重置视角',glyph('locate'))}</div>
     <div class="cs-help">拖动平移　滚轮缩放　双击换星心</div>`;
   const el = <T extends HTMLElement = HTMLElement>(selector: string) => dialog.querySelector<T>(selector)!;
@@ -101,6 +103,90 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   const initialDim = host.dim(), gameState = bridge.Game.state;
   const planId = host.plan().id;
   const linked = () => state.origin && host.plan().id === planId;
+  const paintNames = nameLayer(stage);
+  const materials = el<HTMLButtonElement>('[data-cs=materials]'), lens = el<HTMLButtonElement>('[data-cs=lens]');
+  const planStamp = JSON.stringify(host.plan());
+  const recipeStamp = () => JSON.stringify([gameState.mode, (gameState.settings as {strict?:boolean} | undefined)?.strict, [...marks.savedRecipes]]);
+  const routes = new WeakMap<Star[], string>();
+  let solvedRoute = recipeStamp();
+  // A bookmark can affect another target without changing any branch in this view.
+  function sameRoute() {
+    const stamp = recipeStamp();
+    if (routes.get(stars) === stamp) return true;
+    const plan = host.plan(), saved = [...marks.savedRecipes];
+    const rootRecipe = state.origin?.kind === 'target'
+      ? plan.targets.find(t => t.itemId === state.id)?.recipeId ?? '' : state.origin?.recipe;
+    for (const s of stars) {
+      if (!s.recipe && !s.material) continue;
+      const choice = pickRecipeForItem(bridge,s.id,plan,saved,s.parent ? undefined : rootRecipe);
+      if (choice.recipe?.id !== s.recipe?.id) return false;
+    }
+    routes.set(stars,stamp);
+    return true;
+  }
+  let latest = host.entry, facts = new Map<number, StarFact>(), steps = false, nextPoll = 0, wide = false;
+  let names: ReturnType<typeof placeNames> = [], nameFrame = 0;
+  function layoutNames() {
+    cancelAnimationFrame(nameFrame);
+    if (!facts.size && !names.length) return;
+    nameFrame = requestAnimationFrame(() => {
+      const next = placeNames(stars, facts, steps, disc, state, label, wide);
+      for (const t of names) if (!next.some(n => n.index === t.index)) buttons[t.index].removeAttribute('data-named');
+      for (const t of next) if (!names.some(n => n.index === t.index)) buttons[t.index].setAttribute('data-named','');
+      names = next;
+      paintNames(names,state.selected);
+    });
+  }
+  function updateFact() {
+    const info = el('.cs-fact');
+    const text = facts.get(state.selected)?.text || '';
+    if (info.textContent !== text) info.textContent = text;
+    if (!state.selected && linked() && state.origin?.kind === 'target') {
+      const t = latest?.targets.find(t => t.itemId === state.id);
+      if (t) {
+        const usage = '目标 ' + t.targetQty + unit(t.itemId) + ' · 现有 ' + t.owned + unit(t.itemId);
+        if (el('.cs-usage').textContent !== usage) el('.cs-usage').textContent = usage;
+      }
+    }
+  }
+  function refreshFacts(initial = false) {
+    const old = facts;
+    const stale = linked() && !sameRoute();
+    const solved = linked() && !stale ? latest : undefined;
+    const enough = solved?.deductStock && state.origin?.kind === 'target' &&
+      solved.targets.some(t => t.itemId === state.id && t.done);
+    facts = solved && !enough ? starFacts(stars,solved,host.visiting()) : new Map();
+    const count = solved?.counts.missingMaterials ?? 0;
+    const summary = stale ? '选方已变 · 请重开' : !solved ? '' : count ?
+      (solved.deductStock ? '整单缺 ' : '理论差 ') + count + ' 种 ›' :
+      solved.materials.length ? (solved.deductStock ? '原料齐备' : '理论无差额') : '';
+    materials.hidden = !summary;
+    materials.disabled = !count;
+    if (summary !== materials.textContent) materials.textContent = summary;
+    const kinds = new Set([...facts].filter(([i]) => i !== 0).map(([,f]) => f.kind));
+    lens.hidden = !kinds.has('step') || !kinds.has('need');
+    if (!kinds.has('need')) steps = true;
+    else if (lens.hidden || ![...old.values()].some(f => f.kind === 'need')) steps = false;
+    const mode = steps ? '看原料' : '看工序';
+    if (lens.textContent !== mode) lens.textContent = mode;
+    if (!initial) {
+      let changed = false;
+      for (const s of stars) {
+        const a = old.get(s.index), b = facts.get(s.index);
+        if (a?.text === b?.text && a?.kind === b?.kind) continue;
+        markStar(s);
+        changed = true;
+      }
+      updateFact();
+      if (changed) layoutNames();
+    }
+  }
+  function solve() {
+    latest = host.solve();
+    solvedRoute = recipeStamp();
+    if (linked()) refreshFacts();
+    return latest;
+  }
   let growthFrame = 0, skyFrame = 0, skyTimer = 0, lightTimer = 0;
   function extinguish() {
     window.clearTimeout(lightTimer);
@@ -120,13 +206,8 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     }
     lightTimer = window.setTimeout(extinguish,980);
   }
-  const face = starNote(bridge,host,dialog,() => stars[state.selected],shine,() => linked() ? state.origin : undefined,
-    o => travel(stars[state.selected],o), o => close(undefined,o), () => {
-      if (!state.selected && state.origin?.kind === 'target') {
-        const t = host.solve().targets.find(x => x.itemId === state.id);
-        if (t) el('.cs-usage').textContent = '目标 ' + t.targetQty + unit(t.itemId) + ' · 现有 ' + t.owned + unit(t.itemId);
-      }
-    });
+  const face = starNote(bridge,{...host,solve},dialog,() => stars[state.selected],shine,() => linked() ? state.origin : undefined,
+    o => travel(stars[state.selected],o), o => close(undefined,o), updateFact);
   function settle() {
     extinguish();
     cancelAnimationFrame(growthFrame);
@@ -168,6 +249,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     if (face.active()) face.reset(true);
     if (!document.hidden) {
       refreshBookmarks();
+      if (linked()) solve();
       select(stars[state.selected],!!dialog.querySelector('[data-cs=relation]'));
     }
   }
@@ -175,6 +257,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     if (!dialog.isConnected) return;
     settle();
     cancelAnimationFrame(skyFrame);
+    cancelAnimationFrame(nameFrame);
     window.clearTimeout(skyTimer);
     window.removeEventListener('resize', resize);
     document.removeEventListener('visibilitychange', visibility);
@@ -190,9 +273,11 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     dialog.classList.toggle('panned', !!state.x || !!state.y || state.zoom > 1);
     world.style.transform = `translate(-50%,-50%) translate(${state.x}px,${state.y}px) scale(${state.zoom * disc / 1100})`;
     el('.cs-tools span').textContent = round(state.zoom * 100) + '%';
+    layoutNames();
   }
   function scheduleSky() {
     disc = stage.clientWidth;
+    wide = matchMedia('(min-width:891px) and (min-aspect-ratio:6/5)').matches;
     cancelAnimationFrame(skyFrame);
     window.clearTimeout(skyTimer);
     skyFrame = requestAnimationFrame(() => {
@@ -223,7 +308,10 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     const { item, recipe } = starFavorites(s, marks);
     b.toggleAttribute('data-favorite-item', item);
     b.toggleAttribute('data-favorite-recipe', recipe);
-    const status = (item ? '，已收藏物品' : '') + (recipe ? '，已收藏配方' : '');
+    const fact = facts.get(s.index);
+    if (fact) b.dataset.fact = fact.kind;
+    else if (b.hasAttribute('data-fact')) delete b.dataset.fact;
+    const status = (item ? '，已收藏物品' : '') + (recipe ? '，已收藏配方' : '') + (fact ? '，' + fact.text : '');
     b.dataset.craftTip = label(s.id) + '　' + amount(s) + status;
     b.setAttribute('aria-label', label(s.id) + '，第 ' + s.depth + ' 层，' + amount(s) + status);
   }
@@ -253,8 +341,9 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
       if (old.item !== now.item || old.recipe !== now.recipe) markStar(s);
     }
     showPins(stars[state.selected]);
+    if (linked() && solvedRoute !== recipeStamp()) solve();
   }
-  function select(s: Star, active = false, entry?: StarHost['entry']) {
+  function select(s: Star, active = false) {
     extinguish();
     face.reset();
     const prev = buttons[state.selected];
@@ -272,13 +361,14 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     const route = r && machine ? esc(machine) + ' · 每批 ' + recipeOutputsMap(r)[s.id] + unit(s.id) : '暂无可展开的配方';
     const actionable = active && r && (manual || r.machine) && !host.visiting() &&
       s.stop !== 'cycle' && !r.structure && !r.castingOnly;
-    const rootTarget = linked() && state.origin?.kind === 'target' && !s.parent ? (entry ?? host.solve()).targets.find(t => t.itemId === s.id) : undefined;
+    const rootTarget = linked() && state.origin?.kind === 'target' && !s.parent ? latest?.targets.find(t => t.itemId === s.id) : undefined;
     const usage = s.parent ? '用于 ' + esc(label(s.parent.id)) : rootTarget ? '目标 ' + rootTarget.targetQty + unit(s.id) + ' · 现有 ' + rootTarget.owned + unit(s.id) : '';
     const note = s.boundary || (s.stop === 'cycle' ? '与上游形成回环，止于此处' : s.stop ? '更远的星光未全部展开' : '');
     el('.cs-note').style.setProperty('--light', s.color);
     el('.cs-caption').innerHTML = `<div class="cs-portrait">${icon(s.id)}</div>
-      <div class="cs-layer">${s.depth ? '第 ' + s.depth + ' 层' : '星 心'}　 /　${amount(s)}</div>
+      <div class="cs-layer">${s.depth ? '第 ' + s.depth + ' 层' : '星 心'}　 /　${s.depth && linked() ? '本枝 ' : ''}${amount(s)}</div>
       <strong>${esc(label(s.id))}</strong>
+      <div class="cs-fact"></div>
       <div ${r ? hint('配方 · ' + r.id) : ''}>${actionable ?
         '<button data-cs="preview" class="cs-inline">' + route + (manual ? '　合成 ›' : '　下单 ›') + '</button>' :
         s.boundary ? '<button class="cs-inline" data-cs="free">自由追溯 ›</button>' : route + (s.alternatives ? ' · 另 ' + s.alternatives + ' 条' : '')}</div>
@@ -286,6 +376,8 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
       ${note ? '<div class="cs-stop">' + note + '</div>' : ''}`;
     el('[data-cs=root]').hidden = !s.parent || s.id === stars[0].id;
     showPins(s);
+    updateFact();
+    paintNames(names,state.selected);
   }
   let automatic = false;
   function focusStar(s: Star, silent = false) {
@@ -313,6 +405,14 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     stars = previous ?? starTree(bridge, state.id, marks.savedRecipes, o ? {
       plan, rootRecipe: target ? target.recipeId ?? '' : o.recipe
     } : undefined);
+    if (o && !previous) routes.set(stars,recipeStamp());
+    if (o && (!latest || solvedRoute !== recipeStamp() || ((previous || trail.length) && host.stockChanged()))) {
+      latest = host.solve();
+      solvedRoute = recipeStamp();
+    }
+    steps = false;
+    names = [];
+    refreshFacts(true);
     const root = stars[0];
     el('.cs-poem div').textContent = '本图 ' + stars.length + ' 颗星' +
       (stars.some(s => s.stop === 'limit') ? '　·　部分枝条未展开' : '');
@@ -325,7 +425,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
       style="--light:${s.color};--delay:${delay(s)}ms;left:${550+s.x}px;top:${550+s.y}px;width:${s.size}px;height:${s.size}px">${icon(s.id)}</button>`).join('');
     buttons = [...world.querySelectorAll('button')];
     stars.forEach(markStar);
-    select(stars[state.selected], false, !trail.length && !previous ? host.entry : undefined);
+    select(stars[state.selected]);
     move();
     if (grow && !motion.matches && !document.hidden) growStars();
   }
@@ -427,12 +527,23 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     if (dialog.classList.contains('growing') && (b.matches('[data-star],[data-branch]') || b.closest('.cs-note'))) settle();
     if (e.detail > 1 && b.matches('[data-cs=make],[data-cs=order]')) return;
     if (face.handle(b.dataset.cs || '')) return;
+    if (b.dataset.nameStar) {
+      const target = stars[Number(b.dataset.nameStar)];
+      if (target) { settle(); focusStar(target); }
+      return;
+    }
     if (b.dataset.star && face.active()) face.reset();
     const s = stars[state.selected];
     if (b.dataset.star && (!el('.cs-caption').querySelector('.cs-inline') || Number(b.dataset.star) !== state.selected))
       select(stars[Number(b.dataset.star)],true);
     if (b.dataset.branch) focusStar(stars[Number(b.dataset.branch)]);
     switch (b.dataset.cs) {
+      case 'materials': close(undefined,{kind:'material',id:''}); break;
+      case 'lens':
+        steps = !steps;
+        lens.textContent = steps ? '看原料' : '看工序';
+        layoutNames();
+        break;
       case 'close': close(); break;
       case 'skip': settle(); focusStar(s); break;
       case 'back': back(); break;
@@ -456,5 +567,10 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     if (initialDim !== host.dim() || gameState !== bridge.Game.state || planId !== host.plan().id) return close();
     if (force) refreshBookmarks();
     face.tick();
+    if (!linked() || document.hidden || dialog.classList.contains('growing') || performance.now() < nextPoll) return;
+    nextPoll = performance.now() + 1400;
+    if (JSON.stringify(host.plan()) !== planStamp) return close();
+    refreshBookmarks();
+    if (solvedRoute !== recipeStamp() || host.stockChanged()) solve();
   } };
 }

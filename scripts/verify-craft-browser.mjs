@@ -1,4 +1,5 @@
 import { checkEcho, seedEcho } from './verify-craft-echo.mjs';
+import { checkNames } from './verify-craft-names.mjs';
 // Only local fixtures, disposable browser contexts and in-memory game profiles.
 import { chromium } from 'playwright-core';
 import { existsSync, readFileSync } from 'node:fs';
@@ -1722,6 +1723,11 @@ async function check(plugins, planTest, engine = browser) {
     if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: html });
     if (!/^\/(images\/)?[\w.-]+$/.test(pathname)) return route.abort();
     const path = join(pathname.endsWith('.user.js') ? 'dist' : assets, pathname);
+    if (planTest === checkNames && pathname === '/gtidle-craft.user.js') {
+      const body = readFileSync(path,'utf8').replace(/function solveCraftingChecklist\([^)]*\) \{/,
+        '$& window.nameSolves = (window.nameSolves || 0) + 1;');
+      return route.fulfill({contentType:'application/javascript',body});
+    }
     return existsSync(path) ? route.fulfill({ path }) : route.abort();
   });
   if (planTest === checkEcho) await page.addInitScript(seedEcho);
@@ -1962,7 +1968,8 @@ async function check(plugins, planTest, engine = browser) {
 }
 
 try {
-  if (process.argv.includes('--echo')) await check(['craft'], checkEcho);
+  if (process.argv.includes('--names')) await check(['craft'], checkNames);
+  else if (process.argv.includes('--echo')) await check(['craft'], checkEcho);
   else if (process.argv.includes('--starmap')) await check(['craft'], checkStarMap);
   else if (process.argv.includes('--layout')) {
     // Headless 默认隐藏滚动条。仅此用例恢复滚动条，保留原布局测试的视口基准。
@@ -1972,7 +1979,7 @@ try {
     await check(['craft'], checkPlanLayout);
   }
   else if (!process.argv.includes('--tooltip')) await check(['craft'], checkPlanControls);
-  if (!process.argv.includes('--echo') && !process.argv.includes('--starmap')) {
+  if (!process.argv.includes('--echo') && !process.argv.includes('--starmap') && !process.argv.includes('--names')) {
     const solo = process.argv.includes('--craft-only') || process.argv.includes('--layout');
     for (const plugins of solo ? [['craft']] : [['craft'], ['craft', '3d'], ['3d', 'craft']]) await check(plugins);
   }

@@ -10,6 +10,7 @@ import {
   getCandidateRecipes,
   isManualCraftRecipe,
   readDeviceFluids,
+  readLiveStock,
   recipeInputsMap,
   recipeOutputsMap,
   solveCraftingChecklist,
@@ -517,13 +518,23 @@ export class CraftingChecklistUI {
     const start = rows.indexOf(trigger);
     const anchors = rows.map((b, i) => ({ key: rowKey(b), y: b.getBoundingClientRect().top, distance: Math.abs(start - i) }))
       .sort((a,b) => a.distance - b.distance);
-    const solve = () => solveCraftingChecklist(this.bridge, this.activePlan, this.currentDim());
+    // Include intermediate stock even when it satisfied the whole branch on entry.
+    const watch = { total: new Map<string, number>(), accessible: new Map<string, number>() };
+    const solve = () => solveCraftingChecklist(this.bridge,this.activePlan,this.currentDim(),watch);
+    const stockChanged = () => {
+      const dim = this.currentDim(), reader = this.bridge.Game.craftQuantityReader?.(dim);
+      if (reader) for (const [key, value] of watch.accessible)
+        if (reader.owned(key) !== value) return true;
+      for (const [key, value] of watch.total)
+        if (readLiveStock(this.bridge, dim, key, reader) !== value) return true;
+      return false;
+    };
     const planId = this.activePlan.id;
     const snapshot = JSON.stringify(this.activePlan);
     const entry = origin ? solve() : undefined;
     const produced = new Set<string>();
     this.stars = openStarMap(this.bridge, id, trigger, {
-      plan: () => this.activePlan, dim: () => this.currentDim(), visiting: this.visiting, solve, produced, entry,
+      plan: () => this.activePlan, dim: () => this.currentDim(), visiting: this.visiting, solve, produced, entry, stockChanged,
     }, origin, (lookup, locate) => {
       this.stars = undefined;
       if (!this.open) return;
@@ -547,6 +558,7 @@ export class CraftingChecklistUI {
       if (locate) {
         focus = buttons().find(b => b.dataset.sky === locate.kind &&
           (locate.kind === 'step' ? b.dataset.rid === locate.recipe : b.dataset.item === locate.id));
+        if (!focus && locate.kind === 'material') focus = body.querySelector<HTMLElement>('[data-section=materials]') ?? undefined;
         focus?.scrollIntoView({block:'nearest'});
       } else if (planId === this.activePlan.id) {
         body.scrollTop = top;
