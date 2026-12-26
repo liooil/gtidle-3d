@@ -295,15 +295,15 @@ html[data-ui-theme="endfield"] .gt3d-chk .gt3d-recipe-arrow { color: #161616; }
 .gt3d-chk-feed img { width: 20px; height: 20px; }
 .gt3d-chk .gt3d-chk-feed button.ca-lack { color: var(--ca-low); }
 .gt3d-chk-body :is([data-loc-step],[data-trem],[data-find-item],[data-pick-rec]) { flex: none; padding-inline: 6px; }
-.gt3d-chk-body [data-toggle-feed] { flex-wrap: wrap; }
-.gt3d-chk-body [data-toggle-feed] b { flex: 0 1 auto; }
+.gt3d-chk-step-main, .gt3d-chk-body [data-toggle-feed] { flex-wrap: nowrap; white-space: nowrap; }
+.gt3d-chk-step-main > :not([data-toggle-feed]), .gt3d-chk-body [data-toggle-feed] > :not(b) { flex: none; }
+.gt3d-chk-body [data-toggle-feed] b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .gt3d-chk-body .ca-badge :is(img,svg) { width: 18px; height: 18px; flex: none; }
 .gt3d-chk.mini[data-view=plan] { height: 480px; }
 .gt3d-chk.mini .gt3d-chk-body { gap: 6px; }
 .gt3d-chk.mini .gt3d-chk-sec { gap: 3px; }
 .gt3d-chk.mini :is(.gt3d-chk-target,.gt3d-chk-mat,.gt3d-chk-step) { padding: 4px; }
 .gt3d-chk.mini .gt3d-chk-step-main, .gt3d-chk.mini [data-toggle-feed] { gap: 3px; }
-.gt3d-chk.mini [data-toggle-feed] b { max-width: 100%; }
 .gt3d-chk.mini .gt3d-chk-target { flex-wrap: wrap; }
 .gt3d-chk .gt3d-chk-target .ca-link { min-width: 70px; }
 .gt3d-chk .gt3d-chk-target input { width: 71px; padding-inline: 3px; }
