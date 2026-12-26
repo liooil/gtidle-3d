@@ -31,7 +31,7 @@ function isUsableFace(img: HTMLImageElement | null): img is HTMLImageElement {
 
 /**
  * 混合图集管理器（方案 2）：
- * 1. 优先通过 Tampermonkey @resource 本地缓存加载完整 512×512 GT5U+MC 原版三面图集（含双箱、工作台、熔炉、传送门、抽屉与 4 帧运行动画）；
+ * 1. 优先通过 Tampermonkey @resource 本地缓存加载完整 512×512 GT5U+MC 原版三面图集和多帧材质；
  * 2. 若在非油猴环境运行，自动回退到 jsDelivr CDN 加载同一张 atlas.png；
  * 3. 若遇到 GTIdle 未来新增、不在内置映射表中的新机器，自动复用当前页面同源 assetURL() 填入图集剩余空槽并搭配对应电压机壳。
  */
@@ -119,7 +119,7 @@ export class HybridAtlasManager {
     }));
   }
 
-  /** 自检图集最后一个槽位（pipe:power）是否不透明，防止旧版缓存图集导致管道透明/箱子错位 */
+  /** 自检管道槽位是否不透明，防止旧版缓存图集导致管道透明/箱子错位 */
   private verifyLastSlotOpaque(atlas: Atlas): boolean {
     try {
       const uv = atlas.uvOf('pipe:power');

@@ -3,10 +3,11 @@ import type { PortraitView, Renderer, RenderVisual } from '../render/renderer';
 import type { GtIdleRawContainer, GtIdleRawDevice } from '../gtidle/importer';
 import type { GtIdleLiveBridge } from './bridge';
 import { machineRoster, ownedMachineIds, type MachineEntry } from './machine-roster';
-import { albumStates, paintStage, type AlbumSlot } from './album-stage';
+import { albumPlayback, albumStates, paintStage, workStroke, type AlbumSlot } from './album-stage';
 import { albumStyle } from './machine-album-style';
 
 interface Exhibit extends PortraitView {
+  playback: ReturnType<typeof albumPlayback>;
   slot: AlbumSlot;
   lit: boolean;
   id: string;
@@ -39,7 +40,7 @@ export class MachineAlbum {
   private readonly reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly resize = new ResizeObserver(() => this.refresh());
   private rows: MachineEntry[] = [];
-  private running: Exhibit[] = [];
+  private animated: Exhibit[] = [];
   private slots: AlbumSlot[] = [];
   private signatures: string[] = [];
   private views: Exhibit[] = [];
@@ -56,7 +57,7 @@ export class MachineAlbum {
     this.root.hidden = true;
     this.root.tabIndex = 0;
     this.root.setAttribute('role', 'button');
-    this.root.setAttribute('aria-label', '机器全家福。黑色剪影为未收集，有运行动效的机器为运行中。点击任意位置或按 Esc 关闭');
+    this.root.setAttribute('aria-label', '机器全家福。黑色剪影为未收集，已收集的机器演示工作效果。点击任意位置或按 Esc 关闭');
     this.root.innerHTML = `<style>${albumStyle}</style>`;
     this.root.append(this.canvas);
     this.root.onclick = e => { e.stopPropagation(); this.close(); };
@@ -94,7 +95,7 @@ export class MachineAlbum {
     this.resize.disconnect();
     document.removeEventListener('visibilitychange', this.restart);
     this.reduced.removeEventListener('change', this.restart);
-    this.running = [];
+    this.animated = [];
     this.views = [];
     this.signatures = [];
     for (const c of [this.canvas, this.stage, this.sheet]) c.width = c.height = 0;
@@ -136,16 +137,19 @@ export class MachineAlbum {
     // Idle exhibits are snapshots. Don't wake the renderer for passive inventory
     // changes (e.g. an idle rain collector gaining a few mB every tick).
     const next: string[] = [];
-    const views = states.map(({ id, lit, running, emittingSteam, residualHeat, instance }, i): Exhibit => {
+    const views = states.map(({ id, lit, instance }, i): Exhibit => {
       const slot = this.slots[i];
-      const def = { ...this.visual(id, instance), emittingSteam, residualHeat };
-      next[i] = JSON.stringify([lit, running, instance?.id, emittingSteam, residualHeat,
-        def.tileKey, def.w, def.d, def.h, running ? def.liquid : null]);
+      const def = { ...this.visual(id, instance), emittingSteam: lit && id === 'rcBoilerLPSolid36' };
+      const playback = albumPlayback(id, def.tileKey, lit);
+      if (lit && (id === 'collector' || id === 'largeChemicalReactor') && !def.liquid?.level) {
+        def.liquid = { level: .73, color: [.22, .53, .94] };
+      }
+      next[i] = JSON.stringify([lit, instance?.id, def.tileKey, def.w, def.d, def.h]);
       if (!resized && next[i] === this.signatures[i]) return this.views[i];
       const span = (def.w + def.d) * Math.SQRT1_2;
-      const ratio = span / (span / 2 + (def.h + (emittingSteam ? 1.2 : 0)) * Math.sqrt(.75));
+      const ratio = span / (span / 2 + (def.h + (def.emittingSteam || (lit && id === 'mvKanthalBlastFurnace') ? 1.2 : 0)) * Math.sqrt(.75));
       const height = Math.max(1, Math.round(Math.min(slot.height * .96, slot.width / ratio)));
-      return { id, slot, def, running, lit, shadow: true, x: 0, y: 0, height,
+      return { id, slot, def, playback, running: playback !== 'idle', lit, shadow: true, x: 0, y: 0, height,
         width: Math.max(1, Math.min(slot.width, Math.round(height * ratio))) };
     });
     const changed = views.filter((_, i) => resized || next[i] !== this.signatures[i]);
@@ -154,16 +158,16 @@ export class MachineAlbum {
     this.views = views;
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     this.frame = undefined;
-    const still = changed.filter(v => !v.running);
-    this.running = views.filter(v => v.running);
+    const still = changed.filter(v => v.playback === 'idle' || v.playback === 'active');
+    this.animated = views.filter(v => v.playback === 'loop' || v.playback === 'cycle');
     if (still.length) {
       pack(this.sheet, still);
       this.draw(renderer, still, 0);
     }
-    if (!this.running.length) return;
-    pack(this.sheet, this.running);
+    if (!this.animated.length) return;
+    pack(this.sheet, this.animated);
     this.lastDraw = performance.now();
-    this.draw(renderer, this.running, this.reduced.matches ? 0 : this.lastDraw);
+    this.draw(renderer, this.animated, this.reduced.matches ? 0 : this.lastDraw);
     if (!this.reduced.matches) this.frame = requestAnimationFrame(this.tick);
   }
 
@@ -173,12 +177,14 @@ export class MachineAlbum {
     const step = 1000 / 16;
     if (now - this.lastDraw >= step) {
       this.lastDraw = now - (now - this.lastDraw) % step;
-      this.draw(renderer, this.running, now);
+      const dirty = this.animated.filter(v => v.playback === 'loop' || workStroke(v.id, now) !== v.running);
+      if (dirty.length) this.draw(renderer, dirty, now);
     }
     this.frame = requestAnimationFrame(this.tick);
   };
 
   private draw(renderer: Renderer, views: Exhibit[], now: number) {
+    for (const v of views) if (v.playback === 'cycle') v.running = !now || workStroke(v.id, now);
     renderer.drawPortraits(this.sheet, views, now / 1000);
     const ctx = this.canvas.getContext('2d')!;
     for (const { slot: s, x, y, width, height, lit } of views) {

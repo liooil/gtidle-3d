@@ -1279,7 +1279,6 @@ export class GtIdle3DWidget {
         }
         if (this.needsRebuild || now - this.lastBuild > 200) {
           this.computeRoutes();
-          this.renderer.animFrame = Math.floor(now / 260) % 4;
           this.renderer.selectedId = this.movingId ?? this.wireSourceId ?? this.selectedId;
           this.renderer.selectedIds = new Set(this.selectedIds);
           let ghost = this.ghost;

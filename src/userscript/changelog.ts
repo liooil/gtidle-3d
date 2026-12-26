@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.20.5';
+export const PLUGIN_VERSION = '0.20.6';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.20.6',
+    date: '2026-12-26',
+    highlights: ['全家福中大多数已收集机器可演示工作效果，使用 GTNH 和 MC 原版多帧材质、机械加工与复位动作。补齐激光蚀刻机 8 帧动画及机器侧面和发光层，工厂视图仍按实际运行状态显示。'],
+  },
   {
     version: '0.20.5',
     date: '2026-12-25',

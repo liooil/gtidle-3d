@@ -5,7 +5,7 @@ import { layerPitch, modelFor, visibleBlocks, type Inspection, type Blueprint, t
 import type { Cell } from '../core/routing';
 import type { NodeStatus, SceneData, SceneNode } from '../core/types';
 import type { GtIdleVisualSpec } from '../gtidle/catalog';
-import { Atlas } from './atlas';
+import { Atlas, textureFrame } from './atlas';
 import { mat4Invert, mat4IsoView, mat4LookAt, mat4Multiply, mat4Ortho, rayAABB, rayPlaneZ, transformPoint, type Mat4 } from './math';
 
 export const BASE_PPU = 64 / Math.SQRT2;
@@ -352,7 +352,10 @@ export class Renderer {
   searchMatchIds: Set<string> | null = null;
   /** 拖拽/移动单台或整组机器时的实时 3D 预览状态（含机器虚影与简化连线预览） */
   movePreview: { id: string; x: number; y: number; ok: boolean; nodes?: { id: string; x: number; y: number }[] } | null = null;
-  animFrame = 0;
+  private portraitTime?: number;
+  private readonly animatedTiles = new Set<string>();
+  private readonly uploadedFrames = new Map<string, number>();
+  private readonly framePixels = new Map<string, ImageData>();
   flowPhase = 0;
   zoom = 0.5;
   center: [number, number] = [8, 8];
@@ -609,6 +612,7 @@ export class Renderer {
 
   /** 当动态图集新增贴图后重新上传到 GPU */
   syncTexture(): void {
+    this.uploadedFrames.clear();
     const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.atlas.canvas);
@@ -970,6 +974,7 @@ export class Renderer {
     const sb = new MeshBuilder();
     const ghostB = new MeshBuilder();
     this.effects.length = 0;
+    this.animatedTiles.clear();
     this.effectTick = -1;
     const db = new MeshBuilder(); // 抽屉正面物品与数量贴花层
     for (const m of s.nodes) {
@@ -1319,9 +1324,40 @@ export class Renderer {
   }
 
 
-  /** 机器三面贴图：优先 GT 合成面（含 4 帧 ACTIVE 动画），其次机壳，最后兜底 */
+  // Factory meshes keep the base UV between topology rebuilds. Advance only the
+  // active 16x16 GPU tiles; the CPU atlas and numbered portrait frames never change.
+  private updateMaterials(seconds: number) {
+    const { atlas, gl } = this;
+    const origin = (key: string) => {
+      const [u, v] = atlas.uvOf(key);
+      return [Math.floor(u * atlas.size), Math.floor(v * atlas.size)] as const;
+    };
+    for (const key of this.animatedTiles) {
+      const frame = textureFrame(atlas.animations[key], seconds);
+      if (this.uploadedFrames.get(key) === frame) continue;
+      const src = key + ':' + frame;
+      let pixels = this.framePixels.get(src);
+      if (!pixels) {
+        pixels = atlas.ctx.getImageData(...origin(src), atlas.tileSize, atlas.tileSize);
+        this.framePixels.set(src, pixels);
+      }
+      gl.bindTexture(gl.TEXTURE_2D, this.tex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, ...origin(key), gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      this.uploadedFrames.set(key, frame);
+    }
+  }
+
+  private material(key: string) {
+    const strip = this.atlas.animations[key];
+    if (!strip) return key;
+    if (this.portraitTime !== undefined) return key + ':' + textureFrame(strip, this.portraitTime);
+    this.animatedTiles.add(key);
+    return key;
+  }
+
   /** 独立 60fps 轻量流向箭头层：每帧只重建活跃/高亮管线的极少顶点，实现丝滑方向流动 */
   updateFlowPulses(nowSec: number): void {
+    this.updateMaterials(nowSec);
     this.updateIndustry(nowSec);
     this.lastPulseTime = nowSec;
     const nb = new MeshBuilder();
@@ -1557,10 +1593,10 @@ export class Renderer {
 
     const mesh = new MeshBuilder();
     const ranges: { shadowStart: number; first: number; count: number; vp: Mat4 }[] = [];
-    const sceneEffects = this.effects, sceneFrame = this.animFrame;
+    const sceneEffects = this.effects;
     try {
       this.effects = [];
-      if (seconds !== undefined) this.animFrame = Math.floor(seconds / .26) % 4;
+      this.portraitTime = seconds ?? 0;
       for (const { def, running, width, height, shadow } of views) {
         const shadowStart = mesh.count;
         if (shadow) {
@@ -1573,15 +1609,16 @@ export class Renderer {
           status: running ? 'running' : 'idle', progress: 0 };
         this.effects.length = 0;
         this.drawMachine(mesh, def, m, [1, 1, 1], this.machineModel(def, m), seconds === undefined ? 'portrait' : 'scene');
+        if (running && seconds !== undefined) this.drawPortraitProcess(mesh, def);
         if (seconds !== undefined && this.effects.length) this.drawIndustry(mesh, seconds);
 
-        const rise = this.effects.some(e => e.kind === 'steam') ? 1.2 : 0;
+        const rise = this.effects.some(e => e.kind === 'steam' && e.z >= def.h - 1) ? 1.2 : 0;
         const vp = portraitProjection(def, width, height, rise);
         ranges.push({ shadowStart, first, count: mesh.count - first, vp });
       }
     } finally {
       this.effects = sceneEffects;
-      this.animFrame = sceneFrame;
+      this.portraitTime = undefined;
     }
     const image = ctx.createImageData(width, height);
 
@@ -1651,10 +1688,36 @@ export class Renderer {
     ctx.putImageData(image, 0, 0);
   }
 
+  /** Process samples for the collection only. Never add these to the live factory. */
+  private drawPortraitProcess(mesh: MeshBuilder, def: RenderVisual) {
+    const key = def.tileKey;
+    if (key === 'shape:smeltery') {
+      const lava = this.atlas.uvOf(this.material('mc:lava_still'));
+      const z = def.h - .32;
+      for (let x = 1; x < def.w - 1; x++) for (let y = 1; y < def.d - 1; y++) {
+        mesh.quad([x,y,z], [x+1,y,z], [x+1,y+1,z], [x,y+1,z], lava, [1,1,1], 1);
+      }
+    } else if (key === 'shape:steamFuser' || key === 'shape:steamOven' || key === 'gt_printer_lv') {
+      // Rear-facing steam hatches aren't visible in the fixed isometric view.
+      // Show their exhaust above the roof, as for GT's TOP_SMOKE printer.
+      this.effects.push({ kind: 'steam', x: (def.w-1)/2, y: (def.d-1)/2, z: def.h - 1, side: false, level: 0 });
+    } else if (key === 'gt_ebf') {
+      this.effects.push({ kind: 'steam', x: 1, y: 1, z: def.h - 1, side: false, level: 0 });
+    } else if (key === 'gt_electrolyzer_lv' || key === 'gt_chemical_bath_lv') {
+      this.effects.push({ kind: 'bubbles', x: 0, y: 0, z: 0, side: false, level: .91 });
+    } else if (key === 'stone_furnace' || key === 'brick_blast_furnace') {
+      const brick = key === 'brick_blast_furnace';
+      const x = def.w / 2, y = def.d + .02, z = brick ? 1.26 : .125;
+      const r = brick ? .29 : .3125, top = z + (brick ? .48 : .31);
+      mesh.quad([x-r,y,z], [x+r,y,z], [x+r,y,top], [x-r,y,top],
+        this.atlas.uvOf(this.material('mc:fire_layer_0')), [1,1,1], 1);
+    }
+  }
+
   private machineModel(def: RenderVisual, m: SceneNode) {
     const active = m.status === 'running';
     const key = def.tileKey;
-    const tiles = this.tilesFor(key, active, this.animFrame, def.tier);
+    const tiles = this.tilesFor(key, active, def.tier);
     const isMulti = !!def.multiblock || key === 'portal' || key === 'gardenPortal';
     const plan = isMulti ? modelFor(def) : undefined;
     const rot = isMulti ? 0 : m.rot;
@@ -1687,7 +1750,7 @@ export class Renderer {
     }
     if (!isMulti) return;
     const activeCtrl = `mb:${key}:ctrl:active`;
-    const ctrl = active && this.atlas.has(activeCtrl) ? activeCtrl : `mb:${key}:ctrl`;
+    const ctrl = active && this.atlas.has(activeCtrl) ? this.material(activeCtrl) : `mb:${key}:ctrl`;
     if (this.atlas.has(ctrl)) {
       const cx = m.x + Math.floor(def.w / 2);
       const cz = def.coilKey ? 0 : Math.max(0, Math.floor(def.h / 2) - 1);
@@ -1740,9 +1803,9 @@ export class Renderer {
     else this.rotor(b,x,y,z,side,0);
   }
 
-  private drawPortal(mesh: MeshBuilder, plan: Blueprint, garden: boolean, x: number, y: number, tint: RGB, view?: Inspection): void {
+  private drawPortal(mesh: MeshBuilder, plan: Blueprint, garden: boolean, x: number, y: number, tint: RGB, view?: Inspection, active = false): void {
     const frame = this.atlas.uvOf(garden ? 'casing:mc_garden_portal:side' : 'casing:mc_obsidian:side');
-    const surface = this.atlas.uvOf(garden ? 'field:gardenPortal' : 'field:portal');
+    const surface = this.atlas.uvOf(garden ? 'field:gardenPortal' : active ? this.material('mc:portal') : 'field:portal');
     for (const b of visibleBlocks(plan, 0, view?.mode, view?.layer)) {
       if (b.part === 'F') mesh.prism(x+b.x,y,b.z,x+b.x+1,y+1,b.z+1,frame,tint);
     }
@@ -1763,7 +1826,7 @@ export class Renderer {
     ox: number, oy: number, tint: RGB, view?: Inspection, preview = false): void {
     const key = def.tileKey, active = m.status === 'running';
     if (key === 'portal' || key === 'gardenPortal') {
-      this.drawPortal(mesh, plan, key === 'gardenPortal', ox, oy, tint, view);
+      this.drawPortal(mesh, plan, key === 'gardenPortal', ox, oy, tint, view, active && this.portraitTime !== undefined);
       return;
     }
     const atlas = this.atlas, white = atlas.uvOf('__white');
@@ -1774,7 +1837,9 @@ export class Renderer {
     const body = atlas.uvOf(atlas.has(`mb:${texture}:body`) ? `mb:${texture}:body` : `casing:${casing}:side`);
     const control = boiler ? 'steam_boiler' : key === 'power_reactor' ? 'gt_chemical_reactor_mv' : 'steam_turbine';
     const face = `mb:${texture}:ctrl`;
-    const ctrl = atlas.uvOf(atlas.has(face) ? face + (active && atlas.has(face+':active') ? ':active' : '') : this.tilesFor(control, active && !def.residualHeat, this.animFrame).front);
+    const ctrl = atlas.uvOf(atlas.has(face)
+      ? (active && atlas.has(face + ':active') ? this.material(face + ':active') : face)
+      : this.tilesFor(control, active && !def.residualHeat).front);
     const coil = atlas.uvOf(def.coilKey ?? 'mb:gt_ebf:coil');
     const heat: RGB = active ? [tint[0] * 1.65, tint[1] * 0.83, tint[2] * 0.50] : tint;
     const facingX = m.rot === 1;
@@ -1791,7 +1856,9 @@ export class Renderer {
         const level = def.liquid?.level ?? 0;
         const depth = z + collectorSurface(level);
         const water: RGB = level > 0 ? [.18*tint[0], .57*tint[1], .88*tint[2]] : [.19,.14,.10];
-        mesh.quad([left,back,depth],[right,back,depth],[right,front,depth],[left,front,depth],white,water,1);
+        const surface = active && level > 0 && this.portraitTime !== undefined
+          ? atlas.uvOf(this.material('mc:water_still')) : white;
+        mesh.quad([left,back,depth],[right,back,depth],[right,front,depth],[left,front,depth],surface,water,1);
         continue;
       }
       if (p.part === 'w' || p.part === 'j' || (p.part === 'q' && key.startsWith('rcTank_'))) {
@@ -1863,6 +1930,9 @@ export class Renderer {
       if (p.part === 'm' && p.top && boiler && live && def.emittingSteam) {
         this.effects.push({kind:'steam',x,y,z,side:false,level:0});
       }
+      if (p.part === 'H' && (p.front || p.right) && live && key.startsWith('shape:steam') && this.portraitTime !== undefined) {
+        this.effects.push({kind:'steam', x:x + (p.right ? .7 : 0), y:y + (p.front ? .7 : 0), z:z - .7, side:false, level:0});
+      }
       if (p.part === 's' && (boiler || key === 'coke_oven') && (facingX ? p.right : p.front)) {
         if (live && !def.residualHeat) this.effects.push({kind:'fire',x,y,z,side:facingX,level:0});
       }
@@ -1922,7 +1992,7 @@ export class Renderer {
     }
   }
 
-  private tilesFor(type: string, active = false, frame = 0, tierHint?: number): { top: string; side: string; front: string } {
+  private tilesFor(type: string, active = false, tierHint?: number): { top: string; side: string; front: string } {
     const a = this.atlas;
     if (a.has(`mb:${type}:body`)) {
       const body = `mb:${type}:body`;
@@ -1938,22 +2008,13 @@ export class Renderer {
     }
     const tier = tierHint ?? 1;
     const fb = tier >= 4 ? 'casing:hv' : tier === 3 ? 'casing:mv' : tier === 2 ? 'casing:lv' : 'casing:bronze';
-    const side = a.has(`m:${type}:side`) ? `m:${type}:side` : `${fb}:side`;
-    const topAnim = `m:${type}:top:active:${frame % 4}`;
-    const topActive = `m:${type}:top:active`;
-    const frontAnim = `m:${type}:front:active:${frame % 4}`;
-    const frontActive = `m:${type}:front:active`;
-    const top = active && a.has(topAnim)
-      ? topAnim
-      : (active && a.has(topActive))
-        ? topActive
-        : (a.has(`m:${type}:top`) ? `m:${type}:top` : `${fb}:top`);
-    const front = active && a.has(frontAnim)
-      ? frontAnim
-      : (active && a.has(frontActive))
-        ? frontActive
-        : (a.has(`m:${type}:front`) ? `m:${type}:front` : side);
-    return { top, side, front };
+    const face = (name: string, fallback: string) => {
+      const key = 'm:' + type + ':' + name;
+      if (active && a.has(key + ':active')) return this.material(key + ':active');
+      return a.has(key) ? key : fallback;
+    };
+    const side = face('side', fb + ':side');
+    return { top: face('top', fb + ':top'), side, front: face('front', side) };
   }
 
 

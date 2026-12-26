@@ -11,6 +11,14 @@ const outPng = path.join(assetsDir, 'atlas.png');
 const outUvTs = path.resolve('src/userscript/atlas-uv.ts');
 
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+const layers = JSON.parse(fs.readFileSync(path.join(assetsDir, 'animation-layers.json'), 'utf8'));
+for (const [id, faces] of Object.entries(layers.machines)) {
+  Object.assign(manifest.machines[id] ??= { casing: 'lv' }, faces);
+}
+manifest.fields = layers.fields;
+for (const [id, layersForController] of Object.entries(layers.controllers)) {
+  Object.assign(manifest.multiblocks[id], layersForController);
+}
 
 const files = {};
 const walk = (v) => {
@@ -26,11 +34,14 @@ const walk = (v) => {
   if (v && typeof v === 'object') for (const x of Object.values(v)) walk(x);
 };
 walk(manifest);
+walk(layers.aliases);
+for (const [name, data] of Object.entries(layers.images)) files[name] = 'data:image/png;base64,' + data;
+for (const [alias, file] of Object.entries(layers.aliases)) files[alias] = files[file];
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 const page = await browser.newPage();
 
-const baked = await page.evaluate(async ({ manifest, files }) => {
+const baked = await page.evaluate(async ({ manifest, files, timing }) => {
   const TILE = 16;
   const COLS = 32;
   const SIZE = TILE * COLS;
@@ -50,6 +61,7 @@ const baked = await page.evaluate(async ({ manifest, files }) => {
   ctx.imageSmoothingEnabled = false;
 
   const uv = {};
+  const animations = {};
   let slot = 0;
 
   const rect = (c, x, y, w, h, color) => { c.fillStyle = color; c.fillRect(x, y, w, h); };
@@ -82,7 +94,7 @@ const baked = await page.evaluate(async ({ manifest, files }) => {
   const img = (name) => (name ? (images.get(name) ?? null) : null);
 
   const place = (key, draw) => {
-    if (slot >= COLS * COLS) return;
+    if (slot >= COLS * COLS) throw Error('Atlas overflow at ' + key);
     const col = slot % COLS;
     const row = Math.floor(slot / COLS);
     ctx.save();
@@ -145,38 +157,42 @@ const baked = await page.evaluate(async ({ manifest, files }) => {
     }
   }
 
-  // 3. Machines (with 4-frame active strips)
+  // The unsuffixed tile is the factory's live GPU slot. Numbered frames stay immutable.
+  function face(key, base, name, glowName, fallback) {
+    const overlay = img(name), glow = img(glowName);
+    const strip = [overlay, glow].find(i => i && i.height > i.width);
+    const draw = (target, frame) => place(target, c => {
+      if (fallback) rect(c, 0, 0, TILE, TILE, fallback);
+      if (base) drawTileFrame(c, base);
+      if (overlay) drawTileFrame(c, overlay, frame);
+      if (glow) {
+        c.filter = 'brightness(125%)';
+        drawTileFrame(c, glow, frame);
+      }
+    });
+    draw(key, 0);
+    if (!strip) return;
+    const count = strip.height / strip.width;
+    const meta = timing[name] ?? timing[glowName];
+    if (!meta || !Number.isInteger(count)) throw Error('Missing strip metadata: ' + key);
+    if (timing[name] && timing[glowName] && JSON.stringify(timing[name]) !== JSON.stringify(timing[glowName])) {
+      throw Error('Incompatible glow timing: ' + key);
+    }
+    animations[key] = { count, ticks: meta.frametime ?? 1, frames: meta.frames };
+    for (let f = 0; f < count; f++) draw(key + ':' + f, f);
+  }
+
+  // 3. Machines
   for (const [id, mg] of Object.entries(manifest.machines)) {
     const casingSide = img(manifest.casings[mg.casing]?.side);
     const casingTop = img(manifest.casings[mg.casing]?.top);
-    const front = img(mg.front);
-    const frontActive = img(mg.frontActive);
-    const top = img(mg.top);
-    const topActive = img(mg.topActive);
-    const tankBg = mg.casing === 'tank' ? '#2c3948' : null;
-
-    if (tankBg) {
-      place(`m:${id}:side`, c => { rect(c, 0, 0, 16, 16, tankBg); if (casingSide) drawTileFrame(c, casingSide, 0); });
-      place(`m:${id}:front`, c => { rect(c, 0, 0, 16, 16, tankBg); if (casingSide) drawTileFrame(c, casingSide, 0); if (front) drawTileFrame(c, front, 0); });
-    } else {
-      placeLayered(`m:${id}:side`, casingSide, null, '#6b6b72');
-      placeLayered(`m:${id}:front`, casingSide, front, '#6b6b72');
-    }
-
-    if (frontActive) {
-      const frames = Math.min(4, Math.max(1, Math.floor((frontActive.naturalHeight || TILE) / (frontActive.naturalWidth || TILE))));
-      placeLayered(`m:${id}:front:active`, casingSide, frontActive, '#6b6b72', 0);
-      if (frames > 1) {
-        for (let f = 0; f < frames; f++) placeLayered(`m:${id}:front:active:${f}`, casingSide, frontActive, '#6b6b72', f);
-      }
-    }
-    placeLayered(`m:${id}:top`, casingTop, top, '#7a7a82');
-    if (topActive) {
-      const frames = Math.min(4, Math.max(1, Math.floor((topActive.naturalHeight || TILE) / (topActive.naturalWidth || TILE))));
-      placeLayered(`m:${id}:top:active`, casingTop, topActive, '#7a7a82', 0);
-      if (frames > 1) {
-        for (let f = 0; f < frames; f++) placeLayered(`m:${id}:top:active:${f}`, casingTop, topActive, '#7a7a82', f);
-      }
+    for (const side of ['side', 'front', 'top']) {
+      const base = side === 'top' ? casingTop : casingSide;
+      const bg = side !== 'top' && mg.casing === 'tank' ? '#2c3948' : base ? null : '#6b6b72';
+      const key = 'm:' + id + ':' + side;
+      face(key, base, mg[side], mg[side + 'Glow'], bg);
+      const active = side + 'Active';
+      if (mg[active] || mg[active + 'Glow']) face(key + ':active', base, mg[active] ?? mg[side], mg[active + 'Glow'], bg);
     }
     uv[`m:${id}:item`] = uv[`m:${id}:front`];
   }
@@ -196,7 +212,7 @@ const baked = await page.evaluate(async ({ manifest, files }) => {
       placeLayered(`mb:${id}:body`, body ?? all, null, '#8a5a44');
       placeLayered(`mb:${id}:ctrl`, all ?? body, ov, '#8a5a44');
     }
-    if (active) placeLayered(`mb:${id}:ctrl:active`, all ?? body, active, '#a84e24');
+    if (active) face(`mb:${id}:ctrl:active`, all ?? body, mb.active, mb.glow);
     if (coil) placeImage(`mb:${id}:coil`, coil);
     if (mb.top) placeImage(`mb:${id}:top`, img(mb.top));
   }
@@ -215,8 +231,9 @@ const baked = await page.evaluate(async ({ manifest, files }) => {
     });
   }
 
-  return { size: SIZE, tileSize: TILE, cols: COLS, slots: slot, uv, dataUrl: canvas.toDataURL('image/png') };
-}, { manifest, files });
+  for (const [id, name] of Object.entries(manifest.fields)) face('mc:' + id, null, name);
+  return { size: SIZE, tileSize: TILE, cols: COLS, slots: slot, uv, animations, dataUrl: canvas.toDataURL('image/png') };
+}, { manifest, files, timing: layers.timing });
 
 await browser.close();
 
@@ -224,9 +241,7 @@ await browser.close();
 const pngBuf = Buffer.from(baked.dataUrl.split(',')[1], 'base64');
 const hash = crypto.createHash('sha256').update(pngBuf).digest('hex').slice(0, 10);
 fs.writeFileSync(outPng, pngBuf);
-for (const f of fs.readdirSync(assetsDir)) {
-  if (/^atlas\.[a-f0-9]+\.png$/.test(f)) fs.unlinkSync(path.join(assetsDir, f));
-}
+// Previous releases still reference their immutable atlas hashes.
 const hashedPng = path.join(assetsDir, `atlas.${hash}.png`);
 fs.writeFileSync(hashedPng, pngBuf);
 
@@ -238,6 +253,7 @@ export interface AtlasUvMeta {
   tileSize: number;
   cols: number;
   usedSlots: number;
+  animations: Record<string, { count: number; ticks: number; frames?: number[] }>;
   uv: Record<string, [number, number, number, number]>;
 }
 
@@ -247,6 +263,7 @@ export const ATLAS_UV: AtlasUvMeta = {
   tileSize: ${baked.tileSize},
   cols: ${baked.cols},
   usedSlots: ${baked.slots},
+  animations: ${JSON.stringify(baked.animations)},
   uv: ${JSON.stringify(baked.uv)},
 };
 `;

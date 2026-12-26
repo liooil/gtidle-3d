@@ -1,5 +1,12 @@
 export const TILE = 16;
 export const COLS = 32;
+export interface AnimationStrip { count: number; ticks: number; frames?: number[] }
+
+/** Minecraft .png.mcmeta times are in 20 Hz game ticks, including repeated frames. */
+export function textureFrame(strip: AnimationStrip, seconds: number) {
+  const step = Math.floor(seconds * 20 / strip.ticks);
+  return strip.frames ? strip.frames[step % strip.frames.length] : step % strip.count;
+}
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -9,6 +16,7 @@ type Ctx = CanvasRenderingContext2D;
  * - 保留剩余空槽，支持运行期动态写入新瓦片（putTile / alias），供未知新机器自动兜底。
  */
 export class Atlas {
+  animations: Record<string, AnimationStrip> = {};
   readonly canvas: HTMLCanvasElement;
   size: number;
   tileSize = TILE;
@@ -42,12 +50,13 @@ export class Atlas {
   /** 从托管/缓存 URL 加载预烘焙图集，并保留空槽供运行期动态追加瓦片 */
   static async fromHosted(
     url: string,
-    meta: { size: number; tileSize: number; cols: number; usedSlots: number; uv: Record<string, [number, number, number, number]> },
+    meta: { size: number; tileSize: number; cols: number; usedSlots: number; animations?: Record<string, AnimationStrip>; uv: Record<string, [number, number, number, number]> },
   ): Promise<{ atlas: Atlas; loaded: boolean }> {
     const atlas = new Atlas();
     atlas.tileSize = meta.tileSize;
     atlas.cols = meta.cols;
     atlas.size = meta.size;
+    atlas.animations = meta.animations ?? {};
     atlas.canvas.width = meta.size;
     atlas.canvas.height = meta.size;
     atlas.ctx.imageSmoothingEnabled = false;

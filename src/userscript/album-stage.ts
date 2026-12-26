@@ -1,6 +1,39 @@
 import { machineStatus } from '../core/industrial';
 import type { GtIdleRawContainer, GtIdleRawDevice } from '../gtidle/importer';
 import type { MachineEntry } from './machine-roster';
+import { ATLAS_UV } from './atlas-uv';
+
+// A one-frame overlay has no .mcmeta clock. For discrete operations only,
+// demonstrate a stroke and reset with the original work and idle faces.
+// Values are presentation timings (work, reset, offset), in milliseconds.
+const cycles: Record<string, [number, number, number]> = {
+  lvFormingPress: [470, 400, 140], lvBender: [520, 410, 350],
+  lvCutter: [660, 450, 500], lvLathe: [780, 500, 40],
+  lvWiremill: [920, 480, 610], lvExtruder: [810, 430, 270],
+  lvFluidSolidifier: [1050, 540, 230], lvFluidExtractor: [730, 420, 680],
+  lvPolarizer: [910, 530, 80], assembler: [770, 470, 540],
+  lvCanner: [690, 380, 200], lvFluidCanner: [800, 440, 30],
+  lvUnpackager: [620, 510, 120], extractor: [880, 500, 480],
+};
+
+const processes = new Set(['portal', 'largeSteamTurbine', 'largeChemicalReactor', 'rcBoilerLPSolid36',
+  'mvKanthalBlastFurnace', 'brickBlast', 'cokeOven', 'smeltery', 'collector', 'furnace',
+  'lvChemicalBath', 'lvElectrolyzer', 'lvPrinter', 'cleanroom']);
+
+export function albumPlayback(id: string, tile: string, lit: boolean) {
+  if (!lit) return 'idle';
+  if (processes.has(id) || tile.startsWith('shape:steam') ||
+      ['front', 'side', 'top'].some(side => ATLAS_UV.animations[`m:${tile}:${side}:active`])) return 'loop';
+  if (cycles[id]) return 'cycle';
+  // Never light a storage block's fallback furnace or an unknown machine's assembler.
+  if (tile === 'steam_furnace' || tile === 'lv_assembler') return 'idle';
+  return ATLAS_UV.uv[`m:${tile}:front:active`] ? 'active' : 'idle';
+}
+
+export function workStroke(id: string, ms: number) {
+  const [work, reset, offset] = cycles[id];
+  return (ms + offset) % (work + reset) < work;
+}
 
 export function albumStates(rows: MachineEntry[], owned: Set<string>, devices: GtIdleRawDevice[], containers: GtIdleRawContainer[]) {
   const working = new Map<string, GtIdleRawDevice>();
