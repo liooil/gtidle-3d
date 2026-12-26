@@ -1,4 +1,4 @@
-import { shortReading } from './star-quantity';
+import { readingMarkup } from './star-quantity';
 import type { GtIdleLiveBridge } from '../gtidle/bridge';
 import { readMachineBufferStock, isManualCraftRecipe, recipeInputsMap, recipeOutputsMap, recipeToolsMap, type SolvedChecklist } from './checklist-engine';
 import type { StarHost } from './star-actions';
@@ -18,13 +18,13 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
   let batches = 1, max = 0, uses = false, previous = '';
   const portrait = (s: Star, reading: string) =>
     '<div class="cs-portrait">'+icon(s.id)+'</div><strong>'+label(s.id)+
-    (reading ? ' <span class="cs-reading'+(shortReading(reading)?' short':'')+'">'+reading+'</span>' : '')+unit(s.id)+'</strong>';
+    (reading ? ' <span class="cs-reading">'+readingMarkup(reading)+'</span>' : '')+unit(s.id)+'</strong>';
   function update() {
     const s = previewing ?? selected;
     const plan = solved(), r = s.recipe, id = s.id;
     const space = r && ['rocket','launchPad'].includes(r.out);
     const manual = r && !space && !r.structure && !r.castingOnly && isManualCraftRecipe(b,r);
-    const actionable = r && !space && (manual || r.machine) && !host.visiting() &&
+    const actionable = !previewing && r && !space && (manual || r.machine) && !host.visiting() &&
       !stale && s.stop !== 'cycle' && !r.structure && !r.castingOnly;
     const n = previewing ? 1 : batches;
     const material = plan?.materials.find(m=>m.itemId===id && !m.isTool);
@@ -44,9 +44,9 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
       if (known) html += '<div class="cs-direct">直接可做 '+max+' 批 · 产出 '+(max*output)+unit(id)+'</div>';
       const entries = (map:Record<string,number>, multiplier = n) => Object.entries(map).filter(([,q])=>q>0)
         .map(([k,q])=>'<span aria-label="'+label(k)+' '+(q*multiplier)+unit(k)+'">'+icon(k)+(q*multiplier)+unit(k)+'</span>').join('');
-      html += '<div class="cs-trial">试算 '+button('minus','−')+' '+n+' 批 '+button('plus','＋')+
-        (known && max>0 ? button('max','直接最大') : '')+'</div>'+
-        '<div class="cs-items">'+entries(recipeInputsMap(r,!!manual))+' → '+entries(recipeOutputsMap(r))+'</div>';
+      if (!previewing) html += '<div class="cs-trial">试算 '+button('minus','−')+' '+n+' 批 '+button('plus','＋')+
+        (known && max>0 ? button('max','直接最大') : '')+'</div>';
+      html += '<div class="cs-items">'+entries(recipeInputsMap(r,!!manual))+' → '+entries(recipeOutputsMap(r))+'</div>';
       for (const [tool,wear] of Object.entries(recipeToolsMap(r)))
         html += '<div>'+esc(b.Catalog?.toolLabel?.(tool) || tool)+' 耐久 −'+wear*n+'</div>';
       if (r.catalysts) html += '<div class="cs-items">保留 '+entries(r.catalysts,1)+'</div>';
@@ -57,14 +57,14 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
     const machine = material?.machineOwned ?? readMachineBufferStock(b,host.dim(),id);
     if (machine) html += '<div>机器内 '+machine+unit(id)+
       (plan && !stale && material ? ' · '+(plan.deductStock?'清单缺 ':'理论差额 ')+material.missing+unit(id) : '')+'</div>';
-    if (plan && !stale) {
+    if (!previewing && plan && !stale) {
       const rows = plan.steps.flatMap(t=>t.inputs.filter(i=>i.itemId===id).map(i=>
         '<div>'+label(t.itemId)+'用 '+i.needed+unit(id)+'</div>'));
       if (rows.length) html += button('uses','材料用途 '+(uses?'⌃':'›')) + (uses ? rows.join('') : '')+' ';
       else html += button('catalog-uses','材料用途 ›')+' ';
     }
-    if (!plan) html += button('catalog-uses','材料用途 ›')+' ';
-    html += button('relation','看清单 ›');
+    if (!previewing && !plan) html += button('catalog-uses','材料用途 ›')+' ';
+    if (!previewing) html += button('relation','看清单 ›');
     if (html === previous) return;
     const focused = panel.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.cs : '';
     panel.innerHTML = previous = html;

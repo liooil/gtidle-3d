@@ -6,7 +6,6 @@ export const STAR_LIMIT = 216;
 const rings = [0, 132, 222, 301, 371, 432, 488];
 const capacity = [1, 12, 26, 38, 55, 75, 90];
 const tau = Math.PI * 2;
-export const starlight = ['#57ffe1', '#ffc36c', '#bf94ff'];
 
 export interface Star {
   id: string;
@@ -20,7 +19,6 @@ export interface Star {
   stop?: 'cycle' | 'limit';
   boundary?: string;
   material?: boolean;
-  color: string;
   x: number;
   y: number;
   angle: number;
@@ -48,7 +46,7 @@ export function starTree(bridge: GtIdleLiveBridge, target: string, saved: Readon
   function add(id: string, count: number, parent?: Star) {
     const depth = parent ? parent.depth + 1 : 0;
     const s: Star = { id, index: stars.length, parent, children: [], depth, count, alternatives: 0,
-      color: '#a6faff', x: 0, y: 0, angle: 0, radius: 0, size: 0, weight: 0 };
+      x: 0, y: 0, angle: 0, radius: 0, size: 0, weight: 0 };
     stars.push(s);
     parent?.children.push(s);
     return s;
@@ -133,9 +131,8 @@ export function starTree(bridge: GtIdleLiveBridge, target: string, saved: Readon
   function fan(s: Star, center: number, span: number) {
     const total = s.children.reduce((n, c) => n + c.weight, 0);
     let a = center - span / 2;
-    for (const [i, c] of s.children.entries()) {
+    for (const c of s.children) {
       const arc = span * c.weight / total;
-      c.color = s === root ? starlight[Math.floor(3 * i / s.children.length)] : s.color;
       c.size = Math.min(c.size, arc * c.radius * .82);
       const mid = a + arc / 2;
       c.angle = mid + .105 * (c.depth - 1);
@@ -148,8 +145,8 @@ export function starTree(bridge: GtIdleLiveBridge, target: string, saved: Readon
   const first = root.children[0];
   if (first) {
     const total = root.children.reduce((n, c) => n + c.weight, 0);
-    const cyan = root.children.slice(0, Math.ceil(root.children.length / 3)).reduce((n, c) => n + c.weight, 0);
-    fan(root, Math.PI / 2 - Math.PI * cyan / total - .18, tau);
+    const leadingWeight = root.children.slice(0, Math.ceil(root.children.length / 3)).reduce((n, c) => n + c.weight, 0);
+    fan(root, Math.PI / 2 - Math.PI * leadingWeight / total - .18, tau);
   }
   return stars;
 }

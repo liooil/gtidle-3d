@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+
+// A route is a sequence of occurrences. The same item can be in two branches.
+export async function checkRoute(page, selected, chain) {
+  const failures = await page.evaluate(({selected,chain})=>{
+    const all=s=>[...document.querySelectorAll('#craft-stars '+s)];
+    const errors=[], ice='rgb(83, 239, 255)', white='rgb(255, 255, 255)';
+    const stars=all('[data-star]'), rays=all('[data-ray]');
+    if(!stars.length||rays.length!==stars.length-1) errors.push('tree');
+    for(const b of stars) {
+      const i=+b.dataset.star, fixed=i===selected, along=!i||chain.includes(i);
+      const style=getComputedStyle(b);
+      if((b.ariaPressed==='true')!==fixed||b.classList.contains('along')!==along||
+         style.borderTopColor!==(fixed?white:along?ice:'rgb(132, 160, 198)')||
+         (fixed&&!style.boxShadow.includes(white))||(!fixed&&style.boxShadow.includes(white)))
+        errors.push(['node',i,style.borderTopColor,style.boxShadow]);
+    }
+    for(const ray of rays) {
+      const i=+ray.dataset.ray, active=chain.includes(i), style=getComputedStyle(ray);
+      const emphasis=innerWidth>890?2.35:1.85;
+      if(ray.classList.contains('lit')!==active||style.stroke!==(active?ice:'rgb(150, 180, 222)')||
+         +style.opacity!==(active?1:chain.length ? .56 : .76)||
+         (active ? parseFloat(style.strokeWidth)!==emphasis : parseFloat(style.strokeWidth)>=emphasis))
+        errors.push(['edge',i,style.stroke,style.opacity,style.strokeWidth]);
+    }
+    for(const d of all('.cs-dust path')) if(getComputedStyle(d).stroke!=='rgb(151, 175, 213)')errors.push('dust');
+    for(const g of all('.cs-orbits > g[stroke]')) if(getComputedStyle(g).stroke!=='rgb(159, 189, 231)')errors.push('rim');
+    return errors;
+  },{selected,chain});
+  assert.deepEqual(failures,[]);
+}
+
+export async function checkColors(page,size,solves) {
+  const $=s=>page.locator('#craft-stars '+s);
+  const star=i=>$('[data-star="'+i+'"]');
+  const pins=$('.cs-pins'), caption=$('.cs-caption');
+  const read=star(2).locator('.cs-ratio');
+  const fixed=await read.elementHandle();
+  const pinsState=()=>pins.locator('button').evaluateAll(bs=>bs.map(b=>[b.dataset.bookmarkItem||b.dataset.bookmarkRecipe,b.ariaPressed]));
+  const checkInk=async (text,accent)=>{
+    for(const el of [read,$('.cs-reading')]) {
+      assert.deepEqual(await el.evaluate(el=>{
+        const b=el.querySelector('b');
+        const ink=e=>[getComputedStyle(e).color,getComputedStyle(e).fontWeight];
+        return [el.textContent,ink(el),b?[b.textContent,...ink(b),el.lastChild.nodeValue]:null];
+      }),[text,['rgb(228, 239, 255)','500'],accent?[text.split('/')[0],'rgb(255, 161, 96)','700','/12']:null]);
+    }
+    assert.equal((await star(2).getAttribute('aria-label')).includes('低于需求'),accent);
+  };
+  const stock=async (qty,accent)=>{
+    await page.evaluate(q=>{Game.state.inventory.plank=q;},qty);
+    await page.waitForFunction(q=>document.querySelector('[data-star="2"] .cs-ratio')?.textContent===q+'/12',qty);
+    assert.ok(await fixed.evaluate(el=>el.isConnected));
+    await checkInk(qty+'/12',accent);
+    await checkRoute(page,2,[2]);
+  };
+  await page.mouse.move(0,0);
+  await checkRoute(page,0,[]);
+  assert.deepEqual(await $('[data-star]').evaluateAll(bs=>bs.map(b=>b.querySelector('.cs-ratio')?.textContent??null)),
+    [null,'12/3','6/12','4','12/3']);
+  assert.equal(await $('.cs-ratio b').count(),1);
+  // Even if composited over pure white, the text backing keeps the ink legible.
+  const lum=rgb=>rgb.reduce((sum,v,i)=>sum+[.2126,.7152,.0722][i]*
+    (v<=10?v/3294.6:((v/255+.055)/1.055)**2.4),0);
+  const base=lum([3,11,27].map(v=>v*239/255+16));
+  const contrasts=[[255,161,96],[228,239,255]].map(rgb=>(lum(rgb)+.05)/(base+.05));
+  assert.ok(contrasts.every(c=>c>8));
+  console.log('OK ink vs backing over white',contrasts);
+  const before=await solves();
+  await star(1).click();
+  await checkRoute(page,1,[1]);
+  await star(4).click();
+  await checkRoute(page,4,[2,4]);
+  await page.keyboard.press('ArrowUp');
+  await checkRoute(page,2,[2]);
+  assert.equal(await solves(),before);
+  for(const flag of ['item','recipe']) {
+    await pins.locator('[data-bookmark-'+flag+']').click();
+    await $('[data-star="2"][data-favorite-'+flag+']').waitFor();
+  }
+  const both=[['plank','true'],['plank','true']];
+  assert.deepEqual(await pinsState(),both);
+  await $('[data-cs=plus]').click();
+  assert.match(await caption.innerText(),/2 批/);
+  await page.evaluate(()=>{
+    window.commonChanges=0;
+    const observer=new MutationObserver(ms=>window.commonChanges+=ms.length);
+    for(const n of document.querySelectorAll('[data-ray="2"],[data-star="2"]'))
+      observer.observe(n,{attributeFilter:['class']});
+  });
+  await star(4).hover();
+  await checkRoute(page,2,[2,4]);
+  assert.match(await caption.innerText(),/原木.*12\/3/);
+  assert.equal(await $('.cs-note button:visible').count(),0);
+  assert.deepEqual(await pinsState(),both);
+  await $('.cs-portrait').hover();
+  assert.ok(await pins.isVisible());
+  assert.match(await caption.innerText(),/木板.*6\/12/);
+  assert.match(await $('.cs-trial').innerText(),/2 批/);
+  assert.deepEqual(await pinsState(),both);
+  await checkRoute(page,2,[2]);
+  assert.equal(await page.evaluate(()=>window.commonChanges),0);
+  await star(1).hover();
+  await checkRoute(page,2,[1]);
+  await page.keyboard.press('Tab');
+  assert.equal(await $('[data-cs=close]:focus').count(),1);
+  await page.keyboard.press('Tab');
+  await checkRoute(page,2,[2]);
+  assert.ok(await $('.cs-caption button:focus').count());
+  await star(4).hover();
+  assert.ok(await $('.cs-caption button:focus').count());
+  await checkRoute(page,2,[2]);
+  await page.mouse.move(0,0);
+  await star(2).click();
+  await page.mouse.move(0,0);
+  console.log('OK direct/indirect occurrences, unchanged common edge, keyboard focus, read-only hover, pins, trial restore');
+  for(const width of [1440,390]) {
+    await size(width);
+    for(const theme of ['classic','ae','endfield']) {
+      await page.evaluate(t=>{Game.state.settings.uiTheme=t;applyUITheme();},theme);
+      await checkRoute(page,2,[2]);
+      await checkInk('6/12',true);
+      const bg=await read.evaluate(el=>getComputedStyle(el).backgroundColor);
+      assert.equal(bg,'rgba(3, 11, 27, 0.937)');
+      assert.deepEqual(await pinsState(),both);
+      console.log('OK',theme,width,'moon / warm numerator, white selection, ice route, two pins',bg);
+    }
+    const rect=await read.boundingBox();
+    for(const fraction of [.12,.83]) {
+      await star(1).click();
+      await page.mouse.click(rect.x+rect.width*fraction,rect.y+rect.height/2);
+      await checkRoute(page,2,[2]);
+    }
+    await page.mouse.move(0,0);
+    for(const n of [0,11,12,11,30,6]) await stock(n,n<12);
+    console.log('OK click both sides, live 0→11→12→11→30→6 /12',width);
+  }
+}

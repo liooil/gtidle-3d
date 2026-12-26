@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import type { GtIdleLiveBridge, GtIdleRecipe } from '../src/gtidle/bridge';
 import { solveCraftingChecklist, type CraftingPlanSpec } from '../src/craft/checklist-engine';
 import { starTree } from '../src/craft/star-tree';
-import { quantities, starReading, arrangeStars, starLayout, starInk, shortReading } from '../src/craft/star-quantity';
+import { quantities, starReading, arrangeStars, starLayout, starInk, readingMarkup, shortReading } from '../src/craft/star-quantity';
 import { newOpportunities, relation } from '../src/craft/star-actions';
 import { inspectMachine, submitOrder } from '../src/craft/star-order';
 
@@ -68,6 +68,11 @@ it('uses whole-plan inputs for intermediates and materials for repeated leaves',
 it('marks only known stock below known demand',()=>{
   for (const text of ['0/3','6/12','3/13']) expect(shortReading(text)).toBe(true);
   for (const text of ['0/0','30/12','4/4','?/12','6','']) expect(shortReading(text)).toBe(false);
+  for (const text of ['0/3','6/12','3/13','1.5/2']) {
+    const [owned, need] = text.split('/');
+    expect(readingMarkup(text)).toBe('<b>'+owned+'</b>/'+need);
+  }
+  for (const text of ['0/0','30/12','12/12','?/12','6','']) expect(readingMarkup(text)).toBe(text);
 });
 
 it('distinguishes zero, unknown, tool wear and cycles; keeps the full graph intact',()=>{

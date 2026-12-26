@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 合成中心
 // @namespace    https://github.com/liooil/gtidle-3d/gtidle-craft
-// @version      1.5.2
+// @version      1.6.0
 // @description  独立配方图鉴与合成清单，支持原版物品和配方收藏、同步搜索、批量合成与机器下单（Shift+C）。
 // @author       liooil
 // @license      MIT
@@ -1053,7 +1053,6 @@
   const rings = [0, 132, 222, 301, 371, 432, 488];
   const capacity = [1, 12, 26, 38, 55, 75, 90];
   const tau = Math.PI * 2;
-  const starlight = ["#57ffe1", "#ffc36c", "#bf94ff"];
   function starFavorites(star, marks) {
     return {
       item: marks.savedItems.has(star.id),
@@ -1076,7 +1075,6 @@
         depth,
         count,
         alternatives: 0,
-        color: "#a6faff",
         x: 0,
         y: 0,
         angle: 0,
@@ -1165,9 +1163,8 @@
     function fan(s, center, span) {
       const total = s.children.reduce((n, c) => n + c.weight, 0);
       let a = center - span / 2;
-      for (const [i, c] of s.children.entries()) {
+      for (const c of s.children) {
         const arc = span * c.weight / total;
-        c.color = s === root ? starlight[Math.floor(3 * i / s.children.length)] : s.color;
         c.size = Math.min(c.size, arc * c.radius * 0.82);
         const mid = a + arc / 2;
         c.angle = mid + 0.105 * (c.depth - 1);
@@ -1180,8 +1177,8 @@
     const first = root.children[0];
     if (first) {
       const total = root.children.reduce((n, c) => n + c.weight, 0);
-      const cyan = root.children.slice(0, Math.ceil(root.children.length / 3)).reduce((n, c) => n + c.weight, 0);
-      fan(root, Math.PI / 2 - Math.PI * cyan / total - 0.18, tau);
+      const leadingWeight = root.children.slice(0, Math.ceil(root.children.length / 3)).reduce((n, c) => n + c.weight, 0);
+      fan(root, Math.PI / 2 - Math.PI * leadingWeight / total - 0.18, tau);
     }
     return stars;
   }
@@ -1276,6 +1273,11 @@
     const [owned, need] = text.split("/");
     return Number(owned) < Number(need);
   }
+  function readingMarkup(text) {
+    if (!shortReading(text)) return text;
+    const [owned, need] = text.split("/");
+    return "<b>" + owned + "</b>/" + need;
+  }
   const footprint = (text = "") => Math.max(1.18, Math.min(1.88, 0.52 + text.length * 0.19));
   function arrangeStars(stars, readings = []) {
     const rings2 = [];
@@ -1283,9 +1285,7 @@
     const tau2 = Math.PI * 2;
     if (stars.length <= 10) {
       const n = stars[0].children.length;
-      stars[0].color = "#b1d9ef";
       for (const s of stars.slice(1)) {
-        s.color = stars[0].color;
         s.radius = s.depth === 1 ? 360 : 397;
         s.angle = -Math.PI / 2 + (s.index - 1 - (n === 3 ? 0.5 : 0)) * tau2 / n;
         if (s.depth > 1) {
@@ -1414,13 +1414,13 @@
     };
     let selected, previewing, stale = false;
     let batches2 = 1, max = 0, uses = false, previous = "";
-    const portrait = (s, reading) => '<div class="cs-portrait">' + icon(s.id) + "</div><strong>" + label(s.id) + (reading ? ' <span class="cs-reading' + (shortReading(reading) ? " short" : "") + '">' + reading + "</span>" : "") + unit(s.id) + "</strong>";
+    const portrait = (s, reading) => '<div class="cs-portrait">' + icon(s.id) + "</div><strong>" + label(s.id) + (reading ? ' <span class="cs-reading">' + readingMarkup(reading) + "</span>" : "") + unit(s.id) + "</strong>";
     function update() {
       const s = previewing ?? selected;
       const plan = solved(), r = s.recipe, id = s.id;
       const space = r && ["rocket", "launchPad"].includes(r.out);
       const manual = r && !space && !r.structure && !r.castingOnly && isManualCraftRecipe(b, r);
-      const actionable = r && !space && (manual || r.machine) && !host.visiting() && !stale && s.stop !== "cycle" && !r.structure && !r.castingOnly;
+      const actionable = !previewing && r && !space && (manual || r.machine) && !host.visiting() && !stale && s.stop !== "cycle" && !r.structure && !r.castingOnly;
       const n = previewing ? 1 : batches2;
       const material = plan?.materials.find((m) => m.itemId === id && !m.isTool);
       const step = r && plan?.steps.find((step2) => step2.recipeId === r.id);
@@ -1436,7 +1436,8 @@
         const known = manual && !stale && b.Game.craftMax && Number.isSafeInteger(max) && max >= 0;
         if (known) html += '<div class="cs-direct">直接可做 ' + max + " 批 · 产出 " + max * output + unit(id) + "</div>";
         const entries = (map, multiplier = n) => Object.entries(map).filter(([, q]) => q > 0).map(([k, q]) => '<span aria-label="' + label(k) + " " + q * multiplier + unit(k) + '">' + icon(k) + q * multiplier + unit(k) + "</span>").join("");
-        html += '<div class="cs-trial">试算 ' + button("minus", "−") + " " + n + " 批 " + button("plus", "＋") + (known && max > 0 ? button("max", "直接最大") : "") + '</div><div class="cs-items">' + entries(recipeInputsMap(r, !!manual)) + " → " + entries(recipeOutputsMap(r)) + "</div>";
+        if (!previewing) html += '<div class="cs-trial">试算 ' + button("minus", "−") + " " + n + " 批 " + button("plus", "＋") + (known && max > 0 ? button("max", "直接最大") : "") + "</div>";
+        html += '<div class="cs-items">' + entries(recipeInputsMap(r, !!manual)) + " → " + entries(recipeOutputsMap(r)) + "</div>";
         for (const [tool, wear] of Object.entries(recipeToolsMap(r)))
           html += "<div>" + escapeHtml(b.Catalog?.toolLabel?.(tool) || tool) + " 耐久 −" + wear * n + "</div>";
         if (r.catalysts) html += '<div class="cs-items">保留 ' + entries(r.catalysts, 1) + "</div>";
@@ -1446,13 +1447,13 @@
       if (s.stop) html += "<div>" + (s.stop === "cycle" ? "配方回环" : "部分分枝未展开") + "</div>";
       const machine = material?.machineOwned ?? readMachineBufferStock(b, host.dim(), id);
       if (machine) html += "<div>机器内 " + machine + unit(id) + (plan && !stale && material ? " · " + (plan.deductStock ? "清单缺 " : "理论差额 ") + material.missing + unit(id) : "") + "</div>";
-      if (plan && !stale) {
+      if (!previewing && plan && !stale) {
         const rows = plan.steps.flatMap((t) => t.inputs.filter((i) => i.itemId === id).map((i) => "<div>" + label(t.itemId) + "用 " + i.needed + unit(id) + "</div>"));
         if (rows.length) html += button("uses", "材料用途 " + (uses ? "⌃" : "›")) + (uses ? rows.join("") : "") + " ";
         else html += button("catalog-uses", "材料用途 ›") + " ";
       }
-      if (!plan) html += button("catalog-uses", "材料用途 ›") + " ";
-      html += button("relation", "看清单 ›");
+      if (!previewing && !plan) html += button("catalog-uses", "材料用途 ›") + " ";
+      if (!previewing) html += button("relation", "看清单 ›");
       if (html === previous) return;
       const focused = panel.contains(document.activeElement) ? document.activeElement.dataset.cs : "";
       panel.innerHTML = previous = html;
@@ -1503,14 +1504,14 @@
       const p = s.parent;
       const gap = s.radius - p.radius;
       const d = "M" + point(p.radius, p.angle) + "C" + point(p.radius + gap * 0.6, p.depth ? p.angle : s.angle - 0.48) + " " + point(s.radius - gap * 0.48, s.angle - 0.07) + " " + point(s.radius, s.angle);
-      return `<path data-ray="${s.index}" d="${d}" pathLength="1" stroke="${s.color}" stroke-width="${s.depth < 3 ? 2.4 : 1.5}" style="--delay:${delay(s) - 260}ms"/>`;
+      return `<path data-ray="${s.index}" d="${d}" pathLength="1" stroke-width="${s.depth < 3 ? 2 : 1.5}" style="--delay:${delay(s) - 260}ms"/>`;
     }).join("");
     const rings2 = [...new Map(stars.map((s) => [s.depth, round(s.radius)])).values()].filter(Boolean);
     return `<svg class="cs-sky" viewBox="-550 -550 1100 1100" aria-hidden="true" fill="none">
-    <g class="cs-orbits" stroke="#a2dfff">
+    <g class="cs-orbits" stroke="#a9c1df">
       <circle r="94" opacity=".42" stroke-dasharray="1 5"/>
-      <circle r="74" stroke="#70f4ff" stroke-width="2" stroke-dasharray="41 8 4 8 8 86" opacity=".8"/>
-      <circle r="80" stroke="#70f4ff" stroke-dasharray="2 3 16 65"/>
+      <circle r="74" stroke="#d1e3ff" stroke-width="2" stroke-dasharray="41 8 4 8 8 86" opacity=".8"/>
+      <circle r="80" stroke="#d1e3ff" stroke-dasharray="2 3 16 65"/>
       <path d="${ticks}" opacity=".49"/><circle r="518" opacity=".23"/>
       <circle r="540" opacity=".14"/><circle r="513" stroke-dasharray="2 10" opacity=".5"/>
       ${[.../* @__PURE__ */ new Set([...rings2, 86, 222, 371])].map((r) => `<circle r="${r}" opacity=".15"/>`).join("")}
@@ -1519,14 +1520,14 @@
         <path d="M0 -521V-513 M-3 -517H3" stroke="#fff"/>
         <path d="M0 -495V-65" opacity=".12" stroke-dasharray="2 9"/>
       </g>`).join("")}
-      ${stars[0].children.map((s) => `<g stroke="${s.color}" transform="rotate(${s.angle * 360 / turn})">
+      ${stars[0].children.map((s) => `<g stroke="#9fbde7" opacity=".62" transform="rotate(${s.angle * 360 / turn})">
         <circle r="518" stroke-width="3" stroke-dasharray="104 4000" stroke-dashoffset="52"/>
         <circle cx="518" r="4" fill="white"/>
       </g>`).join("")}
     </g><g class="cs-rays">${paths2}</g>
     <g class="cs-dust">${stars.slice(1).map((s) => {
       const r = s.radius + s.size / 2 + 6;
-      return `<path stroke="${s.color}" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.5 5 0.1 7" d="M${point(r, s.angle)}L${point(r + 15, s.angle + 0.012)}"/>`;
+      return `<path stroke-width="2" stroke-linecap="round" stroke-dasharray="0.5 5 0.1 7" d="M${point(r, s.angle)}L${point(r + 15, s.angle + 0.012)}"/>`;
     }).join("")}</g>
   </svg>`;
   }
@@ -1607,9 +1608,10 @@
         return;
       }
       const span = current ?? document.createElement("span");
-      span.textContent = text;
+      span.innerHTML = readingMarkup(text);
       if (!current) {
         span.className = "cs-ratio";
+        span.setAttribute("aria-hidden", "true");
         button.append(span);
       }
     }
@@ -1662,7 +1664,7 @@
       extinguish();
       buttons[s.index].classList.add("cs-glow");
       if (s.parent && reaches) buttons[s.parent.index].classList.add("cs-glow");
-      const ray = world.querySelector('[data-ray="' + s.index + '"]');
+      const ray = rays[s.index - 1];
       if (ray && !motion.matches) {
         const path = ray.cloneNode(false);
         path.removeAttribute("data-ray");
@@ -1717,6 +1719,7 @@
       growthFrame = requestAnimationFrame(advance);
     }
     function visibility() {
+      preview();
       settle();
       if (face.active()) face.reset(true);
       if (!document.hidden) {
@@ -1764,6 +1767,7 @@
       world.style.transform = `translate(-50%,-50%) translate(${state.x}px,${state.y}px)`;
     }
     function resetView() {
+      preview();
       settle();
       Object.assign(state, { x: 0, y: 0, zoom: 1 });
       layout();
@@ -1779,6 +1783,7 @@
       });
     }
     function resize() {
+      preview();
       stopZoom();
       const previous = diameter;
       scheduleSky();
@@ -1818,11 +1823,31 @@
         else wheelFrame = requestAnimationFrame(advanceZoom);
       }
     }
+    let rays = [];
+    let traced = /* @__PURE__ */ new Set();
     function trace(s) {
-      world.querySelectorAll(".lit").forEach((e) => e.classList.remove("lit"));
-      for (let p = s; p?.parent; p = p.parent) {
-        world.querySelector(`[data-ray="${p.index}"]`)?.classList.add("lit");
+      const next = /* @__PURE__ */ new Set();
+      for (let p = s; p; p = p.parent) next.add(p.index);
+      function highlight(i, active) {
+        buttons[i].classList.toggle("along", active);
+        if (i) rays[i - 1].classList.toggle("lit", active);
       }
+      for (const i of traced) if (!next.has(i)) highlight(i, false);
+      for (const i of next) if (!traced.has(i)) highlight(i, true);
+      traced = next;
+    }
+    function preview(s) {
+      if (s?.index === state.selected) s = void 0;
+      if (s === hovering) return;
+      if (s && el(".cs-note").contains(document.activeElement)) {
+        if (document.activeElement?.matches(":focus-visible")) return;
+        focusStar(stars[state.selected], true);
+      }
+      hovering = s;
+      dialog.classList.toggle("preview", !!s);
+      trace(s ?? stars[state.selected]);
+      if (s) caption.preview(s);
+      else caption.restore();
     }
     function markStar(s) {
       const b = buttons[s.index];
@@ -1876,6 +1901,7 @@
       b.setAttribute("aria-pressed", "true");
       trace(s);
       hovering = void 0;
+      dialog.classList.remove("preview");
       caption.reset();
       updateCaption();
       el("[data-cs=root]").hidden = !s.parent || s.id === stars[0].id;
@@ -1914,8 +1940,10 @@
       slots = starLayout(stars, ratios);
       el(".cs-trail").hidden = !trail.length;
       world.innerHTML = orbits(stars) + stars.map((s) => `<button type="button" data-star="${s.index}" data-depth="${s.depth}" tabindex="-1"
-      style="--light:${s.color};--delay:${delay(s)}ms;left:${50 + s.x / 11}%;top:${50 + s.y / 11}%">${icon(s.id)}${ratios[s.index] ? '<span class="cs-ratio">' + ratios[s.index] + "</span>" : ""}</button>`).join("");
+      style="--delay:${delay(s)}ms;left:${50 + s.x / 11}%;top:${50 + s.y / 11}%">${icon(s.id)}${ratios[s.index] ? '<span class="cs-ratio" aria-hidden="true">' + readingMarkup(ratios[s.index]) + "</span>" : ""}</button>`).join("");
       buttons = [...world.querySelectorAll("button")];
+      rays = [...world.querySelectorAll("[data-ray]")];
+      traced.clear();
       layout();
       stars.forEach(markStar);
       select(stars[state.selected]);
@@ -1946,11 +1974,7 @@
     dialog.onkeydown = (e) => {
       e.stopPropagation();
       if (e.ctrlKey || e.altKey || e.metaKey) return;
-      if (hovering) {
-        hovering = void 0;
-        caption.restore();
-        trace(stars[state.selected]);
-      }
+      preview();
       const key = e.key.toLowerCase(), s = stars[state.selected];
       if (e.repeat && (key === "enter" || key === " ")) {
         e.preventDefault();
@@ -1986,7 +2010,7 @@
       e.preventDefault();
       if (key !== "enter") settle();
     };
-    const starAt = (t) => stars[Number(t?.closest("[data-star]")?.dataset.star)];
+    const starAt = (t) => t instanceof Element ? stars[Number(t.closest("[data-star]")?.dataset.star)] : void 0;
     world.addEventListener("focusin", (e) => {
       const s = starAt(e.target);
       if (s && !automatic) {
@@ -1994,22 +2018,13 @@
         select(s);
       }
     });
-    world.onpointerover = (e) => {
+    world.onpointermove = (e) => {
       const s = starAt(e.target);
       if (!s || e.buttons || e.pointerType !== "mouse" || face.active() || dialog.classList.contains("growing")) return;
-      trace(s);
-      if (s.index !== state.selected) {
-        hovering = s;
-        caption.preview(s);
-      }
+      preview(s);
     };
     world.onpointerout = (e) => {
-      if (starAt(e.target) === starAt(e.relatedTarget)) return;
-      trace(stars[state.selected]);
-      if (hovering) {
-        hovering = void 0;
-        caption.restore();
-      }
+      if (hovering && !starAt(e.relatedTarget)) preview();
     };
     world.ondblclick = (e) => {
       const s = starAt(e.target);
@@ -2019,6 +2034,7 @@
       if (!e.deltaY || e.target.closest(".cs-note")) return;
       e.preventDefault();
       e.stopPropagation();
+      preview();
       const r = stage.getBoundingClientRect();
       zoom(Math.exp(-Math.sign(e.deltaY) * Math.min(1, Math.abs(e.deltaY) / (e.deltaMode ? 3 : 100)) * 0.168), e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
     };
@@ -2035,6 +2051,7 @@
       if (drag?.id !== e.pointerId) return;
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (!moved && Math.hypot(dx, dy) < 5) return;
+      preview();
       moved = true;
       dialog.setPointerCapture(e.pointerId);
       state.x = drag.ox + dx;
@@ -4681,7 +4698,7 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   font-weight:700; white-space:nowrap; flex:none;
 }
 #craft-stars {
-  --light:#8af8ee; --pad:3.3vw; --disc:min(95vh,62vw);
+  --light:#9ddfff; --ink:#e4efff; --less:#ffa160; --trace:#53efff; --pad:3.3vw; --disc:min(95vh,62vw);
   position:fixed; inset:0; width:100%; height:100%; padding:0; margin:0; max-width:none; max-height:none;
   border:0; border-radius:0; box-shadow:none; overflow:clip; overscroll-behavior:none; touch-action:none;
   color:#e6f6ff; color-scheme:dark; font:14px/1.6 "Microsoft YaHei",system-ui,sans-serif;
@@ -4708,34 +4725,48 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 #craft-stars .cs-stage:active { cursor:grabbing; }
 #craft-stars .cs-world { width:1100px; height:1100px; position:absolute; left:50%; top:50%; }
 #craft-stars .cs-sky { width:100%; height:100%; overflow:visible; }
-#craft-stars .cs-rays path { opacity:.84; }
-#craft-stars .cs-dust { opacity:.6; }
-#craft-stars .cs-rays .lit { stroke-width:3; opacity:1; filter:drop-shadow(0 0 5px #bff); }
+#craft-stars .cs-dust { opacity:.6; stroke:#97afd5; }
+#craft-stars .cs-rays [data-ray] { stroke:#96b4de; opacity:.76; }
+#craft-stars .cs-rays:has(.lit) [data-ray]:not(.lit) { opacity:.56; }
+#craft-stars .cs-rays [data-ray].lit {
+  stroke:var(--trace); opacity:1; stroke-width:2.35px;
+  vector-effect:non-scaling-stroke; filter:drop-shadow(0 0 1.8px #45d8ff9c);
+}
 #craft-stars [data-star], #craft-stars .cs-portrait {
   display:grid; place-items:center; border-radius:50%; position:relative;
-  border:1.4px solid color-mix(in srgb,var(--light) 80%,#122648);
-  background:radial-gradient(ellipse at 45% 35%,#19324b,#041126 68%,var(--light) 120%);
-  box-shadow:0 0 0 2px #081628,0 0 14px color-mix(in srgb,var(--light) 39%,transparent);
+  border:1.4px solid #84a0c6;
+  background:radial-gradient(ellipse at 42% 24%,#203558,#07132a 70%,#2c476b);
+  box-shadow:0 0 0 1px #061027,0 0 7px #789cce38;
 }
 #craft-stars [data-star] {
   position:absolute; transform:translate(-50%,-50%); padding:0;
 }
 #craft-stars [data-star] :is(img,svg), #craft-stars .cs-portrait :is(img,svg) { width:73%; height:73%; }
 #craft-stars [data-star="0"], #craft-stars .cs-portrait {
-  background:radial-gradient(#2b546c,#081f38 64%,var(--light) 96%);
-  box-shadow:0 0 23px #82ffffac,0 0 86px #289dffbc,inset 0 0 12px var(--light);
+  background:radial-gradient(#284064,#0b1932 68%,#91aaca 97%);
+  box-shadow:0 0 16px #8dbbf38a,inset 0 0 10px #accffb; border-color:#bad7f5;
 }
 #craft-stars [data-star="0"]::before, #craft-stars .cs-portrait::before,
 #craft-stars [data-star="0"]::after, #craft-stars .cs-portrait::after {
-  content:""; position:absolute; inset:-10%; border:2px solid var(--light); border-inline-color:transparent;
+  content:""; position:absolute; inset:-10%; border:2px solid #c5deff; border-inline-color:transparent;
   border-radius:50%; transform:rotate(32deg); pointer-events:none;
 }
 #craft-stars [data-star="0"]::after, #craft-stars .cs-portrait::after {
   inset:-16%; border-width:1px; transform:rotate(-63deg); opacity:.7;
 }
-#craft-stars [data-star]:is(:hover,[aria-pressed=true]):not([data-star="0"]) {
-  z-index:1; transform:translate(-50%,-50%); border-color:white;
-  box-shadow:0 0 0 3px #112039,0 0 0 5px var(--light),0 0 29px var(--light);
+#craft-stars [data-star].along:not([aria-pressed=true]) {
+  border-color:var(--trace); box-shadow:0 0 0 1px var(--trace);
+}
+#craft-stars [data-star][aria-pressed=true] {
+  z-index:1; border-color:white;
+  box-shadow:0 0 0 1.5px #071226,0 0 0 3px white,0 0 9px #b9e6ff77;
+}
+#craft-stars.preview .cs-note > :is(.cs-actions,.cs-pins) { visibility:hidden; }
+#craft-stars.preview .cs-portrait { border-color:var(--trace); }
+@media (max-width:890px) {
+  #craft-stars .cs-rays [data-ray]:not(.lit) { vector-effect:non-scaling-stroke; stroke-width:.84px; }
+  #craft-stars .cs-rays [data-ray].lit { stroke-width:1.85px; filter:none; }
+  #craft-stars [data-star][aria-pressed=true] { box-shadow:0 0 0 1px #071226,0 0 0 2px white; }
 }
 #craft-stars [data-star="0"]:focus-visible { outline:none; }
 #craft-stars [data-star="0"] :is(img,svg), #craft-stars .cs-portrait :is(img,svg) { filter:brightness(1.25) drop-shadow(0 2px 5px #000b); }
@@ -4912,17 +4943,17 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 #craft-stars .cs-ratio {
   position:absolute; left:60%; top:70%; z-index:2; width:max-content;
   font:500 1em/1 Arial,sans-serif; font-variant-numeric:tabular-nums;
-  white-space:nowrap; color:#f4faff;
+  white-space:nowrap; color:var(--ink);
   transform-origin:0 0; transform:scaleX(var(--stretch,1));
   text-shadow:0 1px 2px #000; background:#030b1bef;
   border-radius:.18em; box-shadow:0 0 2px 1px #030b1bcc;
 }
-#craft-stars [data-short] .cs-ratio, #craft-stars .cs-reading.short { color:#ffb072; font-weight:700; }
+#craft-stars .cs-ratio b, #craft-stars .cs-reading b { color:var(--less); font-weight:700; pointer-events:none; }
 #craft-stars .cs-world [data-star] :is(img,svg) { width:68%; height:68%; }
 #craft-stars.dense .cs-sky :is(path,circle) { vector-effect:non-scaling-stroke; }
 #craft-stars .cs-note { max-height:76dvh; overflow:auto; touch-action:pan-y; scrollbar-width:thin; }
 #craft-stars .cs-portrait { width:74px; margin:22px auto; }
-#craft-stars .cs-reading { color:#f4faff; font:500 16px/1.3 "Segoe UI",sans-serif; }
+#craft-stars .cs-reading { color:var(--ink); font:500 16px/1.3 "Segoe UI",sans-serif; }
 #craft-stars .cs-direct { color:#effaff; }
 #craft-stars .cs-trial { display:flex; align-items:center; justify-content:center; gap:6px; }
 #craft-stars button.cs-inline { min-height:30px; padding-inline:4px; }

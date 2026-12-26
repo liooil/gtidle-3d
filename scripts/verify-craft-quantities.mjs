@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { checkColors, checkRoute } from './verify-craft-colors.mjs';
 import { mkdirSync } from 'node:fs';
 
 export async function checkQuantities(page) {
@@ -110,8 +111,11 @@ export async function checkQuantities(page) {
         if (ratios[i] && !r) failures.push(['hidden',i]);
         if (r) {
           const style=getComputedStyle(ratios[i]);
-          if(style.color!==(deficit?'rgb(255, 176, 114)':'rgb(244, 250, 255)')||
-             style.fontWeight!==(deficit?'700':'500'))failures.push(['color',i,style.color]);
+          const left=ratios[i].querySelector('b');
+          if(style.color!=='rgb(228, 239, 255)'||style.fontWeight!=='500'||!!left!==deficit||
+            (left&&(left.textContent!==String(have)||ratios[i].lastChild.nodeValue!=='/'+want||
+              getComputedStyle(left).color!=='rgb(255, 161, 96)'||getComputedStyle(left).fontWeight!=='700'))||
+            ratios[i].ariaHidden!=='true') failures.push(['color',i,style.color]);
           if(!/^(?:[1-9]\d*|\d+\/\d+)$/.test(text)||r.height<6||r.width<text.length*2||
              r.x<box.x+box.width/2-.1||r.y<box.y+box.height/2-.1||
              !ratios[i].checkVisibility({opacityProperty:true,visibilityProperty:true})||ratios[i].scrollWidth>ratios[i].clientWidth+1)
@@ -157,6 +161,10 @@ export async function checkQuantities(page) {
     await $('button[data-view=atlas]').click();
     await $('[data-starmap]').click();
   };
+  if (process.argv.includes('--colors')) {
+    await prepare('plankOnly');
+    return checkColors(page,size,solves);
+  }
   await prepare('empty');
   for(const width of [1440,390]) {
     await size(width);
@@ -325,6 +333,7 @@ export async function checkQuantities(page) {
     await $('#craft-stars:not(.growing)').waitFor();
     const count=await solves();
     const overview=await inspect('rocket');
+    await checkRoute(page,0,[]);
     assert.equal(overview.n,209);
     assert.equal(overview.layers,6);
     assert.equal(overview.known,204);
@@ -334,6 +343,7 @@ export async function checkQuantities(page) {
     assert.ok(await read('rocket').isVisible());
     const leaf=$('[data-star="208"]');
     await leaf.click();
+    await checkRoute(page,208,[6,13,38,106,176,208]);
     assert.equal(await leaf.getAttribute('aria-pressed'),'true');
     assert.equal(await $('.cs-reading').innerText(),await leaf.locator('.cs-ratio').textContent());
     await shot('selected-'+width);
@@ -379,7 +389,9 @@ export async function checkQuantities(page) {
               }
               const [owned,need]=b.textContent.split('/').map(Number);
               if(owned<need)short++;
-              if(cs.color!==(owned<need?'rgb(255, 176, 114)':'rgb(244, 250, 255)'))errors++;
+              const left=b.querySelector('b');
+              if(cs.color!=='rgb(228, 239, 255)'||!!left!==(owned<need)||
+                (left&&(left.textContent!==String(owned)||getComputedStyle(left).color!=='rgb(255, 161, 96)')))errors++;
             }
             window.samples.push({width:r.width,count,short,errors,hits,drift:Math.hypot(x-r.x-r.width*rx,y-r.y-r.height*ry)});
           }
@@ -432,6 +444,7 @@ export async function checkQuantities(page) {
     assert.equal(await $('.cs-world').evaluate(el=>el.offsetWidth),Math.max(3300,overview.disc*4));
     assert.equal(await leaf.getAttribute('aria-pressed'),'true');
     await verify('max');
+    await checkRoute(page,208,[6,13,38,106,176,208]);
     await act('prev').click();
     await act('next').click();
     await verify('detail');

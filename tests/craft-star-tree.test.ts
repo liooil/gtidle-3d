@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GtIdleLiveBridge, GtIdleRecipe } from '../src/gtidle/bridge';
-import { STAR_LIMIT, starFavorites, starTree, starlight } from '../src/craft/star-tree';
+import { STAR_LIMIT, starFavorites, starTree } from '../src/craft/star-tree';
 
 function recipe(out: string, input: Record<string, number>, extra: Partial<GtIdleRecipe> = {}): GtIdleRecipe {
   return { id: out, out, n: 1, input, ...extra };
@@ -15,9 +15,9 @@ describe('溯光 · 合成星图', () => {
     const rows = [recipe('a', { b: 2, c: 3, d: 1 }), recipe('b', { e: 4 }), recipe('c', { e: 5 })];
     const stars = tree(rows);
     expect(stars[0]).toMatchObject({ id: 'a', x: 0, y: 0, count: 1 });
-    expect(stars[0].children.map(s => s.color)).toEqual(starlight);
-    expect(stars.slice(4).map(s => [s.id, s.count, s.color, s.depth])).toEqual([
-      ['e', 8, starlight[0], 2], ['e', 15, starlight[1], 2],
+    expect(stars[0].children.map(s => s.id)).toEqual(['b', 'c', 'd']);
+    expect(stars.slice(4).map(s => [s.id, s.count, s.parent?.id, s.depth])).toEqual([
+      ['e', 8, 'b', 2], ['e', 15, 'c', 2],
     ]);
     for (const s of stars.slice(1)) expect(Math.hypot(s.x, s.y)).toBeGreaterThan(s.parent!.radius);
     expect(tree(rows, 'c').map(s => s.count)).toEqual([1, 5]);
