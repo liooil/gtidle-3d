@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { specForGtIdle } from '../src/gtidle/catalog';
 import type { GtIdleRawDevice } from '../src/gtidle/importer';
 import { transformPoint } from '../src/render/math';
 import { portraitFootprint, portraitProjection } from '../src/render/renderer';
@@ -88,22 +89,42 @@ describe('live machine portraits', () => {
   });
 
   it.each([[1500, 1000], [390, 844], [844, 390], [768, 1024], [2560, 1440]])(
-    'keeps all 80 models in disjoint regions at %i × %i', (width, height) => {
-      const { tiers, sky } = albumLayout(width, height);
-      expect(tiers.flat()).toHaveLength(portrait([]).length);
-      expect(tiers.flat()).toHaveLength(80);
-      let y = sky;
-      for (const row of tiers) {
-        let x = 0;
-        for (const s of row) {
-          expect(s.y).toBe(y);
-          expect(s.x).toBeGreaterThanOrEqual(x);
-          expect(Math.min(s.width, s.height)).toBeGreaterThan(20);
-          x = s.x + s.width;
+    'projects all 90 models and both shadows at one scale inside disjoint regions at %i × %i', (width, height) => {
+      const entries = portrait([]);
+      const defs = entries.map(({ id }) => {
+        const spec = specForGtIdle(id);
+        return { ...spec, tileKey: spec.modelKey ?? spec.tileKey };
+      });
+      const { slots, sky, pixelsPerUnit } = albumLayout(width, height, defs, 26);
+      expect(slots).toHaveLength(90);
+      expect(slots[25].y + slots[25].height).toBeLessThan(slots[26].y);
+      expect(pixelsPerUnit).toBeGreaterThan(0);
+      const spans = slots.map((slot, i) => {
+        const { x, y, width: w, height: h, rise } = slot;
+        const def = defs[i];
+        expect(x).toBeGreaterThanOrEqual(0);
+        expect(y).toBeGreaterThanOrEqual(sky);
+        expect(x + w).toBeLessThanOrEqual(width);
+        expect(y + h).toBeLessThanOrEqual(height);
+        expect(slots.slice(0, i).some(s => s.x < x + w && s.x + s.width > x &&
+          s.y < y + h && s.y + s.height > y)).toBe(false);
+        const vp = portraitProjection(def, w, h, rise, pixelsPerUnit);
+        const point = (v: [number, number, number]) => transformPoint(vp, v);
+        const span = (point([def.w, 0, 0])[0] - point([0, def.d, 0])[0]) * w / 2;
+        expect(span).toBeCloseTo((def.w + def.d) * Math.SQRT1_2 * pixelsPerUnit, 3);
+        const tall = (point([0, 0, 0])[1] - point([0, 0, def.h])[1]) * h / 2;
+        expect(tall).toBeCloseTo(def.h * Math.sqrt(.75) * pixelsPerUnit, 3);
+        expect(point([0, 0, def.h + rise])[1]).toBeGreaterThan(-1);
+        for (const layer of ['contact', 'outer'] as const) {
+          for (const [u, v] of portraitFootprint(def, layer).map(point)) {
+            expect(Math.max(Math.abs(u), Math.abs(v))).toBeLessThan(1);
+          }
         }
-        expect(x).toBeLessThanOrEqual(width);
-        y += row[0].height;
-      }
-      expect(y).toBe(height);
+        return span;
+      });
+      const span = (id: string) => spans[entries.findIndex(e => e.id === id)];
+      expect(span('rcTank_aluminium_9x7') / span('bench')).toBeCloseTo(9, 4);
+      expect(span('mvKanthalBlastFurnace') / span('bench')).toBeCloseTo(3, 4);
+      expect(span('wirelessChargerUHV')).toBeCloseTo(span('bench'), 4);
     });
 });

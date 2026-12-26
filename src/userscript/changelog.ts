@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.20.6';
+export const PLUGIN_VERSION = '0.20.7';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.20.7',
+    date: '2026-12-26',
+    highlights: ['全家福按统一方块比例展示，多方块结构保留真实大小。新增九档无线充电器和 HV 微波能量发射机，十台设备分别收集点亮。'],
+  },
   {
     version: '0.20.6',
     date: '2026-12-26',

@@ -54,47 +54,94 @@ export function albumStates(rows: MachineEntry[], owned: Set<string>, devices: G
   });
 }
 
-export interface AlbumSlot {
-  x: number; y: number; width: number; height: number;
+interface Bounds {
+  w: number; d: number; h: number; tileKey: string;
 }
 
-export function albumLayout(width: number, height: number) {
-  const ratio = width / height;
-  const counts = ratio < .65 ? [4, 5, 5, 6, 6, 9, 9, 9, 9, 9, 9]
-    : ratio < 1.15 ? [5, 6, 7, 8, 13, 14, 13, 14]
-    : ratio > 2 ? [12, 14, 27, 27] : [7, 8, 11, 18, 18, 18];
-  const sky = Math.round(height * (ratio < .65 ? .18 : .225));
-  const weight = counts.reduce((sum, n) => sum + 1 / n, 0);
-  let top = sky;
-  const tiers = counts.map((n, i) => {
-    const bottom = top + (height - sky) / (weight * n);
-    const margin = width * (.025 - .014 * i / counts.length);
-    const step = (width - margin * 2) / n;
-    const slots = Array.from({ length: n }, (_, j): AlbumSlot => ({
-      x: Math.round(margin + step * j), y: Math.round(top),
-      width: Math.floor(step), height: Math.round(bottom) - Math.round(top),
-    }));
-    top = bottom;
-    return slots;
+export interface AlbumSlot {
+  x: number; y: number; width: number; height: number; rise: number;
+}
+
+// Include the full shadow and exhaust envelope even for silhouettes. These
+// margins enlarge the readback rectangles, never the models or the camera.
+export function albumLayout(width: number, height: number, models: Bounds[], firstSingle: number) {
+  const sky = Math.round(height * (width / height < .65 ? .17 : .21));
+  const available = Math.floor(width * .97);
+  const sizes = models.map(({ w, d, h, tileKey }) => {
+    const span = (w + d) * Math.SQRT1_2;
+    const rise = tileKey.startsWith('shape:steam') || tileKey.startsWith('power_boiler_') ||
+      tileKey === 'gt_ebf' || tileKey === 'gt_printer_lv' ? 1.2 : 0;
+    return { width: span + .54, height: span / 2 + (h + rise) * Math.sqrt(.75) + .36, rise };
   });
-  return { sky, tiers };
+
+  // Ordered shelf packing. For each prefix find the least height needed;
+  // break ties by spreading spare width across rows instead of a sparse last row.
+  function pack(scale: number) {
+    const slots = sizes.map(s => ({ x: 0, y: 0, rise: s.rise,
+      width: Math.ceil(s.width * scale), height: Math.ceil(s.height * scale) }));
+    const best = [{ height: 0, slack: 0, start: 0 }];
+    for (let end = 1; end <= slots.length; end++) {
+      let used = 0, rowHeight = 0;
+      const boundary = end > firstSingle ? firstSingle : 0;
+      for (let start = end - 1; start >= boundary; start--) {
+        used += slots[start].width;
+        if (used > available) break;
+        rowHeight = Math.max(rowHeight, slots[start].height);
+        const height = best[start].height + rowHeight + 2;
+        const slack = best[start].slack + (available - used) ** 2;
+        const old = best[end];
+        if (!old || height < old.height || (height === old.height && slack < old.slack)) {
+          best[end] = { height, slack, start };
+        }
+      }
+      if (!best[end] || best[end].height > height - sky) return;
+    }
+    return { best, slots };
+  }
+
+  let low = 0, high = width;
+  for (let i = 0; i < 20; i++) {
+    const mid = (high + low) / 2;
+    if (pack(mid)) low = mid;
+    else high = mid;
+  }
+  const { slots, best } = pack(low)!;
+  const rows = [];
+  for (let end = slots.length; end > 0; end = best[end].start) rows.push(end);
+  const spare = height - sky - best[slots.length].height;
+  let top = sky;
+  const tiers = rows.reverse().map((end, i) => {
+    const row = slots.slice(best[end].start, end);
+    const bottom = sky + best[end].height + Math.round(spare * (i + 1) / rows.length);
+    const gap = (width - row.reduce((sum, s) => sum + s.width, 0)) / row.length;
+    let left = gap / 2;
+    for (const slot of row) {
+      slot.x = Math.round(left);
+      slot.y = bottom - 2 - slot.height;
+      left += slot.width + gap;
+    }
+    const tier = { y: top, height: bottom - top };
+    top = bottom;
+    return tier;
+  });
+  return { sky, tiers, slots, pixelsPerUnit: low };
 }
 
 // Only sample the illustrated skyline above the old baked shadows and footer.
 // Rebuild the stepped steel decks at the viewport's aspect ratio.
-export function paintStage(ctx: CanvasRenderingContext2D, skyline: HTMLImageElement) {
+export function paintStage(ctx: CanvasRenderingContext2D, skyline: HTMLImageElement,
+  { sky, tiers }: ReturnType<typeof albumLayout>) {
   const { width: w, height: h } = ctx.canvas;
-  const { sky, tiers } = albumLayout(w, h);
   ctx.fillStyle = '#091827';
   ctx.fillRect(0, 0, w, h);
-  const horizon = sky + Math.round(tiers[0][0].height * .29);
+  const horizon = sky + Math.round(tiers[0].height * .29);
   const sw = Math.min(2560, Math.max(780, 350 * w / horizon));
   const sh = Math.max(220, Math.min(350, sw * horizon / w));
   ctx.drawImage(skyline, (2560 - sw) / 2, 0, sw, sh, 0, 0, w, horizon);
   tiers.forEach((tier, index) => {
-    const { y, height } = tier[0];
+    const { y, height } = tier;
     const base = y + height;
-    const edge = Math.max(2, Math.round(height * .035));
+    const edge = 2;
     const start = index ? y : horizon;
     const gradient = ctx.createLinearGradient(0, start, 0, base);
     gradient.addColorStop(0, index ? '#102132' : '#243d49');
@@ -105,5 +152,4 @@ export function paintStage(ctx: CanvasRenderingContext2D, skyline: HTMLImageElem
     ctx.fillStyle = '#507389';
     ctx.fillRect(0, base - edge, w, Math.max(1, edge / 4));
   });
-  return tiers.flat();
 }

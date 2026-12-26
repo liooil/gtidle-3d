@@ -8,6 +8,7 @@ export function machineStatus(raw: { status?: string; paused?: boolean; active?:
   if (/堵|已满|输出满|缓存满|无空间/.test(s)) return 'output-full';
   if (/等待|缺料|缺少|缺水|不足|未部署/.test(s)) return 'no-input';
   if (/空转|待机|就绪|冷却中|未运行|缓存供电/.test(s)) return 'idle';
+  if (/^(无线送电中|无线充电)/.test(s)) return 'running';
   if (raw.active || /运行|工作中|发电|产汽|产出|采矿|冶炼|加工|抽水|预热|燃烧|烧制|焦化/.test(s)) return 'running';
   return 'idle';
 }

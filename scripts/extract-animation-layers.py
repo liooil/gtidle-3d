@@ -84,6 +84,27 @@ for machine, icon in [('gt_rock_breaker_lv', 'OVERLAY_FRONT_ROCK_BREAKER'),
                                         ('frontGlow', '_GLOW'), ('frontActiveGlow', '_ACTIVE_GLOW')]
         if (file := texture(gt, blocks + 'iconsets/' + icon + suffix + '.png'))
     }
+# GT5-Unofficial 5.09.54.279 (LGPL-3.0-or-later), MTEWirelessCharger
+# and MTEMicrowaveEnergyTransmitter. The GT++ overlays are opaque on
+# all visible faces, so the nine charger tiers share one set of tiles.
+def required(name):
+    file = texture(gt, name + '.png')
+    if not file:
+        raise ValueError(name)
+    return file
+
+
+screens = 'assets/miscutils/textures/blocks/TileEntities/'
+bottom = required(screens + 'machine_bottom')
+inputs['machines']['gt_wireless_charger'] = dict(
+    side=bottom, top=bottom, front=required(screens + 'adv_machine_screen_inactive'),
+    frontActive=required(screens + 'adv_machine_screen_random2'))
+inputs['machines']['gt_microtransmitter_hv'] = {
+    'casing': 'hv',
+    **{face + prop: required(blocks + 'iconsets/OVERLAY_TELEPORTER' + suffix)
+       for face in ('front', 'side', 'top')
+       for prop, suffix in [('', ''), ('Glow', '_GLOW'), ('Active', '_ACTIVE'), ('ActiveGlow', '_ACTIVE_GLOW')]},
+}
 inputs['controllers'] = {
     'gt_ebf': {'glow': texture(gt, blocks + 'iconsets/OVERLAY_FRONT_ELECTRIC_BLAST_FURNACE_ACTIVE_GLOW.png')},
     'coke_oven': {'glow': texture(gt, blocks + 'iconsets/COKE_OVEN_OVERLAY_ACTIVE_GLOW.png')},

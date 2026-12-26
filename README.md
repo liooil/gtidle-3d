@@ -4,7 +4,7 @@
 
 | 点击安装 | 入口和用途 | 单独构建 |
 | --- | --- | --- |
-| [3D 工厂视图 0.20.1](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js) | `F9` 打开等距工厂，布线、编辑、查看机器全家福 | `npm run build:3d` |
+| [3D 工厂视图 0.20.7](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js) | `F9` 打开等距工厂，布线、编辑、查看机器全家福 | `npm run build:3d` |
 | [合成中心 1.3.1](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-craft.user.js) | `Shift+C` 查配方、管理合成清单。从图鉴或清单点 ✧ 进入星图，点星查计划、手作一批或选机下单。沿回光看下一步，Esc 回到来处 | `npm run build:craft` |
 | [AI 助手 0.2.11](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-agent.user.js) | `F8` 打开工程助手，本地检索或使用自己的 DeepSeek API Key | `npm run build:agent` |
 | [GTOS+ 1.1.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtos-plus.user.js) | 原版 **GTOS** 按钮或 `~`，增加 59 条命令，查询进度、采集、生产和登月 | `npm run build:gtos` |
@@ -47,7 +47,7 @@
 
 - 在 GTOS 左侧点击 **「3D 视图」**（`F9`）。没有 GTOS 的旧版游戏仍使用右下角悬浮入口。
 - 在 3D 视图中按 **`G`** 部署设备或建造多方块，双击工作台打开详情窗。联机状态与区块管理仅在接入联机客户端时显示。
-- 点击顶栏「机器图鉴」直接查看**机器全家福**。26 座结构和 54 个单方块及配套设备同屏展示，整图随窗口等比适配。同系列任一规格即可点亮，未拥有的机器显示黑色剪影。
+- 点击顶栏「机器图鉴」直接查看**机器全家福**。26 座结构和 64 个单方块及配套设备按统一方块比例同屏展示。九档无线充电器和 HV 微波能量发射机分别点亮，其他系列任一规格即可点亮。未拥有的机器显示黑色剪影。用双指、滚轮或加减键缩放整图，拖动或用方向键平移，点击或按 Esc 关闭。
 - **全息建造**：工坊中点击「预览/选址」不扣料。绿色可确认，黄色检查材料或空间，红色检查位置、权限和画布边界。Esc、右键或取消退出。原版若拒绝移动新卡片，插件会定位已建成的实际建筑。
 - **RC 蓄水器**：进入「选择规格」设置材质、底面、高度和仪表玻璃数量，每块玻璃替换一块非框架壁板。预览与确认建造使用同一份原版配方。
 - 工业动力：RC 锅炉和大型化学反应釜支持分层、剖视和展开；反应釜观察窗沿用流体条选中的代表槽。焦炉和锅炉显示炉火，余热产汽没有明火。LV/MV/HV 蒸汽轮机保持单格，发电时叶片旋转。大型蒸汽涡轮等模型仅供有对应设备的宿主使用，不添加配方或解锁机器。
@@ -59,7 +59,8 @@
 - **原生三套界面风格无缝适配（经典 / AE / 终末地）**：自动跟随 GTIdle 的 `uiTheme` 设置（顶栏也可一键切换并同步回原版设置与存档），DOM 面板、小地图配色及 WebGL2 3D 地砖底板与清屏色同步换装。
 - **标准无镜像等距 3D 渲染**：WebGL2 正交等距（原 2D 上→右上 ↗、右→右下 ↘），每区块单 Quad 预烘焙地砖纹理，100+ 节点流畅运行。
 - **MC Storage Drawers 风格 3D 抽屉正面显示**：1×1、1×2、2×2 及压缩抽屉的 3D 正面实时绘制所存物品图标与数量标签，贴合等距 3D 透视，巡厂一眼看清每个抽屉的存货。
-- **完整 GT5U + MC 原版三面贴图（`@resource` 离线缓存）**：安装时由油猴缓存单张 512×512 [`atlas.png`](public/assets/gt5u/atlas.png)（含 4 帧运行动画、MC 原版单/双箱、熔炉、工作台、下界/花园传送门、1×1/1×2/2×2 橡木抽屉、坎塔尔 EBF、洁净室与 RC 蓄水器）；遇到 GTIdle 未来新增的机器会自动复用页面同源贴图补齐。
+- **完整 GT5U + MC 原版三面贴图（`@resource` 离线缓存）**：安装时由油猴缓存单张 512×512 [`atlas.png`](public/assets/gt5u/atlas.png)（含多帧运行动画、MC 原版单/双箱、熔炉、工作台、下界/花园传送门、1×1/1×2/2×2 橡木抽屉、坎塔尔 EBF、洁净室与 RC 蓄水器）；遇到 GTIdle 未来新增的机器会自动复用页面同源贴图补齐。
+- 无线设备材质来自 [GT5-Unofficial](https://github.com/GTNewHorizons/GT5-Unofficial#license) 5.09.54.279（项目许可 LGPL-3.0-or-later）。按 `MTEWirelessCharger` 与 `MTEMicrowaveEnergyTransmitter` 的面层组合，用 `scripts/extract-animation-layers.py` 提取 PNG 和帧时序，再用 `npm run build:atlas` 合成图集。九档充电器共用不透明的屏幕与外板。
 - **真 3D 体素碰撞布线**：6 向 3D 体素 A* 求解（`z ∈ [-3, 2]`），机器与管线严格走 3D 体积碰撞，异介质自动起低架桥或下穿地下 3 层夹层（按 `U` 透视夹层）。
 - **自定义命名编辑与 ID 悬浮标签**：支持直接在右侧属性栏与悬浮窗体标题栏一键**修改/清空**机器与箱子的自定义名称（自动写入 GTIdle 原生 `label` 并同步 2D），在右侧属性栏、双击弹窗、高扇出列表与连线对端全面显示；底部提供独立的 **「显示命名」** 与 **「显示 ID」** 开关，可自由控制在 3D 地图上标注机器/容器名与唯一 ID（如 `d1928`、`c908`）。
 - **选中高亮关联拓扑**：点击任意机器自动压暗无关管线，高亮全部关联物品/流体/电力线，并对被建筑或地板挡住的管段做半透明透视叠加，方便快速追线。

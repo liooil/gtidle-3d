@@ -6,7 +6,7 @@ export interface GtIdleVisualSpec {
   w: number;
   d: number;
   h: number;
-  /** 视觉层级：0 石器/工具, 1 蒸汽/青铜, 2 LV, 3 MV, 4 HV */
+  /** 视觉层级：0 石器/工具, 1 蒸汽/青铜, 2 LV, 3 MV, 4 HV … 10 UHV */
   tier: number;
   /** 对应的图集机器键（m:<key>:*）或多方块键（mb:<key>:*） */
   tileKey: string;
@@ -114,6 +114,16 @@ export const GTIDLE_SPECS: Record<string, GtIdleVisualSpec> = {
   mvSteamTurbine: S('MV 蒸汽涡轮', 'gt_steam_turbine_mv', 3, 'generator'),
   mvCombustionGenerator: S('MV 内燃发电机', 'gt_diesel_mv', 3, 'generator'),
   mvGasTurbine: S('MV 燃气轮机', 'gt_gas_turbine_mv', 3, 'generator'),
+  wirelessChargerLV: S('无线充电器 MK I', 'gt_wireless_charger', 2, 'machine'),
+  wirelessChargerMV: S('无线充电器 MK II', 'gt_wireless_charger', 3, 'machine'),
+  wirelessChargerHV: S('无线充电器 MK III', 'gt_wireless_charger', 4, 'machine'),
+  wirelessChargerEV: S('无线充电器 MK IV', 'gt_wireless_charger', 5, 'machine'),
+  wirelessChargerIV: S('无线充电器 MK V', 'gt_wireless_charger', 6, 'machine'),
+  wirelessChargerLuV: S('无线充电器 MK VI', 'gt_wireless_charger', 7, 'machine'),
+  wirelessChargerZPM: S('无线充电器 MK VII', 'gt_wireless_charger', 8, 'machine'),
+  wirelessChargerUV: S('无线充电器 MK VIII', 'gt_wireless_charger', 9, 'machine'),
+  wirelessChargerUHV: S('无线充电器 MK IX', 'gt_wireless_charger', 10, 'machine'),
+  hvMicrowaveTransmitter: S('HV微波能量发射机', 'gt_microtransmitter_hv', 4, 'machine'),
   transformerMVLV: S('MV/LV 变压器', 'gt_transformer_mvlv', 3, 'generator'),
   batteryBuffer4by4MV: S('MV 电池箱 (4×4)', 'gt_battery_mv', 3, 'generator'),
   mvExtruder: S('MV 压模机', 'gt_extruder_mv', 3, 'machine'),

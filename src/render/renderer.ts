@@ -255,13 +255,16 @@ export interface PortraitView {
   def: RenderVisual;
   running: boolean;
   shadow?: boolean;
+  /** Album views share one camera scale and reserve space even when unlit. */
+  pixelsPerUnit?: number;
+  rise?: number;
 }
 
 // Flip Y for readPixels and reserve headroom for steam above the boiler.
 export function portraitProjection({ w, d, h }: Pick<RenderVisual, 'w' | 'd' | 'h'>,
-  width: number, height: number, rise: number): Mat4 {
+  width: number, height: number, rise: number, pixelsPerUnit?: number): Mat4 {
   const span = (w + d) * Math.SQRT1_2;
-  const ppu = .92 * Math.min(width / span, height / (span / 2 + (h + rise) * Math.sqrt(.75)));
+  const ppu = pixelsPerUnit ?? .92 * Math.min(width / span, height / (span / 2 + (h + rise) * Math.sqrt(.75)));
   const halfW = width / (2 * ppu), halfH = height / (2 * ppu);
   const offset = (h + rise) * Math.sqrt(.375);
   const view = mat4IsoView([w / 2 - offset, d / 2 - offset, 0]);
@@ -1597,7 +1600,7 @@ export class Renderer {
     try {
       this.effects = [];
       this.portraitTime = seconds ?? 0;
-      for (const { def, running, width, height, shadow } of views) {
+      for (const { def, running, width, height, shadow, pixelsPerUnit, rise: reserved } of views) {
         const shadowStart = mesh.count;
         if (shadow) {
           const white = this.atlas.uvOf('__white');
@@ -1613,7 +1616,7 @@ export class Renderer {
         if (seconds !== undefined && this.effects.length) this.drawIndustry(mesh, seconds);
 
         const rise = this.effects.some(e => e.kind === 'steam' && e.z >= def.h - 1) ? 1.2 : 0;
-        const vp = portraitProjection(def, width, height, rise);
+        const vp = portraitProjection(def, width, height, reserved ?? rise, pixelsPerUnit);
         ranges.push({ shadowStart, first, count: mesh.count - first, vp });
       }
     } finally {

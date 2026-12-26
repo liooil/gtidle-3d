@@ -35,4 +35,13 @@ describe('industrial views', () => {
     }
     for (const status of ['运行中','发电中','产汽中','预热 82℃','余热产汽']) expect(machineStatus({status})).toBe('running');
   });
+  it('recognizes GTIdle wireless transfers only while sending or charging', () => {
+    for (const status of ['无线送电中', '无线充电 · 128 EU']) {
+      expect(machineStatus({ status })).toBe('running');
+      expect(machineStatus({ status, paused: true })).toBe('off');
+    }
+    for (const status of ['等待目标接收', '等待充电', '随身工具无需充电', '未指定受电设备', '蓄电中 · 需超过 8,192 EU']) {
+      expect(machineStatus({ status })).not.toBe('running');
+    }
+  });
 });

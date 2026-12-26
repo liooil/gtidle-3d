@@ -1,14 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { GtIdleLiveBridge } from '../src/userscript/bridge';
 import { machineRoster, ownedMachineIds } from '../src/userscript/machine-roster';
+import { GTIDLE_SPECS } from '../src/gtidle/catalog';
+import { albumPlayback } from '../src/userscript/album-stage';
+import { ATLAS_UV } from '../src/userscript/atlas-uv';
 import { positions } from '../src/userscript/portrait-positions';
 
 function host(ITEMS: GtIdleLiveBridge['ITEMS'], state: object = {}, api: object = {}) {
   return { ITEMS, Game: { state, ...api } } as unknown as GtIdleLiveBridge;
 }
 
+const wireless = [
+  'wirelessChargerLV', 'wirelessChargerMV', 'wirelessChargerHV', 'wirelessChargerEV', 'wirelessChargerIV',
+  'wirelessChargerLuV', 'wirelessChargerZPM', 'wirelessChargerUV', 'wirelessChargerUHV', 'hvMicrowaveTransmitter',
+];
+
 describe('machineRoster', () => {
-  it('fixes all 80 portraits in order regardless of host inventory and classification', () => {
+  it('fixes all 90 portraits in order regardless of host inventory and classification', () => {
     const expected = [
       'portal steamPurifier steamPresser distillationTower rcBoilerLPSolid36 rcTank_aluminium_9x7 gardenPortal',
       'forestry_farm_large steamSeparator largeChemicalReactor mvKanthalBlastFurnace cleanroom steamBlender largeSteamTurbine steamPump',
@@ -18,8 +26,9 @@ describe('machineRoster', () => {
       'toolStation partBuilder stencilTable forestry_beehouse forestry_carpenter forestry_fabricator solarBoiler cauldron bench furnace extractor lvMiner lvPrinter trashItem automationFilterLV chest oakDrawer4 bronzeDrum',
     ].join(' ').split(' ');
     const rows = machineRoster(host({ chest: { container: true }, pipe: { connector: true } }));
-    expect(rows).toHaveLength(80);
-    expect(rows.map(r => r.id)).toEqual(expected);
+    expect(rows).toHaveLength(90);
+    expect(rows.map(r => r.id)).toEqual([...expected, ...wireless]);
+    // The retired static sheet covers only the original entries.
     expect(Object.keys(positions).sort()).toEqual([...expected].sort());
     for (const [x, y, w, h, sx, sy] of Object.values(positions)) {
       expect(Math.min(x, y, sx, sy)).toBeGreaterThanOrEqual(0);
@@ -29,6 +38,27 @@ describe('machineRoster', () => {
     }
     expect(rows.slice(0, 26).every(r => r.group === '多方块')).toBe(true);
     expect(rows.slice(26).every(r => r.group === '单方块')).toBe(true);
+  });
+
+  it.each(wireless)('lights only the collected %s and maps its original work material', id => {
+    const bridge = host(Object.fromEntries(wireless.map(k => [k, { device: true }])), { inventory: { [id]: 1 } });
+    const owned = ownedMachineIds(bridge);
+    const rows = machineRoster(bridge).filter(r => r.members.some(m => owned.has(m)));
+    expect(rows.map(r => r.members)).toEqual([[id]]);
+    const charger = id.startsWith('wirelessCharger');
+    const spec = GTIDLE_SPECS[id];
+    expect(spec).toMatchObject({ w: 1, d: 1, h: 1, category: 'machine', tier: charger ? wireless.indexOf(id) + 2 : 4,
+      tileKey: charger ? 'gt_wireless_charger' : 'gt_microtransmitter_hv' });
+    expect(albumPlayback(id, spec.tileKey, false)).toBe('idle');
+    expect(albumPlayback(id, spec.tileKey, true)).toBe('loop');
+    for (const face of ['front', 'top', 'side']) {
+      const key = 'm:' + spec.tileKey + ':' + face;
+      expect(ATLAS_UV.uv[key]).toBeDefined();
+      if (!charger || face === 'front') {
+        expect(ATLAS_UV.animations[key + ':active']).toMatchObject(charger
+          ? { count: 16, ticks: 2 } : { count: 4, ticks: 4 });
+      }
+    }
   });
 
   it('lights one portrait per family without replacing the raw owned IDs', () => {

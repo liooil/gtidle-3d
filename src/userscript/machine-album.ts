@@ -3,7 +3,7 @@ import type { PortraitView, Renderer, RenderVisual } from '../render/renderer';
 import type { GtIdleRawContainer, GtIdleRawDevice } from '../gtidle/importer';
 import type { GtIdleLiveBridge } from './bridge';
 import { machineRoster, ownedMachineIds, type MachineEntry } from './machine-roster';
-import { albumPlayback, albumStates, paintStage, workStroke, type AlbumSlot } from './album-stage';
+import { albumLayout, albumPlayback, albumStates, paintStage, workStroke, type AlbumSlot } from './album-stage';
 import { albumStyle } from './machine-album-style';
 
 interface Exhibit extends PortraitView {
@@ -41,13 +41,18 @@ export class MachineAlbum {
   private readonly resize = new ResizeObserver(() => this.refresh());
   private rows: MachineEntry[] = [];
   private animated: Exhibit[] = [];
-  private slots: AlbumSlot[] = [];
+  private layout?: ReturnType<typeof albumLayout>;
   private signatures: string[] = [];
   private views: Exhibit[] = [];
   private timer?: number;
   private frame?: number;
   private opener?: HTMLElement;
   private lastDraw = 0;
+  private zoom = 1;
+  private panX = 0;
+  private panY = 0;
+  private pointers = new Map<number, PointerEvent>();
+  private dragged = false;
 
   constructor(private bridge: GtIdleLiveBridge, shell: HTMLElement,
     private renderer: () => Renderer | null,
@@ -57,13 +62,46 @@ export class MachineAlbum {
     this.root.hidden = true;
     this.root.tabIndex = 0;
     this.root.setAttribute('role', 'button');
-    this.root.setAttribute('aria-label', '机器全家福。黑色剪影为未收集，已收集的机器演示工作效果。点击任意位置或按 Esc 关闭');
+    this.root.setAttribute('aria-label', '机器全家福。黑色剪影为未收集，已收集的机器演示工作效果。双指、滚轮或加减键缩放，拖动或方向键平移，点击任意位置或按 Esc 关闭');
     this.root.innerHTML = `<style>${albumStyle}</style>`;
     this.root.append(this.canvas);
-    this.root.onclick = e => { e.stopPropagation(); this.close(); };
+    this.root.onclick = e => {
+      e.stopPropagation();
+      if (!this.dragged || !e.detail) this.close();
+    };
+    this.root.onwheel = e => {
+      e.preventDefault();
+      this.transform(Math.exp(-e.deltaY * .002), e.clientX, e.clientY);
+    };
+    this.root.onpointerdown = e => {
+      if (e.button !== 0 || this.pointers.size === 2) return;
+      this.dragged = this.pointers.size > 0;
+      this.pointers.set(e.pointerId, e);
+      this.root.setPointerCapture(e.pointerId);
+    };
+    this.root.onpointermove = e => {
+      const prev = this.pointers.get(e.pointerId);
+      if (!prev) return;
+      const dx = e.clientX - prev.clientX, dy = e.clientY - prev.clientY;
+      if (!this.dragged && Math.hypot(dx, dy) < 5) return;
+      this.dragged = true;
+      this.pointers.set(e.pointerId, e);
+      const other = [...this.pointers.values()].find(p => p.pointerId !== e.pointerId);
+      if (!other) return this.transform(1, 0, 0, dx, dy);
+      const distance = (p: PointerEvent) => Math.max(1, Math.hypot(p.clientX - other.clientX, p.clientY - other.clientY));
+      this.transform(distance(e) / distance(prev), (prev.clientX + other.clientX) / 2,
+        (prev.clientY + other.clientY) / 2, dx / 2, dy / 2);
+    };
+    this.root.onlostpointercapture = e => { this.pointers.delete(e.pointerId); };
     this.root.onkeydown = e => {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.close(); }
       if (e.key === 'Tab') e.preventDefault();
+      if (e.key === '+' || e.key === '=' || e.key === '-') this.transform(e.key === '-' ? .8 : 1.25);
+      if (e.key.startsWith('Arrow')) {
+        e.preventDefault();
+        this.transform(1, 0, 0, e.key === 'ArrowLeft' ? 64 : e.key === 'ArrowRight' ? -64 : 0,
+          e.key === 'ArrowUp' ? 64 : e.key === 'ArrowDown' ? -64 : 0);
+      }
     };
     this.skyline.onload = () => this.refresh();
     this.skyline.onerror = () => {
@@ -74,6 +112,20 @@ export class MachineAlbum {
   }
 
   get isOpen() { return !this.root.hidden; }
+
+  // Only transform the final poster. Gestures never resize individual views
+  // or invalidate the cached WebGL readback.
+  private transform(factor: number, clientX?: number, clientY?: number, dx = 0, dy = 0) {
+    const rect = this.root.getBoundingClientRect();
+    const x = clientX === undefined ? rect.width / 2 : clientX - rect.left;
+    const y = clientY === undefined ? rect.height / 2 : clientY - rect.top;
+    const zoom = Math.max(1, Math.min(4, this.zoom * factor));
+    const ratio = zoom / this.zoom;
+    this.panX = Math.min(0, Math.max(rect.width * (1 - zoom), x + dx + (this.panX - x) * ratio));
+    this.panY = Math.min(0, Math.max(rect.height * (1 - zoom), y + dy + (this.panY - y) * ratio));
+    this.zoom = zoom;
+    this.canvas.style.transform = `translate(${this.panX}px,${this.panY}px) scale(${zoom})`;
+  }
 
   toggle() {
     if (this.isOpen) return this.close();
@@ -91,6 +143,8 @@ export class MachineAlbum {
   close() {
     if (!this.isOpen) return;
     this.root.hidden = true;
+    this.pointers.clear();
+    this.dragged = false;
     this.stop();
     this.resize.disconnect();
     document.removeEventListener('visibilitychange', this.restart);
@@ -123,34 +177,43 @@ export class MachineAlbum {
     if (!renderer || !this.isOpen || document.hidden || !this.skyline.naturalWidth) return;
     const { clientWidth: w, clientHeight: h } = this.root;
     if (!w || !h) return;
-    const scale = Math.min(devicePixelRatio, 2560 / Math.max(w, h), Math.sqrt(3686400 / (w * h)));
+    // Supersample small displays without exceeding the existing readback budget.
+    const density = Math.max(devicePixelRatio, 960 / Math.max(w, h), 720 / Math.min(w, h));
+    const scale = Math.min(density, 2560 / Math.max(w, h), Math.sqrt(3686400 / (w * h)));
     const width = Math.round(w * scale), height = Math.round(h * scale);
     const { devices, containers } = this.bridge.Game.state;
     const states = albumStates(this.rows, ownedMachineIds(this.bridge), devices, containers);
-    const resized = this.canvas.width !== width || this.canvas.height !== height || !this.slots.length;
-    if (resized) {
+    const models = states.map(({ id, instance }) => this.visual(id, instance));
+    const resized = this.canvas.width !== width || this.canvas.height !== height ||
+      models.some(({ w, d, h, tileKey }, i) => {
+        const old = this.views[i]?.def;
+        return !old || old.w !== w || old.d !== d || old.h !== h || old.tileKey !== tileKey;
+      });
+    if (resized || !this.layout) {
       this.stage.width = this.canvas.width = width;
       this.stage.height = this.canvas.height = height;
-      this.slots = paintStage(this.stage.getContext('2d')!, this.skyline);
+      this.transform(0);
+      this.layout = albumLayout(width, height, models, this.rows.findIndex(r => r.group === '单方块'));
+      paintStage(this.stage.getContext('2d')!, this.skyline, this.layout);
       this.canvas.getContext('2d')!.drawImage(this.stage, 0, 0);
     }
+    const { slots, pixelsPerUnit } = this.layout;
     // Idle exhibits are snapshots. Don't wake the renderer for passive inventory
     // changes (e.g. an idle rain collector gaining a few mB every tick).
     const next: string[] = [];
     const views = states.map(({ id, lit, instance }, i): Exhibit => {
-      const slot = this.slots[i];
-      const def = { ...this.visual(id, instance), emittingSteam: lit && id === 'rcBoilerLPSolid36' };
+      const slot = slots[i];
+      const def = { ...models[i], emittingSteam: lit && id === 'rcBoilerLPSolid36' };
       const playback = albumPlayback(id, def.tileKey, lit);
       if (lit && (id === 'collector' || id === 'largeChemicalReactor') && !def.liquid?.level) {
         def.liquid = { level: .73, color: [.22, .53, .94] };
       }
-      next[i] = JSON.stringify([lit, instance?.id, def.tileKey, def.w, def.d, def.h]);
+      // A different running member does not change a family's demo. Only
+      // liquid-bearing exhibits sample the chosen instance's contents.
+      next[i] = JSON.stringify([lit, def.liquid && instance?.id, def.tileKey, def.w, def.d, def.h]);
       if (!resized && next[i] === this.signatures[i]) return this.views[i];
-      const span = (def.w + def.d) * Math.SQRT1_2;
-      const ratio = span / (span / 2 + (def.h + (def.emittingSteam || (lit && id === 'mvKanthalBlastFurnace') ? 1.2 : 0)) * Math.sqrt(.75));
-      const height = Math.max(1, Math.round(Math.min(slot.height * .96, slot.width / ratio)));
-      return { id, slot, def, playback, running: playback !== 'idle', lit, shadow: true, x: 0, y: 0, height,
-        width: Math.max(1, Math.min(slot.width, Math.round(height * ratio))) };
+      return { id, slot, def, playback, running: playback !== 'idle', lit, shadow: true, x: 0, y: 0,
+        pixelsPerUnit, rise: slot.rise, width: slot.width, height: slot.height };
     });
     const changed = views.filter((_, i) => resized || next[i] !== this.signatures[i]);
     if (!changed.length && !force) return;
@@ -165,9 +228,15 @@ export class MachineAlbum {
       this.draw(renderer, still, 0);
     }
     if (!this.animated.length) return;
-    pack(this.sheet, this.animated);
+    // Freeze once on a motion preference change. Subsequent inventory polls
+    // must not repaint unrelated frozen exhibits.
+    const batch = this.reduced.matches && !force
+      ? changed.filter(v => v.playback === 'loop' || v.playback === 'cycle')
+      : this.animated;
+    if (!batch.length) return;
+    pack(this.sheet, batch);
     this.lastDraw = performance.now();
-    this.draw(renderer, this.animated, this.reduced.matches ? 0 : this.lastDraw);
+    this.draw(renderer, batch, this.reduced.matches ? 0 : this.lastDraw);
     if (!this.reduced.matches) this.frame = requestAnimationFrame(this.tick);
   }
 
@@ -188,11 +257,9 @@ export class MachineAlbum {
     renderer.drawPortraits(this.sheet, views, now / 1000);
     const ctx = this.canvas.getContext('2d')!;
     for (const { slot: s, x, y, width, height, lit } of views) {
-      const cx = s.x + Math.floor(s.width / 2), bottom = s.y + s.height;
       ctx.drawImage(this.stage, s.x, s.y, s.width, s.height, s.x, s.y, s.width, s.height);
       if (!lit) ctx.filter = 'brightness(0)';
-      ctx.drawImage(this.sheet, x, y, width, height, cx - Math.floor(width / 2),
-        bottom - Math.round(s.height * .04) - height, width, height);
+      ctx.drawImage(this.sheet, x, y, width, height, s.x, s.y, width, height);
       if (!lit) ctx.filter = 'none';
     }
   }

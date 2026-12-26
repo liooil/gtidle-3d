@@ -36,6 +36,8 @@ const single = [
   'partBuilder', 'stencilTable', 'forestry_beehouse', 'forestry_carpenter', 'forestry_fabricator', 'solarBoiler',
   'cauldron', 'bench', 'furnace', 'extractor', 'lvMiner', 'lvPrinter', 'trashItem', 'automationFilterLV', 'chest',
   'oakDrawer4', 'bronzeDrum',
+  'wirelessChargerLV', 'wirelessChargerMV', 'wirelessChargerHV', 'wirelessChargerEV', 'wirelessChargerIV',
+  'wirelessChargerLuV', 'wirelessChargerZPM', 'wirelessChargerUV', 'wirelessChargerUHV', 'hvMicrowaveTransmitter',
 ];
 
 // Match model series, not recipe machineType (e.g. Oven shares ElectricFurnace).
