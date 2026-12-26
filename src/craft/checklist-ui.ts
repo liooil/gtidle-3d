@@ -523,7 +523,7 @@ export class CraftingChecklistUI {
     const entry = origin ? solve() : undefined;
     const produced = new Set<string>();
     this.stars = openStarMap(this.bridge, id, trigger, {
-      plan: () => this.activePlan, dim: () => this.currentDim(), visiting: this.visiting, solve, produced,
+      plan: () => this.activePlan, dim: () => this.currentDim(), visiting: this.visiting, solve, produced, entry,
     }, origin, (lookup, locate) => {
       this.stars = undefined;
       if (!this.open) return;

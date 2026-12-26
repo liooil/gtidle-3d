@@ -84,9 +84,14 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   const el = <T extends HTMLElement = HTMLElement>(selector: string) => dialog.querySelector<T>(selector)!;
   const stage = el('.cs-stage'), world = el('.cs-world');
   const label = (id: string) => bridge.ITEMS[id]?.name || id;
-  const icon = (id: string) => craftIcon(bridge.itemImage?.(id)) || '✦';
+  const icons = new Map<string,string>();
+  const icon = (id: string) => {
+    if (!icons.has(id)) icons.set(id, craftIcon(bridge.itemImage?.(id)) || '✦');
+    return icons.get(id)!;
+  };
   const unit = (id: string) => bridge.ITEMS[id]?.fluid ? ' mB' : '';
-  const amount = (s: Star) => '× ' + s.count.toLocaleString(undefined, { maximumSignificantDigits: 15 }) + unit(s.id);
+  const numbers = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 15 });
+  const amount = (s: Star) => '× ' + numbers.format(s.count) + unit(s.id);
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const trail: { view: View; stars: Star[] }[] = [];
   let marks = readBookmarks(bridge);
@@ -96,7 +101,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   const initialDim = host.dim(), gameState = bridge.Game.state;
   const planId = host.plan().id;
   const linked = () => state.origin && host.plan().id === planId;
-  let timer = 0, lightTimer = 0;
+  let growthFrame = 0, skyFrame = 0, skyTimer = 0, lightTimer = 0;
   function extinguish() {
     window.clearTimeout(lightTimer);
     world.querySelector('.cs-return')?.remove();
@@ -124,8 +129,39 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     });
   function settle() {
     extinguish();
-    window.clearTimeout(timer);
-    dialog.classList.remove('growing');
+    cancelAnimationFrame(growthFrame);
+    dialog.classList.remove('growing', 'priming');
+  }
+  function growStars() {
+    // 首帧显示标题和控件，星心可聚焦。下一帧再为所有轨道和星体布局。
+    dialog.classList.add('growing', 'priming');
+    growthFrame = requestAnimationFrame(() => {
+      growthFrame = requestAnimationFrame(play);
+    });
+  }
+  function play() {
+    dialog.classList.remove('priming');
+    // 首次栅格化可能停顿数百毫秒。限制单帧推进量，保留每层的中间帧。
+    const tracks = dialog.getAnimations({subtree:true}).flatMap(animation => {
+      if (!(animation instanceof CSSAnimation) || !animation.animationName.startsWith('cs-')) return [];
+      animation.pause();
+      const timing = animation.effect!.getComputedTiming();
+      return [{ animation, start: timing.delay ?? 0, end: Number(timing.endTime) }];
+    });
+    let elapsed = 0, last = 0;
+    function advance(now: number) {
+      if (last) elapsed += Math.min(34, now - last);
+      last = now;
+      for (let i = tracks.length - 1; i >= 0; i--) {
+        const track = tracks[i];
+        if (elapsed >= track.end) {
+          track.animation.finish();
+          tracks.splice(i, 1);
+        } else if (elapsed >= track.start) track.animation.currentTime = elapsed;
+      }
+      growthFrame = requestAnimationFrame(tracks.length ? advance : settle);
+    }
+    growthFrame = requestAnimationFrame(advance);
   }
   function visibility() {
     settle();
@@ -138,6 +174,8 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   function close(id?: string, locate?: Origin) {
     if (!dialog.isConnected) return;
     settle();
+    cancelAnimationFrame(skyFrame);
+    window.clearTimeout(skyTimer);
     window.removeEventListener('resize', resize);
     document.removeEventListener('visibilitychange', visibility);
     motion.removeEventListener('change', settle);
@@ -147,13 +185,23 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     face.reset();
     leave(id,locate);
   }
+  let disc = 0;
   function move() {
     dialog.classList.toggle('panned', !!state.x || !!state.y || state.zoom > 1);
-    world.style.transform = `translate(-50%,-50%) translate(${state.x}px,${state.y}px) scale(${state.zoom * stage.clientWidth / 1100})`;
+    world.style.transform = `translate(-50%,-50%) translate(${state.x}px,${state.y}px) scale(${state.zoom * disc / 1100})`;
     el('.cs-tools span').textContent = round(state.zoom * 100) + '%';
   }
+  function scheduleSky() {
+    disc = stage.clientWidth;
+    cancelAnimationFrame(skyFrame);
+    window.clearTimeout(skyTimer);
+    skyFrame = requestAnimationFrame(() => {
+      // 让首帧先提交，绘制星野独占一个任务，不与布局叠加。
+      skyTimer = window.setTimeout(() => paintSky(el<HTMLCanvasElement>('canvas')), 0);
+    });
+  }
   function resize() {
-    paintSky(el<HTMLCanvasElement>('canvas'));
+    scheduleSky();
     move();
   }
   function zoom(factor: number, x = 0, y = 0) {
@@ -206,7 +254,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     }
     showPins(stars[state.selected]);
   }
-  function select(s: Star, active = false) {
+  function select(s: Star, active = false, entry?: StarHost['entry']) {
     extinguish();
     face.reset();
     const prev = buttons[state.selected];
@@ -224,7 +272,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     const route = r && machine ? esc(machine) + ' · 每批 ' + recipeOutputsMap(r)[s.id] + unit(s.id) : '暂无可展开的配方';
     const actionable = active && r && (manual || r.machine) && !host.visiting() &&
       s.stop !== 'cycle' && !r.structure && !r.castingOnly;
-    const rootTarget = linked() && state.origin?.kind === 'target' && !s.parent ? host.solve().targets.find(t => t.itemId === s.id) : undefined;
+    const rootTarget = linked() && state.origin?.kind === 'target' && !s.parent ? (entry ?? host.solve()).targets.find(t => t.itemId === s.id) : undefined;
     const usage = s.parent ? '用于 ' + esc(label(s.parent.id)) : rootTarget ? '目标 ' + rootTarget.targetQty + unit(s.id) + ' · 现有 ' + rootTarget.owned + unit(s.id) : '';
     const note = s.boundary || (s.stop === 'cycle' ? '与上游形成回环，止于此处' : s.stop ? '更远的星光未全部展开' : '');
     el('.cs-note').style.setProperty('--light', s.color);
@@ -277,12 +325,9 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
       style="--light:${s.color};--delay:${delay(s)}ms;left:${550+s.x}px;top:${550+s.y}px;width:${s.size}px;height:${s.size}px">${icon(s.id)}</button>`).join('');
     buttons = [...world.querySelectorAll('button')];
     stars.forEach(markStar);
-    select(stars[state.selected]);
+    select(stars[state.selected], false, !trail.length && !previous ? host.entry : undefined);
     move();
-    if (grow && !motion.matches && !document.hidden) {
-      dialog.classList.add('growing');
-      timer = window.setTimeout(settle, 2200);
-    }
+    if (grow && !motion.matches && !document.hidden) growStars();
   }
   function travel(s: Star, destination?: Origin) {
     if (!destination && stars[0].id === s.id) return;
@@ -320,6 +365,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
       move();
     } else if (key.startsWith('arrow') && (e.target as Element).closest('.cs-lines')) return;
     else if (key.startsWith('arrow')) {
+      settle();
       const step = key === 'arrowleft' ? -1 : 1;
       focusStar(key === 'arrowup' ? s.parent || s : key === 'arrowdown' ? s.children[0] || s :
         stars[(s.index + step + stars.length) % stars.length]);
@@ -338,7 +384,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     if (key !== 'enter') settle();
   };
   const starAt = (t: EventTarget | null) => stars[Number((t as Element)?.closest<HTMLElement>('[data-star]')?.dataset.star)];
-  world.addEventListener('focusin', e => { const s = starAt(e.target); if (s && !automatic) select(s,true); });
+  world.addEventListener('focusin', e => { const s = starAt(e.target); if (s && !automatic) { settle(); select(s,true); } });
   world.onpointerover = e => { const s = starAt(e.target); if (s && !e.buttons) trace(s); };
   world.onpointerout = () => trace(stars[state.selected]);
   world.ondblclick = e => { const s = starAt(e.target); if (s) travel(s); };
@@ -378,7 +424,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
       if (face.active() && !(e.target as Element).closest('.cs-note')) face.reset(true);
       return;
     }
-    if (b.closest('.cs-note') && dialog.classList.contains('growing')) settle();
+    if (dialog.classList.contains('growing') && (b.matches('[data-star],[data-branch]') || b.closest('.cs-note'))) settle();
     if (e.detail > 1 && b.matches('[data-cs=make],[data-cs=order]')) return;
     if (face.handle(b.dataset.cs || '')) return;
     if (b.dataset.star && face.active()) face.reset();
@@ -400,8 +446,8 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   };
   document.body.append(dialog);
   dialog.showModal();
+  scheduleSky();
   draw(true);
-  resize();
   focusStar(stars[0],true);
   window.addEventListener('resize', resize);
   document.addEventListener('visibilitychange', visibility);
