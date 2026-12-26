@@ -5,7 +5,7 @@ import type { Star } from './star-tree';
 import { escapeHtml as esc } from './presentation';
 
 export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLElement,
-  icon: (id:string)=>string, solved: ()=>SolvedChecklist | undefined) {
+  icon: (id:string)=>string, solved: ()=>SolvedChecklist | undefined, unreadable: ReadonlySet<string>, hiddenReading: (s: Star)=>string) {
   const panel = dialog.querySelector<HTMLElement>('.cs-caption')!;
   const label = (id:string) => esc(b.ITEMS[id]?.name || id);
   const unit = (id:string) => b.ITEMS[id]?.fluid ? ' mB' : '';
@@ -15,7 +15,9 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
   };
   let selected: Star, previewing: Star | undefined, stale = false;
   let batches = 1, max = 0, uses = false, previous = '';
-  const portrait = (s: Star) => '<div class="cs-portrait">'+icon(s.id)+'</div><strong>'+label(s.id)+unit(s.id)+'</strong>';
+  const portrait = (s: Star, reading: string) =>
+    '<div class="cs-portrait">'+icon(s.id)+'</div><strong>'+label(s.id)+
+    (reading ? ' <span class="cs-reading">'+reading+'</span>' : '')+unit(s.id)+'</strong>';
   function update() {
     const s = previewing ?? selected;
     const plan = solved(), r = s.recipe, id = s.id;
@@ -26,10 +28,11 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
     const n = previewing ? 1 : batches;
     const material = plan?.materials.find(m=>m.itemId===id && !m.isTool);
     const step = r && plan?.steps.find(step=>step.recipeId===r.id);
-    let html = portrait(s);
-    const context = !plan ? '自由追溯' : stale ? '选方已变，请重开' :
+    let html = portrait(s,hiddenReading(s));
+    const context = !plan ? '' : stale ? '选方已变，请重开' :
       esc(host.plan().name) + (plan.deductStock ? '' : ' · 理论用量');
-    html += '<div class="cs-context">'+context+'</div>';
+    if (context) html += '<div class="cs-context">'+context+'</div>';
+    if (unreadable.has(id)) html += '<div>当前维度库存不可读</div>';
     if (r) {
       const route = space ? 'NASA 工作台 · 航天组装' : manual ? '手工' :
         esc(b.Game.recipeMachineLabel?.(r) || (r.machine && b.ITEMS[r.machine]?.name) || '加工');
@@ -48,7 +51,7 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
       if (r.catalysts) html += '<div class="cs-items">保留 '+entries(r.catalysts,1)+'</div>';
       if (step?.manualChecked) html += '<div>清单已手动勾选</div>';
     }
-    if (s.boundary) html += '<div>'+esc(s.boundary)+' '+button('free','自由追溯 ›')+'</div>';
+    if (s.boundary) html += '<div>'+esc(s.boundary)+'</div>';
     if (s.stop) html += '<div>'+(s.stop==='cycle'?'配方回环':'部分分枝未展开')+'</div>';
     const machine = material?.machineOwned ?? readMachineBufferStock(b,host.dim(),id);
     if (machine) html += '<div>机器内 '+machine+unit(id)+
@@ -57,7 +60,7 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
       const rows = plan.steps.flatMap(t=>t.inputs.filter(i=>i.itemId===id).map(i=>
         '<div>'+label(t.itemId)+'用 '+i.needed+unit(id)+'</div>'));
       if (rows.length) html += button('uses','材料用途 '+(uses?'⌃':'›')) + (uses ? rows.join('') : '')+' ';
-      else if (!material && !plan.targets.some(t=>t.itemId===id)) html += '<div>清单无对应投入</div>';
+      else html += button('catalog-uses','材料用途 ›')+' ';
     }
     if (!plan) html += button('catalog-uses','材料用途 ›')+' ';
     html += button('relation','看清单 ›');

@@ -8,7 +8,7 @@ import { escapeHtml as esc } from './presentation';
 
 export function starNote(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLDialogElement,
   current: () => Star, shine: (s: Star, reaches: boolean) => void,
-  linked: () => Origin | undefined, go: (o: Origin) => void, locate: (o: Origin) => void, refreshUsage: () => void) {
+  go: (o: Origin) => void, locate: (o: Origin) => void, refreshUsage: () => void) {
   const note = dialog.querySelector<HTMLElement>('.cs-note')!;
   const face = note.querySelector<HTMLElement>('.cs-face')!;
   const label = (id: string) => b.ITEMS[id]?.name || id;
@@ -50,12 +50,9 @@ export function starNote(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLDialog
   }
   // Returning to a saved view preserves its geometry. Never silently execute a newly preferred recipe.
   function onRoute(s: Star) {
-    const origin = linked();
-    if (!origin) return true;
+    if (!host.entry) return true;
     const plan = host.plan();
-    const target = plan.targets.find(t => t.itemId === origin.id);
-    if (origin.kind === 'target' && !target) return false;
-    const explicit = s.parent ? undefined : origin.kind === 'target' ? target?.recipeId ?? '' : origin.recipe;
+    const explicit = s.parent ? undefined : plan.targets.find(t=>t.itemId===s.id)?.recipeId ?? '';
     return pickRecipeForItem(b,s.id,plan,[...readBookmarks(b).savedRecipes],explicit).recipe?.id === s.recipe?.id;
   }
   const ready = (s?: Star) => !!s?.recipe && onRoute(s) && validRecipe(b,s.id,s.recipe) &&
@@ -135,7 +132,7 @@ export function starNote(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLDialog
       ...(owned == null ? [] : ['现有 ' + owned + unit(s.id)])];
     const outputs = new Set(Object.keys(recipeOutputsMap(r)).filter(k => recipeOutputsMap(r)[k] > 0));
     outputs.forEach(id => host.produced.add(id));
-    if ((!linked() && !informed) || signature() !== saved) {
+    if ((!host.entry && !informed) || signature() !== saved) {
       if (reaches) lines.push(label(s.parent!.id) + '现在可以做了');
       return show(lines);
     }
@@ -177,16 +174,15 @@ export function starNote(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLDialog
       const s = current();
       informed = true;
       const plan = host.plan();
-      const fact = relation(plan,host.solve(),s.id,s.recipe,!!linked() && s.material);
+      const fact = relation(plan,host.solve(),s.id,s.recipe,s.material);
       const target = plan.targets.find(t=>t.itemId===s.id);
       const row = fact.row;
       jump = () => row && locate(row);
       show(['《' + plan.name + '》',
-        ...(!linked() && target && !fact.text.startsWith('目标 ') ? ['需求 '+target.qty+unit(s.id)] : []),
+        ...(target && !fact.text.startsWith('目标 ') ? ['需求 '+target.qty+unit(s.id)] : []),
         fact.text + (row?.kind === 'target' && !fact.different ? unit(s.id) : '') + (fact.text === '直接用于工序' && row ? ' · ' + label(row.id) : '')],
         row ? btn('jump','在清单中看') : '');
-    } else if (key === 'free') go({kind:'branch',id:current().id});
-    else return false;
+    } else return false;
     return true;
   }
   return { reset, handle, tick, active: () => !face.hidden };

@@ -1,5 +1,5 @@
 import { openStarMap } from './star-map';
-import { makeManual, newOpportunities, type Origin } from './star-actions';
+import { makeManual, newOpportunities } from './star-actions';
 import { ensureBookmarks } from './bookmarks';
 import { PlanControls, planControlsHtml, type PlanAction } from './plan-controls';
 import { CraftAtlas } from './craft-atlas';
@@ -508,7 +508,7 @@ export class CraftingChecklistUI {
     obs.observe(dlg, { childList: true, subtree: true });
   }
 
-  private openStars(id: string, trigger: HTMLElement, origin?: Origin) {
+  private openStars(id: string, trigger: HTMLElement) {
     if (this.stars) return;
     const body = this.bodyEl;
     const top = body.scrollTop;
@@ -530,18 +530,18 @@ export class CraftingChecklistUI {
     const stockChanged = () => {
       const dim = this.currentDim(), reader = this.bridge.Game.craftQuantityReader?.(dim);
       for (const [key, value] of watch.accessible)
-        if ((reader?.owned(key) ?? this.bridge.Game.count?.(key,dim)) !== value) return true;
+        if (!Object.is(reader?.owned(key) ?? this.bridge.Game.count?.(key,dim),value)) return true;
       for (const [key, value] of watch.total)
         if (readLiveStock(this.bridge, dim, key, reader) !== value) return true;
       return false;
     };
     const planId = this.activePlan.id;
     const snapshot = JSON.stringify(this.activePlan);
-    const entry = origin ? solve() : undefined;
+    const entry = this.activePlan.targets.some(t=>t.itemId && t.qty>0) ? solve() : undefined;
     const produced = new Set<string>();
     this.stars = openStarMap(this.bridge, id, trigger, {
       plan: () => this.activePlan, dim: () => this.currentDim(), visiting: this.visiting, solve, produced, entry, owned, stockChanged,
-    }, origin, (lookup, locate, uses) => {
+    }, (lookup, locate, uses) => {
       this.stars = undefined;
       if (!this.open) return;
       if (lookup) {
@@ -787,7 +787,7 @@ export class CraftingChecklistUI {
     const sky = (e.target as Element).closest<HTMLElement>('[data-sky]');
     if (sky) {
       const id = sky.dataset.item!;
-      this.openStars(id, sky, {kind: sky.dataset.sky as Origin['kind'], id, recipe: sky.dataset.rid});
+      this.openStars(id, sky);
       return;
     }
     if ((e.target as Element).closest('[data-stock]')) {
