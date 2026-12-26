@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 合成中心
 // @namespace    https://github.com/liooil/gtidle-3d/gtidle-craft
-// @version      1.4.0
+// @version      1.5.0
 // @description  独立配方图鉴与合成清单，支持原版物品和配方收藏、同步搜索、批量合成与机器下单（Shift+C）。
 // @author       liooil
 // @license      MIT
@@ -358,6 +358,7 @@
     watch?.total.clear();
     watch?.accessible.clear();
     const qtyReader = typeof bridge.Game.craftQuantityReader === "function" ? bridge.Game.craftQuantityReader(dim) : null;
+    if (watch) watch.reader = qtyReader ?? void 0;
     const bookmarkIds = getBookmarkedRecipeIds(bridge);
     const stopSet = new Set(plan.stopItems);
     const checkedSet = new Set(plan.checkedSteps);
@@ -389,13 +390,13 @@
     const byproductsMap = /* @__PURE__ */ new Map();
     let ops = 0;
     const MAX_OPS = 600;
-    const recordRaw = (id, amount2, opts) => {
+    const recordRaw = (id, amount, opts) => {
       const prev = rawNeeded.get(id);
       if (prev) {
-        prev.needed += amount2;
+        prev.needed += amount;
       } else {
         rawNeeded.set(id, {
-          needed: amount2,
+          needed: amount,
           isTool: !!opts?.isTool,
           toolKind: opts?.toolKind,
           candidates: opts?.candidates ?? getCandidateRecipes(bridge, id).length
@@ -419,12 +420,12 @@
         realStockCache.set(`tool:${kind}`, avail);
       }
     };
-    const ensureItem = (itemId, amount2, stack, explicitRecipeId) => {
-      if (amount2 <= 0 || ++ops > MAX_OPS) return 0;
+    const ensureItem = (itemId, amount, stack, explicitRecipeId) => {
+      if (amount <= 0 || ++ops > MAX_OPS) return 0;
       const avail = getVirtual(itemId);
-      const take = Math.min(avail, amount2);
+      const take = Math.min(avail, amount);
       if (take > 0) addVirtual(itemId, -take);
-      const shortage = amount2 - take;
+      const shortage = amount - take;
       if (shortage <= 1e-9) return 0;
       const { recipe, candidates } = pickRecipeForItem(bridge, itemId, plan, bookmarkIds, explicitRecipeId);
       if (!recipe || stack.includes(recipe.id)) {
@@ -1000,7 +1001,7 @@
       const loss = after.targets.find((t) => !t.done && before.targets.some((x) => x.itemId === t.itemId && x.done));
       const enough = after.targets.find((t) => outputs.has(t.itemId) && t.done && before.targets.some((x) => x.itemId === t.itemId && !x.done));
       if (loss) lines.push(label(loss.itemId) + "已低于目标数量");
-      else if (enough) lines.push(label(enough.itemId) + "已够 " + enough.targetQty + unit(enough.itemId));
+      else if (enough && enough.itemId !== s.id) lines.push(label(enough.itemId) + "现有 " + enough.owned + unit(enough.itemId));
       else if (reaches) lines.push(label(s.parent.id) + "现在可以做了");
       else {
         let root = s;
@@ -1033,11 +1034,17 @@
         opener = key;
         const s = current();
         informed = true;
-        const fact = relation(host.plan(), host.solve(), s.id, s.recipe, !!linked() && s.material);
+        const plan = host.plan();
+        const fact = relation(plan, host.solve(), s.id, s.recipe, !!linked() && s.material);
+        const target = plan.targets.find((t) => t.itemId === s.id);
         const row = fact.row;
         jump = () => row && locate(row);
         show(
-          ["《" + host.plan().name + "》", fact.text + (row?.kind === "target" && !fact.different ? unit(s.id) : "") + (fact.text === "直接用于工序" && row ? " · " + label(row.id) : "")],
+          [
+            "《" + plan.name + "》",
+            ...!linked() && target && !fact.text.startsWith("目标 ") ? ["需求 " + target.qty + unit(s.id)] : [],
+            fact.text + (row?.kind === "target" && !fact.different ? unit(s.id) : "") + (fact.text === "直接用于工序" && row ? " · " + label(row.id) : "")
+          ],
           row ? btn("jump", "在清单中看") : ""
         );
       } else if (key === "free") go({ kind: "branch", id: current().id });
@@ -1252,137 +1259,166 @@
       }
     }
   }
-  const amount = new Intl.NumberFormat("zh-CN", { maximumSignificantDigits: 15 });
-  function starFacts(stars, solved, visiting = false) {
-    const facts = /* @__PURE__ */ new Map();
-    const materials = new Map(solved.materials.filter((m) => !m.isTool).map((m) => [m.itemId, m]));
-    const steps = new Map(solved.steps.map((t) => [t.recipeId, t]));
-    const copies = /* @__PURE__ */ new Map();
-    for (const s of stars) if (s.material) copies.set(s.id, (copies.get(s.id) ?? 0) + 1);
-    for (const s of stars) {
-      const m = s.material && materials.get(s.id);
-      if (m) {
-        const shared = copies.get(s.id) > 1;
-        const qty = amount.format(m.missing) + (m.isFluid ? " mB" : "");
-        const short = (solved.deductStock ? shared ? "共缺 " : "缺 " : "差 ") + qty;
-        const text = m.missing > 0 ? (solved.deductStock ? "整单还缺 " : "理论差额 ") + qty + (shared ? " · 同料合计一次" : "") : solved.deductStock ? "清单此料已齐" : "理论用量无差额";
-        facts.set(s.index, { kind: m.missing ? "need" : "quiet", short, text });
-        continue;
-      }
-      const step = s.recipe && steps.get(s.recipe.id);
-      if (!step || step.itemId !== s.id || s.stop === "cycle") continue;
-      const batches2 = (solved.deductStock ? "计划 " : "理论 ") + amount.format(step.batches) + " 批";
-      const ready = step.status === "ready" && step.canCraftNow && !visiting && !step.recipe.structure && !step.recipe.castingOnly;
-      const note = step.manualChecked ? " · 已手动勾选" : ready ? " · 可手作" : "";
-      facts.set(s.index, {
-        kind: step.manualChecked ? "quiet" : ready ? "ready" : "step",
-        short: ready ? "可手作" : batches2,
-        text: batches2 + note
-      });
-    }
-    return facts;
+  function quantities(solved, target) {
+    const inputs = /* @__PURE__ */ new Map();
+    for (const step of solved?.steps ?? []) for (const i of step.inputs)
+      inputs.set(i.itemId, (inputs.get(i.itemId) ?? 0) + i.needed);
+    const materials = new Map(solved?.materials.map((m) => [m.itemId, m]));
+    const root = solved?.targets.find((t) => t.itemId === target);
+    return (s) => {
+      if (!s.parent && root?.itemId === s.id) return root.targetQty;
+      const m = materials.get(s.id);
+      if (m?.isTool || s.stop === "cycle" || s.boundary && !s.material) return;
+      if (s.material) return m?.needed;
+      return inputs.get(s.id);
+    };
   }
-  function placeNames(stars, facts, steps, disc, view2, label, wide = false) {
-    if (!facts.size || disc < 250) return [];
-    const scale = view2.zoom * disc / 1100, half = disc / 2, small = disc < 520;
-    const points = stars.map((star) => ({
-      star,
-      x: view2.x + star.x * scale,
-      y: view2.y + star.y * scale,
-      r: star.size * scale / 2
-    }));
-    const choices = points.filter(({ star: s, x, y, r }) => {
-      const kind = facts.get(s.index)?.kind;
-      return s.parent && Math.max(Math.abs(x), Math.abs(y)) + r < half && (kind === "ready" || kind === (steps ? "step" : "need"));
+  function nearStars(all) {
+    const root = { ...all[0], children: [], color: "#b1d9ef" };
+    const n = all[0].children.length;
+    root.children = all[0].children.map((s, i) => {
+      const angle = -Math.PI / 2 + (i - (n === 3 ? 0.5 : n === 7 ? 1 : 0)) * 2 * Math.PI / n;
+      const radius = 380;
+      return {
+        ...s,
+        parent: root,
+        children: [],
+        color: root.color,
+        angle,
+        radius,
+        x: Math.cos(angle) * radius,
+        y: Math.sin(angle) * radius
+      };
     });
-    const result = [];
-    const used = /* @__PURE__ */ new Set();
-    const dense = stars.length > 45;
-    for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
-      let best, score = Infinity;
-      for (const p of choices) for (const offset of dense ? [0] : [0, small ? 43 : 70]) {
-        const { star: s, x, y, r } = p;
-        if (used.has(s.id) || dx * x < -2 || dy * y < -2) continue;
-        const fact = facts.get(s.index);
-        const name = label(s.id);
-        const ideal = 16 + name.length * (small ? 15 : 17) + fact.short.length * 10 + (fact.kind === "ready" ? 10 : 0);
-        const stacked = small && ideal > 106;
-        const width = stacked ? Math.min(110, Math.max(76, name.length * 15 + 4, fact.short.length * 9)) : Math.min(small ? 106 : 180, ideal);
-        const cx = dx * Math.min(half - width / 2 - (small ? 21 : 12), dense ? half * 0.82 : Math.max(width / 2 + 6, Math.abs(x) + width * 0.65));
-        const edge = wide && dx < 0 ? half * (dy < 0 ? 0.65 : 0.74) : half - 25;
-        const cy = dy * Math.min(edge, dense ? half * 0.86 : Math.max(half * 0.34, Math.abs(y) + r + (small ? 47 : 67)) + offset);
-        if (Math.abs(cx) < width / 2 + 3) continue;
-        const left = x < cx, above = y > cy;
-        const u = cx + (left ? -1 : 1) * width / 2, v = cy + (above ? 1 : -1) * (stacked ? 19 : 13);
-        const dist = Math.hypot(x - u, y - v);
-        if (dist < r + 5) continue;
-        let rank = Math.max(dist, r + 20) + (ideal > width ? disc * 0.4 : 0) - (fact.kind === "ready" ? disc : 0);
-        if (rank >= score) continue;
-        const a = (x - u) / dist, b = (y - v) / dist;
-        for (const q of points) {
-          const gap = q.r + 4;
-          if (Math.abs(cx - q.x) < width / 2 + gap && Math.abs(cy - q.y) < (stacked ? 19 : 17) + gap) {
-            rank = Infinity;
-            break;
-          }
-          if (q === p) continue;
-          const along = (q.x - u) * a + (q.y - v) * b;
-          if (along > 0 && along < dist && Math.abs((q.y - v) * a - (q.x - u) * b) < q.r + 1) rank += disc * 0.3;
-        }
-        if (rank >= score) continue;
-        score = rank;
-        best = {
-          index: s.index,
-          x: cx,
-          y: cy,
-          width,
-          length: dist - r - 2,
-          angle: Math.atan2(b, a),
-          left,
-          above,
-          stacked,
-          kind: fact.kind,
-          label: name,
-          short: fact.short
-        };
-      }
-      if (best) {
-        result.push(best);
-        used.add(stars[best.index].id);
-      }
-    }
-    return result;
+    return [root, ...root.children];
   }
-  function nameLayer(stage) {
-    const layer = document.createElement("div");
-    layer.className = "cs-names";
-    stage.append(layer);
-    const nodes = /* @__PURE__ */ new Map();
-    return (names, selected) => {
-      for (const [id, b] of nodes) if (!names.some((t) => t.index === id)) {
-        nodes.delete(id);
-        b.remove();
+  function spreadRings(stars) {
+    const tau2 = Math.PI * 2;
+    const rings2 = [];
+    for (const s of stars) (rings2[s.depth] ??= []).push(s);
+    let radius = 0;
+    for (const row of rings2.slice(1)) {
+      const n = row.length;
+      radius = Math.max(radius + (radius ? 133 : 138), n * 118 / tau2);
+      const min = 2 * Math.asin(56 / radius);
+      row.sort((a, b) => a.angle - b.angle);
+      const angles = row.map((s) => s.angle);
+      let last = -Infinity;
+      for (let i = -n; i < n; i++) {
+        const j = (i + n) % n;
+        last = Math.max(angles[j] + (i < 0 ? -tau2 : 0), last + min);
+        if (i >= 0) row[j].angle = last;
       }
-      for (const t of names) {
-        let b = nodes.get(t.index);
-        if (!b) {
-          b = document.createElement("button");
-          b.type = "button";
-          b.tabIndex = -1;
-          b.dataset.nameStar = String(t.index);
-          b.innerHTML = "<span></span><small></small>";
-          nodes.set(t.index, b);
-          layer.append(b);
-        }
-        const key = JSON.stringify(t);
-        if (b.dataset.position !== key) {
-          b.dataset.position = key;
-          b.className = "cs-name " + t.kind + (t.left ? " west" : "") + (t.above ? " north" : "") + (t.stacked ? " stacked" : "");
-          b.style.cssText = `left:${t.x}px;top:${t.y}px;width:${t.width}px;--ray:${t.length}px;--angle:${t.angle}rad`;
-          b.firstElementChild.textContent = t.label;
-          b.lastElementChild.textContent = t.short;
-        }
-        b.hidden = t.index === selected;
+      for (const s of row) s.radius = radius;
+    }
+    const diameter = Math.max(1, radius * 1100 / 488);
+    for (const s of stars) {
+      s.radius *= 1100 / diameter;
+      s.x = Math.cos(s.angle) * s.radius;
+      s.y = Math.sin(s.angle) * s.radius;
+    }
+    return diameter;
+  }
+  function starLayout(stars, widths, disc, full) {
+    const large = disc >= 600;
+    const sizes = stars.map((s) => full ? Math.max(38, Math.min(76, s.size)) : s.depth ? stars.length > 6 ? large ? 82 : 50 : large ? 96 : 60 : large ? 124 : 74);
+    const boxes = sizes.map((size2, i) => ({
+      left: size2 / 2 + 4,
+      top: size2 / 2 + 10,
+      right: Math.max(size2 / 2 + 4, size2 * 0.14 + widths[i] + 5),
+      bottom: Math.max(size2 / 2 + 10, size2 * 0.26 + 26)
+    }));
+    let diameter = disc;
+    for (const [i, a] of stars.entries()) for (let j = 0; j < i; j++) {
+      const b = stars[j], dx = b.x - a.x, dy = b.y - a.y;
+      const w = dx > 0 ? boxes[i].right + boxes[j].left : boxes[j].right + boxes[i].left;
+      const h = dy > 0 ? boxes[i].bottom + boxes[j].top : boxes[j].bottom + boxes[i].top;
+      diameter = Math.max(diameter, 1100 * Math.min(w / Math.abs(dx), h / Math.abs(dy)));
+    }
+    return { diameter: Math.ceil(diameter), sizes };
+  }
+  function starCaption(b, host, dialog, icon, solved) {
+    const panel = dialog.querySelector(".cs-caption");
+    const label = (id) => escapeHtml(b.ITEMS[id]?.name || id);
+    const unit = (id) => b.ITEMS[id]?.fluid ? " mB" : "";
+    const button = (key, text) => {
+      const aria = key === "plus" ? ' aria-label="增加试算批数"' : key === "minus" ? ' aria-label="减少试算批数"' : "";
+      return '<button class="cs-inline" data-cs="' + key + '"' + aria + ">" + text + "</button>";
+    };
+    let selected, previewing, stale = false;
+    let batches2 = 1, max = 0, uses = false, previous = "";
+    const portrait = (s) => '<div class="cs-portrait">' + icon(s.id) + "</div><strong>" + label(s.id) + unit(s.id) + "</strong>";
+    function update() {
+      const s = previewing ?? selected;
+      const plan = solved(), r = s.recipe, id = s.id;
+      const space = r && ["rocket", "launchPad"].includes(r.out);
+      const manual = r && !space && !r.structure && !r.castingOnly && isManualCraftRecipe(b, r);
+      const actionable = r && !space && (manual || r.machine) && !host.visiting() && !stale && s.stop !== "cycle" && !r.structure && !r.castingOnly;
+      const n = previewing ? 1 : batches2;
+      const material = plan?.materials.find((m) => m.itemId === id && !m.isTool);
+      const step = r && plan?.steps.find((step2) => step2.recipeId === r.id);
+      let html = portrait(s);
+      const context = !plan ? "自由追溯" : stale ? "选方已变，请重开" : escapeHtml(host.plan().name) + (plan.deductStock ? "" : " · 理论用量");
+      html += '<div class="cs-context">' + context + "</div>";
+      if (r) {
+        const route = space ? "NASA 工作台 · 航天组装" : manual ? "手工" : escapeHtml(b.Game.recipeMachineLabel?.(r) || r.machine && b.ITEMS[r.machine]?.name || "加工");
+        const output = recipeOutputsMap(r)[id];
+        html += "<div>" + (actionable ? button("preview", route + (manual ? "合成 ›" : " · 下单 ›")) : route) + "</div>";
+        max = manual && !stale && b.Game.craftMax ? b.Game.craftMax(r.id, host.dim()) : 0;
+        const known = manual && !stale && b.Game.craftMax && Number.isSafeInteger(max) && max >= 0;
+        if (known) html += '<div class="cs-direct">直接可做 ' + max + " 批 · 产出 " + max * output + unit(id) + "</div>";
+        const entries = (map, multiplier = n) => Object.entries(map).filter(([, q]) => q > 0).map(([k, q]) => '<span aria-label="' + label(k) + " " + q * multiplier + unit(k) + '">' + icon(k) + q * multiplier + unit(k) + "</span>").join("");
+        html += '<div class="cs-trial">试算 ' + button("minus", "−") + " " + n + " 批 " + button("plus", "＋") + (known && max > 0 ? button("max", "直接最大") : "") + '</div><div class="cs-items">' + entries(recipeInputsMap(r, !!manual)) + " → " + entries(recipeOutputsMap(r)) + "</div>";
+        for (const [tool, wear] of Object.entries(recipeToolsMap(r)))
+          html += "<div>" + escapeHtml(b.Catalog?.toolLabel?.(tool) || tool) + " 耐久 −" + wear * n + "</div>";
+        if (r.catalysts) html += '<div class="cs-items">保留 ' + entries(r.catalysts, 1) + "</div>";
+        if (step?.manualChecked) html += "<div>清单已手动勾选</div>";
+      }
+      if (s.boundary) html += "<div>" + escapeHtml(s.boundary) + " " + button("free", "自由追溯 ›") + "</div>";
+      if (s.stop) html += "<div>" + (s.stop === "cycle" ? "配方回环" : "部分分枝未展开") + "</div>";
+      const machine = material?.machineOwned ?? readMachineBufferStock(b, host.dim(), id);
+      if (machine) html += "<div>机器内 " + machine + unit(id) + (plan && !stale && material ? " · " + (plan.deductStock ? "清单缺 " : "理论差额 ") + material.missing + unit(id) : "") + "</div>";
+      if (plan && !stale) {
+        const rows = plan.steps.flatMap((t) => t.inputs.filter((i) => i.itemId === id).map((i) => "<div>" + label(t.itemId) + "用 " + i.needed + unit(id) + "</div>"));
+        if (rows.length) html += button("uses", "材料用途 " + (uses ? "⌃" : "›")) + (uses ? rows.join("") : "") + " ";
+        else if (!material && !plan.targets.some((t) => t.itemId === id)) html += "<div>清单无对应投入</div>";
+      }
+      if (!plan) html += button("catalog-uses", "材料用途 ›") + " ";
+      html += button("relation", "看清单 ›");
+      if (html === previous) return;
+      const focused = panel.contains(document.activeElement) ? document.activeElement.dataset.cs : "";
+      panel.innerHTML = previous = html;
+      if (focused) panel.querySelector('[data-cs="' + focused + '"]')?.focus({ preventScroll: true });
+    }
+    return {
+      show(s, changed) {
+        selected = s;
+        stale = changed;
+        update();
+      },
+      reset() {
+        previewing = void 0;
+        batches2 = 1;
+        uses = false;
+        panel.parentElement.scrollTop = 0;
+      },
+      update,
+      preview(s) {
+        previewing = s;
+        update();
+      },
+      restore() {
+        previewing = void 0;
+        update();
+      },
+      handle(key) {
+        if (key === "minus") batches2 = Math.max(1, batches2 - 1);
+        else if (key === "plus") batches2 = Math.min(Number.MAX_SAFE_INTEGER, batches2 + 1);
+        else if (key === "max") batches2 = Math.max(1, max);
+        else if (key === "uses") uses = !uses;
+        else return false;
+        update();
+        return true;
       }
     };
   }
@@ -1435,13 +1471,13 @@
     dialog.setAttribute("aria-modal", "true");
     dialog.setAttribute("aria-labelledby", "cs-title");
     dialog.setAttribute("aria-description", "左右逐星选择，上下沿枝移动，回车换中心，退格返回。WASD 平移，加减缩放，0 复位。");
-    const action = (key, label2, text = label2) => `<button type="button" data-cs="${key}" ${hint(label2)}>${text}</button>`;
+    const action = (key, label2, text = label2) => `<button type="button" data-cs="${key}" ${text === label2 ? "" : hint(label2)}>${text}</button>`;
     dialog.innerHTML = `<canvas aria-hidden="true"></canvas>
     <div class="cs-window"><div class="cs-stage"><div class="cs-world"></div></div></div>
-    <div class="cs-title"><div>✦　溯 光　 /　合 成 星 图</div><div id="cs-title"></div></div>
+    <div class="cs-title" id="cs-title">✧ 合成星图</div>
     <div class="cs-trail">${action("back", "上一颗", "← 上一颗")}${action("home", "回到原目标", "起点")}</div>
     <div class="cs-exit">${action("skip", "跳过展开")}${action("close", "关闭星图", glyph("remove"))}</div>
-    <div class="cs-branches"></div>
+
     <div class="cs-note"><div class="cs-caption" aria-live="polite"></div>
       <div class="cs-face" hidden></div><div class="cs-pins">
         <button type="button" class="cs-crown"></button>
@@ -1449,11 +1485,9 @@
       </div>
       <div class="cs-actions">${action("root", "以此为中心")}${action("lookup", "查看配方")}</div>
     </div>
-    <div class="cs-poem">循着微光，回到造物诞生之前。<div></div></div>
-    <div class="cs-legend"><span class="cs-crown">收藏物品</span><span class="cs-ribbon">收藏配方</span>
-      <button data-cs="materials" hidden></button><button data-cs="lens" hidden></button></div>
+    <div class="cs-nav"><button data-cs="expand"></button>${action("prev", "上一星", "‹")}${action("next", "下一星", "›")}</div>
     <div class="cs-tools">${action("out", "缩小", "−")}<span></span>${action("in", "放大", "＋")}${action("reset", "重置视角", glyph("locate"))}</div>
-    <div class="cs-help">拖动平移　滚轮缩放　双击换星心</div>`;
+`;
     const el = (selector) => dialog.querySelector(selector);
     const stage = el(".cs-stage"), world = el(".cs-world");
     const label = (id) => bridge.ITEMS[id]?.name || id;
@@ -1463,8 +1497,6 @@
       return icons.get(id);
     };
     const unit = (id) => bridge.ITEMS[id]?.fluid ? " mB" : "";
-    const numbers = new Intl.NumberFormat(void 0, { maximumSignificantDigits: 15 });
-    const amount2 = (s) => "× " + numbers.format(s.count) + unit(s.id);
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const trail = [];
     let marks = readBookmarks(bridge);
@@ -1474,83 +1506,69 @@
     const initialDim = host.dim(), gameState = bridge.Game.state;
     const planId = host.plan().id;
     const linked = () => state.origin && host.plan().id === planId;
-    const paintNames = nameLayer(stage);
-    const materials = el("[data-cs=materials]"), lens = el("[data-cs=lens]");
+    const expand = el("[data-cs=expand]");
+    let all = [];
     const planStamp = JSON.stringify(host.plan());
     const recipeStamp = () => JSON.stringify([gameState.mode, gameState.settings?.strict, [...marks.savedRecipes]]);
+    const diameters = /* @__PURE__ */ new WeakMap();
     const routes = /* @__PURE__ */ new WeakMap();
     let solvedRoute = recipeStamp();
     function sameRoute() {
       const stamp = recipeStamp();
-      if (routes.get(stars) === stamp) return true;
+      if (routes.get(all) === stamp) return true;
       const plan = host.plan(), saved = [...marks.savedRecipes];
       const rootRecipe = state.origin?.kind === "target" ? plan.targets.find((t) => t.itemId === state.id)?.recipeId ?? "" : state.origin?.recipe;
-      for (const s of stars) {
+      for (const s of all) {
         if (!s.recipe && !s.material) continue;
         const choice = pickRecipeForItem(bridge, s.id, plan, saved, s.parent ? void 0 : rootRecipe);
         if (choice.recipe?.id !== s.recipe?.id) return false;
       }
-      routes.set(stars, stamp);
+      routes.set(all, stamp);
       return true;
     }
-    let latest = host.entry, facts = /* @__PURE__ */ new Map(), steps = false, nextPoll = 0, wide = false;
-    let names = [], nameFrame = 0;
-    function layoutNames() {
-      cancelAnimationFrame(nameFrame);
-      if (!facts.size && !names.length) return;
-      nameFrame = requestAnimationFrame(() => {
-        const next = placeNames(stars, facts, steps, disc, state, label, wide);
-        for (const t of names) if (!next.some((n) => n.index === t.index)) buttons[t.index].removeAttribute("data-named");
-        for (const t of next) if (!names.some((n) => n.index === t.index)) buttons[t.index].setAttribute("data-named", "");
-        names = next;
-        paintNames(names, state.selected);
-      });
+    let latest = host.entry, nextPoll = 0;
+    let ratios = [], stale = false;
+    let hovering;
+    const caption = starCaption(bridge, host, dialog, icon, () => linked() ? latest : void 0);
+    function updateCaption() {
+      if (!face.active()) caption.show(stars[state.selected], stale);
     }
-    function updateFact() {
-      const info = el(".cs-fact");
-      const text = facts.get(state.selected)?.text || "";
-      if (info.textContent !== text) info.textContent = text;
-      if (!state.selected && linked() && state.origin?.kind === "target") {
-        const t = latest?.targets.find((t2) => t2.itemId === state.id);
-        if (t) {
-          const usage = "目标 " + t.targetQty + unit(t.itemId) + " · 现有 " + t.owned + unit(t.itemId);
-          if (el(".cs-usage").textContent !== usage) el(".cs-usage").textContent = usage;
-        }
-      }
-    }
-    function refreshFacts(initial = false) {
-      const old = facts;
-      const stale = linked() && !sameRoute();
-      const solved = linked() && !stale ? latest : void 0;
-      const enough = solved?.deductStock && state.origin?.kind === "target" && solved.targets.some((t) => t.itemId === state.id && t.done);
-      facts = solved && !enough ? starFacts(stars, solved, host.visiting()) : /* @__PURE__ */ new Map();
-      const count = solved?.counts.missingMaterials ?? 0;
-      const summary = stale ? "选方已变 · 请重开" : !solved ? "" : count ? (solved.deductStock ? "整单缺 " : "理论差 ") + count + " 种 ›" : solved.materials.length ? solved.deductStock ? "原料齐备" : "理论无差额" : "";
-      materials.hidden = !summary;
-      materials.disabled = !count;
-      if (summary !== materials.textContent) materials.textContent = summary;
-      const kinds = new Set([...facts].filter(([i]) => i !== 0).map(([, f]) => f.kind));
-      lens.hidden = !kinds.has("step") || !kinds.has("need");
-      if (!kinds.has("need")) steps = true;
-      else if (lens.hidden || ![...old.values()].some((f) => f.kind === "need")) steps = false;
-      const mode = steps ? "看原料" : "看工序";
-      if (lens.textContent !== mode) lens.textContent = mode;
-      if (!initial) {
-        let changed = false;
-        for (const s of stars) {
-          const a = old.get(s.index), b = facts.get(s.index);
-          if (a?.text === b?.text && a?.kind === b?.kind) continue;
+    function refreshRatios(initial = false) {
+      stale = !!linked() && !sameRoute();
+      const need = quantities(
+        linked() && !stale ? latest : void 0,
+        state.origin?.kind === "target" ? state.id : void 0
+      );
+      const reader = linked() ? void 0 : bridge.Game.craftQuantityReader?.(host.dim());
+      const cache = /* @__PURE__ */ new Map();
+      let resize2 = false;
+      for (const s of stars) {
+        if (!cache.has(s.id)) cache.set(s.id, linked() ? host.owned(s.id) : reader?.owned(s.id) ?? bridge.Game.count?.(s.id, host.dim()));
+        const value = cache.get(s.id);
+        const n = need(s);
+        const ratio = (Number.isFinite(value) ? value : "—") + "/" + (Number.isFinite(n) ? n : "—");
+        const old = ratios[s.index];
+        if (old === ratio) continue;
+        ratios[s.index] = ratio;
+        if (!initial) {
+          buttons[s.index].querySelector(".cs-ratio").textContent = ratio;
           markStar(s);
-          changed = true;
+          resize2 ||= old.length !== ratio.length;
         }
-        updateFact();
-        if (changed) layoutNames();
       }
+      if (resize2) {
+        const previous = diameter;
+        layout();
+        state.x *= diameter / previous;
+        state.y *= diameter / previous;
+        move();
+      }
+      if (!initial) updateCaption();
     }
     function solve() {
       latest = host.solve();
       solvedRoute = recipeStamp();
-      if (linked()) refreshFacts();
+      refreshRatios();
       return latest;
     }
     let growthFrame = 0, skyFrame = 0, skyTimer = 0, lightTimer = 0;
@@ -1581,7 +1599,7 @@
       () => linked() ? state.origin : void 0,
       (o) => travel(stars[state.selected], o),
       (o) => close(void 0, o),
-      updateFact
+      updateCaption
     );
     function settle() {
       extinguish();
@@ -1623,14 +1641,13 @@
       if (!document.hidden) {
         refreshBookmarks();
         if (linked()) solve();
-        select(stars[state.selected], !!dialog.querySelector("[data-cs=relation]"));
+        else refreshRatios();
       }
     }
-    function close(id, locate) {
+    function close(id, locate, uses) {
       if (!dialog.isConnected) return;
       settle();
       cancelAnimationFrame(skyFrame);
-      cancelAnimationFrame(nameFrame);
       window.clearTimeout(skyTimer);
       window.removeEventListener("resize", resize);
       document.removeEventListener("visibilitychange", visibility);
@@ -1639,18 +1656,31 @@
       dialog.remove();
       trigger.focus({ preventScroll: true });
       face.reset();
-      leave(id, locate);
+      leave(id, locate, uses);
     }
-    let disc = 0;
+    let disc = 0, diameter = 0, overflow = false;
+    function layout() {
+      const font = state.full ? 14 : disc >= 600 ? 19 : 16;
+      const widths = ratios.map((r) => Math.ceil(r.length * font * 0.65));
+      const fit = starLayout(stars, widths, disc, !!state.full);
+      diameter = Math.max(fit.diameter, Math.ceil(diameters.get(stars) ?? 0));
+      world.style.width = world.style.height = diameter + "px";
+      world.style.fontSize = font + "px";
+      buttons.forEach((b, i) => {
+        const size2 = fit.sizes[i] + "px";
+        if (b.style.width !== size2) b.style.width = b.style.height = size2;
+      });
+      overflow = diameter > disc || stars.some((s, i) => s.x * diameter / 1100 + fit.sizes[i] * 0.14 + widths[i] + 5 > disc / 2);
+      dialog.classList.toggle("dense", overflow || !!state.full);
+      for (const k of ["prev", "next"]) el("[data-cs=" + k + "]").hidden = !state.full && !overflow;
+    }
     function move() {
-      dialog.classList.toggle("panned", !!state.x || !!state.y || state.zoom > 1);
-      world.style.transform = `translate(-50%,-50%) translate(${state.x}px,${state.y}px) scale(${state.zoom * disc / 1100})`;
+      dialog.classList.toggle("panned", !!state.x || !!state.y || state.zoom > 1 || diameter > disc);
+      world.style.transform = `translate(-50%,-50%) translate(${state.x}px,${state.y}px) scale(${state.zoom})`;
       el(".cs-tools span").textContent = round(state.zoom * 100) + "%";
-      layoutNames();
     }
     function scheduleSky() {
       disc = stage.clientWidth;
-      wide = matchMedia("(min-width:891px) and (min-aspect-ratio:6/5)").matches;
       cancelAnimationFrame(skyFrame);
       window.clearTimeout(skyTimer);
       skyFrame = requestAnimationFrame(() => {
@@ -1659,11 +1689,13 @@
     }
     function resize() {
       scheduleSky();
+      layout();
       move();
     }
     function zoom(factor, x = 0, y = 0) {
       settle();
-      const z = Math.max(0.45, Math.min(6, state.zoom * factor));
+      const z = Math.max(1, Math.min(4, state.zoom * factor));
+      if (z === state.zoom) return;
       state.x = x + (state.x - x) * z / state.zoom;
       state.y = y + (state.y - y) * z / state.zoom;
       state.zoom = z;
@@ -1680,12 +1712,9 @@
       const { item, recipe } = starFavorites(s, marks);
       b.toggleAttribute("data-favorite-item", item);
       b.toggleAttribute("data-favorite-recipe", recipe);
-      const fact = facts.get(s.index);
-      if (fact) b.dataset.fact = fact.kind;
-      else if (b.hasAttribute("data-fact")) delete b.dataset.fact;
-      const status = (item ? "，已收藏物品" : "") + (recipe ? "，已收藏配方" : "") + (fact ? "，" + fact.text : "");
-      b.dataset.craftTip = label(s.id) + "　" + amount2(s) + status;
-      b.setAttribute("aria-label", label(s.id) + "，第 " + s.depth + " 层，" + amount2(s) + status);
+      const [owned, need] = ratios[s.index].split("/");
+      const status = (item ? "，已收藏物品" : "") + (recipe ? "，已收藏配方" : "");
+      b.setAttribute("aria-label", label(s.id) + "，拥有 " + owned + unit(s.id) + (need === "—" ? "，无对应需求" : "，需求 " + need + unit(s.id)) + status);
     }
     function showPins(s) {
       const { item, recipe } = starFavorites(s, marks);
@@ -1715,7 +1744,7 @@
       showPins(stars[state.selected]);
       if (linked() && solvedRoute !== recipeStamp()) solve();
     }
-    function select(s, active = false) {
+    function select(s) {
       extinguish();
       face.reset();
       const prev = buttons[state.selected];
@@ -1726,35 +1755,22 @@
       b.tabIndex = 0;
       b.setAttribute("aria-pressed", "true");
       trace(s);
-      const r = s.recipe;
-      const manual = r && !r.castingOnly && isManualCraftRecipe(bridge, r);
-      const machine = r && (manual ? "手工" : bridge.Game.recipeMachineLabel?.(r) || r.machine && label(r.machine) || "加工");
-      const route = r && machine ? escapeHtml(machine) + " · 每批 " + recipeOutputsMap(r)[s.id] + unit(s.id) : "暂无可展开的配方";
-      const actionable = active && r && (manual || r.machine) && !host.visiting() && s.stop !== "cycle" && !r.structure && !r.castingOnly;
-      const rootTarget = linked() && state.origin?.kind === "target" && !s.parent ? latest?.targets.find((t) => t.itemId === s.id) : void 0;
-      const usage = s.parent ? "用于 " + escapeHtml(label(s.parent.id)) : rootTarget ? "目标 " + rootTarget.targetQty + unit(s.id) + " · 现有 " + rootTarget.owned + unit(s.id) : "";
-      const note = s.boundary || (s.stop === "cycle" ? "与上游形成回环，止于此处" : s.stop ? "更远的星光未全部展开" : "");
-      el(".cs-note").style.setProperty("--light", s.color);
-      el(".cs-caption").innerHTML = `<div class="cs-portrait">${icon(s.id)}</div>
-      <div class="cs-layer">${s.depth ? "第 " + s.depth + " 层" : "星 心"}　 /　${s.depth && linked() ? "本枝 " : ""}${amount2(s)}</div>
-      <strong>${escapeHtml(label(s.id))}</strong>
-      <div class="cs-fact"></div>
-      <div ${r ? hint("配方 · " + r.id) : ""}>${actionable ? '<button data-cs="preview" class="cs-inline">' + route + (manual ? "　合成 ›" : "　下单 ›") + "</button>" : s.boundary ? '<button class="cs-inline" data-cs="free">自由追溯 ›</button>' : route + (s.alternatives ? " · 另 " + s.alternatives + " 条" : "")}</div>
-      <div><span class="cs-usage">${usage}</span>${active ? ' <button data-cs="relation" class="cs-inline">看清单 ›</button>' : ""}</div>
-      ${note ? '<div class="cs-stop">' + note + "</div>" : ""}`;
+      hovering = void 0;
+      caption.reset();
+      updateCaption();
       el("[data-cs=root]").hidden = !s.parent || s.id === stars[0].id;
       showPins(s);
-      updateFact();
-      paintNames(names, state.selected);
     }
     let automatic = false;
     function focusStar(s, silent = false) {
       automatic = silent;
       const b = buttons[s.index];
-      const r = b.getBoundingClientRect(), area = stage.getBoundingClientRect();
-      if (r.left < area.left || r.right > area.right || r.top < area.top || r.bottom > area.bottom) {
-        state.x = -s.x * state.zoom * area.width / 1100;
-        state.y = -s.y * state.zoom * area.width / 1100;
+      const r = b.querySelector(".cs-ratio").getBoundingClientRect(), area = stage.getBoundingClientRect();
+      if (!silent && (overflow || !!state.full) || r.left < area.left || r.right > area.right || r.top < area.top || r.bottom > area.bottom) {
+        const room = area.width * 0.43 - r.width;
+        const shift = Math.max(0, b.offsetWidth * 0.14 * state.zoom - room);
+        state.x = -s.x * state.zoom * diameter / 1100 - shift;
+        state.y = -s.y * state.zoom * diameter / 1100;
         move();
       }
       b.focus({ preventScroll: true });
@@ -1764,30 +1780,27 @@
       settle();
       const o = linked() ? state.origin : void 0;
       const plan = host.plan();
-      const index = plan.targets.findIndex((t) => t.itemId === state.id);
-      const target2 = o?.kind === "target" ? plan.targets[index] : void 0;
-      el(".cs-title>div").textContent = o ? "✧ " + plan.name + " · " + (target2 ? "目标 " + (index + 1) + "/" + plan.targets.length : o.kind === "step" ? "工序" : o.kind === "material" ? "查原料" : "分枝") : origin ? "✧ 自由追溯" : "✦　溯 光　 /　合 成 星 图";
-      stars = previous ?? starTree(bridge, state.id, marks.savedRecipes, o ? {
+      const target2 = o?.kind === "target" ? plan.targets.find((t) => t.itemId === state.id) : void 0;
+      all = previous ?? starTree(bridge, state.id, marks.savedRecipes, o ? {
         plan,
         rootRecipe: target2 ? target2.recipeId ?? "" : o.recipe
       } : void 0);
-      if (o && !previous) routes.set(stars, recipeStamp());
+      if (state.full && !diameters.has(all)) diameters.set(all, spreadRings(all));
+      stars = state.full ? all : nearStars(all);
+      expand.hidden = all.length <= 1 + all[0].children.length;
+      expand.textContent = state.full ? "收起" : "展开全图";
+      if (o && !previous) routes.set(all, recipeStamp());
       if (o && (!latest || solvedRoute !== recipeStamp() || (previous || trail.length) && host.stockChanged())) {
         latest = host.solve();
         solvedRoute = recipeStamp();
       }
-      steps = false;
-      names = [];
-      refreshFacts(true);
-      const root = stars[0];
-      el(".cs-poem div").textContent = "本图 " + stars.length + " 颗星" + (stars.some((s) => s.stop === "limit") ? "　·　部分枝条未展开" : "");
-      el("#cs-title").innerHTML = `${icon(root.id)}<strong>${escapeHtml(label(root.id))}</strong><span>${amount2(root)}</span>`;
+      ratios = [];
+      refreshRatios(true);
       el(".cs-trail").hidden = !trail.length;
-      el(".cs-branches").innerHTML = root.children.length ? `<div>主 枝　 /　${root.children.length}</div>` + root.children.map((s) => `<button data-branch="${s.index}" style="--light:${s.color}" ${hint(label(s.id))}>
-        <i>${icon(s.id)}</i><span>${escapeHtml(label(s.id))}</span></button>`).join("") : "";
-      world.innerHTML = orbits(stars) + stars.map((s) => `<button type="button" data-star="${s.index}" tabindex="-1"
-      style="--light:${s.color};--delay:${delay(s)}ms;left:${550 + s.x}px;top:${550 + s.y}px;width:${s.size}px;height:${s.size}px">${icon(s.id)}</button>`).join("");
+      world.innerHTML = orbits(stars) + stars.map((s) => `<button type="button" data-star="${s.index}" data-depth="${s.depth}" tabindex="-1"
+      style="--light:${s.color};--delay:${delay(s)}ms;left:${50 + s.x / 11}%;top:${50 + s.y / 11}%">${icon(s.id)}<span class="cs-ratio">${ratios[s.index]}</span></button>`).join("");
       buttons = [...world.querySelectorAll("button")];
+      layout();
       stars.forEach(markStar);
       select(stars[state.selected]);
       move();
@@ -1795,8 +1808,8 @@
     }
     function travel(s, destination) {
       if (!destination && stars[0].id === s.id) return;
-      const next = destination ? destination.kind === "branch" ? void 0 : destination : linked() && !s.boundary ? { kind: "branch", id: s.id, recipe: s.recipe?.id } : void 0;
-      trail.push({ view: state, stars });
+      const next = destination ? destination.kind === "branch" ? void 0 : destination : linked() ? { kind: "branch", id: s.id, recipe: s.recipe?.id } : void 0;
+      trail.push({ view: state, stars: all });
       state = view(destination?.id ?? s.id);
       state.origin = next;
       draw(true);
@@ -1808,7 +1821,7 @@
       state = previous.view;
       trail.length = home ? 0 : trail.length - 1;
       draw(false, previous.stars);
-      focusStar(stars[state.selected]);
+      focusStar(stars[state.selected], true);
     }
     dialog.oncancel = (e) => {
       e.preventDefault();
@@ -1819,6 +1832,11 @@
     dialog.onkeydown = (e) => {
       e.stopPropagation();
       if (e.ctrlKey || e.altKey || e.metaKey) return;
+      if (hovering) {
+        hovering = void 0;
+        caption.restore();
+        trace(stars[state.selected]);
+      }
       const key = e.key.toLowerCase(), s = stars[state.selected];
       if (e.repeat && (key === "enter" || key === " ")) {
         e.preventDefault();
@@ -1846,14 +1864,14 @@
         if (s.parent) travel(s);
         else {
           settle();
-          select(s, true);
+          select(s);
         }
       } else if (key !== "tab") return;
       else {
         settle();
-        const all = [...dialog.querySelectorAll("button:not(:disabled),.cs-lines[tabindex]")].filter((b) => b.tabIndex >= 0 && b.getClientRects().length);
-        const i = all.indexOf(document.activeElement);
-        all[(i + (e.shiftKey ? -1 : 1) + all.length) % all.length].focus();
+        const all2 = [...dialog.querySelectorAll("button:not(:disabled),.cs-lines[tabindex]")].filter((b) => b.tabIndex >= 0 && b.getClientRects().length);
+        const i = all2.indexOf(document.activeElement);
+        all2[(i + (e.shiftKey ? -1 : 1) + all2.length) % all2.length].focus();
       }
       e.preventDefault();
       if (key !== "enter") settle();
@@ -1863,20 +1881,32 @@
       const s = starAt(e.target);
       if (s && !automatic) {
         settle();
-        select(s, true);
+        select(s);
       }
     });
     world.onpointerover = (e) => {
       const s = starAt(e.target);
-      if (s && !e.buttons) trace(s);
+      if (!s || e.buttons || e.pointerType !== "mouse" || face.active() || dialog.classList.contains("growing")) return;
+      trace(s);
+      if (s.index !== state.selected) {
+        hovering = s;
+        caption.preview(s);
+      }
     };
-    world.onpointerout = () => trace(stars[state.selected]);
+    world.onpointerout = (e) => {
+      if (starAt(e.target) === starAt(e.relatedTarget)) return;
+      trace(stars[state.selected]);
+      if (hovering) {
+        hovering = void 0;
+        caption.restore();
+      }
+    };
     world.ondblclick = (e) => {
       const s = starAt(e.target);
       if (s) travel(s);
     };
     dialog.onwheel = (e) => {
-      if (e.target.closest(".cs-branches,.cs-note")) return;
+      if (e.target.closest(".cs-note")) return;
       e.preventDefault();
       e.stopPropagation();
       const r = stage.getBoundingClientRect();
@@ -1886,7 +1916,7 @@
     let moved = false;
     dialog.onpointerdown = (e) => {
       moved = false;
-      if (e.button || !e.isPrimary || e.target.closest("button:not([data-star]),.cs-note,.cs-branches")) return;
+      if (e.button || !e.isPrimary || e.target.closest("button:not([data-star]),.cs-note")) return;
       settle();
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: state.x, oy: state.y };
     };
@@ -1912,30 +1942,27 @@
         if (face.active() && !e.target.closest(".cs-note")) face.reset(true);
         return;
       }
-      if (dialog.classList.contains("growing") && (b.matches("[data-star],[data-branch]") || b.closest(".cs-note"))) settle();
+      if (dialog.classList.contains("growing") && (b.matches("[data-star]") || b.closest(".cs-note"))) settle();
       if (e.detail > 1 && b.matches("[data-cs=make],[data-cs=order]")) return;
-      if (face.handle(b.dataset.cs || "")) return;
-      if (b.dataset.nameStar) {
-        const target2 = stars[Number(b.dataset.nameStar)];
-        if (target2) {
-          settle();
-          focusStar(target2);
-        }
+      if (face.handle(b.dataset.cs || "")) {
+        if (!linked() && b.dataset.cs === "make") refreshRatios();
         return;
       }
-      if (b.dataset.star && face.active()) face.reset();
+      if (caption.handle(b.dataset.cs || "")) return;
       const s = stars[state.selected];
-      if (b.dataset.star && (!el(".cs-caption").querySelector(".cs-inline") || Number(b.dataset.star) !== state.selected))
-        select(stars[Number(b.dataset.star)], true);
-      if (b.dataset.branch) focusStar(stars[Number(b.dataset.branch)]);
+      if (b.dataset.star && (face.active() || Number(b.dataset.star) !== state.selected))
+        select(stars[Number(b.dataset.star)]);
       switch (b.dataset.cs) {
-        case "materials":
-          close(void 0, { kind: "material", id: "" });
+        case "prev":
+        case "next":
+          settle();
+          focusStar(stars[(state.selected + (b.dataset.cs === "next" ? 1 : -1) + stars.length) % stars.length]);
           break;
-        case "lens":
-          steps = !steps;
-          lens.textContent = steps ? "看原料" : "看工序";
-          layoutNames();
+        case "expand":
+          Object.assign(state, { full: !state.full, x: 0, y: 0, zoom: 1 });
+          if (!state.full && s.depth > 1) state.selected = 0;
+          draw(true, all);
+          focusStar(stars[state.selected], true);
           break;
         case "close":
           close();
@@ -1955,6 +1982,9 @@
           break;
         case "lookup":
           close(s.id);
+          break;
+        case "catalog-uses":
+          close(s.id, void 0, true);
           break;
         case "in":
           zoom(1.25);
@@ -1981,11 +2011,13 @@
       if (initialDim !== host.dim() || gameState !== bridge.Game.state || planId !== host.plan().id) return close();
       if (force) refreshBookmarks();
       face.tick();
-      if (!linked() || document.hidden || dialog.classList.contains("growing") || performance.now() < nextPoll) return;
+      if (document.hidden || dialog.classList.contains("growing") || performance.now() < nextPoll) return;
       nextPoll = performance.now() + 1400;
       if (JSON.stringify(host.plan()) !== planStamp) return close();
       refreshBookmarks();
-      if (solvedRoute !== recipeStamp() || host.stockChanged()) solve();
+      if (!linked()) refreshRatios();
+      else if (solvedRoute !== recipeStamp() || host.stockChanged()) solve();
+      else if (!face.active()) caption.update();
     } };
   }
   const planControlsHtml = `
@@ -2654,7 +2686,7 @@
       const saved = this.saved.has(r.id), open = this.expanded.has(r.id);
       const presets = BATCH_PRESETS.map((count) => `<button data-n="${count}" aria-pressed="${n === count}" aria-label="${count} 批">${count}</button>`).join("");
       const details = [machine, full, ...facts, ...tools, reason].filter(Boolean).join(" · ");
-      const amount2 = (id, count) => `${escapeHtml(this.label(id))} ${this.owned(id)}/${count}${this.unit(id)}`;
+      const amount = (id, count) => `${escapeHtml(this.label(id))} ${this.owned(id)}/${count}${this.unit(id)}`;
       return `<article class="ca-card" data-rid="${rid}">
       <div class="ca-row ca-meta">
         <button data-facts aria-expanded="${open}" ${hint(open ? "收起配方详情" : "展开配方详情", "配方详情 · " + details)}>
@@ -2668,9 +2700,9 @@
       ${open ? `<div class="ca-facts">
         ${reason ? `<strong class="ca-lack">${escapeHtml(reason)}</strong>` : ""}
         <div>${escapeHtml([machine, full, ...facts].join(" · "))}</div>
-        ${inputs.length ? `<div>持有 / 需要　${inputs.map(([id, count]) => amount2(id, count * n)).join(" · ")}</div>` : ""}
+        ${inputs.length ? `<div>持有 / 需要　${inputs.map(([id, count]) => amount(id, count * n)).join(" · ")}</div>` : ""}
         ${tools.length ? `<div>${escapeHtml(tools.join(" · "))}</div>` : ""}
-        ${catalysts.map(([id, count]) => `<button data-gt3d-item="${escapeHtml(id)}" ${hint(`催化剂 · ${this.label(id)} × ${count}`)}>${this.icon(id)}催化剂 · ${amount2(id, count)}</button>`).join("")}
+        ${catalysts.map(([id, count]) => `<button data-gt3d-item="${escapeHtml(id)}" ${hint(`催化剂 · ${this.label(id)} × ${count}`)}>${this.icon(id)}催化剂 · ${amount(id, count)}</button>`).join("")}
       </div>` : ""}
       <div class="ca-flow"><div>${inputs.map(([id, count]) => this.slot(id, count * n, false)).join("") || "免原料"}</div>
         <strong>→</strong><div>${outputs.map(([id, count]) => this.slot(id, count * n, true)).join("")}</div></div>
@@ -3224,12 +3256,16 @@
       const anchors = rows.map((b, i) => ({ key: rowKey(b), y: b.getBoundingClientRect().top, distance: Math.abs(start - i) })).sort((a, b) => a.distance - b.distance);
       const watch = { total: /* @__PURE__ */ new Map(), accessible: /* @__PURE__ */ new Map() };
       const solve = () => solveCraftingChecklist(this.bridge, this.activePlan, this.currentDim(), watch);
+      const owned = (id2) => {
+        if (watch.accessible.has(id2)) return watch.accessible.get(id2);
+        const n = watch.reader?.owned(id2) ?? this.bridge.Game.count?.(id2, this.currentDim());
+        if (n != null) watch.accessible.set(id2, n);
+        return n;
+      };
       const stockChanged = () => {
         const dim = this.currentDim(), reader = this.bridge.Game.craftQuantityReader?.(dim);
-        if (reader) {
-          for (const [key, value] of watch.accessible)
-            if (reader.owned(key) !== value) return true;
-        }
+        for (const [key, value] of watch.accessible)
+          if ((reader?.owned(key) ?? this.bridge.Game.count?.(key, dim)) !== value) return true;
         for (const [key, value] of watch.total)
           if (readLiveStock(this.bridge, dim, key, reader) !== value) return true;
         return false;
@@ -3245,12 +3281,13 @@
         solve,
         produced,
         entry,
+        owned,
         stockChanged
-      }, origin, (lookup, locate) => {
+      }, origin, (lookup, locate, uses) => {
         this.stars = void 0;
         if (!this.open) return;
         if (lookup) {
-          this.lookup(lookup, false);
+          this.lookup(lookup, !!uses);
           this.rootEl.querySelector("[data-starmap]")?.focus({ preventScroll: true });
           return;
         }
@@ -4581,7 +4618,7 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 #craft-stars .cs-rays path { opacity:.84; }
 #craft-stars .cs-dust { opacity:.6; }
 #craft-stars .cs-rays .lit { stroke-width:3; opacity:1; filter:drop-shadow(0 0 5px #bff); }
-#craft-stars [data-star], #craft-stars .cs-portrait, #craft-stars .cs-branches i {
+#craft-stars [data-star], #craft-stars .cs-portrait {
   display:grid; place-items:center; border-radius:50%; position:relative;
   border:1.4px solid color-mix(in srgb,var(--light) 80%,#122648);
   background:radial-gradient(ellipse at 45% 35%,#19324b,#041126 68%,var(--light) 120%);
@@ -4604,12 +4641,12 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   inset:-16%; border-width:1px; transform:rotate(-63deg); opacity:.7;
 }
 #craft-stars [data-star]:is(:hover,[aria-pressed=true]):not([data-star="0"]) {
-  z-index:1; transform:translate(-50%,-50%) scale(1.32); border-color:white;
+  z-index:1; transform:translate(-50%,-50%) scale(1.04); border-color:white;
   box-shadow:0 0 0 3px #112039,0 0 0 5px var(--light),0 0 29px var(--light);
 }
 #craft-stars [data-star="0"]:focus-visible { outline:none; }
 #craft-stars [data-star="0"] :is(img,svg), #craft-stars .cs-portrait :is(img,svg) { filter:brightness(1.25) drop-shadow(0 2px 5px #000b); }
-/* 上缘的金色星冠与下缘的双弧。图例和星注沿用星体上的同一对刻纹。 */
+/* 上缘的金色星冠与下缘的双弧。星注沿用星体上的同一对刻纹。 */
 #craft-stars {
   --crown:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 30'><path fill='%23ffbe43' d='M1 25Q10 16 19 16L24 1L29 16Q38 16 47 25Q35 19 29 20L24 29L19 20Q13 19 1 25Z'/><path fill='%23fff6b5' d='M24 2L27 14L39 17L27 19L24 27L21 19L9 17L21 14Z'/></svg>");
   --ribbon:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 26'><path fill='%23ff83c2' d='M0 0Q27 28 54 0Q27 36 0 0Z'/><path fill='%23ffdfef' d='M6 0Q27 15 48 0Q27 22 6 0Z'/><path fill='%23ffb4df' d='M21 18L27 12L33 18L27 25L21 18M24 18L27 21L30 18L27 15Z'/></svg>");
@@ -4627,12 +4664,9 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 #craft-stars [data-favorite-recipe]::after {
   width:clamp(26px,99%,62px); aspect-ratio:54/26; top:83%; background:var(--mark) center/contain no-repeat;
 }
-#craft-stars :is(.cs-legend,.cs-pins) { display:flex; align-items:center; justify-content:center; gap:16px; }
-#craft-stars .cs-legend {
-  position:absolute; left:var(--pad); bottom:3.8%; color:#cfdfef; font-size:12px; letter-spacing:1px; pointer-events:none;
-}
-#craft-stars :is(.cs-legend span,.cs-pins button) { display:flex; align-items:center; gap:5px; white-space:nowrap; }
-#craft-stars :is(.cs-legend span,.cs-pins button)::before {
+#craft-stars .cs-pins { display:flex; align-items:center; justify-content:center; gap:16px; }
+#craft-stars .cs-pins button { display:flex; align-items:center; gap:5px; white-space:nowrap; }
+#craft-stars .cs-pins button::before {
   content:""; width:23px; height:17px; background:var(--mark) center/contain no-repeat;
   filter:drop-shadow(0 0 4px color-mix(in srgb,var(--glint) 56%,transparent)); pointer-events:none;
 }
@@ -4644,17 +4678,10 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 #craft-stars .cs-pins button[aria-pressed=true] { color:color-mix(in srgb,var(--glint) 72%,white); }
 #craft-stars .cs-pins button:is(:hover,:focus-visible) { background:#194560; color:white; }
 #craft-stars .cs-title, #craft-stars .cs-trail, #craft-stars .cs-exit, #craft-stars .cs-tools,
-#craft-stars .cs-poem, #craft-stars .cs-help, #craft-stars .cs-branches, #craft-stars .cs-note {
+#craft-stars .cs-note {
   position:absolute; text-shadow:0 2px 6px #020920;
 }
 #craft-stars .cs-title { left:var(--pad); top:5%; pointer-events:none; max-width:37%; }
-#craft-stars .cs-title>div:first-child, #craft-stars .cs-branches>div, #craft-stars .cs-layer {
-  color:var(--light); font:600 12px/1.5 monospace; letter-spacing:2px;
-}
-#craft-stars #cs-title { display:flex; align-items:center; gap:12px; margin-top:10px; }
-#craft-stars #cs-title :is(img,svg) { width:40px; height:40px; }
-#craft-stars #cs-title strong { font-size:clamp(19px,2vw,32px); line-height:1.3; letter-spacing:1px; overflow-wrap:anywhere; }
-#craft-stars #cs-title span { font:16px monospace; color:#a4c8dc; white-space:nowrap; }
 #craft-stars .cs-trail, #craft-stars .cs-tools, #craft-stars .cs-exit, #craft-stars .cs-actions {
   display:flex; align-items:center; gap:10px;
 }
@@ -4667,42 +4694,26 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 #craft-stars .cs-tools button, #craft-stars [data-cs=close] { padding:9px; width:40px; height:40px; font:20px/20px system-ui; }
 #craft-stars [data-cs=root], #craft-stars [data-cs=root][hidden]+button { color:var(--light); border-color:var(--light); }
 #craft-stars [data-cs]:is(:hover,:focus-visible) { background:#194560; border-color:#b2ffff; color:white; }
-#craft-stars .cs-branches {
-  left:var(--pad); top:50%; transform:translateY(-50%); width:16%; max-height:56%; overflow:auto;
-  padding:8px; margin-left:-8px; scrollbar-width:thin; touch-action:pan-y;
-}
-#craft-stars .cs-branches>div { color:#a4c8dc; margin-bottom:14px; }
-#craft-stars [data-branch] { display:flex; align-items:center; gap:13px; width:100%; padding:7px 0; text-align:left; }
-#craft-stars .cs-branches i { width:38px; height:38px; flex:none; padding:5px; box-shadow:0 0 12px #4eb8ff28; }
-#craft-stars .cs-branches span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-#craft-stars [data-branch]:hover { color:var(--light); }
 #craft-stars .cs-note {
   right:1.3%; top:49%; width:19%; transform:translateY(-50%); text-align:center;
   line-height:1.9; color:#b7cde2; overflow-wrap:anywhere; font-size:13px;
 }
 #craft-stars .cs-portrait { width:clamp(84px,8vw,130px); aspect-ratio:1; margin:25px auto 38px; }
 #craft-stars .cs-caption strong { display:block; font-size:clamp(18px,1.6vw,26px); line-height:1.4; margin:9px 0; color:#f2fdff; }
-#craft-stars .cs-layer { display:flex; align-items:center; justify-content:center; }
-#craft-stars .cs-layer::before, #craft-stars .cs-layer::after { content:""; flex:1; max-width:17%; height:1px; background:linear-gradient(90deg,transparent,var(--light)); margin:0 8px; }
-#craft-stars .cs-layer::after { transform:rotate(180deg); }
 #craft-stars .cs-stop { color:#efc68b; }
 #craft-stars .cs-actions { justify-content:center; margin-top:18px; flex-wrap:wrap; }
 #craft-stars .cs-actions button { padding-inline:11px; }
 #craft-stars .cs-tools { right:var(--pad); bottom:5%; }
 #craft-stars .cs-tools span { font:14px monospace; width:44px; text-align:center; }
-#craft-stars .cs-poem { left:var(--pad); bottom:7.5%; letter-spacing:2px; font-family:SimSun,serif; color:#bfd7ea; }
-#craft-stars .cs-poem div { color:#93b6ce; font:12px/2.4 system-ui; letter-spacing:1px; }
-#craft-stars .cs-help { bottom:1.6%; left:50%; transform:translateX(-50%); color:#a1bfd4; font-size:12px; letter-spacing:2px; white-space:nowrap; }
 #craft-stars .gtidle-craft-tip { color:#eaffff; background:#071627ed; border-color:#80d2e483; text-wrap:balance; }
-#craft-stars .cs-caption [data-craft-tip] { cursor:help; }
 @media (prefers-reduced-motion:no-preference) {
   #craft-stars.growing [data-star] { animation:cs-bloom .42s var(--delay) backwards; }
   #craft-stars.growing .cs-orbits { animation:cs-orbit 1.55s ease-out backwards; transform-origin:center; }
   #craft-stars.growing .cs-rays path { stroke-dasharray:1; animation:cs-beam .52s var(--delay) ease-out backwards; }
-  #craft-stars.growing :is(.cs-note,.cs-branches) { animation:cs-arrive .85s .65s backwards; }
+  #craft-stars.growing :is(.cs-note) { animation:cs-arrive .85s .65s backwards; }
   #craft-stars.growing .cs-dust { animation:cs-arrive .52s 1.62s backwards; }
   #craft-stars.priming .cs-sky, #craft-stars.priming [data-star]:not([data-star="0"]) { display:none; }
-  #craft-stars.priming :is([data-star],.cs-note,.cs-branches) { animation:none; opacity:0; }
+  #craft-stars.priming :is([data-star],.cs-note) { animation:none; opacity:0; }
 }
 @keyframes cs-bloom {
   from { opacity:0; transform:translate(-50%,-50%) scale(.18); }
@@ -4718,40 +4729,27 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   #craft-stars .cs-pins button { min-width:86px; gap:2px; }
   #craft-stars .cs-actions { gap:5px; }
   #craft-stars .cs-actions button { padding:6px 8px; font-size:12px; }
-  #craft-stars .cs-branches { width:18%; }
-  #craft-stars [data-branch] { gap:8px; font-size:13px; padding-block:5px; }
-  #craft-stars .cs-branches i { width:32px; height:32px; }
-  #craft-stars .cs-poem { font-size:12px; }
 }
 @media (max-width:890px), (max-aspect-ratio:6/5) {
   #craft-stars { --disc:min(99vw,max(160px,100dvh - 430px)); --pad:5vw; }
-  #craft-stars .cs-legend { top:125px; bottom:auto; left:50%; transform:translateX(-50%); }
   #craft-stars .cs-pins { gap:20px; margin-top:3px; }
   #craft-stars .cs-pins button { gap:5px; min-width:96px; }
-  #craft-stars :is(.cs-branches,.cs-help) { display:none; }
-  #craft-stars .cs-poem { bottom:auto; top:83px; font-size:0; pointer-events:none; }
-  #craft-stars:has(.cs-trail:not([hidden])) .cs-poem, #craft-stars.growing .cs-poem { display:none; }
-  #craft-stars .cs-stage { top:calc(50% - 68px); }
+  #craft-stars .cs-stage { top:calc(50% - 138px); }
   #craft-stars.panned .cs-window {
-    clip-path:inset(146px 0 268px);
-    mask-image:linear-gradient(transparent 146px,black 180px,black calc(100% - 300px),transparent calc(100% - 268px));
+    clip-path:inset(66px 0 344px);
+    mask-image:linear-gradient(transparent 66px,black 88px,black calc(100% - 364px),transparent calc(100% - 344px));
   }
   #craft-stars .cs-title { top:20px; max-width:calc(90% - 52px); }
-  #craft-stars #cs-title { margin-top:5px; gap:7px; }
-  #craft-stars #cs-title :is(img,svg) { width:29px; height:29px; }
-  #craft-stars #cs-title strong { font-size:18px; }
   #craft-stars .cs-exit { top:22px; }
-  #craft-stars [data-cs=skip] { position:absolute; top:60px; right:0; }
-  #craft-stars .cs-trail { top:82px; }
-  #craft-stars .cs-tools { bottom:18px; right:50%; transform:translateX(50%); }
+  #craft-stars [data-cs=skip] { position:absolute; top:46px; right:0; }
+  #craft-stars .cs-trail { top:16px; left:36%; gap:3px; }
+  #craft-stars .cs-tools { bottom:14px; right:3%; gap:2px; }
   #craft-stars .cs-note {
-    width:min(92%,450px); right:50%; transform:translateX(50%); top:auto; bottom:83px;
+    width:min(92%,450px); right:50%; transform:translateX(50%); top:auto; bottom:65px;
     background:linear-gradient(90deg,transparent,#02091999,transparent); font-size:12px; line-height:1.6;
   }
-  #craft-stars .cs-caption { text-align:left; padding-left:103px; min-height:82px; }
-  #craft-stars .cs-layer { justify-content:flex-start; }
-  #craft-stars .cs-layer::before, #craft-stars .cs-layer::after { display:none; }
-  #craft-stars .cs-portrait { position:absolute; left:15px; top:5px; margin:0; width:64px; }
+  #craft-stars .cs-caption { text-align:left; padding-left:85px; min-height:82px; }
+  #craft-stars .cs-portrait { position:absolute; left:6px; top:14px; margin:0; width:64px; }
   #craft-stars .cs-caption strong { margin:3px 0; }
   #craft-stars .cs-actions { gap:15px; margin-top:6px; }
   #craft-stars .cs-actions button { padding:8px 17px; font-size:14px; }
@@ -4761,12 +4759,10 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   #craft-stars .cs-stage { top:50%; }
   #craft-stars.panned .cs-window { clip-path:inset(0 22% 0 18%); mask-image:linear-gradient(90deg,transparent 18%,black 27%,black 73%,transparent 78%); }
   #craft-stars .cs-title { top:4%; max-width:38%; }
-  #craft-stars .cs-trail { top:33%; display:grid; }
-  #craft-stars .cs-legend { left:2%; bottom:4%; top:auto; transform:none; display:grid; gap:4px; }
+  #craft-stars .cs-trail { top:20%; left:var(--pad); display:grid; }
   #craft-stars .cs-pins { flex-wrap:wrap; gap:0; margin-top:3px; }
   #craft-stars .cs-exit { top:3%; }
   #craft-stars .cs-tools { bottom:3%; right:2%; transform:none; gap:2px; }
-  #craft-stars :is(.cs-branches,.cs-poem,.cs-help,.cs-portrait) { display:none; }
   #craft-stars .cs-note { right:1%; width:22%; transform:translateY(-50%); top:50%; bottom:auto; line-height:1.5; }
   #craft-stars .cs-caption { text-align:center; padding:0; }
   #craft-stars .cs-actions { gap:5px; margin-top:8px; }
@@ -4779,7 +4775,6 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 }
 @keyframes ca-echo { 45% { box-shadow:0 0 10px var(--ca-accent); } to { outline-color:transparent; } }
 .gt3d-chk-body [data-sky=target] { flex:none; color:var(--ca-accent); font-size:18px; padding:2px 6px; }
-#craft-stars .cs-title>div:first-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #craft-stars button.cs-inline { border:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; background:none; padding:0; min-height:0; font:inherit; letter-spacing:0; color:var(--light); }
 @media (max-width:1160px) {
   #craft-stars button[data-cs=preview] { font-size:12px; }
@@ -4815,67 +4810,53 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 }
 @media (max-height:570px) and (min-aspect-ratio:6/5) {
   #craft-stars .cs-face :is(strong,.cs-lines,.cs-machine) { margin:0; text-align:center; }
-  #craft-stars .cs-note { max-height:64dvh; overflow:auto; touch-action:pan-y; }
+  #craft-stars .cs-note { max-height:70dvh; overflow:auto; touch-action:pan-y; }
   #craft-stars .cs-face .cs-machine { justify-content:center; gap:3px; }
   #craft-stars .cs-lines { max-height:27dvh; }
   #craft-stars .cs-machine button { min-width:30px; }
   #craft-stars .cs-face .cs-actions { margin-top:4px; }
 }
 
-/* 题名不随世界缩放。仅少数有落款的星使用亮边。 */
-#craft-stars [data-star][data-fact=need] { border-color:#dfa879; }
-#craft-stars [data-star][data-named]:not(:hover,[aria-pressed=true]) {
-  --ink:#a0dfef; border-color:var(--ink); box-shadow:0 0 0 1px var(--ink),0 0 14px var(--ink);
+#craft-stars .cs-title { font:20px/1.6 SimSun,serif; letter-spacing:5px; }
+#craft-stars .cs-nav { position:absolute; bottom:5%; left:var(--pad); display:flex; gap:4px; }
+#craft-stars .cs-ratio {
+  position:absolute; left:64%; top:76%; z-index:2; padding:3px 2px; margin:-3px -2px;
+  font:600 1em/1.18 "Segoe UI",Arial,sans-serif; font-variant-numeric:tabular-nums;
+  white-space:nowrap; color:white;
+  text-shadow:0 1px 2px #000,0 0 3px #010719,0 0 6px #010719;
+  background:radial-gradient(ellipse,#020916ed 25%,#020916b0 52%,transparent 75%);
 }
-#craft-stars [data-star][data-named][data-fact=need] { --ink:#ffb578; }
-#craft-stars [data-star][data-named][data-fact=ready] { --ink:#83ffe2; }
-#craft-stars .cs-names { position:absolute; left:50%; top:50%; }
-#craft-stars.growing .cs-names { visibility:hidden; }
-#craft-stars button.cs-name {
-  --ink:#a0dfef; position:absolute; transform:translate(-50%,-50%); display:flex; align-items:center;
-  gap:7px; height:36px; white-space:nowrap; justify-content:center;
-  color:#eefaff; text-shadow:0 0 4px #010916,0 1px 4px #020715;
-  font:500 16px "Noto Serif SC",SimSun,serif; letter-spacing:1px;
-}
-#craft-stars button.cs-name.need { --ink:#ffc39c; color:#fff1d9; }
-#craft-stars button.cs-name.ready { --ink:#83ffe2; }
-#craft-stars .cs-name span { overflow:hidden; text-overflow:ellipsis; }
-#craft-stars .cs-name small { color:var(--ink); font:13px "Microsoft YaHei",system-ui; letter-spacing:0; }
-#craft-stars .cs-name::before,#craft-stars .cs-name::after {
-  content:""; pointer-events:none; position:absolute; top:5px; left:100%; height:1px;
-  width:var(--ray); background:var(--ink); opacity:.7; transform-origin:left; transform:rotate(var(--angle));
-}
-#craft-stars .cs-name.west::before { left:0; }
-#craft-stars .cs-name::after { left:0; width:100%; transform:none; background:linear-gradient(to left,var(--ink),transparent); }
-#craft-stars .cs-name.west::after { background:linear-gradient(to right,var(--ink),transparent); }
-#craft-stars .cs-name.north::before,#craft-stars .cs-name.north::after { top:31px; }
-#craft-stars button.cs-name.stacked { flex-direction:column; gap:0; }
-#craft-stars .cs-name.stacked span { max-width:100%; }
-#craft-stars .cs-name.stacked::before,#craft-stars .cs-name.stacked::after { top:-1px; }
-#craft-stars .cs-name.stacked.north::before,#craft-stars .cs-name.stacked.north::after { top:37px; }
-#craft-stars .cs-name:hover { color:white; text-shadow:0 0 8px var(--ink); }
-#craft-stars .cs-fact { color:#ffcfac; }
-#craft-stars .cs-legend [data-cs] {
-  min-height:28px; padding:0; border:0; background:none; pointer-events:auto;
-  color:#9af8ee; font-size:12px; letter-spacing:0;
-}
-#craft-stars .cs-legend [data-cs=materials] { color:#ffc09c; }
-#craft-stars .cs-legend [data-cs]:disabled { color:#bbcddd; cursor:default; }
-#craft-stars .cs-legend button:enabled:hover { text-decoration:underline; }
-@media (max-width:1160px), (max-aspect-ratio:6/5) {
-  #craft-stars button.cs-name { font-size:14px; gap:5px; }
-  #craft-stars .cs-name small { font-size:12px; }
-  #craft-stars .cs-legend:has(button:not([hidden])) { gap:10px; letter-spacing:0; }
-}
+#craft-stars .cs-world [data-star] :is(img,svg) { width:68%; height:68%; }
+#craft-stars.dense .cs-sky :is(path,circle) { vector-effect:non-scaling-stroke; }
+#craft-stars .cs-note { max-height:76dvh; overflow:auto; touch-action:pan-y; scrollbar-width:thin; }
+#craft-stars .cs-portrait { width:74px; margin:22px auto; }
+#craft-stars .cs-direct { color:#effaff; }
+#craft-stars .cs-trial { display:flex; align-items:center; justify-content:center; gap:6px; }
+#craft-stars button.cs-inline { min-height:30px; padding-inline:4px; }
+#craft-stars .cs-trial button:not([data-cs=max]) { min-width:30px; border:1px solid #91caed70; font-size:16px; }
+#craft-stars .cs-items { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:6px; color:white; }
+#craft-stars .cs-items span { display:flex; align-items:center; gap:3px; }
+#craft-stars .cs-items span :is(img,svg) { width:21px; height:21px; }
 @media (max-width:890px), (max-aspect-ratio:6/5) {
-  #craft-stars .cs-legend:has(button:not([hidden])) { top:120px; }
-}
-@media (max-width:360px) {
-  #craft-stars .cs-legend:has(button:not([hidden])) { gap:6px; }
-  #craft-stars .cs-legend span::before { width:16px; }
+  #craft-stars .cs-title { letter-spacing:2px; font-size:17px; }
+  #craft-stars .cs-nav { bottom:14px; left:3%; gap:1px; }
+  #craft-stars .cs-nav button, #craft-stars .cs-trail button { padding:4px 8px; }
+  #craft-stars .cs-nav button:not([data-cs=expand]) { min-width:30px; font-size:17px; }
+  #craft-stars .cs-note { max-height:280px; }
+  #craft-stars .cs-portrait { margin:0; width:58px; }
+  #craft-stars .cs-ratio { left:62%; top:75%; }
+  #craft-stars .cs-items, #craft-stars .cs-trial { justify-content:flex-start; }
 }
 @media (max-height:570px) and (min-aspect-ratio:6/5) {
-  #craft-stars .cs-legend:has(button:not([hidden])) { top:auto; gap:1px; }
+  #craft-stars .cs-portrait { display:none; }
+  #craft-stars .cs-note { max-height:76dvh; width:26%; }
+  #craft-stars .cs-tools { bottom:2%; right:auto; left:2%; }
+  #craft-stars .cs-nav { bottom:16%; }
+
+  #craft-stars .cs-note button.cs-inline { min-height:24px; }
+  #craft-stars .cs-pins button { min-width:75px; }
+  #craft-stars .cs-trial { flex-wrap:wrap; gap:1px; }
+  #craft-stars .cs-items, #craft-stars .cs-trial { justify-content:center; }
 }
 `;
   function mountLauncher(ui) {

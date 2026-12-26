@@ -41,7 +41,7 @@ export async function checkEcho(page) {
   await shot('01-plan');
   await target.click();
   await act('skip').click();
-  assert.match(await $('.cs-title').innerText(),/出发前/);
+  assert.match(await $('.cs-context').innerText(),/出发前/);
   await shot('02-map');
   const make = async (first=false) => {
     await star('plank').click();
@@ -63,10 +63,12 @@ export async function checkEcho(page) {
   };
   await make(true);
   assert.match(await face.innerText(),/木杆现在/);
+  assert.equal(await star('plank').locator('.cs-ratio').innerText(),'2/6');
+  assert.equal(await star('log').locator('.cs-ratio').innerText(),'6/6');
   await page.waitForTimeout(175);
   await shot('04-echo');
   await act('jump').click();
-  assert.match(await $('#cs-title').innerText(),/木杆/);
+  assert.match(await $('.cs-caption strong').innerText(),/木杆/);
   await act('back').click();
   assert.match(await $('.cs-caption').innerText(),/木板/);
   await make();
@@ -146,7 +148,7 @@ export async function checkEcho(page) {
   await page.setViewportSize({width:1440,height:900});
   await $('[data-stock]').click();
   await $('[data-sky=material]').first().click();
-  assert.match(await $('.cs-title').innerText(),/查原料/);
+  assert.match(await $('.cs-caption').innerText(),/清单到此为止|底层原料|清单未选方/);
   await key('Escape');
   await openPreview();
   await page.evaluate(()=>{Game.state.inventory.log=0;});

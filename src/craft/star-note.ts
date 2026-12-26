@@ -144,7 +144,7 @@ export function starNote(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLDialog
     const enough = after.targets.find(t => outputs.has(t.itemId) && t.done &&
       before.targets.some(x => x.itemId === t.itemId && !x.done));
     if (loss) lines.push(label(loss.itemId) + '已低于目标数量');
-    else if (enough) lines.push(label(enough.itemId) + '已够 ' + enough.targetQty + unit(enough.itemId));
+    else if (enough && enough.itemId !== s.id) lines.push(label(enough.itemId) + '现有 ' + enough.owned + unit(enough.itemId));
     else if (reaches) lines.push(label(s.parent!.id) + '现在可以做了');
     else {
       let root = s;
@@ -176,10 +176,14 @@ export function starNote(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLDialog
       opener = key;
       const s = current();
       informed = true;
-      const fact = relation(host.plan(),host.solve(),s.id,s.recipe,!!linked() && s.material);
+      const plan = host.plan();
+      const fact = relation(plan,host.solve(),s.id,s.recipe,!!linked() && s.material);
+      const target = plan.targets.find(t=>t.itemId===s.id);
       const row = fact.row;
       jump = () => row && locate(row);
-      show(['《' + host.plan().name + '》',fact.text + (row?.kind === 'target' && !fact.different ? unit(s.id) : '') + (fact.text === '直接用于工序' && row ? ' · ' + label(row.id) : '')],
+      show(['《' + plan.name + '》',
+        ...(!linked() && target && !fact.text.startsWith('目标 ') ? ['需求 '+target.qty+unit(s.id)] : []),
+        fact.text + (row?.kind === 'target' && !fact.different ? unit(s.id) : '') + (fact.text === '直接用于工序' && row ? ' · ' + label(row.id) : '')],
         row ? btn('jump','在清单中看') : '');
     } else if (key === 'free') go({kind:'branch',id:current().id});
     else return false;

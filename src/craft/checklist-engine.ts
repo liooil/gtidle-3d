@@ -325,13 +325,14 @@ export function solveCraftingChecklist(
   bridge: Pick<GtIdleLiveBridge, 'Game' | 'ITEMS' | 'RECIPE_BY_ID' | 'RECIPES' | 'Catalog'>,
   plan: CraftingPlanSpec,
   dim: string,
-  watch?: { total: Map<string, number>; accessible: Map<string, number> },
+  watch?: { reader?: {owned(id: string): number}; total: Map<string, number>; accessible: Map<string, number> },
 ): SolvedChecklist {
   watch?.total.clear();
   watch?.accessible.clear();
   const qtyReader = typeof bridge.Game.craftQuantityReader === 'function'
     ? bridge.Game.craftQuantityReader(dim)
     : null;
+  if (watch) watch.reader = qtyReader ?? undefined;
   const bookmarkIds = getBookmarkedRecipeIds(bridge);
   const stopSet = new Set(plan.stopItems);
   const checkedSet = new Set(plan.checkedSteps);

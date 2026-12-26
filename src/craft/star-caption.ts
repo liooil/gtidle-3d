@@ -1,0 +1,90 @@
+import type { GtIdleLiveBridge } from '../gtidle/bridge';
+import { readMachineBufferStock, isManualCraftRecipe, recipeInputsMap, recipeOutputsMap, recipeToolsMap, type SolvedChecklist } from './checklist-engine';
+import type { StarHost } from './star-actions';
+import type { Star } from './star-tree';
+import { escapeHtml as esc } from './presentation';
+
+export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLElement,
+  icon: (id:string)=>string, solved: ()=>SolvedChecklist | undefined) {
+  const panel = dialog.querySelector<HTMLElement>('.cs-caption')!;
+  const label = (id:string) => esc(b.ITEMS[id]?.name || id);
+  const unit = (id:string) => b.ITEMS[id]?.fluid ? ' mB' : '';
+  const button = (key:string,text:string) => {
+    const aria = key==='plus' ? ' aria-label="增加试算批数"' : key==='minus' ? ' aria-label="减少试算批数"' : '';
+    return '<button class="cs-inline" data-cs="'+key+'"'+aria+'>'+text+'</button>';
+  };
+  let selected: Star, previewing: Star | undefined, stale = false;
+  let batches = 1, max = 0, uses = false, previous = '';
+  const portrait = (s: Star) => '<div class="cs-portrait">'+icon(s.id)+'</div><strong>'+label(s.id)+unit(s.id)+'</strong>';
+  function update() {
+    const s = previewing ?? selected;
+    const plan = solved(), r = s.recipe, id = s.id;
+    const space = r && ['rocket','launchPad'].includes(r.out);
+    const manual = r && !space && !r.structure && !r.castingOnly && isManualCraftRecipe(b,r);
+    const actionable = r && !space && (manual || r.machine) && !host.visiting() &&
+      !stale && s.stop !== 'cycle' && !r.structure && !r.castingOnly;
+    const n = previewing ? 1 : batches;
+    const material = plan?.materials.find(m=>m.itemId===id && !m.isTool);
+    const step = r && plan?.steps.find(step=>step.recipeId===r.id);
+    let html = portrait(s);
+    const context = !plan ? '自由追溯' : stale ? '选方已变，请重开' :
+      esc(host.plan().name) + (plan.deductStock ? '' : ' · 理论用量');
+    html += '<div class="cs-context">'+context+'</div>';
+    if (r) {
+      const route = space ? 'NASA 工作台 · 航天组装' : manual ? '手工' :
+        esc(b.Game.recipeMachineLabel?.(r) || (r.machine && b.ITEMS[r.machine]?.name) || '加工');
+      const output = recipeOutputsMap(r)[id];
+      html += '<div>'+(actionable ? button('preview',route+(manual?'合成 ›':' · 下单 ›')) : route)+'</div>';
+      max = manual && !stale && b.Game.craftMax ? b.Game.craftMax(r.id,host.dim()) : 0;
+      const known = manual && !stale && b.Game.craftMax && Number.isSafeInteger(max) && max>=0;
+      if (known) html += '<div class="cs-direct">直接可做 '+max+' 批 · 产出 '+(max*output)+unit(id)+'</div>';
+      const entries = (map:Record<string,number>, multiplier = n) => Object.entries(map).filter(([,q])=>q>0)
+        .map(([k,q])=>'<span aria-label="'+label(k)+' '+(q*multiplier)+unit(k)+'">'+icon(k)+(q*multiplier)+unit(k)+'</span>').join('');
+      html += '<div class="cs-trial">试算 '+button('minus','−')+' '+n+' 批 '+button('plus','＋')+
+        (known && max>0 ? button('max','直接最大') : '')+'</div>'+
+        '<div class="cs-items">'+entries(recipeInputsMap(r,!!manual))+' → '+entries(recipeOutputsMap(r))+'</div>';
+      for (const [tool,wear] of Object.entries(recipeToolsMap(r)))
+        html += '<div>'+esc(b.Catalog?.toolLabel?.(tool) || tool)+' 耐久 −'+wear*n+'</div>';
+      if (r.catalysts) html += '<div class="cs-items">保留 '+entries(r.catalysts,1)+'</div>';
+      if (step?.manualChecked) html += '<div>清单已手动勾选</div>';
+    }
+    if (s.boundary) html += '<div>'+esc(s.boundary)+' '+button('free','自由追溯 ›')+'</div>';
+    if (s.stop) html += '<div>'+(s.stop==='cycle'?'配方回环':'部分分枝未展开')+'</div>';
+    const machine = material?.machineOwned ?? readMachineBufferStock(b,host.dim(),id);
+    if (machine) html += '<div>机器内 '+machine+unit(id)+
+      (plan && !stale && material ? ' · '+(plan.deductStock?'清单缺 ':'理论差额 ')+material.missing+unit(id) : '')+'</div>';
+    if (plan && !stale) {
+      const rows = plan.steps.flatMap(t=>t.inputs.filter(i=>i.itemId===id).map(i=>
+        '<div>'+label(t.itemId)+'用 '+i.needed+unit(id)+'</div>'));
+      if (rows.length) html += button('uses','材料用途 '+(uses?'⌃':'›')) + (uses ? rows.join('') : '')+' ';
+      else if (!material && !plan.targets.some(t=>t.itemId===id)) html += '<div>清单无对应投入</div>';
+    }
+    if (!plan) html += button('catalog-uses','材料用途 ›')+' ';
+    html += button('relation','看清单 ›');
+    if (html === previous) return;
+    const focused = panel.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.cs : '';
+    panel.innerHTML = previous = html;
+    if (focused) panel.querySelector<HTMLElement>('[data-cs="'+focused+'"]')?.focus({preventScroll:true});
+  }
+  return {
+    show(s:Star, changed:boolean) { selected=s; stale=changed; update(); },
+    reset() {
+      previewing=undefined;
+      batches=1;
+      uses=false;
+      panel.parentElement!.scrollTop=0;
+    },
+    update,
+    preview(s:Star) { previewing=s; update(); },
+    restore() { previewing=undefined; update(); },
+    handle(key:string) {
+      if (key==='minus') batches=Math.max(1,batches-1);
+      else if (key==='plus') batches=Math.min(Number.MAX_SAFE_INTEGER,batches+1);
+      else if (key==='max') batches=Math.max(1,max);
+      else if (key==='uses') uses=!uses;
+      else return false;
+      update();
+      return true;
+    },
+  };
+}

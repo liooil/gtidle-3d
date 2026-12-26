@@ -10,6 +10,7 @@ export interface StarHost {
   dim(): string;
   visiting(): boolean;
   solve(): SolvedChecklist;
+  owned(id: string): number | undefined;
   stockChanged(): boolean;
 }
 
