@@ -1,3 +1,5 @@
+import { openStarMap } from './star-map';
+import { makeManual, newOpportunities, type Origin } from './star-actions';
 import { ensureBookmarks } from './bookmarks';
 import { PlanControls, planControlsHtml, type PlanAction } from './plan-controls';
 import { CraftAtlas } from './craft-atlas';
@@ -42,6 +44,7 @@ function makeDefaultPlan(name = '默认清单'): CraftingPlanSpec {
 /** 全局可用的 AE2 风格手工合成 Checklist 悬浮窗（实时同步库存） */
 export class CraftingChecklistUI {
   private store: PersistedChecklistStore;
+  private stars?: ReturnType<typeof openStarMap>;
   private atlas: CraftAtlas;
   private view: 'atlas' | 'plan' = 'atlas';
   private feedbackTimer = 0;
@@ -90,6 +93,8 @@ export class CraftingChecklistUI {
     this.pickerOverlayEl = this.rootEl.querySelector('#gt3d-chk-picker')!;
 
     this.atlas = new CraftAtlas(this.rootEl.querySelector('.gt3d-atlas')!, bridge, {
+      starsOpen: () => !!this.stars,
+      openStars: (id, trigger) => this.openStars(id, trigger),
       dim: () => this.currentDim(),
       add: (id, n, recipe) => this.addTarget(id, n, recipe),
       make: (rid, n) => this.executeCraftStep(rid, n),
@@ -181,7 +186,7 @@ export class CraftingChecklistUI {
   }
 
   private setView(view: 'atlas' | 'plan', mini = this.mini): void {
-    this.atlas.closeStars?.();
+    this.stars?.close();
     this.controls.close();
     this.view = view;
     this.mini = mini;
@@ -290,7 +295,7 @@ export class CraftingChecklistUI {
         }, 500);
       }
     } else {
-      this.atlas.closeStars?.();
+      this.stars?.close();
       this.controls.close();
       this.atlas.group.close();
       this.pickerOverlayEl.classList.remove('open');
@@ -502,7 +507,75 @@ export class CraftingChecklistUI {
     obs.observe(dlg, { childList: true, subtree: true });
   }
 
+  private openStars(id: string, trigger: HTMLElement, origin?: Origin) {
+    if (this.stars) return;
+    const body = this.bodyEl;
+    const top = body.scrollTop;
+    const rowKey = (b: HTMLElement) => b.dataset.sky + ':' + (b.dataset.rid || b.dataset.item);
+    const buttons = () => [...body.querySelectorAll<HTMLElement>('[data-sky]')];
+    const rows = buttons();
+    const start = rows.indexOf(trigger);
+    const anchors = rows.map((b, i) => ({ key: rowKey(b), y: b.getBoundingClientRect().top, distance: Math.abs(start - i) }))
+      .sort((a,b) => a.distance - b.distance);
+    const solve = () => solveCraftingChecklist(this.bridge, this.activePlan, this.currentDim());
+    const planId = this.activePlan.id;
+    const snapshot = JSON.stringify(this.activePlan);
+    const entry = origin ? solve() : undefined;
+    const produced = new Set<string>();
+    this.stars = openStarMap(this.bridge, id, trigger, {
+      plan: () => this.activePlan, dim: () => this.currentDim(), visiting: this.visiting, solve, produced,
+    }, origin, (lookup, locate) => {
+      this.stars = undefined;
+      if (!this.open) return;
+      if (lookup) {
+        this.lookup(lookup, false);
+        this.rootEl.querySelector<HTMLElement>('[data-starmap]')?.focus({ preventScroll:true });
+        return;
+      }
+      if (locate) {
+        if (this.view !== 'plan') this.setView('plan');
+        if (locate.kind === 'step' && locate.recipe) this.expandedStepFeeds.add(locate.recipe);
+        if (locate.kind === 'material') {
+          this.sections.set(this.mini + 'materials', true);
+          this.showStock = this.showOkMats = true;
+        }
+        if (locate.kind === 'target') this.sections.set(this.mini + 'targets', true);
+      }
+      this.refresh(true);
+      if (this.view !== 'plan') return;
+      let focus: HTMLElement | undefined;
+      if (locate) {
+        focus = buttons().find(b => b.dataset.sky === locate.kind &&
+          (locate.kind === 'step' ? b.dataset.rid === locate.recipe : b.dataset.item === locate.id));
+        focus?.scrollIntoView({block:'nearest'});
+      } else if (planId === this.activePlan.id) {
+        body.scrollTop = top;
+        const byKey = new Map(buttons().map(b => [rowKey(b), b]));
+        for (const a of anchors) {
+          focus = byKey.get(a.key);
+          if (focus) {
+            body.scrollTop += focus.getBoundingClientRect().top - a.y;
+            break;
+          }
+        }
+      }
+      if (!locate && entry && this.lastSolved && produced.size && snapshot === JSON.stringify(this.activePlan)) {
+        const now = this.lastSolved;
+        const change = now.targets.find(t => produced.has(t.itemId) && t.done &&
+          entry.targets.some(x => x.itemId === t.itemId && !x.done)) || newOpportunities(entry,now,produced)[0];
+        const mark = change && buttons().find(b => b.dataset.sky === 'target' && b.dataset.item === change.itemId);
+        if (mark) {
+          mark.classList.add('ca-echo');
+          mark.addEventListener('animationend', () => mark.classList.remove('ca-echo'), {once:true});
+          mark.addEventListener('pointerdown', () => mark.classList.remove('ca-echo'), {once:true});
+        }
+      }
+      (focus || this.rootEl.querySelector<HTMLElement>('button[data-view=plan]'))?.focus({preventScroll:true});
+    });
+  }
+
   refresh(force: boolean): void {
+    if (this.stars) { this.stars.tick(force); return; }
     const plan = this.activePlan;
     this.rootEl.querySelector('#gt3d-target-count')!.textContent = String(plan.targets.length);
     if (this.view === 'atlas') { this.atlas.refresh(force); return; }
@@ -568,6 +641,7 @@ export class CraftingChecklistUI {
           const unit = this.bridge.ITEMS[t.itemId]?.fluid ? ' mB' : '';
           return `<div class="gt3d-chk-target" data-gt3d-item="${id}" data-recipe-item="${id}">
             <button class="ca-link" data-lookup="${id}" ${hint(name + ' · 查配方')}>${this.itemIcon(t.itemId)}<b>${esc(name)}</b></button>
+            <button data-sky="target" data-item="${id}" aria-haspopup="dialog" ${hint('打开' + name + '的合成星图')}>✧</button>
             <span class="ca-owned" ${hint(`持有 ${t.owned}${unit}`)}>${t.done ? glyph('done') : glyph('stock')}${formatCount(t.owned)}${unit} /</span>
             <input type="number" class="gt3d-num-input" data-tqty="${id}" min="1" max="999999" value="${t.targetQty}" ${hint(name + ' · 目标数量' + unit)}>
             ${t.recipeId ? `<button data-pick-rec="${id}" ${hint(name + ' · 换配方')}>${glyph('swap')}</button>` : ''}
@@ -620,6 +694,7 @@ export class CraftingChecklistUI {
       </button>
       ${locations ? `<button data-find-item="${id}" ${hint(`查库存 · ${locations} 处`)}>${glyph('locate')}</button>` : ''}
       ${!m.isTool && m.expandable ? `<button data-pick-rec="${id}" ${hint(`${m.stopped ? '重展' : '展开'} · ${m.recipeCount} 条配方`)}>${m.stopped ? '重展' : glyph('split')}</button>` : ''}
+      ${this.showStock && !m.isTool ? `<button data-sky="material" data-item="${id}" aria-haspopup="dialog">✧ 看来路</button>` : ''}
       ${this.showStock ? `<span class="ca-stock-info">持有 / 需求　${m.owned}/${m.needed}${unit}${m.machineOwned ? ` · 机内 ${m.machineOwned}${unit}` : ''}${locations ? ` · ${locations} 处` : ''}</span>` : ''}
     </div>`;
   }
@@ -660,6 +735,7 @@ export class CraftingChecklistUI {
           </button>`;
         }).join('')}
         <div class="ca-step-actions">
+          <button data-sky="step" data-item="${id}" data-rid="${rid}" aria-haspopup="dialog">✧ 星图</button>
           ${s.altRecipeCount > 1 ? `<button data-pick-rec="${id}">${glyph('swap')}换配方 ${s.altRecipeCount}</button>` : ''}
           <button data-stop-item="${id}" ${hint('停止拆解上游')}>视为原料</button>
         </div>
@@ -690,6 +766,12 @@ export class CraftingChecklistUI {
   }
 
   private handleBodyClick(e: Event): void {
+    const sky = (e.target as Element).closest<HTMLElement>('[data-sky]');
+    if (sky) {
+      const id = sky.dataset.item!;
+      this.openStars(id, sky, {kind: sky.dataset.sky as Origin['kind'], id, recipe: sky.dataset.rid});
+      return;
+    }
     if ((e.target as Element).closest('[data-stock]')) {
       this.showStock = !this.showStock;
       this.refresh(true);
@@ -779,13 +861,7 @@ export class CraftingChecklistUI {
       return;
     }
     const dim = this.currentDim();
-    const max = typeof this.bridge.Game.craftMax === 'function' ? Math.max(0, this.bridge.Game.craftMax(rid, dim) || 0) : batches;
-    if (!isManualCraftRecipe(this.bridge, r) || batches < 1 || batches > Math.min(999, max)) {
-      this.feedback(this.bridge.Game.craftError?.(r, batches, dim) || '库存已变化，请重新选择批次', false);
-      this.refresh(true);
-      return;
-    }
-    const result = liveCraftRecipe(this.bridge, dim, rid, batches);
+    const result = makeManual(this.bridge, dim, r, batches, this.visiting());
     this.refresh(true);
     this.feedback(result.ok ? `✓ ${this.itemLabel(r.out)} × ${batches * (recipeOutputsMap(r)[r.out] || r.n || 1)}` : result.msg || '合成失败', result.ok);
   }

@@ -230,4 +230,53 @@ export const STAR_CSS = `
   #craft-stars .cs-actions { gap:5px; margin-top:8px; }
   #craft-stars .cs-actions button { padding:4px; font-size:12px; }
 }
+
+.gt3d-chk-body .ca-echo { outline:1px solid var(--ca-accent); }
+@media (prefers-reduced-motion:no-preference) {
+  .gt3d-chk-body .ca-echo { animation:ca-echo .85s ease-out both; }
+}
+@keyframes ca-echo { 45% { box-shadow:0 0 10px var(--ca-accent); } to { outline-color:transparent; } }
+.gt3d-chk-body [data-sky=target] { flex:none; color:var(--ca-accent); font-size:18px; padding:2px 6px; }
+#craft-stars .cs-title>div:first-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#craft-stars button.cs-inline { border:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; background:none; padding:0; min-height:0; font:inherit; letter-spacing:0; color:var(--light); }
+@media (max-width:1160px) {
+  #craft-stars button[data-cs=preview] { font-size:12px; }
+}
+#craft-stars .cs-inline:hover { text-decoration:underline; }
+#craft-stars .flipped :is(.cs-pins,.cs-caption> :not(.cs-portrait)), #craft-stars .flipped>.cs-actions { display:none; }
+#craft-stars .cs-machine { display:flex; align-items:center; justify-content:center; gap:6px; }
+#craft-stars .cs-machine button { padding:2px; min-width:36px; font-size:21px; }
+#craft-stars .cs-machine span { overflow-wrap:anywhere; }
+#craft-stars .cs-face strong { font-size:17px; color:#effaff; }
+#craft-stars .cs-lines { max-height:28dvh; overflow:auto; touch-action:pan-y; overscroll-behavior:contain; }
+#craft-stars .cs-lines>div:first-child { color:var(--light); }
+#craft-stars .cs-face .cs-actions button:last-child { border-color:var(--light); color:var(--light); }
+#craft-stars .cs-glow { box-shadow:0 0 13px 4px var(--light),inset 0 0 9px white; }
+#craft-stars .cs-return { stroke:#edffff; stroke-width:4; stroke-dasharray:.19 2; stroke-linecap:round; pointer-events:none;
+  filter:drop-shadow(0 0 5px #aff); animation:cs-flow .66s ease-out both; --end:-.36; }
+#craft-stars .cs-return.reaches { --end:.19; }
+@keyframes cs-flow { from { stroke-dashoffset:-1; } 66% {opacity:1} to { stroke-dashoffset:var(--end); opacity:0; } }
+@media (prefers-reduced-motion:no-preference) {
+  #craft-stars .cs-glow { animation:cs-wake .42s ease-out forwards; }
+  #craft-stars .cs-glow:not([aria-pressed=true]) { animation-delay:.48s; animation-fill-mode:both; }
+}
+@keyframes cs-wake { 0%,100% { box-shadow:none; } 45% { box-shadow:0 0 0 2px #efffff, 0 0 18px 6px var(--light), inset 0 0 8px #fff; } }
+@media (max-width:890px), (max-aspect-ratio:6/5) {
+  #craft-stars .flipped .cs-caption { min-height:0; }
+  #craft-stars .cs-face { text-align:left; }
+  #craft-stars .cs-face .cs-machine { margin-left:100px; justify-content:flex-start; }
+  #craft-stars .cs-face :is(strong,.cs-lines) { display:block; margin-left:100px; }
+  #craft-stars .cs-lines { min-height:64px; max-height:100px; }
+  #craft-stars .cs-face .cs-actions { margin-top:8px; }
+  #craft-stars .cs-face:has(.cs-machine) .cs-lines { max-height:96px; }
+  #craft-stars .cs-machine button { min-height:32px; font-size:17px; }
+}
+@media (max-height:570px) and (min-aspect-ratio:6/5) {
+  #craft-stars .cs-face :is(strong,.cs-lines,.cs-machine) { margin:0; text-align:center; }
+  #craft-stars .cs-note { max-height:64dvh; overflow:auto; touch-action:pan-y; }
+  #craft-stars .cs-face .cs-machine { justify-content:center; gap:3px; }
+  #craft-stars .cs-lines { max-height:27dvh; }
+  #craft-stars .cs-machine button { min-width:30px; }
+  #craft-stars .cs-face .cs-actions { margin-top:4px; }
+}
 `;
