@@ -4,6 +4,7 @@ import { getCandidateRecipes, isManualCraftRecipe, recipeInputsMap, recipeOutput
 
 export type Origin = { kind: 'target' | 'step' | 'material' | 'branch'; id: string; recipe?: string };
 export interface StarHost {
+  entry?: SolvedChecklist;
   produced: Set<string>;
   plan(): CraftingPlanSpec;
   dim(): string;

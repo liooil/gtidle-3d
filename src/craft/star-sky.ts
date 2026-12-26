@@ -1,10 +1,23 @@
-// 静态星野。用多尺度噪声画尘埃带，缩放时只变换前景。
+// 只缓存最近一个尺寸的静态星野，不持有已关闭的对话框。
+let sky: HTMLCanvasElement | undefined;
+let size = '';
 export function paintSky(canvas: HTMLCanvasElement) {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   const scale = Math.min(devicePixelRatio, 2, 3200 / Math.max(w, h));
-  canvas.width = w * scale;
-  canvas.height = h * scale;
-  const ctx = canvas.getContext('2d')!;
+  const key = [w,h,scale].join('/');
+  if (!sky || size !== key) {
+    sky = document.createElement('canvas');
+    sky.width = w * scale;
+    sky.height = h * scale;
+    drawSky(sky.getContext('2d')!, w, h, scale);
+    size = key;
+  }
+  canvas.width = sky.width;
+  canvas.height = sky.height;
+  canvas.getContext('2d')!.drawImage(sky, 0, 0);
+}
+
+function drawSky(ctx: CanvasRenderingContext2D, w: number, h: number, scale: number) {
   ctx.scale(scale, scale);
   let seed = 7812;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -13,7 +26,8 @@ export function paintSky(canvas: HTMLCanvasElement) {
   cloud.height = Math.ceil(h / 3);
   const brush = cloud.getContext('2d')!;
   const pixels = brush.createImageData(cloud.width, cloud.height);
-  const field = Float32Array.from({ length: 65536 }, random);
+  const field = new Float32Array(65536);
+  for (let i = 0; i < field.length; i++) field[i] = random();
   const at = (x: number, y: number) => field[(x & 255) + ((y & 255) << 8)];
   const mix = (a: number, b: number, f: number) => a + (b - a) * f * f * (3 - 2 * f);
   function noise(x: number, y: number) {

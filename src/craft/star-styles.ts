@@ -161,6 +161,8 @@ export const STAR_CSS = `
   #craft-stars.growing .cs-rays path { stroke-dasharray:1; animation:cs-beam .52s var(--delay) ease-out backwards; }
   #craft-stars.growing :is(.cs-note,.cs-branches) { animation:cs-arrive .85s .65s backwards; }
   #craft-stars.growing .cs-dust { animation:cs-arrive .52s 1.62s backwards; }
+  #craft-stars.priming .cs-sky, #craft-stars.priming [data-star]:not([data-star="0"]) { display:none; }
+  #craft-stars.priming :is([data-star],.cs-note,.cs-branches) { animation:none; opacity:0; }
 }
 @keyframes cs-bloom {
   from { opacity:0; transform:translate(-50%,-50%) scale(.18); }

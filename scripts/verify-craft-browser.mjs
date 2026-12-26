@@ -8,10 +8,11 @@ import assert from 'node:assert/strict';
 const assets = process.argv.slice(2).find(arg => !arg.startsWith('--')) || '../gtidle-multiplayer/public';
 const template = readFileSync(join(assets, 'index.html'), 'utf8')
   .replace(/<script src="(?:mp-client|gtidle-craft)\.js"><\/script>/g, '');
-const browser = await chromium.launch({
+const launchOptions = {
   headless: true, args: ['--enable-unsafe-swiftshader'],
   executablePath: process.env.CHROME_PATH || ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/chromium'].find(existsSync),
-});
+};
+const browser = await chromium.launch(launchOptions);
 
 async function auditPanel(panel) {
   const problems = await panel.evaluate(root => {
@@ -555,6 +556,95 @@ async function checkPlanLayout(page) {
   await click('#gt3d-chk-mini');
   assert.ok(await find('.gt3d-plan-bar').isHidden());
   await checkBadgeIcons('mini');
+}
+
+async function checkScrollingSteps(page) {
+  await page.evaluate(() => {
+    const recipeOverrides = {};
+    function expand(id, depth) {
+      if (!depth || recipeOverrides[id]) return;
+      const recipe = Catalog.recipes(id, 'makes')[0];
+      if (!recipe) return;
+      recipeOverrides[id] = recipe.id;
+      for (const input of Object.keys(recipe.input || {})) expand(input, depth - 1);
+    }
+    expand('rocket', 5);
+    const targets = ['siliconSGHotIngot','rocket','plank','iron'].map(itemId =>
+      ({ itemId, qty: itemId === 'siliconSGHotIngot' ? 4 : 64, recipeId: Catalog.recipes(itemId, 'makes')[0].id }));
+    localStorage.setItem('gtidle3d.checklists.v1', JSON.stringify({ activeId:'long', plans:[
+      { id:'long', name:'火箭计划', deductStock:false, checkedSteps:[], stopItems:[], targets, recipeOverrides },
+    ] }));
+  });
+  await page.reload();
+  await page.locator('#gtidle-craft-launch').waitFor();
+  await page.evaluate(() => {
+    Game.sandbox({ powerGrid:false });
+    Game.state.mode = 'normal';
+    Game.state.inventory = {log:100};
+    render();
+  });
+  await openPlan(page);
+  const panel = page.locator('#gt3d-checklist');
+  const toggle = panel.locator('#gt3d-chk-mini');
+  const feed = panel.locator('.gt3d-chk-step[data-gt3d-item=siliconSGHotIngot] [data-toggle-feed]');
+  const name = '太阳能级硅（多晶硅）热锭';
+  for (const attr of ['aria-label','data-craft-tip']) assert.ok((await feed.getAttribute(attr)).includes(name));
+  assert.equal(await feed.locator('strong').innerText(), '×4');
+  assert.equal(await feed.locator('.ca-badge').innerText(), '无设备');
+  assert.equal(await feed.evaluate(b => !!(b.title || b.querySelector('[title],svg title'))), false);
+  for (const [width,height] of [[443,628],[390,844],[960,670]]) {
+    await page.setViewportSize({width,height});
+    for (const mini of [false,true]) {
+      if (mini) await toggle.click();
+      const result = await panel.evaluate(panel => {
+        const body = panel.querySelector('.gt3d-chk-body');
+        const button = body.querySelector('.gt3d-chk-step[data-gt3d-item=siliconSGHotIngot] [data-toggle-feed]');
+        const rows = [...body.querySelectorAll('.gt3d-chk-step-main')];
+        const invalid = [];
+        for (const row of rows) {
+          const feed = row.querySelector('[data-toggle-feed]');
+          const box = row.getBoundingClientRect();
+          if ([row,feed].some(e => e.scrollWidth > e.clientWidth + 1)) invalid.push(row.innerText);
+          for (const el of [...row.children,...feed.children]) {
+            const r = el.getBoundingClientRect();
+            if (!r.width || Math.abs(r.top + r.height/2 - box.top - box.height/2) > 1 ||
+              r.left < box.left - 1 || r.right > box.right + 1 ||
+              (!el.matches('b') && el.scrollWidth > el.clientWidth + 1)) invalid.push(el.outerHTML.slice(0,120));
+          }
+        }
+        button.scrollIntoView({block:'center'});
+        const b = button.querySelector('b');
+        return {
+          rows:rows.length, invalid:invalid.slice(0,5), width:panel.clientWidth,
+          scroll:body.scrollHeight > body.clientHeight && body.offsetWidth > body.clientWidth,
+          ellipsis:getComputedStyle(b).textOverflow === 'ellipsis' && b.scrollWidth > b.clientWidth,
+          mini:panel.classList.contains('mini'),
+        };
+      });
+      assert.deepEqual(result.invalid, [], JSON.stringify(result));
+      assert.ok(result.rows >= 25 && result.scroll && result.mini === mini, JSON.stringify(result));
+      if (mini && width === 960) assert.ok(result.width <= 340 && result.ellipsis);
+      await feed.click();
+      assert.equal(await feed.getAttribute('aria-expanded'),'true');
+      await feed.click();
+    }
+    await toggle.click();
+  }
+  // 每次求解构造一个实时库存读取器。打开计划星心只应读一份快照。
+  const reads = await panel.evaluate(panel => {
+    const button = panel.querySelector('[data-sky=target][data-item=rocket]');
+    let calls = 0;
+    const reader = Game.craftQuantityReader;
+    Game.craftQuantityReader = function(...args) { calls++; return reader.apply(this,args); };
+    try { button.click(); } finally { Game.craftQuantityReader = reader; }
+    return calls;
+  });
+  assert.equal(reads, 1);
+  assert.match(await page.locator('.cs-usage').innerText(), /目标 64/);
+  await page.locator('[data-cs=skip]').click();
+  assert.equal(await page.locator('#craft-stars.growing').count(),0);
+  await page.keyboard.press('Escape');
+  console.log('OK scrolling silicon ×4, ellipsis, step controls and one plan snapshot');
 }
 
 async function checkPlan(page, panel) {
@@ -1332,6 +1422,30 @@ async function checkStarMap(page) {
   await page.locator('#gtidle-craft-launch').click();
   await launch.waitFor();
   await auditPanel(panel);
+  await page.evaluate(() => {
+    const controller = new AbortController();
+    const growth = window.growth = { blooms:[], beams:0, other:[], canceled:0, frames:[], stop:() => controller.abort() };
+    document.addEventListener('animationcancel', e => {
+      if (e.animationName.startsWith('cs-')) growth.canceled++;
+    }, {signal:controller.signal});
+    document.addEventListener('animationend', e => {
+      if (!e.target.closest('#craft-stars.growing')) return;
+      if (e.animationName === 'cs-bloom') growth.blooms.push(Number(e.target.dataset.star));
+      else if (e.animationName === 'cs-beam') growth.beams++;
+      else if (e.animationName.startsWith('cs-')) growth.other.push(e.target.getAttribute('class'));
+    }, {signal:controller.signal});
+    document.querySelector('[data-starmap]').addEventListener('click', () => {
+      const start = performance.now();
+      requestAnimationFrame(function sample() {
+        const root = document.querySelector('#craft-stars.growing');
+        if (!root) return;
+        const style = getComputedStyle(root.querySelector('[data-star="215"]'));
+        const center = getComputedStyle(root.querySelector('[data-star="0"]'));
+        growth.frames.push([performance.now()-start, Number(style.opacity), new DOMMatrix(style.transform).a, Number(center.opacity)]);
+        requestAnimationFrame(sample);
+      });
+    }, {once:true});
+  });
   await launch.click();
   await page.mouse.move(4, 4);
   assert.equal(await map.getAttribute('role'), 'dialog');
@@ -1347,9 +1461,25 @@ async function checkStarMap(page) {
   await page.waitForFunction(() => {
     const visible = n => Number(getComputedStyle(document.querySelector('[data-star="' + n + '"]')).opacity);
     return visible(45) > .5 && visible(215) < .9;
-  }, null, {timeout: 3500});
+  });
   await snap('01-classic-growth-1440');
   await action('skip').waitFor({ state: 'hidden' });
+  const growth = await page.evaluate(() => {
+    window.growth.stop();
+    const {stop, ...report} = window.growth;
+    return report;
+  });
+  assert.deepEqual(growth.blooms.sort((a,b) => a-b), Array.from({length:216}, (_,i) => i));
+  assert.equal(growth.beams, 215);
+  assert.equal(growth.canceled, 0);
+  assert.deepEqual(growth.other.sort(), ['cs-branches','cs-dust','cs-note','cs-orbits']);
+  const frames = growth.frames;
+  assert.ok(frames.some(([,outer,,center]) => outer === 0 && center > 0 && center < 1));
+  assert.ok(frames.filter(([,opacity]) => opacity > 0 && opacity < 1).length >= 4);
+  assert.ok(frames.some(([,opacity,scale]) => opacity === 1 && scale > 1.05));
+  assert.ok(Math.abs(frames.at(-1)[2] - 1) < .01);
+  console.log('OK 216 blooms, 215 beams, orbit and dust', frames.length, 'frames, first/last ms',
+    Math.round(frames[0][0]), Math.round(frames.at(-1)[0]));
   assert.equal(await map.evaluate(el => el.getAnimations({ subtree:true }).length), 0);
   await checkNote(0, false, true);
   await checkStar(1, false, false);
@@ -1465,7 +1595,24 @@ async function checkStarMap(page) {
   assert.deepEqual(pinned.sort(), (await marks()).items.sort());
   const firstPage = await panel.locator('.ca-grid button').evaluateAll(nodes => nodes.map(n => n.dataset.gt3dItem));
   assert.deepEqual(firstPage.slice(0, pinned.length).sort(), pinned);
+  // 中断开场时，待执行的帧不能再启动旧动画或改写选择。
+  await launch.click();
+  await key('ArrowRight');
+  await focused(node(1));
+  assert.ok(await action('skip').isHidden());
+  await key('Escape');
+  await launch.click();
+  await page.mouse.move(330,275);
+  await page.mouse.down();
+  await page.mouse.move(400,305);
+  await page.mouse.up();
+  assert.ok(await map.evaluate(el => el.matches('.panned:not(.growing)') && !el.getAnimations({subtree:true}).length));
+  await key('Escape');
+  await launch.click();
   await page.emulateMedia({ reducedMotion:'reduce' });
+  await action('skip').waitFor({state:'hidden'});
+  assert.equal(await node(215).evaluate(el => getComputedStyle(el).opacity), '1');
+  await key('Escape');
   for (const theme of ['ae','endfield','classic']) {
     for (const [width,height] of [[1440,900],[960,670],[651,844],[390,844]]) {
       await page.evaluate(t => { Game.state.settings.uiTheme = t; applyUITheme(); }, theme);
@@ -1562,8 +1709,8 @@ async function checkStarMap(page) {
   console.log('OK starmap favorites, native sync, growth, branches, controls, history, themes, mini, resize and focus', browser.version());
 }
 
-async function check(plugins, planTest) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+async function check(plugins, planTest, engine = browser) {
+  const page = await engine.newPage({ viewport: { width: 1440, height: 900 } });
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', error => { errors.push(error.message); console.error(error); });
@@ -1817,7 +1964,13 @@ async function check(plugins, planTest) {
 try {
   if (process.argv.includes('--echo')) await check(['craft'], checkEcho);
   else if (process.argv.includes('--starmap')) await check(['craft'], checkStarMap);
-  else if (process.argv.includes('--layout')) await check(['craft'], checkPlanLayout);
+  else if (process.argv.includes('--layout')) {
+    // Headless 默认隐藏滚动条。仅此用例恢复滚动条，保留原布局测试的视口基准。
+    const scrolling = await chromium.launch({...launchOptions, ignoreDefaultArgs:['--hide-scrollbars']});
+    try { await check(['craft'], checkScrollingSteps, scrolling); }
+    finally { await scrolling.close(); }
+    await check(['craft'], checkPlanLayout);
+  }
   else if (!process.argv.includes('--tooltip')) await check(['craft'], checkPlanControls);
   if (!process.argv.includes('--echo') && !process.argv.includes('--starmap')) {
     const solo = process.argv.includes('--craft-only') || process.argv.includes('--layout');
