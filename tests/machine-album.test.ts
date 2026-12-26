@@ -88,13 +88,70 @@ describe('live machine portraits', () => {
     expect(state()).toMatchObject({ lit: true, running: false, emittingSteam: false });
   });
 
-  it.each([[1500, 1000], [390, 844], [844, 390], [768, 1024], [2560, 1440]])(
+  const screens = [
+    [1500, 1000], [1764, 920], [2455, 1280], [2560, 1440], [1920, 1080],
+    [844, 390], [768, 1024], [390, 844], [720, 1558], [1558, 720],
+  ];
+  const defs = portrait([]).map(({ id }) => {
+    const spec = specForGtIdle(id);
+    return { ...spec, tileKey: spec.modelKey ?? spec.tileKey };
+  });
+
+  it.each(screens)('balances centred decks and aligns grid columns at %i × %i', (width, height) => {
+    const layout = albumLayout(width, height, defs, 26);
+    expect(albumLayout(width, height, defs, 26)).toEqual(layout);
+    const { slots, tiers, sky, pixelsPerUnit } = layout;
+    const available = width - 2 * Math.ceil(width * .03);
+    const multiFill: number[] = [];
+    const grid: number[][] = [];
+    const gridHeights = new Set<number>();
+    let top = sky, seen = 0;
+    for (const tier of tiers) {
+      expect(tier.y).toBe(top);
+      top += tier.height;
+      const row = slots.filter(s => s.y >= tier.y && s.y < top).sort((a, b) => a.x - b.x);
+      seen += row.length;
+      const ends = row.map(s => s.y + s.height);
+      expect(new Set(ends).size).toBe(1);
+      expect(ends[0]).toBeLessThan(top);
+      const fill = row.reduce((n, s) => n + s.width, 0) / available;
+      expect(fill).toBeGreaterThanOrEqual(.70);
+      const left = row[0].x, last = row[row.length - 1];
+      const right = width - last.x - last.width;
+      expect(Math.min(left, right)).toBeGreaterThanOrEqual(.02 * width);
+      expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
+      const gaps = row.slice(1).map((s, i) => s.x - row[i].x - row[i].width);
+      expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(...gaps)).toBeLessThanOrEqual(.045 * width);
+      expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(1);
+      const multi = slots.indexOf(row[0]) < 26;
+      expect(row.every(s => (slots.indexOf(s) < 26) === multi)).toBe(true);
+      if (multi) {
+        expect(grid).toHaveLength(0);
+        expect(row.length).toBeGreaterThanOrEqual(4);
+        expect(tier.height - Math.max(...row.map(s => s.height))).toBeLessThan(pixelsPerUnit + 3);
+        multiFill.push(fill);
+      } else {
+        gridHeights.add(tier.height);
+        grid.push(row.map(s => s.x));
+      }
+    }
+    expect(top).toBe(height);
+    expect(seen).toBe(90);
+    expect(Math.max(...multiFill) - Math.min(...multiFill)).toBeLessThan(.10);
+    expect(gridHeights.size).toBe(1);
+    const counts = grid.map(row => row.length);
+    expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1);
+    for (const row of grid) expect(row).toEqual(grid.find(other => row.length === other.length));
+    if (width === 2455) {
+      expect(multiFill).toHaveLength(2);
+      expect(counts).toEqual([32, 32]);
+    }
+  });
+
+  it.each(screens)(
     'projects all 90 models and both shadows at one scale inside disjoint regions at %i × %i', (width, height) => {
       const entries = portrait([]);
-      const defs = entries.map(({ id }) => {
-        const spec = specForGtIdle(id);
-        return { ...spec, tileKey: spec.modelKey ?? spec.tileKey };
-      });
       const { slots, sky, pixelsPerUnit } = albumLayout(width, height, defs, 26);
       expect(slots).toHaveLength(90);
       expect(slots[25].y + slots[25].height).toBeLessThan(slots[26].y);

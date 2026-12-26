@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.20.7
+// @version      0.20.8
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -2227,67 +2227,133 @@
       };
     });
   }
+  const rowWidth = (row) => row.reduce((acc, s) => acc + s.width, 0);
+  const byHeight = (a, b) => b.height - a.height || b.width - a.width;
+  function structureRows(sizes, count) {
+    const sorted = sizes.slice().sort(byHeight);
+    const rows2 = Array.from({ length: count }, () => []);
+    const target = rowWidth(sizes) / count;
+    if (count === 2) {
+      for (const s of sorted) rows2[rowWidth(rows2[0]) < rowWidth(rows2[1]) ? 0 : 1].push(s);
+    } else {
+      if (count >= 4) {
+        rows2[0].push(sorted.shift());
+        rows2[1].push(sorted.shift());
+      }
+      for (let i = 0; i < count; i++) {
+        const row = rows2[i];
+        const reserve = rows2.slice(i + 1).reduce((n, r) => n + 4 - r.length, 0);
+        while (sorted.length > reserve) {
+          const room = target - rowWidth(row);
+          const j = sorted.findIndex((s) => s.width <= room + 0.6);
+          if (!reserve) row.push(sorted.shift());
+          else if (j >= 0) row.push(...sorted.splice(j, 1));
+          else if (row.length < 4) row.push(sorted.pop());
+          else break;
+        }
+      }
+    }
+    for (let pass = 0; pass < count; pass++) {
+      const widths = rows2.map(rowWidth);
+      const wide = rows2[widths.indexOf(Math.max(...widths))];
+      const narrow = rows2[widths.indexOf(Math.min(...widths))];
+      const delta = rowWidth(wide) - rowWidth(narrow);
+      let score = 0, pair;
+      for (const a of wide) for (const b of narrow) {
+        const gain = delta - Math.abs(delta - 2 * (a.width - b.width)) - Math.abs(a.height - b.height) * 0.65;
+        if (gain > score) {
+          score = gain;
+          pair = { a, b };
+        }
+      }
+      if (!pair) break;
+      wide[wide.indexOf(pair.a)] = pair.b;
+      narrow[narrow.indexOf(pair.b)] = pair.a;
+    }
+    return rows2.map((row) => {
+      row.sort(byHeight);
+      const centred = [row[0]];
+      let balance = 0;
+      for (const s of row.slice(1)) {
+        if (balance > 0) {
+          centred.unshift(s);
+          balance -= s.width;
+        } else {
+          centred.push(s);
+          balance += s.width;
+        }
+      }
+      return centred;
+    });
+  }
   function albumLayout(width, height, models, firstSingle) {
-    const sky = Math.round(height * (width / height < 0.65 ? 0.17 : 0.21));
-    const available = Math.floor(width * 0.97);
-    const sizes = models.map(({ w, d, h, tileKey }) => {
+    const gutter = Math.ceil(width * 0.03);
+    const available = width - 2 * gutter;
+    const sizes = models.map(({ w, d, h, tileKey }, index) => {
       const span = (w + d) * Math.SQRT1_2;
       const rise = tileKey.startsWith("shape:steam") || tileKey.startsWith("power_boiler_") || tileKey === "gt_ebf" || tileKey === "gt_printer_lv" ? 1.2 : 0;
-      return { width: span + 0.54, height: span / 2 + (h + rise) * Math.sqrt(0.75) + 0.36, rise };
+      return { index, width: span + 0.54, height: span / 2 + (h + rise) * Math.sqrt(0.75) + 0.36, rise };
     });
-    function pack2(scale) {
-      const slots2 = sizes.map((s) => ({
-        x: 0,
-        y: 0,
-        rise: s.rise,
-        width: Math.ceil(s.width * scale),
-        height: Math.ceil(s.height * scale)
-      }));
-      const best2 = [{ height: 0, slack: 0, start: 0 }];
-      for (let end = 1; end <= slots2.length; end++) {
-        let used = 0, rowHeight = 0;
-        const boundary = end > firstSingle ? firstSingle : 0;
-        for (let start = end - 1; start >= boundary; start--) {
-          used += slots2[start].width;
-          if (used > available) break;
-          rowHeight = Math.max(rowHeight, slots2[start].height);
-          const height2 = best2[start].height + rowHeight + 2;
-          const slack = best2[start].slack + (available - used) ** 2;
-          const old = best2[end];
-          if (!old || height2 < old.height || height2 === old.height && slack < old.slack) {
-            best2[end] = { height: height2, slack, start };
-          }
+    const singles = sizes.slice(firstSingle);
+    const gridHeight = Math.max(...singles.map((s) => s.height));
+    const minSky = Math.round(height * (width < height ? 0.16 : 0.18));
+    const edge = Math.max(2, Math.round(height * 2e-3));
+    let bestScore = -Infinity, pixelsPerUnit = 0;
+    let rows2 = [];
+    for (let n = 1; n <= Math.floor(firstSingle / 4); n++) {
+      const structures = structureRows(sizes.slice(0, firstSingle), n);
+      if (structures.some((r) => r.length < 4)) continue;
+      for (let m = 1; m <= 6; m++) {
+        const grid = Array.from({ length: m }, (_, i) => singles.slice(Math.round(i * singles.length / m), Math.round((i + 1) * singles.length / m)));
+        const candidate = [...structures, ...grid];
+        const heights2 = candidate.map((row, i) => i < n ? Math.max(...row.map((s) => s.height)) : gridHeight);
+        const widths = candidate.map(rowWidth);
+        const space = height - minSky - candidate.length * (edge + 1);
+        const ppu = Math.min(
+          space / (heights2.reduce((a, b) => a + b) + candidate.length * 0.32),
+          ...widths.map((w, i) => (available - candidate[i].length) / w)
+        );
+        const fill = Math.min(...widths) * ppu / available;
+        const score = ppu * Math.min(1, fill / 0.76) ** 2;
+        if (score > bestScore) {
+          bestScore = score;
+          pixelsPerUnit = ppu;
+          rows2 = candidate;
         }
-        if (!best2[end] || best2[end].height > height - sky) return;
       }
-      return { best: best2, slots: slots2 };
     }
-    let low = 0, high = width;
-    for (let i = 0; i < 20; i++) {
-      const mid = (high + low) / 2;
-      if (pack2(mid)) low = mid;
-      else high = mid;
-    }
-    const { slots, best } = pack2(low);
-    const rows2 = [];
-    for (let end = slots.length; end > 0; end = best[end].start) rows2.push(end);
-    const spare = height - sky - best[slots.length].height;
+    const slots = sizes.map((s) => ({
+      x: 0,
+      y: 0,
+      rise: s.rise,
+      width: Math.ceil(s.width * pixelsPerUnit),
+      height: Math.ceil(s.height * pixelsPerUnit)
+    }));
+    const heights = rows2.map((row) => row[0].index < firstSingle ? Math.max(...row.map((s) => slots[s.index].height)) : Math.ceil(gridHeight * pixelsPerUnit));
+    const spare = height - minSky - heights.reduce((a, b) => a + b) - rows2.length * edge;
+    const pad = Math.min(Math.floor(spare / rows2.length), Math.round(pixelsPerUnit * 0.68));
+    const sky = minSky + spare - pad * rows2.length;
+    const columns = Math.max(...rows2.filter((r) => r[0].index >= firstSingle).map((r) => r.length));
+    const gridGap = (available - columns * slots[firstSingle].width) / (columns - 1);
     let top = sky;
-    const tiers = rows2.reverse().map((end, i) => {
-      const row = slots.slice(best[end].start, end);
-      const bottom = sky + best[end].height + Math.round(spare * (i + 1) / rows2.length);
-      const gap = (width - row.reduce((sum, s) => sum + s.width, 0)) / row.length;
-      let left = gap / 2;
-      for (const slot of row) {
+    const tiers = rows2.map((row, i) => {
+      const height2 = heights[i] + pad + edge;
+      const bottom = top + height2 - edge - Math.floor(pad * (row[0].index < firstSingle ? 0.3 : 0.75));
+      const used = row.reduce((sum, s) => sum + slots[s.index].width, 0);
+      const step = row[0].index < firstSingle ? (available - used) / (row.length - 1) : gridGap;
+      const gap = Math.min(step, width * 0.039);
+      let left = (width - used - gap * (row.length - 1)) / 2;
+      for (const { index } of row) {
+        const slot = slots[index];
         slot.x = Math.round(left);
-        slot.y = bottom - 2 - slot.height;
+        slot.y = bottom - slot.height;
         left += slot.width + gap;
       }
-      const tier = { y: top, height: bottom - top };
-      top = bottom;
+      const tier = { y: top, height: height2, edge };
+      top += height2;
       return tier;
     });
-    return { sky, tiers, slots, pixelsPerUnit: low };
+    return { sky, tiers, slots, pixelsPerUnit };
   }
   function paintStage(ctx, skyline, { sky, tiers }) {
     const { width: w, height: h } = ctx.canvas;
@@ -2300,16 +2366,20 @@
     tiers.forEach((tier, index) => {
       const { y, height } = tier;
       const base = y + height;
-      const edge = 2;
+      const edge = tier.edge;
       const start = index ? y : horizon;
       const gradient = ctx.createLinearGradient(0, start, 0, base);
-      gradient.addColorStop(0, index ? "#102132" : "#243d49");
-      gradient.addColorStop(0.7, index < 3 ? "#365767" : "#294659");
-      gradient.addColorStop(1, "#233d50");
+      gradient.addColorStop(0, index ? "#0d1f31" : "#243d49");
+      gradient.addColorStop(0.65, index < 3 ? "#355568" : "#294659");
+      gradient.addColorStop(1, "#203c50");
       ctx.fillStyle = gradient;
       ctx.fillRect(0, start, w, base - start - edge);
-      ctx.fillStyle = "#507389";
-      ctx.fillRect(0, base - edge, w, Math.max(1, edge / 4));
+      const rim = ctx.createLinearGradient(0, 0, w, 0);
+      rim.addColorStop(0, "#243e50");
+      rim.addColorStop(0.5, "#7294a5");
+      rim.addColorStop(1, "#243e50");
+      ctx.fillStyle = rim;
+      ctx.fillRect(0, base - edge, w, Math.max(1, edge / 3));
     });
   }
   const albumStyle = `
@@ -5690,8 +5760,13 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.20.7";
+  const PLUGIN_VERSION = "0.20.8";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.20.8",
+      date: "2026-12-26",
+      highlights: ["重新编排机器全家福。多方块结构按体量分层居中展示，消除宽屏上的孤立短排。单方块阵列统一间距与行高，展台两侧保留对称边距。"]
+    },
     {
       version: "0.20.7",
       date: "2026-12-26",

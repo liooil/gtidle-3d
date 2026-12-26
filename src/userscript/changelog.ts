@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.20.7';
+export const PLUGIN_VERSION = '0.20.8';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.20.8',
+    date: '2026-12-26',
+    highlights: ['重新编排机器全家福。多方块结构按体量分层居中展示，消除宽屏上的孤立短排。单方块阵列统一间距与行高，展台两侧保留对称边距。'],
+  },
   {
     version: '0.20.7',
     date: '2026-12-26',
