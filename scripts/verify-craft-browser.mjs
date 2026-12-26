@@ -1,11 +1,13 @@
 import { checkEcho, seedEcho } from './verify-craft-echo.mjs';
-import { checkNames } from './verify-craft-names.mjs';
+import { checkQuantities } from './verify-craft-quantities.mjs';
 // Only local fixtures, disposable browser contexts and in-memory game profiles.
 import { chromium } from 'playwright-core';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
+// Keep old automation from silently running only the default suite.
+const verifyQuantities = process.argv.includes('--quantities') || process.argv.includes('--names');
 const assets = process.argv.slice(2).find(arg => !arg.startsWith('--')) || '../gtidle-multiplayer/public';
 const template = readFileSync(join(assets, 'index.html'), 'utf8')
   .replace(/<script src="(?:mp-client|gtidle-craft)\.js"><\/script>/g, '');
@@ -589,7 +591,7 @@ async function checkScrollingSteps(page) {
   const toggle = panel.locator('#gt3d-chk-mini');
   const feed = panel.locator('.gt3d-chk-step[data-gt3d-item=siliconSGHotIngot] [data-toggle-feed]');
   const name = '太阳能级硅（多晶硅）热锭';
-  for (const attr of ['aria-label','data-craft-tip']) assert.ok((await feed.getAttribute(attr)).includes(name));
+  for (const attr of ['aria-label']) assert.ok((await feed.getAttribute(attr)).includes(name));
   assert.equal(await feed.locator('strong').innerText(), '×4');
   assert.equal(await feed.locator('.ca-badge').innerText(), '无设备');
   assert.equal(await feed.evaluate(b => !!(b.title || b.querySelector('[title],svg title'))), false);
@@ -641,7 +643,7 @@ async function checkScrollingSteps(page) {
     return calls;
   });
   assert.equal(reads, 1);
-  assert.match(await page.locator('.cs-usage').innerText(), /目标 64/);
+  assert.match(await page.locator('[data-star="0"] .cs-ratio').innerText(), /\/64$/);
   await page.locator('[data-cs=skip]').click();
   assert.equal(await page.locator('#craft-stars.growing').count(),0);
   await page.keyboard.press('Escape');
@@ -1369,9 +1371,7 @@ async function checkStarMap(page) {
     const b = node(i);
     for (const [kind, label, active, part] of [['item', '物品', item, 'before'], ['recipe', '配方', recipe, 'after']]) {
       assert.equal(await b.getAttribute('data-favorite-' + kind) !== null, active);
-      for (const attr of ['aria-label','data-craft-tip']) {
-        assert.equal((await b.getAttribute(attr)).includes('已收藏' + label), active);
-      }
+      assert.equal((await b.getAttribute('aria-label')).includes('已收藏' + label), active);
       if (active) assert.ok(await b.evaluate((el, pseudo) => {
         const style = getComputedStyle(el, '::' + pseudo);
         return style.content !== 'none' && style.backgroundImage !== 'none' && style.pointerEvents === 'none' &&
@@ -1389,20 +1389,19 @@ async function checkStarMap(page) {
     }
   };
   const fit = async () => {
-    assert.deepEqual(await map.locator('.cs-legend span').allInnerTexts(), ['收藏物品','收藏配方']);
+    assert.equal(await map.locator('.cs-legend,.cs-name,[data-star][data-craft-tip]').count(),0);
     assert.deepEqual(await map.evaluate(el => {
       const report = [];
       if (!el.matches(':modal') || el.clientWidth !== innerWidth || el.clientHeight !== innerHeight ||
           !el.contains(document.elementFromPoint(2, 2))) report.push('viewport');
       if (document.querySelector('#item-tooltip') || el.querySelector('[title],svg title,[data-tooltip]')) report.push('host tooltip');
-      const legend = el.querySelector('.cs-legend').getBoundingClientRect();
-      const icons = [...el.querySelectorAll('.cs-legend span')].map(s => getComputedStyle(s, '::before').backgroundImage);
-      if (!legend.width || icons.includes('none') || icons[0] === icons[1]) report.push('legend');
-      for (const b of el.querySelectorAll('button,.cs-title,.cs-caption,.cs-poem,.cs-legend')) {
+      const icons = [...el.querySelectorAll('.cs-pins button')].map(s => getComputedStyle(s, '::before').backgroundImage);
+      if (icons.includes('none') || icons[0] === icons[1]) report.push('pins');
+      for (const b of el.querySelectorAll('button,.cs-title,.cs-caption')) {
         const r = b.getBoundingClientRect();
-        if (!r.width || !r.height || b.closest('.cs-branches')) continue;
-        if (!b.matches('.cs-legend') && r.left < legend.right && r.right > legend.left &&
-            r.top < legend.bottom && r.bottom > legend.top) report.push(['legend overlap', b.className]);
+        if (!r.width || !r.height) continue;
+        // Off-camera stars in the expanded graph are checked one by one below.
+        if (b.matches('[data-star]') && el.matches('.panned') && !b.matches('[aria-pressed=true]')) continue;
         if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight ||
             b.matches('button') && !b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
           report.push([b.outerHTML.slice(0, 80), r.x, r.y]);
@@ -1423,6 +1422,9 @@ async function checkStarMap(page) {
   await page.locator('#gtidle-craft-launch').click();
   await launch.waitFor();
   await auditPanel(panel);
+  await launch.click();
+  await action('skip').click();
+  await page.waitForTimeout(100);
   await page.evaluate(() => {
     const controller = new AbortController();
     const growth = window.growth = { blooms:[], beams:0, other:[], canceled:0, frames:[], stop:() => controller.abort() };
@@ -1435,7 +1437,7 @@ async function checkStarMap(page) {
       else if (e.animationName === 'cs-beam') growth.beams++;
       else if (e.animationName.startsWith('cs-')) growth.other.push(e.target.getAttribute('class'));
     }, {signal:controller.signal});
-    document.querySelector('[data-starmap]').addEventListener('click', () => {
+    document.querySelector('[data-cs=expand]').addEventListener('click', () => {
       const start = performance.now();
       requestAnimationFrame(function sample() {
         const root = document.querySelector('#craft-stars.growing');
@@ -1447,18 +1449,18 @@ async function checkStarMap(page) {
       });
     }, {once:true});
   });
-  await launch.click();
+  await action('expand').click();
   await page.mouse.move(4, 4);
   assert.equal(await map.getAttribute('role'), 'dialog');
   assert.equal(await map.getAttribute('aria-modal'), 'true');
   await focused(node(0));
   assert.equal(await map.locator('[data-star]').count(), 216);
   assert.equal(await map.locator('[data-ray]').count(), 215);
-  assert.match(await map.locator('#cs-title').innerText(), /火箭/);
+  assert.match(await map.locator('.cs-caption strong').innerText(), /火箭/);
   assert.equal(await action('back').isVisible(), false);
   assert.ok(await action('skip').isVisible());
   const input = await page.evaluate(() => Object.keys(Catalog.recipes('rocket','makes')[0].input));
-  assert.deepEqual(await map.locator('[data-branch] [data-recipe-item]').evaluateAll(els => els.map(e => e.dataset.recipeItem)), input);
+  assert.deepEqual(await map.locator('[data-depth="1"] [data-recipe-item]').evaluateAll(els => els.map(e => e.dataset.recipeItem)), input);
   await page.waitForFunction(() => {
     const visible = n => Number(getComputedStyle(document.querySelector('[data-star="' + n + '"]')).opacity);
     return visible(45) > .5 && visible(215) < .9;
@@ -1473,7 +1475,7 @@ async function checkStarMap(page) {
   assert.deepEqual(growth.blooms.sort((a,b) => a-b), Array.from({length:216}, (_,i) => i));
   assert.equal(growth.beams, 215);
   assert.equal(growth.canceled, 0);
-  assert.deepEqual(growth.other.sort(), ['cs-branches','cs-dust','cs-note','cs-orbits']);
+  assert.deepEqual(growth.other.sort(), ['cs-dust','cs-note','cs-orbits']);
   const frames = growth.frames;
   assert.ok(frames.some(([,outer,,center]) => outer === 0 && center > 0 && center < 1));
   assert.ok(frames.filter(([,opacity]) => opacity > 0 && opacity < 1).length >= 4);
@@ -1490,7 +1492,26 @@ async function checkStarMap(page) {
   await fit();
   await snap('02-classic-1440');
   await snap('note-recipe', true);
-  await node(10).click();
+  assert.deepEqual(await map.evaluate(el=>{
+    const missed=[];
+    for(let i=1;i<=216;i++) {
+      el.querySelector('[data-cs=next]').click();
+      const b=el.querySelector('[data-star][aria-pressed=true]');
+      for (const t of [b,b.querySelector('.cs-ratio')]) {
+        const r=t.getBoundingClientRect();
+        if(Number(b.dataset.star)!==i%216 || !b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
+          missed.push(i);
+      }
+    }
+    return missed;
+  }),[]);
+  const pointAt = async i => {
+    await node(i).evaluate(b=>b.focus({preventScroll:true}));
+    await key('ArrowLeft');
+    await key('ArrowRight');
+    await node(i).click();
+  };
+  await pointAt(10);
   await checkNote(10, true, false);
   await page.mouse.move(4, 4);
   await snap('note-item', true);
@@ -1505,7 +1526,7 @@ async function checkStarMap(page) {
   await focused(itemPin);
   await checkNote(10, true, false);
   assert.deepEqual(await copies('stainlessSteelScrew', 'item'), [true,true,true]);
-  await node(5).click();
+  await pointAt(5);
   await checkNote(5, true, true);
   const plate = await recipePin.getAttribute('data-bookmark-recipe');
   await recipePin.click();
@@ -1517,14 +1538,14 @@ async function checkStarMap(page) {
   assert.deepEqual(await copies('heavyDutyPlateT1', 'recipe'), [true,true,true,true]);
   await checkNote(5, true, true);
   await checkStar(1, false, false);
-  await node(2).click();
+  await pointAt(2);
   await node(2).hover();
   await focused(node(2));
   assert.match(await map.locator('.cs-caption').innerText(), /火箭控制电脑/);
   assert.equal(await map.locator('.lit').count(), 1);
   assert.equal(await page.locator('#item-tooltip').count(), 0);
   await checkNote(2, true, true);
-  assert.match(await map.locator('[role=tooltip]').innerText(), /已收藏物品，已收藏配方/);
+  assert.match(await node(2).getAttribute('aria-label'), /已收藏物品，已收藏配方/);
   await page.mouse.move(4, 4);
   await snap('note-both', true);
   await snap('03-annotation');
@@ -1562,13 +1583,14 @@ async function checkStarMap(page) {
   assert.equal(await map.locator('.cs-tools span').innerText(), '100%');
   await action('root').click();
   await action('skip').click();
-  assert.match(await map.locator('#cs-title').innerText(), /火箭控制电脑/);
+  assert.match(await map.locator('.cs-caption strong').innerText(), /火箭控制电脑/);
   await page.mouse.move(2, 2);
   await fit();
   await snap('04-new-center');
   await node(1).dblclick();
   await action('back').click();
-  assert.match(await map.locator('#cs-title').innerText(), /火箭控制电脑/);
+  assert.match(await node(0).getAttribute('aria-label'), /火箭控制电脑/);
+  await focused(node(1));
   await key('Backspace');
   await focused(node(2));
   await page.mouse.move(2, 2);
@@ -1578,7 +1600,7 @@ async function checkStarMap(page) {
   assert.ok(await map.evaluate(el => el.contains(document.activeElement)));
   await action('home').click();
   await focused(node(2));
-  await node(0).click();
+  await pointAt(0);
   await page.mouse.move(4, 4);
   await snap('toggle-before');
   await itemPin.click();
@@ -1610,6 +1632,7 @@ async function checkStarMap(page) {
   assert.ok(await map.evaluate(el => el.matches('.panned:not(.growing)') && !el.getAnimations({subtree:true}).length));
   await key('Escape');
   await launch.click();
+  await action('expand').click();
   await page.emulateMedia({ reducedMotion:'reduce' });
   await action('skip').waitFor({state:'hidden'});
   assert.equal(await node(215).evaluate(el => getComputedStyle(el).opacity), '1');
@@ -1656,7 +1679,7 @@ async function checkStarMap(page) {
   await page.evaluate(() => selectCatalogItem('moltenSolderingAlloy'));
   await panel.locator('[data-bookmark-item=moltenSolderingAlloy]').waitFor();
   await launch.click();
-  assert.match(await map.locator('#cs-title').innerText(), /1 mB/);
+  assert.match(await map.locator('.cs-caption strong').innerText(), /mB/);
   await fit();
   await snap('fluid');
   await key('Escape');
@@ -1723,9 +1746,9 @@ async function check(plugins, planTest, engine = browser) {
     if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: html });
     if (!/^\/(images\/)?[\w.-]+$/.test(pathname)) return route.abort();
     const path = join(pathname.endsWith('.user.js') ? 'dist' : assets, pathname);
-    if (planTest === checkNames && pathname === '/gtidle-craft.user.js') {
+    if (planTest === checkQuantities && pathname === '/gtidle-craft.user.js') {
       const body = readFileSync(path,'utf8').replace(/function solveCraftingChecklist\([^)]*\) \{/,
-        '$& window.nameSolves = (window.nameSolves || 0) + 1;');
+        '$& window.quantitySolves = (window.quantitySolves || 0) + 1;');
       return route.fulfill({contentType:'application/javascript',body});
     }
     return existsSync(path) ? route.fulfill({ path }) : route.abort();
@@ -1968,7 +1991,7 @@ async function check(plugins, planTest, engine = browser) {
 }
 
 try {
-  if (process.argv.includes('--names')) await check(['craft'], checkNames);
+  if (verifyQuantities) await check(['craft'], checkQuantities);
   else if (process.argv.includes('--echo')) await check(['craft'], checkEcho);
   else if (process.argv.includes('--starmap')) await check(['craft'], checkStarMap);
   else if (process.argv.includes('--layout')) {
@@ -1979,7 +2002,7 @@ try {
     await check(['craft'], checkPlanLayout);
   }
   else if (!process.argv.includes('--tooltip')) await check(['craft'], checkPlanControls);
-  if (!process.argv.includes('--echo') && !process.argv.includes('--starmap') && !process.argv.includes('--names')) {
+  if (!process.argv.includes('--echo') && !process.argv.includes('--starmap') && !verifyQuantities) {
     const solo = process.argv.includes('--craft-only') || process.argv.includes('--layout');
     for (const plugins of solo ? [['craft']] : [['craft'], ['craft', '3d'], ['3d', 'craft']]) await check(plugins);
   }

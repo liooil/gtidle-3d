@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import type { GtIdleLiveBridge, GtIdleRecipe } from '../src/gtidle/bridge';
 import { solveCraftingChecklist, type CraftingPlanSpec } from '../src/craft/checklist-engine';
 import { starTree } from '../src/craft/star-tree';
-import { placeNames, starFacts } from '../src/craft/star-names';
+import { quantities, nearStars, starLayout } from '../src/craft/star-quantity';
 import { newOpportunities, relation } from '../src/craft/star-actions';
 import { inspectMachine, submitOrder } from '../src/craft/star-order';
 
@@ -27,49 +27,41 @@ function trip() {
   return {plan,stock,b,solve,tree};
 }
 
-it('names a shared shortfall once and never divides it among the paths',()=>{
+it('uses whole-plan inputs for intermediates and materials for repeated leaves',()=>{
   const {stock,tree,solve,plan,b}=trip();
   stock.log=1;
   const stars=tree();
   const observed=new Map<string,number>();
   const solved=solveCraftingChecklist(b,plan,'overworld',{total:observed,accessible:new Map()});
-  const facts=starFacts(stars,solved);
-  const logs=stars.filter(s=>s.id==='log');
-  expect(logs.map(s=>s.count)).toEqual([4,2]);
-  expect(logs.map(s=>facts.get(s.index)?.short)).toEqual(['共缺 6','共缺 6']);
-  for (const disc of [386,855]) {
-    const names=placeNames(stars,facts,false,disc,{zoom:1,x:0,y:0},id=>id);
-    expect(names.filter(t=>t.label==='log')).toHaveLength(1);
-    expect(names.find(t=>t.label==='plank')?.short).toBe('可手作');
-  }
+  const need=quantities(solved,'box');
+  expect(stars.filter(s=>s.id==='log').map(s=>s.count)).toEqual([4,2]);
+  expect(stars.map(need)).toEqual([1,6,7,7]);
   expect(observed.get('plank')).toBe(0);
-  expect(facts.get(1)?.text).toBe('计划 3 批 · 可手作');
-  expect(starFacts(stars,solved,true).get(1)?.kind).toBe('step');
   plan.checkedSteps=['plank'];
   plan.deductStock=false;
-  const theoretical=starFacts(stars,solve());
-  expect(theoretical.get(1)?.text).toBe('理论 3 批 · 已手动勾选');
-  expect(theoretical.get(2)?.text).toContain('理论差额 6');
+  expect(stars.map(quantities(solve(),'box'))).toEqual([1,6,7,7]);
   expect(relation(plan,solve(),'log',undefined,true).text).toBe('理论差额 6');
-  stock.log=7;
-  expect(starFacts(stars,solve()).get(2)?.kind).toBe('quiet');
+  stock.log=9;
+  expect(stars.map(quantities(solve(),'box'))).toEqual([1,6,7,7]);
 });
 
-it('does not attach tool, cycle or changed recipe facts to a material star',()=>{
-  const {tree,solve,stock,plan,b}=trip();
-  stock.log=0;
+it('distinguishes zero, unknown, tool wear and cycles; keeps the full graph intact',()=>{
+  const {tree,solve,plan,b}=trip();
   const stars=tree(), solved=solve();
   const row=solved.materials.find(m=>m.itemId==='log')!;
   row.isTool=true;
-  expect(starFacts(stars,solved).has(2)).toBe(false);
+  expect(quantities(solved)(stars[2])).toBeUndefined();
   row.isTool=false;
-  row.isFluid=true;
-  expect(starFacts(stars,solved).get(2)?.short).toBe('共缺 7 mB');
-  plan.recipeOverrides.plank='saw';
-  expect(starFacts(stars,solve()).has(1)).toBe(false);
+  row.needed=0;
+  expect(quantities(solved)(stars[2])).toBe(0);
+  expect(quantities(undefined)(stars[2])).toBeUndefined();
+  const near=nearStars(stars);
+  expect(near).toHaveLength(3);
+  expect(stars[1].children).toHaveLength(1);
+  expect(starLayout(stars,stars.map(()=>550),390,true).diameter).toBeGreaterThan(390);
   plan.stopItems=[];
   const cycled=tree();
-  expect(starFacts(cycled,solve()).has(cycled.find(s=>s.stop==='cycle')!.index)).toBe(false);
+  expect(quantities(solve())(cycled.find(s=>s.stop==='cycle')!)).toBeUndefined();
   plan.stopItems=['plank'];
   delete plan.recipeOverrides.plank;
   expect(starTree(b,'box',new Set(),{plan,rootRecipe:''})[1].material).toBe(true);

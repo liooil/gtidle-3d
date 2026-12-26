@@ -519,12 +519,18 @@ export class CraftingChecklistUI {
     const anchors = rows.map((b, i) => ({ key: rowKey(b), y: b.getBoundingClientRect().top, distance: Math.abs(start - i) }))
       .sort((a,b) => a.distance - b.distance);
     // Include intermediate stock even when it satisfied the whole branch on entry.
-    const watch = { total: new Map<string, number>(), accessible: new Map<string, number>() };
+    const watch: NonNullable<Parameters<typeof solveCraftingChecklist>[3]> = { total: new Map<string, number>(), accessible: new Map<string, number>() };
     const solve = () => solveCraftingChecklist(this.bridge,this.activePlan,this.currentDim(),watch);
+    const owned = (id: string) => {
+      if (watch.accessible.has(id)) return watch.accessible.get(id);
+      const n = watch.reader?.owned(id) ?? this.bridge.Game.count?.(id,this.currentDim());
+      if (n != null) watch.accessible.set(id,n);
+      return n;
+    };
     const stockChanged = () => {
       const dim = this.currentDim(), reader = this.bridge.Game.craftQuantityReader?.(dim);
-      if (reader) for (const [key, value] of watch.accessible)
-        if (reader.owned(key) !== value) return true;
+      for (const [key, value] of watch.accessible)
+        if ((reader?.owned(key) ?? this.bridge.Game.count?.(key,dim)) !== value) return true;
       for (const [key, value] of watch.total)
         if (readLiveStock(this.bridge, dim, key, reader) !== value) return true;
       return false;
@@ -534,12 +540,12 @@ export class CraftingChecklistUI {
     const entry = origin ? solve() : undefined;
     const produced = new Set<string>();
     this.stars = openStarMap(this.bridge, id, trigger, {
-      plan: () => this.activePlan, dim: () => this.currentDim(), visiting: this.visiting, solve, produced, entry, stockChanged,
-    }, origin, (lookup, locate) => {
+      plan: () => this.activePlan, dim: () => this.currentDim(), visiting: this.visiting, solve, produced, entry, owned, stockChanged,
+    }, origin, (lookup, locate, uses) => {
       this.stars = undefined;
       if (!this.open) return;
       if (lookup) {
-        this.lookup(lookup, false);
+        this.lookup(lookup, !!uses);
         this.rootEl.querySelector<HTMLElement>('[data-starmap]')?.focus({ preventScroll:true });
         return;
       }
