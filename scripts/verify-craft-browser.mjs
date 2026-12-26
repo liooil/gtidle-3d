@@ -1400,8 +1400,7 @@ async function checkStarMap(page) {
       for (const b of el.querySelectorAll('button,.cs-title,.cs-caption')) {
         const r = b.getBoundingClientRect();
         if (!r.width || !r.height) continue;
-        // Off-camera stars in the expanded graph are checked one by one below.
-        if (b.matches('[data-star]') && el.matches('.panned') && !b.matches('[aria-pressed=true]')) continue;
+        if (el.matches('.panned')) report.push('not in overview');
         if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight ||
             b.matches('button') && !b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
           report.push([b.outerHTML.slice(0, 80), r.x, r.y]);
@@ -1422,9 +1421,6 @@ async function checkStarMap(page) {
   await page.locator('#gtidle-craft-launch').click();
   await launch.waitFor();
   await auditPanel(panel);
-  await launch.click();
-  await action('skip').click();
-  await page.waitForTimeout(100);
   await page.evaluate(() => {
     const controller = new AbortController();
     const growth = window.growth = { blooms:[], beams:0, other:[], canceled:0, frames:[], stop:() => controller.abort() };
@@ -1437,7 +1433,7 @@ async function checkStarMap(page) {
       else if (e.animationName === 'cs-beam') growth.beams++;
       else if (e.animationName.startsWith('cs-')) growth.other.push(e.target.getAttribute('class'));
     }, {signal:controller.signal});
-    document.querySelector('[data-cs=expand]').addEventListener('click', () => {
+    document.querySelector('[data-starmap]').addEventListener('click', () => {
       const start = performance.now();
       requestAnimationFrame(function sample() {
         const root = document.querySelector('#craft-stars.growing');
@@ -1449,7 +1445,7 @@ async function checkStarMap(page) {
       });
     }, {once:true});
   });
-  await action('expand').click();
+  await launch.click();
   await page.mouse.move(4, 4);
   assert.equal(await map.getAttribute('role'), 'dialog');
   assert.equal(await map.getAttribute('aria-modal'), 'true');
@@ -1492,12 +1488,13 @@ async function checkStarMap(page) {
   await fit();
   await snap('02-classic-1440');
   await snap('note-recipe', true);
+  await action('view').click();
   assert.deepEqual(await map.evaluate(el=>{
     const missed=[];
     for(let i=1;i<=216;i++) {
       el.querySelector('[data-cs=next]').click();
       const b=el.querySelector('[data-star][aria-pressed=true]');
-      for (const t of [b,b.querySelector('.cs-ratio')]) {
+      for (const t of [b,...b.querySelectorAll('.cs-ratio')]) {
         const r=t.getBoundingClientRect();
         if(Number(b.dataset.star)!==i%216 || !b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
           missed.push(i);
@@ -1505,6 +1502,7 @@ async function checkStarMap(page) {
     }
     return missed;
   }),[]);
+  await action('view').click();
   const pointAt = async i => {
     await node(i).evaluate(b=>b.focus({preventScroll:true}));
     await key('ArrowLeft');
@@ -1632,7 +1630,6 @@ async function checkStarMap(page) {
   assert.ok(await map.evaluate(el => el.matches('.panned:not(.growing)') && !el.getAnimations({subtree:true}).length));
   await key('Escape');
   await launch.click();
-  await action('expand').click();
   await page.emulateMedia({ reducedMotion:'reduce' });
   await action('skip').waitFor({state:'hidden'});
   assert.equal(await node(215).evaluate(el => getComputedStyle(el).opacity), '1');

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 合成中心
 // @namespace    https://github.com/liooil/gtidle-3d/gtidle-craft
-// @version      1.5.0
+// @version      1.5.1
 // @description  独立配方图鉴与合成清单，支持原版物品和配方收藏、同步搜索、批量合成与机器下单（Shift+C）。
 // @author       liooil
 // @license      MIT
@@ -856,7 +856,7 @@
     const percent = needed > 0 ? Math.max(0, Math.min(100, owned / needed * 100)) : 0;
     return `<span class="ca-meter" aria-hidden="true"><i style="width:${percent}%"></i></span>`;
   }
-  function starNote(b, host, dialog, current, shine, linked, go, locate, refreshUsage) {
+  function starNote(b, host, dialog, current, shine, go, locate, refreshUsage) {
     const note = dialog.querySelector(".cs-note");
     const face = note.querySelector(".cs-face");
     const label = (id) => b.ITEMS[id]?.name || id;
@@ -901,12 +901,9 @@
       face.querySelector("[data-cs=dismiss]")?.focus({ preventScroll: true });
     }
     function onRoute(s) {
-      const origin = linked();
-      if (!origin) return true;
+      if (!host.entry) return true;
       const plan = host.plan();
-      const target = plan.targets.find((t) => t.itemId === origin.id);
-      if (origin.kind === "target" && !target) return false;
-      const explicit = s.parent ? void 0 : origin.kind === "target" ? target?.recipeId ?? "" : origin.recipe;
+      const explicit = s.parent ? void 0 : plan.targets.find((t) => t.itemId === s.id)?.recipeId ?? "";
       return pickRecipeForItem(b, s.id, plan, [...readBookmarks(b).savedRecipes], explicit).recipe?.id === s.recipe?.id;
     }
     const ready = (s) => !!s?.recipe && onRoute(s) && validRecipe(b, s.id, s.recipe) && !manualIssue(b, host.dim(), s.recipe, 1);
@@ -993,7 +990,7 @@
       ];
       const outputs = new Set(Object.keys(recipeOutputsMap(r)).filter((k) => recipeOutputsMap(r)[k] > 0));
       outputs.forEach((id) => host.produced.add(id));
-      if (!linked() && !informed || signature() !== saved) {
+      if (!host.entry && !informed || signature() !== saved) {
         if (reaches) lines.push(label(s.parent.id) + "现在可以做了");
         return show(lines);
       }
@@ -1035,20 +1032,19 @@
         const s = current();
         informed = true;
         const plan = host.plan();
-        const fact = relation(plan, host.solve(), s.id, s.recipe, !!linked() && s.material);
+        const fact = relation(plan, host.solve(), s.id, s.recipe, s.material);
         const target = plan.targets.find((t) => t.itemId === s.id);
         const row = fact.row;
         jump = () => row && locate(row);
         show(
           [
             "《" + plan.name + "》",
-            ...!linked() && target && !fact.text.startsWith("目标 ") ? ["需求 " + target.qty + unit(s.id)] : [],
+            ...target && !fact.text.startsWith("目标 ") ? ["需求 " + target.qty + unit(s.id)] : [],
             fact.text + (row?.kind === "target" && !fact.different ? unit(s.id) : "") + (fact.text === "直接用于工序" && row ? " · " + label(row.id) : "")
           ],
           row ? btn("jump", "在清单中看") : ""
         );
-      } else if (key === "free") go({ kind: "branch", id: current().id });
-      else return false;
+      } else return false;
       return true;
     }
     return { reset, handle, tick, active: () => !face.hidden };
@@ -1259,85 +1255,119 @@
       }
     }
   }
-  function quantities(solved, target) {
-    const inputs = /* @__PURE__ */ new Map();
+  function quantities(solved) {
+    const need = /* @__PURE__ */ new Map();
     for (const step of solved?.steps ?? []) for (const i of step.inputs)
-      inputs.set(i.itemId, (inputs.get(i.itemId) ?? 0) + i.needed);
-    const materials = new Map(solved?.materials.map((m) => [m.itemId, m]));
-    const root = solved?.targets.find((t) => t.itemId === target);
-    return (s) => {
-      if (!s.parent && root?.itemId === s.id) return root.targetQty;
-      const m = materials.get(s.id);
-      if (m?.isTool || s.stop === "cycle" || s.boundary && !s.material) return;
-      if (s.material) return m?.needed;
-      return inputs.get(s.id);
-    };
+      need.set(i.itemId, (need.get(i.itemId) ?? 0) + i.needed);
+    for (const m of solved?.materials ?? []) {
+      if (m.isTool) need.delete(m.itemId);
+      else need.set(m.itemId, m.needed);
+    }
+    for (const t of solved?.targets ?? []) need.set(t.itemId, t.targetQty);
+    return need;
   }
-  function nearStars(all) {
-    const root = { ...all[0], children: [], color: "#b1d9ef" };
-    const n = all[0].children.length;
-    root.children = all[0].children.map((s, i) => {
-      const angle = -Math.PI / 2 + (i - (n === 3 ? 0.5 : n === 7 ? 1 : 0)) * 2 * Math.PI / n;
-      const radius = 380;
-      return {
-        ...s,
-        parent: root,
-        children: [],
-        color: root.color,
-        angle,
-        radius,
-        x: Math.cos(angle) * radius,
-        y: Math.sin(angle) * radius
-      };
-    });
-    return [root, ...root.children];
+  function starReading(owned, need) {
+    const known = owned != null && Number.isFinite(owned) && owned >= 0;
+    if (need != null && Number.isFinite(need) && need >= 0)
+      return (known ? owned : "?") + "/" + need;
+    return known && owned > 0 ? String(owned) : "";
   }
-  function spreadRings(stars) {
-    const tau2 = Math.PI * 2;
+  function arrangeStars(stars) {
     const rings2 = [];
     for (const s of stars) (rings2[s.depth] ??= []).push(s);
-    let radius = 0;
+    const tau2 = Math.PI * 2;
+    if (stars.length <= 10) {
+      const n = stars[0].children.length;
+      stars[0].color = "#b1d9ef";
+      for (const s of stars.slice(1)) {
+        s.color = stars[0].color;
+        s.radius = s.depth === 1 ? 360 : 397;
+        s.angle = -Math.PI / 2 + (s.index - 1 - (n === 3 ? 0.5 : 0)) * tau2 / n;
+        if (s.depth > 1) {
+          let best = -1;
+          for (let k = 0; k <= 36; k++) for (const sign of [-1, 1]) {
+            const angle = s.parent.angle + sign * k * tau2 / 72;
+            const dist = Math.min(...stars.slice(0, s.index).map((p) => Math.hypot(Math.cos(angle) * s.radius - p.x, Math.sin(angle) * s.radius - p.y)));
+            const score = Math.min(372, dist) - k * 0.8;
+            if (score > best) {
+              best = score;
+              s.angle = angle;
+            }
+          }
+        }
+        s.x = Math.cos(s.angle) * s.radius;
+        s.y = Math.sin(s.angle) * s.radius;
+      }
+      return;
+    }
     for (const row of rings2.slice(1)) {
       const n = row.length;
-      radius = Math.max(radius + (radius ? 133 : 138), n * 118 / tau2);
-      const min = 2 * Math.asin(56 / radius);
+      const central = row[0].depth === 1;
+      const radius = central ? Math.max(150, row[0].radius) : row[0].radius;
+      if (central) {
+        for (const s of row) s.angle = 0.7 + ((s.angle - 0.7) % tau2 + tau2) % tau2;
+        row.sort((a, b) => a.angle - b.angle);
+        const spacing = Math.min(0.62, 4.5 / Math.max(1, n - 1));
+        let next = 1.5;
+        for (const [i, s] of row.entries()) {
+          s.angle = Math.min(6 - (n - i - 1) * spacing, Math.max(next, s.angle));
+          next = s.angle + spacing;
+          s.radius = radius;
+          s.x = Math.cos(s.angle) * radius;
+          s.y = Math.sin(s.angle) * radius;
+        }
+        continue;
+      }
+      const gap = Math.min(tau2 / n, 2 * Math.asin(Math.min(1, 42 / radius)));
       row.sort((a, b) => a.angle - b.angle);
       const angles = row.map((s) => s.angle);
       let last = -Infinity;
       for (let i = -n; i < n; i++) {
         const j = (i + n) % n;
-        last = Math.max(angles[j] + (i < 0 ? -tau2 : 0), last + min);
-        if (i >= 0) row[j].angle = last;
+        last = Math.max(angles[j] + (i < 0 ? -tau2 : 0), last + gap);
+        if (i < 0) continue;
+        const s = row[j];
+        s.angle = last;
+        s.radius = radius;
+        s.x = Math.cos(s.angle) * radius;
+        s.y = Math.sin(s.angle) * radius;
       }
-      for (const s of row) s.radius = radius;
     }
-    const diameter = Math.max(1, radius * 1100 / 488);
-    for (const s of stars) {
-      s.radius *= 1100 / diameter;
-      s.x = Math.cos(s.angle) * s.radius;
-      s.y = Math.sin(s.angle) * s.radius;
-    }
-    return diameter;
   }
-  function starLayout(stars, widths, disc, full) {
-    const large = disc >= 600;
-    const sizes = stars.map((s) => full ? Math.max(38, Math.min(76, s.size)) : s.depth ? stars.length > 6 ? large ? 82 : 50 : large ? 96 : 60 : large ? 124 : 74);
-    const boxes = sizes.map((size2, i) => ({
-      left: size2 / 2 + 4,
-      top: size2 / 2 + 10,
-      right: Math.max(size2 / 2 + 4, size2 * 0.14 + widths[i] + 5),
-      bottom: Math.max(size2 / 2 + 10, size2 * 0.26 + 26)
-    }));
-    let diameter = disc;
+  function starLayout(stars, widths, diameter, overview) {
+    const small = stars.length <= 10;
+    const scale = diameter / 1100;
+    const caps = stars.map((s) => small ? s.depth ? 96 : 124 : Math.max(38, Math.min(90, s.size)));
+    const sizes = stars.map((s, i) => Math.min(caps[i], (small ? s.depth ? 158 : 210 : Math.max(35, s.size)) * scale));
+    let detail = 0;
     for (const [i, a] of stars.entries()) for (let j = 0; j < i; j++) {
-      const b = stars[j], dx = b.x - a.x, dy = b.y - a.y;
-      const w = dx > 0 ? boxes[i].right + boxes[j].left : boxes[j].right + boxes[i].left;
-      const h = dy > 0 ? boxes[i].bottom + boxes[j].top : boxes[j].bottom + boxes[i].top;
-      diameter = Math.max(diameter, 1100 * Math.min(w / Math.abs(dx), h / Math.abs(dy)));
+      const dx = Math.abs(stars[j].x - a.x), dy = Math.abs(stars[j].y - a.y);
+      const limit = Math.max(dx, dy) * scale * 0.86;
+      sizes[i] = Math.min(sizes[i], limit);
+      sizes[j] = Math.min(sizes[j], limit);
+      const cap = Math.max(caps[i], caps[j]);
+      const w = Math.max(cap + 12, cap * 0.66 + Math.max(widths[i], widths[j]) + 14);
+      const h = Math.max(cap + 22, cap * 0.8 + 44);
+      detail = Math.max(detail, 1100 * Math.min(w / dx, h / dy));
     }
-    return { diameter: Math.ceil(diameter), sizes };
+    const boxes = stars.map((s, i) => {
+      const x = s.x * scale, y = s.y * scale, r = sizes[i] / 2;
+      return { left: x - r - 2, right: x + r + 2, top: y - r - 5, bottom: y + r + 4 };
+    });
+    const visible = stars.map((s, i) => {
+      if (!widths[i] || sizes[i] < 23 && s.depth) return false;
+      if (overview && stars.length > 60 && s.depth > 1) return false;
+      const x = s.x * scale, y = s.y * scale;
+      const left = x + sizes[i] * 0.12 - 4, top = y + sizes[i] * 0.25 - 5;
+      const right = x + sizes[i] * 0.15 + widths[i] + 5, bottom = y + sizes[i] * 0.28 + 26;
+      if (overview && (right > diameter / 2 - 3 || bottom > diameter / 2 - 3)) return false;
+      if (boxes.some((b, j) => i !== j && left < b.right && right > b.left && top < b.bottom && bottom > b.top)) return false;
+      boxes.push({ left, top, right, bottom });
+      return true;
+    });
+    return { sizes, visible, detail: Math.ceil(detail) };
   }
-  function starCaption(b, host, dialog, icon, solved) {
+  function starCaption(b, host, dialog, icon, solved, unreadable, hiddenReading) {
     const panel = dialog.querySelector(".cs-caption");
     const label = (id) => escapeHtml(b.ITEMS[id]?.name || id);
     const unit = (id) => b.ITEMS[id]?.fluid ? " mB" : "";
@@ -1347,7 +1377,7 @@
     };
     let selected, previewing, stale = false;
     let batches2 = 1, max = 0, uses = false, previous = "";
-    const portrait = (s) => '<div class="cs-portrait">' + icon(s.id) + "</div><strong>" + label(s.id) + unit(s.id) + "</strong>";
+    const portrait = (s, reading) => '<div class="cs-portrait">' + icon(s.id) + "</div><strong>" + label(s.id) + (reading ? ' <span class="cs-reading">' + reading + "</span>" : "") + unit(s.id) + "</strong>";
     function update() {
       const s = previewing ?? selected;
       const plan = solved(), r = s.recipe, id = s.id;
@@ -1357,9 +1387,10 @@
       const n = previewing ? 1 : batches2;
       const material = plan?.materials.find((m) => m.itemId === id && !m.isTool);
       const step = r && plan?.steps.find((step2) => step2.recipeId === r.id);
-      let html = portrait(s);
-      const context = !plan ? "自由追溯" : stale ? "选方已变，请重开" : escapeHtml(host.plan().name) + (plan.deductStock ? "" : " · 理论用量");
-      html += '<div class="cs-context">' + context + "</div>";
+      let html = portrait(s, hiddenReading(s));
+      const context = !plan ? "" : stale ? "选方已变，请重开" : escapeHtml(host.plan().name) + (plan.deductStock ? "" : " · 理论用量");
+      if (context) html += '<div class="cs-context">' + context + "</div>";
+      if (unreadable.has(id)) html += "<div>当前维度库存不可读</div>";
       if (r) {
         const route = space ? "NASA 工作台 · 航天组装" : manual ? "手工" : escapeHtml(b.Game.recipeMachineLabel?.(r) || r.machine && b.ITEMS[r.machine]?.name || "加工");
         const output = recipeOutputsMap(r)[id];
@@ -1374,14 +1405,14 @@
         if (r.catalysts) html += '<div class="cs-items">保留 ' + entries(r.catalysts, 1) + "</div>";
         if (step?.manualChecked) html += "<div>清单已手动勾选</div>";
       }
-      if (s.boundary) html += "<div>" + escapeHtml(s.boundary) + " " + button("free", "自由追溯 ›") + "</div>";
+      if (s.boundary) html += "<div>" + escapeHtml(s.boundary) + "</div>";
       if (s.stop) html += "<div>" + (s.stop === "cycle" ? "配方回环" : "部分分枝未展开") + "</div>";
       const machine = material?.machineOwned ?? readMachineBufferStock(b, host.dim(), id);
       if (machine) html += "<div>机器内 " + machine + unit(id) + (plan && !stale && material ? " · " + (plan.deductStock ? "清单缺 " : "理论差额 ") + material.missing + unit(id) : "") + "</div>";
       if (plan && !stale) {
         const rows = plan.steps.flatMap((t) => t.inputs.filter((i) => i.itemId === id).map((i) => "<div>" + label(t.itemId) + "用 " + i.needed + unit(id) + "</div>"));
         if (rows.length) html += button("uses", "材料用途 " + (uses ? "⌃" : "›")) + (uses ? rows.join("") : "") + " ";
-        else if (!material && !plan.targets.some((t) => t.itemId === id)) html += "<div>清单无对应投入</div>";
+        else html += button("catalog-uses", "材料用途 ›") + " ";
       }
       if (!plan) html += button("catalog-uses", "材料用途 ›") + " ";
       html += button("relation", "看清单 ›");
@@ -1464,7 +1495,7 @@
   }
   const delay = (s) => s.depth ? 225 + s.depth * 242 + s.index % 8 * 17 : 0;
   const view = (id) => ({ id, selected: 0, zoom: 1, x: 0, y: 0 });
-  function openStarMap(bridge, target, trigger, host, origin, leave) {
+  function openStarMap(bridge, target, trigger, host, leave) {
     const dialog = document.createElement("dialog");
     dialog.id = "craft-stars";
     dialog.setAttribute("role", "dialog");
@@ -1485,7 +1516,7 @@
       </div>
       <div class="cs-actions">${action("root", "以此为中心")}${action("lookup", "查看配方")}</div>
     </div>
-    <div class="cs-nav"><button data-cs="expand"></button>${action("prev", "上一星", "‹")}${action("next", "下一星", "›")}</div>
+    <div class="cs-nav"><button data-cs="view"></button>${action("prev", "上一星", "‹")}${action("next", "下一星", "›")}</div>
     <div class="cs-tools">${action("out", "缩小", "−")}<span></span>${action("in", "放大", "＋")}${action("reset", "重置视角", glyph("locate"))}</div>
 `;
     const el = (selector) => dialog.querySelector(selector);
@@ -1502,56 +1533,70 @@
     let marks = readBookmarks(bridge);
     let state = view(target);
     let stars = [], buttons;
-    state.origin = origin;
     const initialDim = host.dim(), gameState = bridge.Game.state;
     const planId = host.plan().id;
-    const linked = () => state.origin && host.plan().id === planId;
-    const expand = el("[data-cs=expand]");
-    let all = [];
+    const planned = !!host.entry;
+    const rootRecipe = () => host.plan().targets.find((t) => t.itemId === state.id)?.recipeId ?? "";
+    const viewButton = el("[data-cs=view]");
     const planStamp = JSON.stringify(host.plan());
     const recipeStamp = () => JSON.stringify([gameState.mode, gameState.settings?.strict, [...marks.savedRecipes]]);
-    const diameters = /* @__PURE__ */ new WeakMap();
     const routes = /* @__PURE__ */ new WeakMap();
     let solvedRoute = recipeStamp();
     function sameRoute() {
       const stamp = recipeStamp();
-      if (routes.get(all) === stamp) return true;
+      if (routes.get(stars) === stamp) return true;
       const plan = host.plan(), saved = [...marks.savedRecipes];
-      const rootRecipe = state.origin?.kind === "target" ? plan.targets.find((t) => t.itemId === state.id)?.recipeId ?? "" : state.origin?.recipe;
-      for (const s of all) {
+      const explicit = rootRecipe();
+      for (const s of stars) {
         if (!s.recipe && !s.material) continue;
-        const choice = pickRecipeForItem(bridge, s.id, plan, saved, s.parent ? void 0 : rootRecipe);
+        const choice = pickRecipeForItem(bridge, s.id, plan, saved, s.parent ? void 0 : explicit);
         if (choice.recipe?.id !== s.recipe?.id) return false;
       }
-      routes.set(all, stamp);
+      routes.set(stars, stamp);
       return true;
     }
     let latest = host.entry, nextPoll = 0;
     let ratios = [], stale = false;
+    const unreadable = /* @__PURE__ */ new Set();
     let hovering;
-    const caption = starCaption(bridge, host, dialog, icon, () => linked() ? latest : void 0);
+    const caption = starCaption(bridge, host, dialog, icon, () => planned ? latest : void 0, unreadable, (s) => buttons[s.index].querySelector(".cs-ratio")?.hidden ? ratios[s.index] : "");
     function updateCaption() {
       if (!face.active()) caption.show(stars[state.selected], stale);
     }
+    function writeReading(s, text) {
+      const button = buttons[s.index];
+      const current = button.querySelector(".cs-ratio");
+      if (!text) {
+        current?.remove();
+        return;
+      }
+      const span = current ?? document.createElement("span");
+      span.textContent = text;
+      if (!current) {
+        span.className = "cs-ratio";
+        button.append(span);
+      }
+    }
     function refreshRatios(initial = false) {
-      stale = !!linked() && !sameRoute();
-      const need = quantities(
-        linked() && !stale ? latest : void 0,
-        state.origin?.kind === "target" ? state.id : void 0
-      );
-      const reader = linked() ? void 0 : bridge.Game.craftQuantityReader?.(host.dim());
+      stale = planned && !sameRoute();
+      const need = quantities(planned && !stale ? latest : void 0);
+      const reader = planned ? void 0 : bridge.Game.craftQuantityReader?.(host.dim());
       const cache = /* @__PURE__ */ new Map();
+      const previousUnreadable = new Set(unreadable);
+      unreadable.clear();
       let resize2 = false;
       for (const s of stars) {
-        if (!cache.has(s.id)) cache.set(s.id, linked() ? host.owned(s.id) : reader?.owned(s.id) ?? bridge.Game.count?.(s.id, host.dim()));
+        if (!cache.has(s.id)) cache.set(s.id, planned ? host.owned(s.id) : reader?.owned(s.id) ?? bridge.Game.count?.(s.id, host.dim()));
         const value = cache.get(s.id);
-        const n = need(s);
-        const ratio = (Number.isFinite(value) ? value : "—") + "/" + (Number.isFinite(n) ? n : "—");
+        const unknown = value == null || !Number.isFinite(value) || value < 0;
+        const changed = unknown !== previousUnreadable.has(s.id);
+        if (unknown) unreadable.add(s.id);
+        const ratio = starReading(value, need.get(s.id));
         const old = ratios[s.index];
-        if (old === ratio) continue;
+        if (old === ratio && !changed) continue;
         ratios[s.index] = ratio;
         if (!initial) {
-          buttons[s.index].querySelector(".cs-ratio").textContent = ratio;
+          writeReading(s, ratio);
           markStar(s);
           resize2 ||= old.length !== ratio.length;
         }
@@ -1596,7 +1641,6 @@
       dialog,
       () => stars[state.selected],
       shine,
-      () => linked() ? state.origin : void 0,
       (o) => travel(stars[state.selected], o),
       (o) => close(void 0, o),
       updateCaption
@@ -1640,7 +1684,7 @@
       if (face.active()) face.reset(true);
       if (!document.hidden) {
         refreshBookmarks();
-        if (linked()) solve();
+        if (planned) solve();
         else refreshRatios();
       }
     }
@@ -1658,26 +1702,48 @@
       face.reset();
       leave(id, locate, uses);
     }
-    let disc = 0, diameter = 0, overflow = false;
+    let disc = 0, diameter = 0, detail = 0, limited = false;
     function layout() {
-      const font = state.full ? 14 : disc >= 600 ? 19 : 16;
+      const font = stars.length <= 10 ? disc >= 600 ? 19 : 16 : 14;
       const widths = ratios.map((r) => Math.ceil(r.length * font * 0.65));
-      const fit = starLayout(stars, widths, disc, !!state.full);
-      diameter = Math.max(fit.diameter, Math.ceil(diameters.get(stars) ?? 0));
+      diameter = disc * state.zoom;
+      let fit = starLayout(stars, widths, diameter, state.zoom === 1);
+      detail = Math.max(disc * 1.5, fit.detail);
+      if (state.closeUp) {
+        diameter = detail;
+        state.zoom = diameter / disc;
+        fit = starLayout(stars, widths, diameter, false);
+      }
       world.style.width = world.style.height = diameter + "px";
       world.style.fontSize = font + "px";
+      limited = false;
       buttons.forEach((b, i) => {
         const size2 = fit.sizes[i] + "px";
         if (b.style.width !== size2) b.style.width = b.style.height = size2;
+        const number = b.querySelector(".cs-ratio");
+        if (number) {
+          number.hidden = !fit.visible[i];
+          if (number.hidden) limited = true;
+        }
       });
-      overflow = diameter > disc || stars.some((s, i) => s.x * diameter / 1100 + fit.sizes[i] * 0.14 + widths[i] + 5 > disc / 2);
-      dialog.classList.toggle("dense", overflow || !!state.full);
-      for (const k of ["prev", "next"]) el("[data-cs=" + k + "]").hidden = !state.full && !overflow;
+      dialog.classList.toggle("dense", diameter > 1100);
+      for (const k of ["prev", "next"]) el("[data-cs=" + k + "]").hidden = stars.length <= 1;
     }
     function move() {
-      dialog.classList.toggle("panned", !!state.x || !!state.y || state.zoom > 1 || diameter > disc);
-      world.style.transform = `translate(-50%,-50%) translate(${state.x}px,${state.y}px) scale(${state.zoom})`;
+      const away = !!state.x || !!state.y || state.zoom > 1;
+      dialog.classList.toggle("panned", away);
+      viewButton.hidden = !away && !limited && stars.length <= 10;
+      viewButton.textContent = away ? "全图" : "近看";
+      world.style.transform = `translate(-50%,-50%) translate(${state.x}px,${state.y}px)`;
       el(".cs-tools span").textContent = round(state.zoom * 100) + "%";
+    }
+    function camera(closeUp = false) {
+      settle();
+      Object.assign(state, { x: 0, y: 0, zoom: 1, closeUp });
+      layout();
+      if (closeUp) center(stars[state.selected]);
+      move();
+      updateCaption();
     }
     function scheduleSky() {
       disc = stage.clientWidth;
@@ -1688,18 +1754,25 @@
       });
     }
     function resize() {
+      const previous = diameter;
       scheduleSky();
       layout();
+      state.x *= diameter / previous;
+      state.y *= diameter / previous;
       move();
+      updateCaption();
     }
     function zoom(factor, x = 0, y = 0) {
       settle();
-      const z = Math.max(1, Math.min(4, state.zoom * factor));
-      if (z === state.zoom) return;
+      const z = Math.max(1, Math.min(Math.max(4, detail / disc), state.zoom * factor));
+      if (z <= 1.001) return camera();
       state.x = x + (state.x - x) * z / state.zoom;
       state.y = y + (state.y - y) * z / state.zoom;
       state.zoom = z;
+      state.closeUp = false;
+      layout();
       move();
+      updateCaption();
     }
     function trace(s) {
       world.querySelectorAll(".lit").forEach((e) => e.classList.remove("lit"));
@@ -1714,7 +1787,8 @@
       b.toggleAttribute("data-favorite-recipe", recipe);
       const [owned, need] = ratios[s.index].split("/");
       const status = (item ? "，已收藏物品" : "") + (recipe ? "，已收藏配方" : "");
-      b.setAttribute("aria-label", label(s.id) + "，拥有 " + owned + unit(s.id) + (need === "—" ? "，无对应需求" : "，需求 " + need + unit(s.id)) + status);
+      const inventory = unreadable.has(s.id) ? "库存不可读" : "拥有 " + (owned || "0") + unit(s.id);
+      b.setAttribute("aria-label", label(s.id) + "，" + inventory + (need == null ? "" : "，需求 " + need + unit(s.id)) + status);
     }
     function showPins(s) {
       const { item, recipe } = starFavorites(s, marks);
@@ -1742,7 +1816,7 @@
         if (old.item !== now.item || old.recipe !== now.recipe) markStar(s);
       }
       showPins(stars[state.selected]);
-      if (linked() && solvedRoute !== recipeStamp()) solve();
+      if (planned && solvedRoute !== recipeStamp()) solve();
     }
     function select(s) {
       extinguish();
@@ -1762,35 +1836,29 @@
       showPins(s);
     }
     let automatic = false;
+    function center(s) {
+      const width = ratios[s.index].length * (stars.length <= 10 ? 13 : 10);
+      state.x = -s.x * diameter / 1100 - Math.max(0, width + 16 - disc * 0.43);
+      state.y = -s.y * diameter / 1100;
+    }
     function focusStar(s, silent = false) {
       automatic = silent;
-      const b = buttons[s.index];
-      const r = b.querySelector(".cs-ratio").getBoundingClientRect(), area = stage.getBoundingClientRect();
-      if (!silent && (overflow || !!state.full) || r.left < area.left || r.right > area.right || r.top < area.top || r.bottom > area.bottom) {
-        const room = area.width * 0.43 - r.width;
-        const shift = Math.max(0, b.offsetWidth * 0.14 * state.zoom - room);
-        state.x = -s.x * state.zoom * diameter / 1100 - shift;
-        state.y = -s.y * state.zoom * diameter / 1100;
+      if (!silent && (state.zoom > 1 || state.x || state.y)) {
+        center(s);
         move();
       }
-      b.focus({ preventScroll: true });
+      buttons[s.index].focus({ preventScroll: true });
       automatic = false;
     }
     function draw(grow, previous) {
       settle();
-      const o = linked() ? state.origin : void 0;
-      const plan = host.plan();
-      const target2 = o?.kind === "target" ? plan.targets.find((t) => t.itemId === state.id) : void 0;
-      all = previous ?? starTree(bridge, state.id, marks.savedRecipes, o ? {
-        plan,
-        rootRecipe: target2 ? target2.recipeId ?? "" : o.recipe
+      stars = previous ?? starTree(bridge, state.id, marks.savedRecipes, planned ? {
+        plan: host.plan(),
+        rootRecipe: rootRecipe()
       } : void 0);
-      if (state.full && !diameters.has(all)) diameters.set(all, spreadRings(all));
-      stars = state.full ? all : nearStars(all);
-      expand.hidden = all.length <= 1 + all[0].children.length;
-      expand.textContent = state.full ? "收起" : "展开全图";
-      if (o && !previous) routes.set(all, recipeStamp());
-      if (o && (!latest || solvedRoute !== recipeStamp() || (previous || trail.length) && host.stockChanged())) {
+      if (!previous) arrangeStars(stars);
+      if (planned && !previous) routes.set(stars, recipeStamp());
+      if (planned && (!latest || solvedRoute !== recipeStamp() || (previous || trail.length) && host.stockChanged())) {
         latest = host.solve();
         solvedRoute = recipeStamp();
       }
@@ -1798,7 +1866,7 @@
       refreshRatios(true);
       el(".cs-trail").hidden = !trail.length;
       world.innerHTML = orbits(stars) + stars.map((s) => `<button type="button" data-star="${s.index}" data-depth="${s.depth}" tabindex="-1"
-      style="--light:${s.color};--delay:${delay(s)}ms;left:${50 + s.x / 11}%;top:${50 + s.y / 11}%">${icon(s.id)}<span class="cs-ratio">${ratios[s.index]}</span></button>`).join("");
+      style="--light:${s.color};--delay:${delay(s)}ms;left:${50 + s.x / 11}%;top:${50 + s.y / 11}%">${icon(s.id)}${ratios[s.index] ? '<span class="cs-ratio">' + ratios[s.index] + "</span>" : ""}</button>`).join("");
       buttons = [...world.querySelectorAll("button")];
       layout();
       stars.forEach(markStar);
@@ -1808,10 +1876,8 @@
     }
     function travel(s, destination) {
       if (!destination && stars[0].id === s.id) return;
-      const next = destination ? destination.kind === "branch" ? void 0 : destination : linked() ? { kind: "branch", id: s.id, recipe: s.recipe?.id } : void 0;
-      trail.push({ view: state, stars: all });
+      trail.push({ view: state, stars });
       state = view(destination?.id ?? s.id);
-      state.origin = next;
       draw(true);
       focusStar(stars[0], true);
     }
@@ -1848,10 +1914,8 @@
       } else if (key === "backspace") back();
       else if (key === "+" || key === "=") zoom(1.25);
       else if (key === "-") zoom(0.8);
-      else if (key === "0") {
-        Object.assign(state, { x: 0, y: 0, zoom: 1 });
-        move();
-      } else if (["w", "a", "s", "d"].includes(key)) {
+      else if (key === "0") camera();
+      else if (["w", "a", "s", "d"].includes(key)) {
         state.x += (Number(key === "a") - Number(key === "d")) * 60;
         state.y += (Number(key === "w") - Number(key === "s")) * 60;
         move();
@@ -1869,9 +1933,9 @@
       } else if (key !== "tab") return;
       else {
         settle();
-        const all2 = [...dialog.querySelectorAll("button:not(:disabled),.cs-lines[tabindex]")].filter((b) => b.tabIndex >= 0 && b.getClientRects().length);
-        const i = all2.indexOf(document.activeElement);
-        all2[(i + (e.shiftKey ? -1 : 1) + all2.length) % all2.length].focus();
+        const all = [...dialog.querySelectorAll("button:not(:disabled),.cs-lines[tabindex]")].filter((b) => b.tabIndex >= 0 && b.getClientRects().length);
+        const i = all.indexOf(document.activeElement);
+        all[(i + (e.shiftKey ? -1 : 1) + all.length) % all.length].focus();
       }
       e.preventDefault();
       if (key !== "enter") settle();
@@ -1945,7 +2009,7 @@
       if (dialog.classList.contains("growing") && (b.matches("[data-star]") || b.closest(".cs-note"))) settle();
       if (e.detail > 1 && b.matches("[data-cs=make],[data-cs=order]")) return;
       if (face.handle(b.dataset.cs || "")) {
-        if (!linked() && b.dataset.cs === "make") refreshRatios();
+        if (!planned && b.dataset.cs === "make") refreshRatios();
         return;
       }
       if (caption.handle(b.dataset.cs || "")) return;
@@ -1958,11 +2022,8 @@
           settle();
           focusStar(stars[(state.selected + (b.dataset.cs === "next" ? 1 : -1) + stars.length) % stars.length]);
           break;
-        case "expand":
-          Object.assign(state, { full: !state.full, x: 0, y: 0, zoom: 1 });
-          if (!state.full && s.depth > 1) state.selected = 0;
-          draw(true, all);
-          focusStar(stars[state.selected], true);
+        case "view":
+          camera(!dialog.classList.contains("panned"));
           break;
         case "close":
           close();
@@ -1993,9 +2054,7 @@
           zoom(0.8);
           break;
         case "reset":
-          settle();
-          Object.assign(state, { x: 0, y: 0, zoom: 1 });
-          move();
+          camera();
           break;
       }
     };
@@ -2015,7 +2074,7 @@
       nextPoll = performance.now() + 1400;
       if (JSON.stringify(host.plan()) !== planStamp) return close();
       refreshBookmarks();
-      if (!linked()) refreshRatios();
+      if (!planned) refreshRatios();
       else if (solvedRoute !== recipeStamp() || host.stockChanged()) solve();
       else if (!face.active()) caption.update();
     } };
@@ -3245,7 +3304,7 @@
       const obs = new MutationObserver(() => decorateDialog());
       obs.observe(dlg, { childList: true, subtree: true });
     }
-    openStars(id, trigger, origin) {
+    openStars(id, trigger) {
       if (this.stars) return;
       const body = this.bodyEl;
       const top = body.scrollTop;
@@ -3265,14 +3324,14 @@
       const stockChanged = () => {
         const dim = this.currentDim(), reader = this.bridge.Game.craftQuantityReader?.(dim);
         for (const [key, value] of watch.accessible)
-          if ((reader?.owned(key) ?? this.bridge.Game.count?.(key, dim)) !== value) return true;
+          if (!Object.is(reader?.owned(key) ?? this.bridge.Game.count?.(key, dim), value)) return true;
         for (const [key, value] of watch.total)
           if (readLiveStock(this.bridge, dim, key, reader) !== value) return true;
         return false;
       };
       const planId = this.activePlan.id;
       const snapshot = JSON.stringify(this.activePlan);
-      const entry = origin ? solve() : void 0;
+      const entry = this.activePlan.targets.some((t) => t.itemId && t.qty > 0) ? solve() : void 0;
       const produced = /* @__PURE__ */ new Set();
       this.stars = openStarMap(this.bridge, id, trigger, {
         plan: () => this.activePlan,
@@ -3283,7 +3342,7 @@
         entry,
         owned,
         stockChanged
-      }, origin, (lookup, locate, uses) => {
+      }, (lookup, locate, uses) => {
         this.stars = void 0;
         if (!this.open) return;
         if (lookup) {
@@ -3528,7 +3587,7 @@
       const sky2 = e.target.closest("[data-sky]");
       if (sky2) {
         const id = sky2.dataset.item;
-        this.openStars(id, sky2, { kind: sky2.dataset.sky, id, recipe: sky2.dataset.rid });
+        this.openStars(id, sky2);
         return;
       }
       if (e.target.closest("[data-stock]")) {
@@ -4659,10 +4718,10 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 #craft-stars .cs-crown, #craft-stars [data-favorite-item]::before { --glint:#ffc44d; --mark:var(--crown); }
 #craft-stars .cs-ribbon, #craft-stars [data-favorite-recipe]::after { --glint:#ff91ce; --mark:var(--ribbon); }
 #craft-stars [data-favorite-item]::before {
-  width:clamp(23px,73%,45px); aspect-ratio:48/30; bottom:89%; background:var(--mark) center/contain no-repeat;
+  width:min(82%,45px); aspect-ratio:48/30; bottom:89%; background:var(--mark) center/contain no-repeat;
 }
 #craft-stars [data-favorite-recipe]::after {
-  width:clamp(26px,99%,62px); aspect-ratio:54/26; top:83%; background:var(--mark) center/contain no-repeat;
+  width:min(99%,62px); aspect-ratio:54/26; top:83%; background:var(--mark) center/contain no-repeat;
 }
 #craft-stars .cs-pins { display:flex; align-items:center; justify-content:center; gap:16px; }
 #craft-stars .cs-pins button { display:flex; align-items:center; gap:5px; white-space:nowrap; }
@@ -4755,7 +4814,7 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   #craft-stars .cs-actions button { padding:8px 17px; font-size:14px; }
 }
 @media (max-height:570px) and (min-aspect-ratio:6/5) {
-  #craft-stars { --disc:min(93vh,55vw); --pad:2vw; }
+  #craft-stars { --disc:min(88vh,49vw); --pad:2vw; }
   #craft-stars .cs-stage { top:50%; }
   #craft-stars.panned .cs-window { clip-path:inset(0 22% 0 18%); mask-image:linear-gradient(90deg,transparent 18%,black 27%,black 73%,transparent 78%); }
   #craft-stars .cs-title { top:4%; max-width:38%; }
@@ -4830,6 +4889,7 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 #craft-stars.dense .cs-sky :is(path,circle) { vector-effect:non-scaling-stroke; }
 #craft-stars .cs-note { max-height:76dvh; overflow:auto; touch-action:pan-y; scrollbar-width:thin; }
 #craft-stars .cs-portrait { width:74px; margin:22px auto; }
+#craft-stars .cs-reading { color:white; font:bold 16px/1.3 "Segoe UI",sans-serif; }
 #craft-stars .cs-direct { color:#effaff; }
 #craft-stars .cs-trial { display:flex; align-items:center; justify-content:center; gap:6px; }
 #craft-stars button.cs-inline { min-height:30px; padding-inline:4px; }
@@ -4841,7 +4901,7 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   #craft-stars .cs-title { letter-spacing:2px; font-size:17px; }
   #craft-stars .cs-nav { bottom:14px; left:3%; gap:1px; }
   #craft-stars .cs-nav button, #craft-stars .cs-trail button { padding:4px 8px; }
-  #craft-stars .cs-nav button:not([data-cs=expand]) { min-width:30px; font-size:17px; }
+  #craft-stars .cs-nav button:not([data-cs=view]) { min-width:30px; font-size:17px; }
   #craft-stars .cs-note { max-height:280px; }
   #craft-stars .cs-portrait { margin:0; width:58px; }
   #craft-stars .cs-ratio { left:62%; top:75%; }

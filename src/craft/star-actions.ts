@@ -2,7 +2,7 @@ import { liveCraftRecipe, type GtIdleLiveBridge, type GtIdleRecipe } from '../gt
 import { getCandidateRecipes, isManualCraftRecipe, recipeInputsMap, recipeOutputsMap, recipeToolsMap,
   type CraftingPlanSpec, type SolvedChecklist } from './checklist-engine';
 
-export type Origin = { kind: 'target' | 'step' | 'material' | 'branch'; id: string; recipe?: string };
+export type Origin = { kind: 'target' | 'step' | 'material'; id: string; recipe?: string };
 export interface StarHost {
   entry?: SolvedChecklist;
   produced: Set<string>;

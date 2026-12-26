@@ -82,10 +82,10 @@ export const STAR_CSS = `
 #craft-stars .cs-crown, #craft-stars [data-favorite-item]::before { --glint:#ffc44d; --mark:var(--crown); }
 #craft-stars .cs-ribbon, #craft-stars [data-favorite-recipe]::after { --glint:#ff91ce; --mark:var(--ribbon); }
 #craft-stars [data-favorite-item]::before {
-  width:clamp(23px,73%,45px); aspect-ratio:48/30; bottom:89%; background:var(--mark) center/contain no-repeat;
+  width:min(82%,45px); aspect-ratio:48/30; bottom:89%; background:var(--mark) center/contain no-repeat;
 }
 #craft-stars [data-favorite-recipe]::after {
-  width:clamp(26px,99%,62px); aspect-ratio:54/26; top:83%; background:var(--mark) center/contain no-repeat;
+  width:min(99%,62px); aspect-ratio:54/26; top:83%; background:var(--mark) center/contain no-repeat;
 }
 #craft-stars .cs-pins { display:flex; align-items:center; justify-content:center; gap:16px; }
 #craft-stars .cs-pins button { display:flex; align-items:center; gap:5px; white-space:nowrap; }
@@ -178,7 +178,7 @@ export const STAR_CSS = `
   #craft-stars .cs-actions button { padding:8px 17px; font-size:14px; }
 }
 @media (max-height:570px) and (min-aspect-ratio:6/5) {
-  #craft-stars { --disc:min(93vh,55vw); --pad:2vw; }
+  #craft-stars { --disc:min(88vh,49vw); --pad:2vw; }
   #craft-stars .cs-stage { top:50%; }
   #craft-stars.panned .cs-window { clip-path:inset(0 22% 0 18%); mask-image:linear-gradient(90deg,transparent 18%,black 27%,black 73%,transparent 78%); }
   #craft-stars .cs-title { top:4%; max-width:38%; }
@@ -253,6 +253,7 @@ export const STAR_CSS = `
 #craft-stars.dense .cs-sky :is(path,circle) { vector-effect:non-scaling-stroke; }
 #craft-stars .cs-note { max-height:76dvh; overflow:auto; touch-action:pan-y; scrollbar-width:thin; }
 #craft-stars .cs-portrait { width:74px; margin:22px auto; }
+#craft-stars .cs-reading { color:white; font:bold 16px/1.3 "Segoe UI",sans-serif; }
 #craft-stars .cs-direct { color:#effaff; }
 #craft-stars .cs-trial { display:flex; align-items:center; justify-content:center; gap:6px; }
 #craft-stars button.cs-inline { min-height:30px; padding-inline:4px; }
@@ -264,7 +265,7 @@ export const STAR_CSS = `
   #craft-stars .cs-title { letter-spacing:2px; font-size:17px; }
   #craft-stars .cs-nav { bottom:14px; left:3%; gap:1px; }
   #craft-stars .cs-nav button, #craft-stars .cs-trail button { padding:4px 8px; }
-  #craft-stars .cs-nav button:not([data-cs=expand]) { min-width:30px; font-size:17px; }
+  #craft-stars .cs-nav button:not([data-cs=view]) { min-width:30px; font-size:17px; }
   #craft-stars .cs-note { max-height:280px; }
   #craft-stars .cs-portrait { margin:0; width:58px; }
   #craft-stars .cs-ratio { left:62%; top:75%; }

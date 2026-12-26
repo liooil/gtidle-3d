@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import type { GtIdleLiveBridge, GtIdleRecipe } from '../src/gtidle/bridge';
 import { solveCraftingChecklist, type CraftingPlanSpec } from '../src/craft/checklist-engine';
 import { starTree } from '../src/craft/star-tree';
-import { quantities, nearStars, starLayout } from '../src/craft/star-quantity';
+import { quantities, starReading, arrangeStars, starLayout } from '../src/craft/star-quantity';
 import { newOpportunities, relation } from '../src/craft/star-actions';
 import { inspectMachine, submitOrder } from '../src/craft/star-order';
 
@@ -27,22 +27,42 @@ function trip() {
   return {plan,stock,b,solve,tree};
 }
 
+it('omits only stockless unplanned labels and never fabricates missing stock',()=>{
+  expect(starReading(0,undefined)).toBe('');
+  expect(starReading(6,undefined)).toBe('6');
+  expect(starReading(6,NaN)).toBe('6');
+  expect(starReading(0,3)).toBe('0/3');
+  expect(starReading(30,12)).toBe('30/12');
+  expect(starReading(6,0)).toBe('6/0');
+  expect(starReading(undefined,3)).toBe('?/3');
+  expect(starReading(NaN,undefined)).toBe('');
+});
+
+it('keeps the target quantity when the same item is an input elsewhere',()=>{
+  const {plan,solve,tree}=trip();
+  plan.targets.push({itemId:'plank',qty:12,recipeId:'plank'});
+  const need=quantities(solve());
+  expect(need.get(tree()[1].id)).toBe(12);
+  plan.targets=[];
+  expect(quantities(solve()).size).toBe(0);
+});
+
 it('uses whole-plan inputs for intermediates and materials for repeated leaves',()=>{
   const {stock,tree,solve,plan,b}=trip();
   stock.log=1;
   const stars=tree();
   const observed=new Map<string,number>();
   const solved=solveCraftingChecklist(b,plan,'overworld',{total:observed,accessible:new Map()});
-  const need=quantities(solved,'box');
+  const need=quantities(solved);
   expect(stars.filter(s=>s.id==='log').map(s=>s.count)).toEqual([4,2]);
-  expect(stars.map(need)).toEqual([1,6,7,7]);
+  expect(stars.map(s=>need.get(s.id))).toEqual([1,6,7,7]);
   expect(observed.get('plank')).toBe(0);
   plan.checkedSteps=['plank'];
   plan.deductStock=false;
-  expect(stars.map(quantities(solve(),'box'))).toEqual([1,6,7,7]);
+  expect([...quantities(solve()).entries()].sort()).toEqual([['box',1],['log',7],['plank',6],['rod',2]]);
   expect(relation(plan,solve(),'log',undefined,true).text).toBe('理论差额 6');
   stock.log=9;
-  expect(stars.map(quantities(solve(),'box'))).toEqual([1,6,7,7]);
+  expect([...quantities(solve()).entries()].sort()).toEqual([['box',1],['log',7],['plank',6],['rod',2]]);
 });
 
 it('distinguishes zero, unknown, tool wear and cycles; keeps the full graph intact',()=>{
@@ -50,18 +70,22 @@ it('distinguishes zero, unknown, tool wear and cycles; keeps the full graph inta
   const stars=tree(), solved=solve();
   const row=solved.materials.find(m=>m.itemId==='log')!;
   row.isTool=true;
-  expect(quantities(solved)(stars[2])).toBeUndefined();
+  expect(quantities(solved).get(stars[2].id)).toBeUndefined();
   row.isTool=false;
   row.needed=0;
-  expect(quantities(solved)(stars[2])).toBe(0);
-  expect(quantities(undefined)(stars[2])).toBeUndefined();
-  const near=nearStars(stars);
-  expect(near).toHaveLength(3);
+  expect(quantities(solved).get(stars[2].id)).toBe(0);
+  expect(quantities(undefined).get(stars[2].id)).toBeUndefined();
+  arrangeStars(stars);
   expect(stars[1].children).toHaveLength(1);
-  expect(starLayout(stars,stars.map(()=>550),390,true).diameter).toBeGreaterThan(390);
+  const widths=stars.map(()=>550);
+  const fit=starLayout(stars,widths,390,true);
+  expect(fit.detail).toBeGreaterThan(390);
+  expect(starLayout(stars,widths,fit.detail,false).visible.every(Boolean)).toBe(true);
   plan.stopItems=[];
   const cycled=tree();
-  expect(quantities(solve())(cycled.find(s=>s.stop==='cycle')!)).toBeUndefined();
+  const cycle=cycled.find(s=>s.stop==='cycle')!;
+  expect(cycle.id).toBe('box');
+  expect(quantities(solve()).get(cycle.id)).toBe(1);
   plan.stopItems=['plank'];
   delete plan.recipeOverrides.plank;
   expect(starTree(b,'box',new Set(),{plan,rootRecipe:''})[1].material).toBe(true);

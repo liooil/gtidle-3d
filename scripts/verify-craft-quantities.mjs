@@ -25,7 +25,7 @@ export async function checkQuantities(page) {
   async function prepare(kind) {
     await size(1440);
     await page.evaluate(kind=>{
-      const space=['rocket','simple','stop','dense'].includes(kind),free=kind==='free';
+      const space=['rocket','simple','stop','dense'].includes(kind),plankOnly=kind==='plankOnly';
       const overrides={};
       function expand(id,d){
         if(d>4||overrides[id]) return;
@@ -39,14 +39,15 @@ export async function checkQuantities(page) {
         if(kind==='rocket') delete overrides.ingotHeavy1;
       }
       else overrides.plank='plank';
-      const id=space?'rocket':free?'plank':'chest';
+      const id=space?'rocket':plankOnly?'plank':'chest';
       const plan={id:'a',name:space?'火箭计划':'林间小屋',deductStock:kind!=='theory',checkedSteps:[],
         stopItems:kind==='rocket'?['ingotHeavy1']:kind==='stop'?['mod_IndustrialCraft2_blockRubber_0']:space?[]:['log','flint'],recipeOverrides:overrides,
-        targets:[{itemId:id,qty:space?1:free?12:3,recipeId:space?Catalog.recipes(id,'makes')[0].id:id}]};
+        targets:[{itemId:id,qty:space?1:plankOnly?12:3,recipeId:space?Catalog.recipes(id,'makes')[0].id:id}]};
       if(kind==='dense') plan.targets=['siliconSGHotIngot','rocket','rocketControlComputerT1','display',
         'heavyDutyPlateT1','chest','stick','steelPlate','stainlessSteelScrew'].map(itemId=>({
           itemId,qty:itemId==='siliconSGHotIngot'?4:itemId==='stick'?2:1,
           recipeId:itemId==='stick'?'sticks':Catalog.recipes(itemId,'makes')[0]?.id}));
+      if(kind==='empty') plan.targets=[];
       if(kind==='multi') plan.targets.push({itemId:'stick',qty:2,recipeId:'sticks'});
       localStorage.setItem('gtidle3d.checklists.v1',JSON.stringify({activeId:'a',plans:[plan]}));
     },kind);
@@ -62,7 +63,7 @@ export async function checkQuantities(page) {
       selectCatalogItem(kind==='rocket'?'rocket':'chest');
     },kind);
     await $('#gtidle-craft-launch').click();
-    if (kind==='free') {
+    if (kind==='plankOnly'||kind==='empty') {
       await $('button[data-view=atlas]').click();
       await $('[data-starmap]').click();
     } else {
@@ -74,56 +75,169 @@ export async function checkQuantities(page) {
     assert.equal(await $('.cs-name,.cs-branches,.cs-legend,[data-fact],[data-star][data-craft-tip]').count(),0);
     assert.doesNotMatch(await $('#craft-stars').innerText(),/拥有数量|可自动合成|看工序/);
   }
-  const inspect=async (kind,full=false)=>{
-    const result=await page.evaluate(full=>{
+  const inspect=async (kind,detail=false)=>{
+    await page.mouse.move(0,0);
+    const result=await page.evaluate(detail=>{
       const stars=[...document.querySelectorAll('[data-star]')];
       const ratios=stars.map(b=>b.querySelector('.cs-ratio'));
       const failures=[];
-      const rects=ratios.map(e=>e.getBoundingClientRect());
+      const rects=ratios.map(e=>e&&!e.hidden?e.getBoundingClientRect():null);
+      const stage=document.querySelector('.cs-stage').getBoundingClientRect();
+      const ui=[...document.querySelectorAll('.cs-note,.cs-title,.cs-tools,.cs-nav,.cs-trail,.cs-exit')]
+        .map(el=>el.getBoundingClientRect()).filter(r=>r.width);
+      if(!detail && (document.querySelector('#craft-stars.panned,[data-cs=expand]')||
+         document.querySelector('.cs-tools span').textContent!=='100%')) failures.push('not overview');
+      let visible=0;
       const boxes=stars.map(e=>e.getBoundingClientRect());
       for(const [i,b] of stars.entries()) {
-        const r=rects[i];
-        if(!/^([0-9.]+|—)\/([0-9.]+|—)$/.test(b.innerText)||r.height<16||r.x<boxes[i].x+boxes[i].width/2||
-          r.y<boxes[i].y+boxes[i].height/2) failures.push(['label',i,b.innerText]);
+        const r=rects[i],box=boxes[i];
+        const hit=t=>b.contains(document.elementFromPoint(t.x+t.width/2,t.y+t.height/2));
+        const inside=t=>t.left>=Math.max(0,stage.left)-1 && t.right<=Math.min(innerWidth,stage.right)+1 &&
+          t.top>=Math.max(0,stage.top)-1 && t.bottom<=Math.min(innerHeight,stage.bottom)+1 &&
+          !ui.some(u=>t.left<u.right && t.right>u.left && t.top<u.bottom && t.bottom>u.top);
+        if(box.width>0 && box.height>0 && getComputedStyle(b).opacity==='1' && inside(box) && hit(box)) visible++;
+        else if(!detail) failures.push(['icon',i,box.toJSON()]);
+        if(detail && ratios[i] && !r) failures.push(['hidden in detail',i]);
+        if (r ? !/^(?:[1-9]\d*|\d+\/\d+)$/.test(b.innerText)||r.height<16||
+          r.x<box.x+box.width/2||r.y<box.y+box.height/2 : b.innerText!=='')
+          failures.push(['label',i,b.innerText]);
         for(const [j,t] of [...rects,...boxes].entries()) {
-          if(i!==j%stars.length && r.x<t.right&&r.right>t.x&&r.top<t.bottom&&r.bottom>t.top) failures.push(['overlap',i,j]);
+          if(r && t && i!==j%stars.length && r.x<t.right&&r.right>t.x&&r.top<t.bottom&&r.bottom>t.top) failures.push(['overlap',i,j]);
         }
-        if(!full) for(const t of [r,boxes[i]]) if(!b.contains(document.elementFromPoint(t.x+t.width/2,t.y+t.height/2))||
-          t.left<0||t.right>innerWidth||t.top<0||t.bottom>innerHeight) failures.push(['hit',i,t.x,t.y]);
+        if(!detail && r && (!inside(r)||!hit(r))) failures.push(['label bounds',i]);
       }
-      return {n:stars.length,width:innerWidth,disc:document.querySelector('.cs-world').offsetWidth,
-        errors:failures.slice(0,5),known:ratios.filter(e=>!e.textContent.endsWith('—')).length};
-    },full);
+      const bounds=[Math.min(...boxes.map(r=>r.left)),Math.min(...boxes.map(r=>r.top)),
+        Math.max(...boxes.map(r=>r.right)),Math.max(...boxes.map(r=>r.bottom))].map(Math.round);
+      return {n:stars.length,visible,bounds,labels:rects.filter(Boolean).length,
+        layers:Math.max(...stars.map(b=>+b.dataset.depth)),width:innerWidth,disc:document.querySelector('.cs-world').offsetWidth,
+        errors:failures.slice(0,5),known:ratios.filter(e=>e?.textContent.includes('/')).length,blank:ratios.filter(e=>!e).length};
+    },detail);
     console.log(kind,JSON.stringify(result));
     await shot(kind+'-'+result.width);
     assert.deepEqual(result.errors,[]);
+    if(!detail) assert.equal(result.visible,result.n);
+    return result;
   };
-  for(const kind of ['free','wood']) {
-    await prepare(kind);
-    for(const width of [1440,390]) {
-      await size(width);
-      await inspect(kind);
-      for(const [id,expected] of Object.entries({chest:'0/3',plank:'6/12',log:'12/15',flint:'4/3'}))
-        assert.equal(await read(id).innerText(),kind==='free'?expected.split('/')[0]+'/—':expected);
-    }
-    if(kind==='free'){
-      await read('plank').click();
-      await act('relation').click();
-      assert.match(await $('.cs-face').innerText(),/林间小屋/);
-      assert.match(await $('.cs-face').innerText(),/需求 12/);
-      await shot('free-relation-390');
-      await act('dismiss').click();
-      await act('root').click();
-      assert.equal(await read('plank').innerText(),'6/—');
-      await act('catalog-uses').click();
-      assert.equal(await $('.ca-pages [data-mode=uses]').getAttribute('aria-pressed'),'true');
-      await $('button[data-view=plan]').click();
-      await $('[data-sky=target][data-item=plank]').click();
-      assert.equal(await read('plank').innerText(),'6/12');
-      await shot('only-plank-plan-390');
-    }
+  const signature=()=>page.evaluate(()=>({
+    stars:[...document.querySelectorAll('[data-star]')].map(b=>[b.querySelector('[data-recipe-item]')?.dataset.recipeItem,
+      b.style.left,b.style.top,b.style.width,b.querySelector('.cs-ratio')?.textContent??null]),
+    rays:[...document.querySelectorAll('[data-ray]')].map(p=>[p.getAttribute('d'),p.getAttribute('stroke')]),
+    recipe:document.querySelector('.cs-ribbon').dataset.bookmarkRecipe,
+  }));
+  const atlas=async id=>{
+    await page.evaluate(id=>selectCatalogItem(id),id);
+    await $('button[data-view=atlas]').click();
+    await $('[data-starmap]').click();
+  };
+  await prepare('empty');
+  for(const width of [1440,390]) {
+    await size(width);
+    await inspect('empty');
+    assert.equal(await read('chest').count(),0);
+    assert.equal(await read('plank').innerText(),'6');
+    assert.ok((await $('.cs-ratio').allTextContents()).every(s=>!s.includes('/')));
+  }
+  // Both branches contain logs. Unknown stock and zero use the same visual
+  // blank, so assert that every accessible name still changes on recovery.
+  const logs=$('[data-star]:has([data-recipe-item=log])');
+  assert.ok(await logs.count()>=2);
+  await page.evaluate(()=>{
+    window.stockReader=Game.craftQuantityReader;
+    Game.craftQuantityReader=function(...args) {
+      const reader=window.stockReader.apply(this,args);
+      return {...reader,owned:id=>id==='log'?NaN:reader.owned(id)};
+    };
+  });
+  await page.waitForFunction(()=>document.querySelector('[data-star]:has([data-recipe-item=log])').ariaLabel.includes('库存不可读'));
+  assert.equal(await logs.locator('.cs-ratio').count(),0);
+  await page.evaluate(()=>{ Game.craftQuantityReader=window.stockReader; Game.state.inventory.log=0; });
+  await page.waitForFunction(()=>[...document.querySelectorAll('[data-star]:has([data-recipe-item=log])')]
+    .every(b=>b.ariaLabel.includes('拥有 0')));
+  assert.equal(await logs.locator('.cs-ratio').count(),0);
+  console.log('OK unavailable to zero, repeated accessible labels',await logs.count());
+  await prepare('plankOnly');
+  for(const width of [1440,390]) {
+    await size(width);
+    await inspect('atlas-chest');
+    const chest=await signature();
+    assert.equal(await read('chest').count(),0);
+    assert.equal(await read('plank').innerText(),'6/12');
+    assert.equal(await read('log').innerText(),'12/3');
+    assert.equal(await read('flint').innerText(),'4');
+    await read('flint').click();
+    assert.match(await caption.innerText(),/燧石/);
+    await star('chest').click();
+    assert.match(await caption.innerText(),/木箱/);
+    await read('plank').click();
+    await act('relation').click();
+    assert.match(await $('.cs-face').innerText(),/林间小屋/);
+    assert.match(await $('.cs-face').innerText(),/需求 12/);
+    await act('dismiss').click();
+    await act('root').click();
+    assert.equal(await read('plank').innerText(),'6/12');
+    const plank=await signature();
+    await shot('recenter-plank-'+width);
+    await act('back').click();
+    assert.deepEqual(await signatureAfterRootClick(),chest);
+    await act('close').click();
+    await $('button[data-view=plan]').click();
+    await $('[data-sky=target][data-item=plank]').click();
+    assert.deepEqual(await signature(),plank);
+    await shot('plan-plank-'+width);
+    await act('close').click();
+    await atlas('plank');
+    assert.deepEqual(await signature(),plank);
+    await shot('atlas-plank-'+width);
+    await act('catalog-uses').click();
+    assert.equal(await $('.ca-pages [data-mode=uses]').getAttribute('aria-pressed'),'true');
+    await atlas('chest');
+    assert.deepEqual(await signature(),chest);
+    console.log('OK same tree, quantity + icon clicks, target, recenter, return, atlas',width,chest.stars.map(s=>s.at(-1)));
+  }
+  async function signatureAfterRootClick() {
+    await $('[data-star="0"]').click();
+    return signature();
+  }
+  const blank=await star('chest').elementHandle();
+  await page.evaluate(()=>{Game.state.inventory.chest=2;});
+  await page.waitForFunction(()=>document.querySelector('[data-star="0"] .cs-ratio')?.textContent==='2');
+  await page.evaluate(()=>{Game.state.inventory.chest=0;});
+  await page.waitForFunction(()=>!document.querySelector('[data-star="0"] .cs-ratio'));
+  assert.ok(await blank.evaluate(b=>b.isConnected));
+  await prepare('wood');
+  for(const width of [1440,390]) {
+    await size(width);
+    assert.equal((await inspect('wood')).labels,5);
+    for(const [id,expected] of Object.entries({chest:'0/3',plank:'6/12',log:'12/15',flint:'4/3'}))
+      assert.equal(await read(id).innerText(),expected);
+    const chest=await signature();
+    await read('chest').click();
+    assert.match(await caption.innerText(),/木箱/);
+    await act('close').click();
+    await atlas('chest');
+    assert.deepEqual(await signature(),chest);
+    await shot('atlas-target-'+width);
+    await act('close').click();
+    await $('button[data-view=plan]').click();
+    await $('[data-sky=target][data-item=chest]').click();
   }
   await size(1440);
+  for (const [id,entry,toggle] of [['plank','step','[data-toggle-feed=plank]'],['log','material','[data-stock]']]) {
+    await read(id).click();
+    await act('root').click();
+    const expected=await signature();
+    await act('close').click();
+    await $(toggle).click();
+    await $('[data-sky='+entry+'][data-item='+id+']').click();
+    assert.deepEqual(await signature(),expected);
+    await act('close').click();
+    await atlas(id);
+    assert.deepEqual(await signature(),expected);
+    await act('close').click();
+    await $('button[data-view=plan]').click();
+    await $('[data-sky=target][data-item=chest]').click();
+    console.log('OK same tree via',entry,'atlas and re-root');
+  }
   await read('plank').hover();
   assert.match(await caption.innerText(),/木板/);
   await page.mouse.move(0,0);
@@ -160,51 +274,52 @@ export async function checkQuantities(page) {
   assert.doesNotMatch(await caption.innerText(),/机器内/);
   await page.evaluate(()=>{Game.state.inventory.chest=3;});
   await page.waitForFunction(()=>document.querySelector('.cs-world').innerText.includes('3/3'));
-  assert.equal(await read('flint').innerText(),'4/—');
+  assert.equal(await read('flint').innerText(),'4');
   await star('plank').click();
   await act('root').click();
-  assert.equal(await read('plank').innerText(),'30/—');
+  assert.equal(await read('plank').innerText(),'30');
   await page.evaluate(()=>{Game.state.inventory.plank=12345678;});
-  await page.waitForFunction(()=>document.querySelector('.cs-world').innerText.includes('12345678/—'));
+  await page.waitForFunction(()=>document.querySelector('.cs-world').innerText.includes('12345678'));
   await shot('long-390');
   await prepare('multi');
   assert.equal(await read('plank').innerText(),'6/14');
-  await act('expand').click();
   assert.deepEqual(await $('[data-star]:has([data-recipe-item=log]) .cs-ratio').allInnerTexts(),['12/16','12/16']);
   await prepare('theory');
   assert.equal(await read('log').innerText(),'12/18');
   assert.match(await caption.innerText(),/理论用量/);
   await prepare('rocket');
-  assert.equal(await read('heavyDutyPlateT1').innerText(),'3/13');
+  assert.equal(await read('heavyDutyPlateT1').textContent(),'3/13');
   for(const width of [1440,960,651,390]){
     await size(width);
-    await inspect('rocket');
-    if(width===390) {
-      await read('heavyDutyPlateT1').click();
-      await act('uses').click();
-      assert.match(await caption.innerText(),/用 8/);
-      assert.match(await caption.innerText(),/用 4/);
-      assert.match(await caption.innerText(),/用 1/);
-      await shot('plate-390');
-      await star('rocket').click();
-    }
-  }
-  const expandMs=await act('expand').evaluate(b=>{
-    const t=performance.now(); b.click(); return performance.now()-t;
-  });
-  console.log('209 expand sync ms',expandMs);
-  assert.equal(await $('[data-star]').count(),209);
-  const count=await solves();
-  for(const width of [1440,960,651,390]){
-    await size(width);
-    await inspect('full',true);
+    // Cold-open the actual map at this viewport instead of relying on resize.
+    await act('close').click();
+    await $('[data-sky=target][data-item=rocket]').click();
+    await $('#craft-stars:not(.growing)').waitFor();
+    const count=await solves();
+    const overview=await inspect('rocket');
+    assert.equal(overview.n,209);
+    assert.equal(overview.layers,6);
+    assert.equal(overview.known,204);
+    assert.equal(overview.blank,5);
+    assert.ok(await read('rocket').isVisible());
+    const leaf=$('[data-star="208"]');
+    await leaf.click();
+    assert.equal(await leaf.getAttribute('aria-pressed'),'true');
+    if(await leaf.locator('.cs-ratio').isHidden())
+      assert.equal(await $('.cs-reading').innerText(),await leaf.locator('.cs-ratio').textContent());
+    await shot('selected-'+width);
+    await act('view').click();
+    assert.equal(await leaf.getAttribute('aria-pressed'),'true');
+    assert.equal((await inspect('detail',true)).labels,overview.known);
+    await leaf.locator('.cs-ratio').click();
+    await act('next').click();
     const report=await page.evaluate(()=>{
       const next=document.querySelector('[data-cs=next]'),errors=[];
       const start=performance.now();
       for(let i=1;i<=209;i++){
         next.click();
         const b=document.querySelector('[data-star][aria-pressed=true]');
-        const r=b.querySelector('.cs-ratio').getBoundingClientRect();
+        const r=(b.querySelector('.cs-ratio')??b).getBoundingClientRect();
         if(Number(b.dataset.star)!==i%209||!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
           errors.push(i);
       }
@@ -216,9 +331,26 @@ export async function checkQuantities(page) {
     await shot('outer-'+width);
     await $('[data-star="208"] .cs-ratio').click();
     assert.equal(await $('[data-star="208"]').getAttribute('aria-pressed'),'true');
-    await act('next').click();
+    assert.equal(await act('view').innerText(),'全图');
+    await act('view').click();
+    assert.equal(await $('[data-star="208"]').getAttribute('aria-pressed'),'true');
+    await star('rocket').click();
+    assert.deepEqual(await inspect('full'),overview);
+    if(width===390) {
+      await star('heavyDutyPlateT1').click();
+      await act('uses').click();
+      assert.match(await caption.innerText(),/用 8/);
+      assert.match(await caption.innerText(),/用 4/);
+      assert.match(await caption.innerText(),/用 1/);
+      await shot('plate-390');
+      await star('rocket').click();
+      await act('in').click();
+      await act('out').click();
+      assert.deepEqual(await inspect('zoom-back'),overview);
+    }
+    assert.equal(await solves(),count);
   }
-  assert.equal(await solves(),count);
+  const count=await solves();
   const plate=await star('heavyDutyPlateT1').elementHandle();
   await page.waitForTimeout(3000);
   assert.equal(await solves(),count);
@@ -228,7 +360,7 @@ export async function checkQuantities(page) {
     observer.observe(document.querySelector('.cs-world'),{subtree:true,childList:true});
     Game.state.inventory.heavyDutyPlateT1=4;
   });
-  await page.waitForFunction(()=>document.querySelector('.cs-world').innerText.includes('4/13'));
+  await page.waitForFunction(()=>document.querySelector('.cs-world').textContent.includes('4/13'));
   const writes=await page.evaluate(()=>{observer.disconnect();return window.ratioWrites;});
   assert.ok(writes>0 && writes<209);
   assert.equal(await solves(),count+1);
@@ -236,13 +368,12 @@ export async function checkQuantities(page) {
   console.log('dense idle 3s +0 solves; change +1 solve, writes',writes);
   for(const [kind,n] of [['simple',23],['stop',22],['dense',197]]) {
     await prepare(kind);
-    await act('expand').click();
     assert.equal(await $('[data-star]').count(),n);
     for(const theme of kind==='dense'?['classic','ae','endfield']:['classic']) {
       await page.evaluate(t=>{Game.state.settings.uiTheme=t; applyUITheme();},theme);
       for(const width of kind==='dense'?[1440,960,651,390]:[1440,390]) {
         await size(width);
-        await inspect(kind+'-'+theme,true);
+        await inspect(kind+'-'+theme);
       }
     }
     if(kind==='simple') {
@@ -252,7 +383,7 @@ export async function checkQuantities(page) {
       assert.equal(await read('rocket').innerText(),'0/1');
       await page.evaluate(()=>{Game.state.bookmarks.recipes=[Catalog.recipes('heavyDutyPlateT1','makes')[0].id];});
       await page.waitForFunction(()=>document.querySelector('.cs-context').textContent.includes('请重开'));
-      assert.ok((await $('.cs-ratio').allTextContents()).every(r=>r.endsWith('/—')));
+      assert.ok((await $('.cs-ratio').allTextContents()).every(r=>!r.includes('/')));
       await shot('changed-route');
     }
     await act('close').click();
