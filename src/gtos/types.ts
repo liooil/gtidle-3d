@@ -40,7 +40,7 @@ export interface CommandState {
   environment: { elapsed: number; weather: string };
   space?: { phase: string; moonLanded: boolean };
   stats: Counts;
-  settings: { gatherTools?: { bucket?: string } };
+  settings: { gatherTools?: Partial<Record<'pick' | 'axe' | 'shovel' | 'sword' | 'bucket', string>> };
   pools: Record<string, { item: string; n: number; work: number }>;
   inventory: Counts;
   tools: Counts;
@@ -102,6 +102,7 @@ export interface CommandGame extends SharedMethods {
   pools(dim: string): Pool[];
   pool(dim: string, pid: string): CommandState['pools'][string];
   gather(dim: string, pid: string, tool: string): boolean;
+  forestryGatherTool?(item: string): string | null;
   skip(dim: string, pid: string): void;
   defaultResource(dim: string, pid: string): void;
   probe(dim: string, pid: string, item: string | null): void;

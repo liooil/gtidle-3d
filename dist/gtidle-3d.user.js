@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.20.11
+// @version      0.20.12
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -2582,7 +2582,7 @@
     water: 3097844,
     tinkersGlue: 14276053
   };
-  function topColor(casting) {
+  function smelteryTopColor(casting) {
     if (!casting?.molten) return;
     const { molten, order = [] } = casting;
     const valid = (key) => Object.hasOwn(colors, key) && Number.isFinite(molten[key]) && molten[key] > 0;
@@ -2594,11 +2594,11 @@
     return top === void 0 ? void 0 : colors[top];
   }
   function smelterySurface(casting, devices = []) {
-    const selected = topColor(casting);
+    const selected = smelteryTopColor(casting);
     if (selected !== void 0) return selected;
     for (const d of devices) {
       if (!d.deployed || d.type !== "smeltery") continue;
-      const other = topColor(d.casting);
+      const other = smelteryTopColor(d.casting);
       if (other !== void 0) return other;
     }
     return colors.steel;
@@ -4661,15 +4661,18 @@ void main() {
       }
       ctx.putImageData(image, 0, 0);
     }
+    static drawMelt(mesh, atlas, def, color, ox, oy, sheen = 1, pitch = 1) {
+      const rgb = [(color >> 16) / 255, (color >> 8 & 255) / 255, (color & 255) / 255];
+      const x = ox + def.w - 1, y = oy + def.d - 1, z = (def.h - 1) * pitch + 1 - 0.18;
+      mesh.quad([ox + 1, oy + 1, z], [x, oy + 1, z], [x, y, z], [ox + 1, y, z], atlas.uvOf("__white"), rgb, sheen);
+    }
     /** Process samples for the collection only. Never add these to the live factory. */
     drawPortraitProcess(mesh, def, surfaceColor) {
       const key = def.tileKey;
       if (key === "shape:smeltery" && surfaceColor !== void 0) {
-        const rgb = [(surfaceColor >> 16) / 255, (surfaceColor >> 8 & 255) / 255, (surfaceColor & 255) / 255];
-        const x = def.w - 1, y = def.d - 1, z = def.h - 0.18;
         const t = this.portraitTime ?? 0;
         const sheen = 1 + 0.08 * Math.sin(2 * t) + 0.035 * Math.sin(4.7 * t);
-        mesh.quad([1, 1, z], [x, 1, z], [x, y, z], [1, y, z], this.atlas.uvOf("__white"), rgb, sheen);
+        Renderer.drawMelt(mesh, this.atlas, def, surfaceColor, 0, 0, sheen);
       } else if (key === "shape:steamFuser" || key === "shape:steamOven" || key === "gt_printer_lv") {
         this.effects.push({ kind: "steam", x: (def.w - 1) / 2, y: (def.d - 1) / 2, z: def.h - 1, side: false, level: 0 });
       } else if (key === "gt_ebf") {
@@ -4706,6 +4709,12 @@ void main() {
       if (plan) {
         const preview = mode === "portrait";
         this.drawBlueprint(sb, plan, def, m, m.x, m.y, tint, preview ? void 0 : def.inspection, preview);
+        if (!preview && key === "shape:smeltery" && def.smelteryColor !== void 0 && this.assembly?.id !== m.id) {
+          const view = def.inspection;
+          if (view?.mode !== "layer" || view.layer === def.h - 1) {
+            Renderer.drawMelt(sb, this.atlas, def, def.smelteryColor, m.x, m.y, 1, view?.mode === "explode" ? layerPitch : 1);
+          }
+        }
         return;
       }
       if (isMulti && def.coilKey && def.h >= 4 && this.atlas.has(def.coilKey)) {
@@ -5965,8 +5974,13 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.20.11";
+  const PLUGIN_VERSION = "0.20.12";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.20.12",
+      date: "2026-12-26",
+      highlights: ["3D 工厂中的匠魂冶炼炉现在只显示本炉实际最顶层的熔液。暂停时仍可看到液面，空炉露出炉底。"]
+    },
     {
       version: "0.20.11",
       date: "2026-12-26",
@@ -11319,6 +11333,10 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
         const nm = this.scene.meta.get(m.id);
         if (!nm) continue;
         const rawEntity = nm.entityKind === "device" ? devMap.get(m.id) : contMap.get(m.id);
+        if (nm.gtType === "smeltery") {
+          const d = devMap.get(m.id);
+          nm.smelteryColor = d?.deployed && d.type === "smeltery" && d.dim === nm.dim ? smelteryTopColor(d.casting) : void 0;
+        }
         this.nodeMeters.set(m.id, computeNodeMeterData(nm, rawEntity, this.bridge, this.currentDim));
       }
     }
@@ -11352,6 +11370,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       );
       return {
         ...visual,
+        smelteryColor: nm.smelteryColor,
         inspection: this.inspection?.id === m.id && this.selectedId === m.id ? this.inspection : void 0,
         emittingSteam: /产汽/.test(nm.statusText),
         residualHeat: /余热/.test(nm.statusText),

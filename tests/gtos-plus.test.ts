@@ -28,6 +28,9 @@ function fixture(seconds = 0, mode = 'demo') {
   const items: Items = {
     log: { name: '原木' }, stone: { name: '圆石', gatherRole: 'pick' }, water: { fluid: true },
     coal: { gatherRole: 'pick' }, sword: { tool: true, toolKind: 'sword' },
+    axe: { tool:true }, pick: { tool:true }, shovel: { tool:true }, drill: { tool:true, electric:true },
+    stick: {}, resin: {}, sand: {}, aluminiumGravelOre: {}, zombie: { mobHealth:10 },
+    bucket: { container:true }, forestry_colony: { requiredTool:'scoop' }, forestry_scoop: { tool:true },
     wirelessChargerHV: { name: '无线充电器 MK III', device: true, wirelessCharger: true,
       wirelessSandboxOnly: true, nativeWirelessRecipe: 'HV 组装机' },
     solder: { electricTool: true, maxCharge: 1000 },
@@ -42,7 +45,8 @@ function fixture(seconds = 0, mode = 'demo') {
     unlocked: () => true,
     progression: () => ({ nodes: [] as object[], next: null as object | null, completed: 0, total: 0 }),
     inventory: () => state.inventory, allFluid: () => ({}),
-    count: (id: string) => state.inventory[id] ?? 0,
+    count: (id: string) => (items[id]?.tool ? state.tools[id] : state.inventory[id]) ?? 0,
+    forestryGatherTool: vi.fn(() => state.tools.forestry_scoop ? 'forestry_scoop' : null),
     pools: () => [
       { id: 'forest', name: '树林', table: [['log', 1]], defaultItem: 'log' },
       { id: 'cave', name: '洞穴', table: [['stone', 1], ['coal', 1]], defaultItem: 'stone' },
@@ -52,8 +56,13 @@ function fixture(seconds = 0, mode = 'demo') {
     skip: (dim: string, id: string) => { pool(dim, id).item = ++rolls === 3 ? 'coal' : 'stone'; },
     defaultResource: (dim: string, id: string) => { pool(dim, id).item = 'stone'; },
     probe: vi.fn(),
-    gather: vi.fn((dim: string, id: string) => {
+    gather: vi.fn((dim: string, id: string, tool: string) => {
       const p = pool(dim, id);
+      if (tool !== 'hand') {
+        const cost = items[tool].electric ? 10 : 1;
+        if ((state.tools[tool] || 0) < cost) throw Error('工具耐久不足');
+        state.tools[tool] -= cost;
+      }
       p.n--;
       state.stats.clicks++;
       state.inventory[p.item] = (state.inventory[p.item] ?? 0) + 1;
@@ -110,6 +119,7 @@ describe('GTOS+ command policy contract', () => {
     expect(classifyPlusGtos('status\ngather forest')?.category).toBe('unknown');
     const branches: [string, string][] = [
       ['dim', 'read'], ['dim moon', 'ui'],
+      ['gather forest 2', 'write'], ['collect forest log 2 hand', 'write'],
       ['speed', 'read'], ['speed 5x', 'write'], ['speed off', 'write'], ['倍率 2x', 'write'],
       ['wither', 'read'], ['wither fight sword', 'write'], ['wither claim', 'write'],
       ['slots d1 pipe', 'read'], ['slots d1 pipe 2', 'write'],
@@ -362,6 +372,93 @@ describe('GTOS+ browser dispatch', () => {
   });
 });
 
+describe('GTOS+ gathering presets', () => {
+  it('reselects on each click, with numeric counts and explicit overrides', () => {
+    const { run, game, state } = fixture();
+    state.settings.gatherTools = { axe:'axe' };
+    state.tools = { axe:2, pick:2 };
+    run('gather forest hand');
+    run('gather forest pick 2');
+    run('gather forest');
+    run('gather forest 2');
+    expect(game.gather.mock.calls.map(c=>c[2])).toEqual(['hand','pick','pick','axe','axe','hand']);
+    expect(state.tools).toEqual({ axe:0, pick:0 });
+    expect(state.nativeStarter).toBe(794);
+    expect(game.save).toHaveBeenCalledTimes(4);
+    expect(run('help gather').text).toMatch(/预设.*hand/);
+    expect(run('help collect').text).toMatch(/预设.*hand/);
+  });
+
+  it('selects actual resource slots, independent of pricing, and leaves buckets to the host', () => {
+    const { run, state, game } = fixture(500);
+    state.settings.gatherTools = { axe:'axe', pick:'pick', shovel:'shovel', sword:'sword', bucket:'bucket' };
+    state.tools = { axe:10, pick:10, shovel:10, sword:10 };
+    state.inventory.bucket = 1;
+    for (const id of ['resin','stone','stick','zombie','sand','aluminiumGravelOre']) {
+      state.pools['overworld:forest'].item = id;
+      run('gather forest');
+    }
+    run('gather lake');
+    expect(game.gather.mock.calls.map(c=>c[2])).toEqual(['axe','pick','sword','sword','shovel','shovel','hand']);
+    expect(state.settings.gatherTools.bucket).toBe('bucket');
+  });
+
+  it('falls back for missing or invalid mounts and uses exactly 10 per electric click', () => {
+    const { run, state, game } = fixture();
+    state.inventory.log = 8;
+    for (const axe of ['missing','log','axe']) {
+      state.settings.gatherTools = { axe };
+      run('gather forest');
+    }
+    state.settings.gatherTools = { axe:'drill' };
+    state.tools.drill = 9;
+    run('gather forest');
+    expect(state.tools.drill).toBe(9);
+    state.tools.drill = 10;
+    run('gather forest 2');
+    expect(state.tools.drill).toBe(0);
+    expect(game.gather.mock.calls.map(c=>c[2])).toEqual(['hand','hand','hand','hand','drill','hand']);
+  });
+
+  it('uses the resource after a seek and reevaluates wear throughout collect', () => {
+    const { run, game, state } = fixture(100);
+    state.settings.gatherTools = { axe:'axe', pick:'pick', sword:'sword' };
+    state.tools = { axe:1, pick:5, sword:2 };
+    state.pools['overworld:cave'].item = 'stick';
+    run('collect cave coal 2');
+    run('collect forest log 2');
+    run('collect forest log 2 hand');
+    run('collect forest log 2 sword');
+    expect(game.gather.mock.calls.map(c=>c[2])).toEqual(['pick','pick','axe','hand','hand','hand','sword','sword']);
+    expect(state.tools).toEqual({ axe:0, pick:3, sword:0 });
+  });
+
+  it('uses the forestry candidate before a normal slot and avoids spending it for forced hand', () => {
+    const { run, game, state } = fixture(10);
+    state.settings.gatherTools = { pick:'pick' };
+    state.tools = { forestry_scoop:1, pick:3 };
+    state.pools['overworld:forest'].item = 'forestry_colony';
+    expect(() => run('gather forest hand')).toThrow(/专用工具/);
+    expect(state.tools.forestry_scoop).toBe(1);
+    run('gather forest');
+    expect(game.gather).toHaveBeenCalledWith('overworld','forest','forestry_scoop');
+    expect(state.tools).toEqual({ forestry_scoop:0, pick:3 });
+  });
+
+  it('rolls back tool wear, spending and previous hits on explicit shortfall or failed save', () => {
+    const { run, game, state } = fixture(50);
+    state.settings.gatherTools = { axe:'axe' };
+    state.tools.axe = 1;
+    const before = structuredClone(state);
+    expect(() => run('collect forest log 2 axe')).toThrow(/耐久/);
+    expect(game.save).not.toHaveBeenCalled();
+    expect(state).toEqual(before);
+    game.save.mockReturnValueOnce(false);
+    expect(() => run('gather forest')).toThrow(/保存失败/);
+    expect(state).toEqual(before);
+  });
+});
+
 describe('GTOS+ charges', () => {
   it('applies restricted opening credit only once, ends at furnace, pays remainder from bottle', () => {
     const { run, state } = fixture(61);
@@ -421,7 +518,7 @@ describe('GTOS+ charges', () => {
 
   it('bills wither per round, not per frame, and never advances the factory', () => {
     const { run, state, game } = fixture(24);
-    state.inventory.sword = 1;
+    state.tools.sword = 1;
     let round = 1;
     game.witherBattleInfo = () => ({ active: true, phase: round > 2 ? 'victory' : 'counter', round, elapsed: 1.5 });
     game.attackWither.mockImplementation(() => { round++; });

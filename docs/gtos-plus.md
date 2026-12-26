@@ -1,4 +1,4 @@
-# GTOS+ 1.1.0：完整命令行
+# GTOS+ 1.1.1：完整命令行
 
 安装 Tampermonkey 后，按需选择下列独立插件。GTOS+ 不加载 3D、图集或 AI 助手；单装 3D 时 GTOS 保持原样。
 
@@ -31,6 +31,10 @@
 | 流体与工厂 | `pour cell casting parts slots rule gate expand transform battery fuse room channel repair` |
 | 航天 | `bench assemble-pad assemble-rocket deploy-pad deploy-rocket fuel launch` |
 | 其他 | `wither speed quit` |
+
+**采集工具**　`gather forest 2` 点击两次，`collect forest log 2` 采到两根新原木为止。省略工具时，每次点击都按当前资源读取采集用途预设（`settings.gatherTools`），探索换池或工具耗尽后会重新选择。未挂载、耐久不足 1 或电力工具可用量不足 10 时回退空手。
+
+`gather forest axe 2` 全程用指定斧，`collect forest log 2 hand` 全程空手。显式工具不足或不符合资源要求时，整条命令回滚。野生蜂群仍需捕虫网，装液仍需桶位选中的空桶。
 
 **时间之瓶**　`fees` 显示单价和余额。自动操作按实际次数结算，普通点击 1 瓶秒，采矿点击 10，装液点击 60，探索每次重抽、返回默认资源或探矿锁定各 2，凋灵自动战斗每回合 12。`collect` 会累计探索和点击费用。探矿器自动锁定也收费。原版手动按钮不受影响。
 

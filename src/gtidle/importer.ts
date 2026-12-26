@@ -129,6 +129,7 @@ export interface GtIdleNodeMeta {
   lastRecipe: string | null;
   dim: string;
   origPos?: { x: number; y: number; w: number; h: number };
+  smelteryColor?: number;
   items: Record<string, number>;
   fluids: Record<string, number>;
   energy: number;

@@ -237,6 +237,7 @@ export interface RenderVisual {
   multiblock?: boolean;
   inspection?: Inspection;
   liquid?: { level: number; color: RGB };
+  smelteryColor?: number;
   emittingSteam?: boolean;
   residualHeat?: boolean;
   coilKey?: string;
@@ -1692,15 +1693,20 @@ export class Renderer {
     ctx.putImageData(image, 0, 0);
   }
 
+  private static drawMelt(mesh: MeshBuilder, atlas: Atlas, def: RenderVisual, color: number,
+    ox: number, oy: number, sheen = 1, pitch = 1) {
+    const rgb: RGB = [(color >> 16) / 255, ((color >> 8) & 255) / 255, (color & 255) / 255];
+    const x = ox + def.w - 1, y = oy + def.d - 1, z = (def.h - 1) * pitch + 1 - .18;
+    mesh.quad([ox + 1, oy + 1, z], [x, oy + 1, z], [x, y, z], [ox + 1, y, z], atlas.uvOf('__white'), rgb, sheen);
+  }
+
   /** Process samples for the collection only. Never add these to the live factory. */
   private drawPortraitProcess(mesh: MeshBuilder, def: RenderVisual, surfaceColor: PortraitView['surfaceColor']) {
     const key = def.tileKey;
     if (key === 'shape:smeltery' && surfaceColor !== undefined) {
-      const rgb: RGB = [(surfaceColor >> 16) / 255, ((surfaceColor >> 8) & 255) / 255, (surfaceColor & 255) / 255];
-      const x = def.w - 1, y = def.d - 1, z = def.h - .18;
       const t = this.portraitTime ?? 0;
       const sheen = 1 + .08 * Math.sin(2 * t) + .035 * Math.sin(4.7 * t);
-      mesh.quad([1, 1, z], [x, 1, z], [x, y, z], [1, y, z], this.atlas.uvOf('__white'), rgb, sheen);
+      Renderer.drawMelt(mesh, this.atlas, def, surfaceColor, 0, 0, sheen);
     } else if (key === 'shape:steamFuser' || key === 'shape:steamOven' || key === 'gt_printer_lv') {
       // Rear-facing steam hatches aren't visible in the fixed isometric view.
       // Show their exhaust above the roof, as for GT's TOP_SMOKE printer.
@@ -1735,6 +1741,15 @@ export class Renderer {
     if (plan) {
       const preview = mode === 'portrait';
       this.drawBlueprint(sb, plan, def, m, m.x, m.y, tint, preview ? undefined : def.inspection, preview);
+      // Contents belong to the physical furnace, independent of its work state.
+      // Move ghosts and holograms bypass this path.
+      if (!preview && key === 'shape:smeltery' && def.smelteryColor !== undefined &&
+          this.assembly?.id !== m.id) {
+        const view = def.inspection;
+        if (view?.mode !== 'layer' || view.layer === def.h - 1) {
+          Renderer.drawMelt(sb, this.atlas, def, def.smelteryColor, m.x, m.y, 1, view?.mode === 'explode' ? layerPitch : 1);
+        }
+      }
       return;
     }
     // EBF 等带中间线圈层的多方块：底层底座 + 中间两层线圈 + 顶层外壳

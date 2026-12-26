@@ -42,7 +42,9 @@ async function check(mobile, plugins, context) {
   const plus = plugins.includes('gtos-plus'), three = plugins.includes('gtidle-3d');
   const full = !mobile && plugins[0] === 'gtidle-3d' && plus;
   const name = [version, mobile ? 'mobile' : 'desktop', plugins.join(' → '), mv3 ? 'MV3' : ''].join(' ');
-  const html = template.replace('<script src="gtidle-3d.js"></script>',
+  // Keep the standalone crafting plugin's 3D bridge out of GTOS+-only tests.
+  const fixture = three ? template : template.replace('<script src="gtidle-craft.js"></script>', '');
+  const html = fixture.replace('<script src="gtidle-3d.js"></script>',
     mv3 ? '' : plugins.map(id => '<script src="' + id + '.js"></script>').join('\n'));
   const errors = [];
   const page = await context.newPage();
@@ -74,7 +76,7 @@ async function check(mobile, plugins, context) {
     assert.equal(await page.evaluate(() => !!window.__GTIDLE_3D_BRIDGE__), three);
     assert.equal(await page.evaluate(() => !!window.__GTIDLE_GTOS_PLUS__), plus);
     if (plus) {
-      assert.equal(await page.evaluate(() => window.__GTIDLE_GTOS_PLUS__.version), '1.1.0');
+      assert.equal(await page.evaluate(() => window.__GTIDLE_GTOS_PLUS__.version), '1.1.1');
       const policy = await page.evaluate(() => {
         const api = window.__GTIDLE_GTOS_PLUS__.commandPolicy;
         return {
@@ -497,8 +499,25 @@ async function check(mobile, plugins, context) {
       console.log('Ordinary flightcone 31/34 → 34/34, manufacturing, landing, reload, dim moon OK');
     }
   }
-  if (!three) assert.deepEqual(atlas, []);
-  else await craftWithPanel();
+  if (!three) {
+    await page.evaluate(() => {
+      Object.assign(Game.state.tools, { axe: 1 });
+      Game.state.settings.gatherTools = { axe: 'axe', pick: 'hand', sword: 'hand', shovel: 'hand', bucket: 'hand' };
+      Game.tinkersTools();
+      Object.assign(Game.pool('overworld', 'forest'), { item: 'stick', n: 2, hits: 0, work: 0 });
+    });
+    assert.equal(await page.evaluate(() => actualGatherTool('log')), 'axe');
+    await command('collect forest log 1 hand', /点击 3/);
+    assert.equal(await page.evaluate(() => Game.state.tools.axe), 1);
+    // Keep the last click on logs even if the seek rolled the minimum pool size.
+    await page.evaluate(() => { Game.pool('overworld', 'forest').n = 3; });
+    await command('gather forest 2', /点击 2/);
+    assert.deepEqual(await page.evaluate(() => [
+      Game.state.tools.axe, actualGatherTool('log'), Game.pool('overworld', 'forest').work,
+    ]), [0, 'hand', 1]);
+    console.log(name, 'gather presets, hand override and fallback OK');
+    assert.deepEqual(atlas, []);
+  } else await craftWithPanel();
   assert.deepEqual(errors, []);
   await page.close();
 }
@@ -520,7 +539,7 @@ async function testContext(mobile, plugins) {
   try {
     const matches = ['http://localhost/*'];
     writeFileSync(join(dir, 'manifest.json'), JSON.stringify({
-      manifest_version: 3, version: '1.1.0', name: 'Local GTOS+ smoke',
+      manifest_version: 3, version: '1.1.1', name: 'Local GTOS+ smoke',
       content_scripts: [
         { matches, js: ['marker.js'], world: 'ISOLATED', run_at: 'document_idle' },
         { matches, js: ['gtos-plus.js'], world: 'MAIN', run_at: 'document_idle' },
