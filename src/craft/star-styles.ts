@@ -24,13 +24,6 @@ export const STAR_CSS = `
 #craft-stars :is(svg,img) { display:block; object-fit:contain; pointer-events:none; image-rendering:pixelated; }
 #craft-stars :is(img,svg):not(.cs-sky) { width:100%; height:100%; max-width:none; max-height:none; margin:0; }
 #craft-stars .cs-window { position:absolute; inset:0; overflow:clip; }
-#craft-stars.panned .cs-window {
-  clip-path:inset(0 18% 0 15%);
-  mask-image:linear-gradient(90deg,transparent 15%,black 24%,black 76%,transparent 82%),
-    radial-gradient(ellipse 48% 23% at left top,transparent 60%,black),
-    linear-gradient(0deg,transparent,black 8%);
-  mask-composite:intersect;
-}
 #craft-stars .cs-stage {
   position:absolute; left:50%; top:49%; width:var(--disc); height:var(--disc);
   transform:translate(-50%,-50%); cursor:grab;
@@ -64,7 +57,7 @@ export const STAR_CSS = `
   inset:-16%; border-width:1px; transform:rotate(-63deg); opacity:.7;
 }
 #craft-stars [data-star]:is(:hover,[aria-pressed=true]):not([data-star="0"]) {
-  z-index:1; transform:translate(-50%,-50%) scale(1.04); border-color:white;
+  z-index:1; transform:translate(-50%,-50%); border-color:white;
   box-shadow:0 0 0 3px #112039,0 0 0 5px var(--light),0 0 29px var(--light);
 }
 #craft-stars [data-star="0"]:focus-visible { outline:none; }
@@ -100,12 +93,12 @@ export const STAR_CSS = `
 #craft-stars .cs-pins button[aria-pressed=false]::before { filter:grayscale(1); opacity:.65; }
 #craft-stars .cs-pins button[aria-pressed=true] { color:color-mix(in srgb,var(--glint) 72%,white); }
 #craft-stars .cs-pins button:is(:hover,:focus-visible) { background:#194560; color:white; }
-#craft-stars .cs-title, #craft-stars .cs-trail, #craft-stars .cs-exit, #craft-stars .cs-tools,
+#craft-stars .cs-title, #craft-stars .cs-trail, #craft-stars .cs-exit, #craft-stars [data-cs=reset],
 #craft-stars .cs-note {
   position:absolute; text-shadow:0 2px 6px #020920;
 }
 #craft-stars .cs-title { left:var(--pad); top:5%; pointer-events:none; max-width:37%; }
-#craft-stars .cs-trail, #craft-stars .cs-tools, #craft-stars .cs-exit, #craft-stars .cs-actions {
+#craft-stars .cs-trail, #craft-stars .cs-exit, #craft-stars .cs-actions {
   display:flex; align-items:center; gap:10px;
 }
 #craft-stars .cs-trail { top:17%; left:var(--pad); }
@@ -114,7 +107,7 @@ export const STAR_CSS = `
   border:1px solid #89d9ed63; background:#0c2038aa; border-radius:20px; padding:7px 15px;
   font-size:13px; letter-spacing:1px; white-space:nowrap; min-height:38px;
 }
-#craft-stars .cs-tools button, #craft-stars [data-cs=close] { padding:9px; width:40px; height:40px; font:20px/20px system-ui; }
+#craft-stars [data-cs=reset], #craft-stars [data-cs=close] { padding:9px; width:40px; height:40px; font:20px/20px system-ui; }
 #craft-stars [data-cs=root], #craft-stars [data-cs=root][hidden]+button { color:var(--light); border-color:var(--light); }
 #craft-stars [data-cs]:is(:hover,:focus-visible) { background:#194560; border-color:#b2ffff; color:white; }
 #craft-stars .cs-note {
@@ -126,8 +119,7 @@ export const STAR_CSS = `
 #craft-stars .cs-stop { color:#efc68b; }
 #craft-stars .cs-actions { justify-content:center; margin-top:18px; flex-wrap:wrap; }
 #craft-stars .cs-actions button { padding-inline:11px; }
-#craft-stars .cs-tools { right:var(--pad); bottom:5%; }
-#craft-stars .cs-tools span { font:14px monospace; width:44px; text-align:center; }
+#craft-stars [data-cs=reset] { right:var(--pad); bottom:5%; }
 #craft-stars .gtidle-craft-tip { color:#eaffff; background:#071627ed; border-color:#80d2e483; text-wrap:balance; }
 @media (prefers-reduced-motion:no-preference) {
   #craft-stars.growing [data-star] { animation:cs-bloom .42s var(--delay) backwards; }
@@ -158,15 +150,11 @@ export const STAR_CSS = `
   #craft-stars .cs-pins { gap:20px; margin-top:3px; }
   #craft-stars .cs-pins button { gap:5px; min-width:96px; }
   #craft-stars .cs-stage { top:calc(50% - 138px); }
-  #craft-stars.panned .cs-window {
-    clip-path:inset(66px 0 344px);
-    mask-image:linear-gradient(transparent 66px,black 88px,black calc(100% - 364px),transparent calc(100% - 344px));
-  }
   #craft-stars .cs-title { top:20px; max-width:calc(90% - 52px); }
   #craft-stars .cs-exit { top:22px; }
   #craft-stars [data-cs=skip] { position:absolute; top:46px; right:0; }
   #craft-stars .cs-trail { top:16px; left:36%; gap:3px; }
-  #craft-stars .cs-tools { bottom:14px; right:3%; gap:2px; }
+  #craft-stars [data-cs=reset] { bottom:14px; right:3%; }
   #craft-stars .cs-note {
     width:min(92%,450px); right:50%; transform:translateX(50%); top:auto; bottom:65px;
     background:linear-gradient(90deg,transparent,#02091999,transparent); font-size:12px; line-height:1.6;
@@ -180,12 +168,10 @@ export const STAR_CSS = `
 @media (max-height:570px) and (min-aspect-ratio:6/5) {
   #craft-stars { --disc:min(88vh,49vw); --pad:2vw; }
   #craft-stars .cs-stage { top:50%; }
-  #craft-stars.panned .cs-window { clip-path:inset(0 22% 0 18%); mask-image:linear-gradient(90deg,transparent 18%,black 27%,black 73%,transparent 78%); }
   #craft-stars .cs-title { top:4%; max-width:38%; }
   #craft-stars .cs-trail { top:20%; left:var(--pad); display:grid; }
   #craft-stars .cs-pins { flex-wrap:wrap; gap:0; margin-top:3px; }
   #craft-stars .cs-exit { top:3%; }
-  #craft-stars .cs-tools { bottom:3%; right:2%; transform:none; gap:2px; }
   #craft-stars .cs-note { right:1%; width:22%; transform:translateY(-50%); top:50%; bottom:auto; line-height:1.5; }
   #craft-stars .cs-caption { text-align:center; padding:0; }
   #craft-stars .cs-actions { gap:5px; margin-top:8px; }
@@ -242,18 +228,24 @@ export const STAR_CSS = `
 
 #craft-stars .cs-title { font:20px/1.6 SimSun,serif; letter-spacing:5px; }
 #craft-stars .cs-nav { position:absolute; bottom:5%; left:var(--pad); display:flex; gap:4px; }
-#craft-stars .cs-ratio {
-  position:absolute; left:64%; top:76%; z-index:2; padding:3px 2px; margin:-3px -2px;
-  font:600 1em/1.18 "Segoe UI",Arial,sans-serif; font-variant-numeric:tabular-nums;
-  white-space:nowrap; color:white;
-  text-shadow:0 1px 2px #000,0 0 3px #010719,0 0 6px #010719;
-  background:radial-gradient(ellipse,#020916ed 25%,#020916b0 52%,transparent 75%);
+#craft-stars.panned :is(.cs-title,.cs-note) {
+  background:#041020eb; border-radius:14px; box-shadow:0 0 12px 5px #041020eb;
 }
+#craft-stars.panned [data-cs]:not(.cs-inline) { background-color:#08182e; }
+#craft-stars .cs-ratio {
+  position:absolute; left:60%; top:70%; z-index:2; width:max-content;
+  font:500 1em/1 Arial,sans-serif; font-variant-numeric:tabular-nums;
+  white-space:nowrap; color:#f4faff;
+  transform-origin:0 0; transform:scaleX(var(--stretch,1));
+  text-shadow:0 1px 2px #000; background:#030b1bef;
+  border-radius:.18em; box-shadow:0 0 2px 1px #030b1bcc;
+}
+#craft-stars [data-short] .cs-ratio, #craft-stars .cs-reading.short { color:#ffb072; font-weight:700; }
 #craft-stars .cs-world [data-star] :is(img,svg) { width:68%; height:68%; }
 #craft-stars.dense .cs-sky :is(path,circle) { vector-effect:non-scaling-stroke; }
 #craft-stars .cs-note { max-height:76dvh; overflow:auto; touch-action:pan-y; scrollbar-width:thin; }
 #craft-stars .cs-portrait { width:74px; margin:22px auto; }
-#craft-stars .cs-reading { color:white; font:bold 16px/1.3 "Segoe UI",sans-serif; }
+#craft-stars .cs-reading { color:#f4faff; font:500 16px/1.3 "Segoe UI",sans-serif; }
 #craft-stars .cs-direct { color:#effaff; }
 #craft-stars .cs-trial { display:flex; align-items:center; justify-content:center; gap:6px; }
 #craft-stars button.cs-inline { min-height:30px; padding-inline:4px; }
@@ -265,16 +257,15 @@ export const STAR_CSS = `
   #craft-stars .cs-title { letter-spacing:2px; font-size:17px; }
   #craft-stars .cs-nav { bottom:14px; left:3%; gap:1px; }
   #craft-stars .cs-nav button, #craft-stars .cs-trail button { padding:4px 8px; }
-  #craft-stars .cs-nav button:not([data-cs=view]) { min-width:30px; font-size:17px; }
+  #craft-stars .cs-nav button { min-width:30px; font-size:17px; }
   #craft-stars .cs-note { max-height:280px; }
   #craft-stars .cs-portrait { margin:0; width:58px; }
-  #craft-stars .cs-ratio { left:62%; top:75%; }
   #craft-stars .cs-items, #craft-stars .cs-trial { justify-content:flex-start; }
 }
 @media (max-height:570px) and (min-aspect-ratio:6/5) {
   #craft-stars .cs-portrait { display:none; }
   #craft-stars .cs-note { max-height:76dvh; width:26%; }
-  #craft-stars .cs-tools { bottom:2%; right:auto; left:2%; }
+  #craft-stars [data-cs=reset] { bottom:2%; right:auto; left:2%; }
   #craft-stars .cs-nav { bottom:16%; }
 
   #craft-stars .cs-note button.cs-inline { min-height:24px; }

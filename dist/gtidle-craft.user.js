@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 合成中心
 // @namespace    https://github.com/liooil/gtidle-3d/gtidle-craft
-// @version      1.5.1
+// @version      1.5.2
 // @description  独立配方图鉴与合成清单，支持原版物品和配方收藏、同步搜索、批量合成与机器下单（Shift+C）。
 // @author       liooil
 // @license      MIT
@@ -1272,7 +1272,12 @@
       return (known ? owned : "?") + "/" + need;
     return known && owned > 0 ? String(owned) : "";
   }
-  function arrangeStars(stars) {
+  function shortReading(text) {
+    const [owned, need] = text.split("/");
+    return Number(owned) < Number(need);
+  }
+  const footprint = (text = "") => Math.max(1.18, Math.min(1.88, 0.52 + text.length * 0.19));
+  function arrangeStars(stars, readings = []) {
     const rings2 = [];
     for (const s of stars) (rings2[s.depth] ??= []).push(s);
     const tau2 = Math.PI * 2;
@@ -1333,41 +1338,73 @@
         s.y = Math.sin(s.angle) * radius;
       }
     }
-  }
-  function starLayout(stars, widths, diameter, overview) {
-    const small = stars.length <= 10;
-    const scale = diameter / 1100;
-    const caps = stars.map((s) => small ? s.depth ? 96 : 124 : Math.max(38, Math.min(90, s.size)));
-    const sizes = stars.map((s, i) => Math.min(caps[i], (small ? s.depth ? 158 : 210 : Math.max(35, s.size)) * scale));
-    let detail = 0;
-    for (const [i, a] of stars.entries()) for (let j = 0; j < i; j++) {
-      const dx = Math.abs(stars[j].x - a.x), dy = Math.abs(stars[j].y - a.y);
-      const limit = Math.max(dx, dy) * scale * 0.86;
-      sizes[i] = Math.min(sizes[i], limit);
-      sizes[j] = Math.min(sizes[j], limit);
-      const cap = Math.max(caps[i], caps[j]);
-      const w = Math.max(cap + 12, cap * 0.66 + Math.max(widths[i], widths[j]) + 14);
-      const h = Math.max(cap + 22, cap * 0.8 + 44);
-      detail = Math.max(detail, 1100 * Math.min(w / dx, h / dy));
+    const pitch = Math.min(102, 818 / Math.sqrt(stars.length));
+    const aspect = stars.map((_, i) => footprint(readings[i]));
+    for (let pass = 0; pass < 48; pass++) {
+      let moved = false;
+      for (let i = 1; i < stars.length; i++) {
+        const a = stars[i];
+        for (let j = 0; j < i; j++) {
+          const b = stars[j], dx = a.x - b.x, dy = a.y - b.y;
+          const distance = Math.max(Math.abs(dx) / aspect[dx > 0 ? j : i], Math.abs(dy), 0.01);
+          const gap = pitch * (j ? 1 : 1.85);
+          if (distance >= gap - 0.05) continue;
+          const push = (gap / distance - 1) * (j ? 0.51 : 1);
+          a.x += dx * push;
+          a.y += dy * push;
+          if (j) {
+            b.x -= dx * push;
+            b.y -= dy * push;
+          }
+          moved = true;
+        }
+        const radius = Math.sqrt(a.x * a.x + a.y * a.y);
+        if (radius > 516) {
+          a.x *= 516 / radius;
+          a.y *= 516 / radius;
+        }
+        a.x = Math.min(543 - pitch * (aspect[i] - 0.33), a.x);
+        a.y = Math.min(505, a.y);
+      }
+      if (!moved) break;
     }
-    const boxes = stars.map((s, i) => {
-      const x = s.x * scale, y = s.y * scale, r = sizes[i] / 2;
-      return { left: x - r - 2, right: x + r + 2, top: y - r - 5, bottom: y + r + 4 };
-    });
-    const visible = stars.map((s, i) => {
-      if (!widths[i] || sizes[i] < 23 && s.depth) return false;
-      if (overview && stars.length > 60 && s.depth > 1) return false;
-      const x = s.x * scale, y = s.y * scale;
-      const left = x + sizes[i] * 0.12 - 4, top = y + sizes[i] * 0.25 - 5;
-      const right = x + sizes[i] * 0.15 + widths[i] + 5, bottom = y + sizes[i] * 0.28 + 26;
-      if (overview && (right > diameter / 2 - 3 || bottom > diameter / 2 - 3)) return false;
-      if (boxes.some((b, j) => i !== j && left < b.right && right > b.left && top < b.bottom && bottom > b.top)) return false;
-      boxes.push({ left, top, right, bottom });
-      return true;
-    });
-    return { sizes, visible, detail: Math.ceil(detail) };
+    for (const s of stars.slice(1)) {
+      s.radius = Math.hypot(s.x, s.y);
+      s.angle = Math.atan2(s.y, s.x);
+    }
   }
-  function starCaption(b, host, dialog, icon, solved, unreadable, hiddenReading) {
+  function starLayout(stars, readings = []) {
+    const small = stars.length <= 10;
+    const aspect = stars.map((_, i) => small ? 1.34 : footprint(readings[i]));
+    const slots = stars.map((s) => ({
+      icon: small ? s.depth ? 158 : 210 : Math.max(s.size, 35),
+      right: 548 - s.x,
+      bottom: 548 - s.y
+    }));
+    for (let i = 1; i < stars.length; i++) for (let j = 0; j < i; j++) {
+      const dx = stars[i].x - stars[j].x, dy = stars[i].y - stars[j].y;
+      const span = Math.max(Math.abs(dx) / aspect[dx > 0 ? j : i], Math.abs(dy));
+      for (const k of [i, j]) slots[k].icon = Math.min(slots[k].icon, span * (small ? 0.86 : 0.59));
+    }
+    for (let i = 1; i < stars.length; i++) for (let j = 0; j < i; j++) {
+      const dx = stars[i].x - stars[j].x, dy = stars[i].y - stars[j].y;
+      if (Math.abs(dx) > Math.abs(dy) * aspect[dx > 0 ? j : i]) {
+        const l = slots[dx > 0 ? j : i], r = slots[dx > 0 ? i : j];
+        l.right = Math.min(l.right, Math.abs(dx) - r.icon * 0.51);
+      } else {
+        const t = slots[dy > 0 ? j : i], b = slots[dy > 0 ? i : j];
+        t.bottom = Math.min(t.bottom, Math.abs(dy) - b.icon * 0.51);
+      }
+    }
+    return slots;
+  }
+  function starInk(slot, scale, cap, font, length) {
+    const size2 = Math.min(cap, slot.icon * scale);
+    const height = Math.min(font, (slot.bottom * scale - size2 * 0.2) * 0.94);
+    const width = (slot.right * scale - size2 * 0.1) * 0.94;
+    return { size: size2, height, stretch: Math.min(1, width / (Math.max(1, length) * height * 0.58)) };
+  }
+  function starCaption(b, host, dialog, icon, solved, unreadable, readingFor) {
     const panel = dialog.querySelector(".cs-caption");
     const label = (id) => escapeHtml(b.ITEMS[id]?.name || id);
     const unit = (id) => b.ITEMS[id]?.fluid ? " mB" : "";
@@ -1377,7 +1414,7 @@
     };
     let selected, previewing, stale = false;
     let batches2 = 1, max = 0, uses = false, previous = "";
-    const portrait = (s, reading) => '<div class="cs-portrait">' + icon(s.id) + "</div><strong>" + label(s.id) + (reading ? ' <span class="cs-reading">' + reading + "</span>" : "") + unit(s.id) + "</strong>";
+    const portrait = (s, reading) => '<div class="cs-portrait">' + icon(s.id) + "</div><strong>" + label(s.id) + (reading ? ' <span class="cs-reading' + (shortReading(reading) ? " short" : "") + '">' + reading + "</span>" : "") + unit(s.id) + "</strong>";
     function update() {
       const s = previewing ?? selected;
       const plan = solved(), r = s.recipe, id = s.id;
@@ -1387,7 +1424,7 @@
       const n = previewing ? 1 : batches2;
       const material = plan?.materials.find((m) => m.itemId === id && !m.isTool);
       const step = r && plan?.steps.find((step2) => step2.recipeId === r.id);
-      let html = portrait(s, hiddenReading(s));
+      let html = portrait(s, readingFor(s));
       const context = !plan ? "" : stale ? "选方已变，请重开" : escapeHtml(host.plan().name) + (plan.deductStock ? "" : " · 理论用量");
       if (context) html += '<div class="cs-context">' + context + "</div>";
       if (unreadable.has(id)) html += "<div>当前维度库存不可读</div>";
@@ -1468,7 +1505,7 @@
       const d = "M" + point(p.radius, p.angle) + "C" + point(p.radius + gap * 0.6, p.depth ? p.angle : s.angle - 0.48) + " " + point(s.radius - gap * 0.48, s.angle - 0.07) + " " + point(s.radius, s.angle);
       return `<path data-ray="${s.index}" d="${d}" pathLength="1" stroke="${s.color}" stroke-width="${s.depth < 3 ? 2.4 : 1.5}" style="--delay:${delay(s) - 260}ms"/>`;
     }).join("");
-    const rings2 = [...new Set(stars.map((s) => round(s.radius)).filter(Boolean))];
+    const rings2 = [...new Map(stars.map((s) => [s.depth, round(s.radius)])).values()].filter(Boolean);
     return `<svg class="cs-sky" viewBox="-550 -550 1100 1100" aria-hidden="true" fill="none">
     <g class="cs-orbits" stroke="#a2dfff">
       <circle r="94" opacity=".42" stroke-dasharray="1 5"/>
@@ -1501,7 +1538,7 @@
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-modal", "true");
     dialog.setAttribute("aria-labelledby", "cs-title");
-    dialog.setAttribute("aria-description", "左右逐星选择，上下沿枝移动，回车换中心，退格返回。WASD 平移，加减缩放，0 复位。");
+    dialog.setAttribute("aria-description", "左右逐星选择，上下沿枝移动，回车换中心，退格返回。WASD 平移，滚轮缩放，0 复位。");
     const action = (key, label2, text = label2) => `<button type="button" data-cs="${key}" ${text === label2 ? "" : hint(label2)}>${text}</button>`;
     dialog.innerHTML = `<canvas aria-hidden="true"></canvas>
     <div class="cs-window"><div class="cs-stage"><div class="cs-world"></div></div></div>
@@ -1516,8 +1553,8 @@
       </div>
       <div class="cs-actions">${action("root", "以此为中心")}${action("lookup", "查看配方")}</div>
     </div>
-    <div class="cs-nav"><button data-cs="view"></button>${action("prev", "上一星", "‹")}${action("next", "下一星", "›")}</div>
-    <div class="cs-tools">${action("out", "缩小", "−")}<span></span>${action("in", "放大", "＋")}${action("reset", "重置视角", glyph("locate"))}</div>
+    <div class="cs-nav">${action("prev", "上一星", "‹")}${action("next", "下一星", "›")}</div>
+    ${action("reset", "重置视角", glyph("locate"))}
 `;
     const el = (selector) => dialog.querySelector(selector);
     const stage = el(".cs-stage"), world = el(".cs-world");
@@ -1537,7 +1574,6 @@
     const planId = host.plan().id;
     const planned = !!host.entry;
     const rootRecipe = () => host.plan().targets.find((t) => t.itemId === state.id)?.recipeId ?? "";
-    const viewButton = el("[data-cs=view]");
     const planStamp = JSON.stringify(host.plan());
     const recipeStamp = () => JSON.stringify([gameState.mode, gameState.settings?.strict, [...marks.savedRecipes]]);
     const routes = /* @__PURE__ */ new WeakMap();
@@ -1559,7 +1595,7 @@
     let ratios = [], stale = false;
     const unreadable = /* @__PURE__ */ new Set();
     let hovering;
-    const caption = starCaption(bridge, host, dialog, icon, () => planned ? latest : void 0, unreadable, (s) => buttons[s.index].querySelector(".cs-ratio")?.hidden ? ratios[s.index] : "");
+    const caption = starCaption(bridge, host, dialog, icon, () => planned ? latest : void 0, unreadable, (s) => ratios[s.index]);
     function updateCaption() {
       if (!face.active()) caption.show(stars[state.selected], stale);
     }
@@ -1646,6 +1682,7 @@
       updateCaption
     );
     function settle() {
+      stopZoom();
       extinguish();
       cancelAnimationFrame(growthFrame);
       dialog.classList.remove("growing", "priming");
@@ -1702,46 +1739,34 @@
       face.reset();
       leave(id, locate, uses);
     }
-    let disc = 0, diameter = 0, detail = 0, limited = false;
+    let disc = 0, diameter = 0, slots;
     function layout() {
-      const font = stars.length <= 10 ? disc >= 600 ? 19 : 16 : 14;
-      const widths = ratios.map((r) => Math.ceil(r.length * font * 0.65));
+      const small = stars.length <= 10;
       diameter = disc * state.zoom;
-      let fit = starLayout(stars, widths, diameter, state.zoom === 1);
-      detail = Math.max(disc * 1.5, fit.detail);
-      if (state.closeUp) {
-        diameter = detail;
-        state.zoom = diameter / disc;
-        fit = starLayout(stars, widths, diameter, false);
-      }
+      const font = small ? disc >= 600 ? 19 : 16 : Math.min(15, Math.max(9, diameter * 0.018));
       world.style.width = world.style.height = diameter + "px";
-      world.style.fontSize = font + "px";
-      limited = false;
       buttons.forEach((b, i) => {
-        const size2 = fit.sizes[i] + "px";
-        if (b.style.width !== size2) b.style.width = b.style.height = size2;
-        const number = b.querySelector(".cs-ratio");
-        if (number) {
-          number.hidden = !fit.visible[i];
-          if (number.hidden) limited = true;
+        const s = stars[i];
+        const cap = small ? s.depth ? 96 : 124 : Math.max(38, Math.min(90, s.size));
+        const { size: size2, height, stretch } = starInk(slots[i], diameter / 1100, cap, font, ratios[i].length);
+        const px = size2 + "px";
+        if (b.style.width !== px) b.style.width = b.style.height = px;
+        if (ratios[i]) {
+          b.style.fontSize = height + "px";
+          b.style.setProperty("--stretch", String(stretch));
         }
       });
       dialog.classList.toggle("dense", diameter > 1100);
-      for (const k of ["prev", "next"]) el("[data-cs=" + k + "]").hidden = stars.length <= 1;
     }
     function move() {
       const away = !!state.x || !!state.y || state.zoom > 1;
       dialog.classList.toggle("panned", away);
-      viewButton.hidden = !away && !limited && stars.length <= 10;
-      viewButton.textContent = away ? "全图" : "近看";
       world.style.transform = `translate(-50%,-50%) translate(${state.x}px,${state.y}px)`;
-      el(".cs-tools span").textContent = round(state.zoom * 100) + "%";
     }
-    function camera(closeUp = false) {
+    function resetView() {
       settle();
-      Object.assign(state, { x: 0, y: 0, zoom: 1, closeUp });
+      Object.assign(state, { x: 0, y: 0, zoom: 1 });
       layout();
-      if (closeUp) center(stars[state.selected]);
       move();
       updateCaption();
     }
@@ -1754,6 +1779,7 @@
       });
     }
     function resize() {
+      stopZoom();
       const previous = diameter;
       scheduleSky();
       layout();
@@ -1762,17 +1788,35 @@
       move();
       updateCaption();
     }
-    function zoom(factor, x = 0, y = 0) {
-      settle();
-      const z = Math.max(1, Math.min(Math.max(4, detail / disc), state.zoom * factor));
-      if (z <= 1.001) return camera();
-      state.x = x + (state.x - x) * z / state.zoom;
-      state.y = y + (state.y - y) * z / state.zoom;
-      state.zoom = z;
-      state.closeUp = false;
+    let wheelFrame = 0;
+    let goal = { zoom: 1, x: 0, y: 0 };
+    function stopZoom() {
+      cancelAnimationFrame(wheelFrame);
+      wheelFrame = 0;
+    }
+    function advanceZoom() {
+      const done = motion.matches || Math.abs(goal.zoom - state.zoom) * disc < 1 && Math.abs(goal.x - state.x) < 1 && Math.abs(goal.y - state.y) < 1;
+      for (const k of ["zoom", "x", "y"])
+        state[k] = done ? goal[k] : state[k] + (goal[k] - state[k]) * 0.3;
       layout();
       move();
-      updateCaption();
+      wheelFrame = done ? 0 : requestAnimationFrame(advanceZoom);
+    }
+    function zoom(factor, x, y) {
+      if (!wheelFrame) {
+        settle();
+        goal = { zoom: state.zoom, x: state.x, y: state.y };
+      }
+      const z = Math.max(1, Math.min(Math.max(4, 3300 / disc), goal.zoom * factor));
+      goal = z === 1 ? { zoom: 1, x: 0, y: 0 } : {
+        zoom: z,
+        x: x + (goal.x - x) * z / goal.zoom,
+        y: y + (goal.y - y) * z / goal.zoom
+      };
+      if (!wheelFrame) {
+        if (motion.matches) advanceZoom();
+        else wheelFrame = requestAnimationFrame(advanceZoom);
+      }
     }
     function trace(s) {
       world.querySelectorAll(".lit").forEach((e) => e.classList.remove("lit"));
@@ -1786,7 +1830,9 @@
       b.toggleAttribute("data-favorite-item", item);
       b.toggleAttribute("data-favorite-recipe", recipe);
       const [owned, need] = ratios[s.index].split("/");
-      const status = (item ? "，已收藏物品" : "") + (recipe ? "，已收藏配方" : "");
+      const short = shortReading(ratios[s.index]);
+      b.toggleAttribute("data-short", short);
+      const status = (short ? "，低于需求" : "") + (item ? "，已收藏物品" : "") + (recipe ? "，已收藏配方" : "");
       const inventory = unreadable.has(s.id) ? "库存不可读" : "拥有 " + (owned || "0") + unit(s.id);
       b.setAttribute("aria-label", label(s.id) + "，" + inventory + (need == null ? "" : "，需求 " + need + unit(s.id)) + status);
     }
@@ -1856,7 +1902,7 @@
         plan: host.plan(),
         rootRecipe: rootRecipe()
       } : void 0);
-      if (!previous) arrangeStars(stars);
+      for (const k of ["prev", "next"]) el("[data-cs=" + k + "]").hidden = stars.length <= 1;
       if (planned && !previous) routes.set(stars, recipeStamp());
       if (planned && (!latest || solvedRoute !== recipeStamp() || (previous || trail.length) && host.stockChanged())) {
         latest = host.solve();
@@ -1864,6 +1910,8 @@
       }
       ratios = [];
       refreshRatios(true);
+      if (!previous) arrangeStars(stars, ratios);
+      slots = starLayout(stars, ratios);
       el(".cs-trail").hidden = !trail.length;
       world.innerHTML = orbits(stars) + stars.map((s) => `<button type="button" data-star="${s.index}" data-depth="${s.depth}" tabindex="-1"
       style="--light:${s.color};--delay:${delay(s)}ms;left:${50 + s.x / 11}%;top:${50 + s.y / 11}%">${icon(s.id)}${ratios[s.index] ? '<span class="cs-ratio">' + ratios[s.index] + "</span>" : ""}</button>`).join("");
@@ -1912,9 +1960,7 @@
         if (face.active()) face.reset(true);
         else close();
       } else if (key === "backspace") back();
-      else if (key === "+" || key === "=") zoom(1.25);
-      else if (key === "-") zoom(0.8);
-      else if (key === "0") camera();
+      else if (key === "0") resetView();
       else if (["w", "a", "s", "d"].includes(key)) {
         state.x += (Number(key === "a") - Number(key === "d")) * 60;
         state.y += (Number(key === "w") - Number(key === "s")) * 60;
@@ -1970,11 +2016,11 @@
       if (s) travel(s);
     };
     dialog.onwheel = (e) => {
-      if (e.target.closest(".cs-note")) return;
+      if (!e.deltaY || e.target.closest(".cs-note")) return;
       e.preventDefault();
       e.stopPropagation();
       const r = stage.getBoundingClientRect();
-      zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
+      zoom(Math.exp(-Math.sign(e.deltaY) * Math.min(1, Math.abs(e.deltaY) / (e.deltaMode ? 3 : 100)) * 0.168), e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
     };
     let drag;
     let moved = false;
@@ -1982,6 +2028,7 @@
       moved = false;
       if (e.button || !e.isPrimary || e.target.closest("button:not([data-star]),.cs-note")) return;
       settle();
+      if (starAt(e.target)) e.preventDefault();
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: state.x, oy: state.y };
     };
     dialog.onpointermove = (e) => {
@@ -2014,16 +2061,16 @@
       }
       if (caption.handle(b.dataset.cs || "")) return;
       const s = stars[state.selected];
-      if (b.dataset.star && (face.active() || Number(b.dataset.star) !== state.selected))
-        select(stars[Number(b.dataset.star)]);
+      if (b.dataset.star) {
+        const target2 = stars[Number(b.dataset.star)];
+        if (face.active() || target2 !== s) select(target2);
+        focusStar(target2, true);
+      }
       switch (b.dataset.cs) {
         case "prev":
         case "next":
           settle();
           focusStar(stars[(state.selected + (b.dataset.cs === "next" ? 1 : -1) + stars.length) % stars.length]);
-          break;
-        case "view":
-          camera(!dialog.classList.contains("panned"));
           break;
         case "close":
           close();
@@ -2047,14 +2094,8 @@
         case "catalog-uses":
           close(s.id, void 0, true);
           break;
-        case "in":
-          zoom(1.25);
-          break;
-        case "out":
-          zoom(0.8);
-          break;
         case "reset":
-          camera();
+          resetView();
           break;
       }
     };
@@ -3916,7 +3957,7 @@
         }
       }
       const menu = el.closest(".ca-category,.gt3d-plan-manage")?.querySelector(":is([role=listbox],#gt3d-plan-actions):not([hidden])");
-      const rect = (menu ?? el.closest("#craft-stars .cs-note,#craft-stars .cs-tools"))?.getBoundingClientRect() ?? (pointer ? { left: pointer.clientX + 12, top: pointer.clientY, bottom: pointer.clientY } : el.getBoundingClientRect());
+      const rect = (menu ?? el.closest("#craft-stars .cs-note,#craft-stars [data-cs=reset]"))?.getBoundingClientRect() ?? (pointer ? { left: pointer.clientX + 12, top: pointer.clientY, bottom: pointer.clientY } : el.getBoundingClientRect());
       const pos = tipPosition(rect.left, rect.top, rect.bottom, width, height, innerWidth, innerHeight);
       tip.style.left = pos.left + "px";
       tip.style.top = pos.top + "px";
@@ -4660,13 +4701,6 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 #craft-stars :is(svg,img) { display:block; object-fit:contain; pointer-events:none; image-rendering:pixelated; }
 #craft-stars :is(img,svg):not(.cs-sky) { width:100%; height:100%; max-width:none; max-height:none; margin:0; }
 #craft-stars .cs-window { position:absolute; inset:0; overflow:clip; }
-#craft-stars.panned .cs-window {
-  clip-path:inset(0 18% 0 15%);
-  mask-image:linear-gradient(90deg,transparent 15%,black 24%,black 76%,transparent 82%),
-    radial-gradient(ellipse 48% 23% at left top,transparent 60%,black),
-    linear-gradient(0deg,transparent,black 8%);
-  mask-composite:intersect;
-}
 #craft-stars .cs-stage {
   position:absolute; left:50%; top:49%; width:var(--disc); height:var(--disc);
   transform:translate(-50%,-50%); cursor:grab;
@@ -4700,7 +4734,7 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   inset:-16%; border-width:1px; transform:rotate(-63deg); opacity:.7;
 }
 #craft-stars [data-star]:is(:hover,[aria-pressed=true]):not([data-star="0"]) {
-  z-index:1; transform:translate(-50%,-50%) scale(1.04); border-color:white;
+  z-index:1; transform:translate(-50%,-50%); border-color:white;
   box-shadow:0 0 0 3px #112039,0 0 0 5px var(--light),0 0 29px var(--light);
 }
 #craft-stars [data-star="0"]:focus-visible { outline:none; }
@@ -4736,12 +4770,12 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 #craft-stars .cs-pins button[aria-pressed=false]::before { filter:grayscale(1); opacity:.65; }
 #craft-stars .cs-pins button[aria-pressed=true] { color:color-mix(in srgb,var(--glint) 72%,white); }
 #craft-stars .cs-pins button:is(:hover,:focus-visible) { background:#194560; color:white; }
-#craft-stars .cs-title, #craft-stars .cs-trail, #craft-stars .cs-exit, #craft-stars .cs-tools,
+#craft-stars .cs-title, #craft-stars .cs-trail, #craft-stars .cs-exit, #craft-stars [data-cs=reset],
 #craft-stars .cs-note {
   position:absolute; text-shadow:0 2px 6px #020920;
 }
 #craft-stars .cs-title { left:var(--pad); top:5%; pointer-events:none; max-width:37%; }
-#craft-stars .cs-trail, #craft-stars .cs-tools, #craft-stars .cs-exit, #craft-stars .cs-actions {
+#craft-stars .cs-trail, #craft-stars .cs-exit, #craft-stars .cs-actions {
   display:flex; align-items:center; gap:10px;
 }
 #craft-stars .cs-trail { top:17%; left:var(--pad); }
@@ -4750,7 +4784,7 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   border:1px solid #89d9ed63; background:#0c2038aa; border-radius:20px; padding:7px 15px;
   font-size:13px; letter-spacing:1px; white-space:nowrap; min-height:38px;
 }
-#craft-stars .cs-tools button, #craft-stars [data-cs=close] { padding:9px; width:40px; height:40px; font:20px/20px system-ui; }
+#craft-stars [data-cs=reset], #craft-stars [data-cs=close] { padding:9px; width:40px; height:40px; font:20px/20px system-ui; }
 #craft-stars [data-cs=root], #craft-stars [data-cs=root][hidden]+button { color:var(--light); border-color:var(--light); }
 #craft-stars [data-cs]:is(:hover,:focus-visible) { background:#194560; border-color:#b2ffff; color:white; }
 #craft-stars .cs-note {
@@ -4762,8 +4796,7 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 #craft-stars .cs-stop { color:#efc68b; }
 #craft-stars .cs-actions { justify-content:center; margin-top:18px; flex-wrap:wrap; }
 #craft-stars .cs-actions button { padding-inline:11px; }
-#craft-stars .cs-tools { right:var(--pad); bottom:5%; }
-#craft-stars .cs-tools span { font:14px monospace; width:44px; text-align:center; }
+#craft-stars [data-cs=reset] { right:var(--pad); bottom:5%; }
 #craft-stars .gtidle-craft-tip { color:#eaffff; background:#071627ed; border-color:#80d2e483; text-wrap:balance; }
 @media (prefers-reduced-motion:no-preference) {
   #craft-stars.growing [data-star] { animation:cs-bloom .42s var(--delay) backwards; }
@@ -4794,15 +4827,11 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   #craft-stars .cs-pins { gap:20px; margin-top:3px; }
   #craft-stars .cs-pins button { gap:5px; min-width:96px; }
   #craft-stars .cs-stage { top:calc(50% - 138px); }
-  #craft-stars.panned .cs-window {
-    clip-path:inset(66px 0 344px);
-    mask-image:linear-gradient(transparent 66px,black 88px,black calc(100% - 364px),transparent calc(100% - 344px));
-  }
   #craft-stars .cs-title { top:20px; max-width:calc(90% - 52px); }
   #craft-stars .cs-exit { top:22px; }
   #craft-stars [data-cs=skip] { position:absolute; top:46px; right:0; }
   #craft-stars .cs-trail { top:16px; left:36%; gap:3px; }
-  #craft-stars .cs-tools { bottom:14px; right:3%; gap:2px; }
+  #craft-stars [data-cs=reset] { bottom:14px; right:3%; }
   #craft-stars .cs-note {
     width:min(92%,450px); right:50%; transform:translateX(50%); top:auto; bottom:65px;
     background:linear-gradient(90deg,transparent,#02091999,transparent); font-size:12px; line-height:1.6;
@@ -4816,12 +4845,10 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 @media (max-height:570px) and (min-aspect-ratio:6/5) {
   #craft-stars { --disc:min(88vh,49vw); --pad:2vw; }
   #craft-stars .cs-stage { top:50%; }
-  #craft-stars.panned .cs-window { clip-path:inset(0 22% 0 18%); mask-image:linear-gradient(90deg,transparent 18%,black 27%,black 73%,transparent 78%); }
   #craft-stars .cs-title { top:4%; max-width:38%; }
   #craft-stars .cs-trail { top:20%; left:var(--pad); display:grid; }
   #craft-stars .cs-pins { flex-wrap:wrap; gap:0; margin-top:3px; }
   #craft-stars .cs-exit { top:3%; }
-  #craft-stars .cs-tools { bottom:3%; right:2%; transform:none; gap:2px; }
   #craft-stars .cs-note { right:1%; width:22%; transform:translateY(-50%); top:50%; bottom:auto; line-height:1.5; }
   #craft-stars .cs-caption { text-align:center; padding:0; }
   #craft-stars .cs-actions { gap:5px; margin-top:8px; }
@@ -4878,18 +4905,24 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 
 #craft-stars .cs-title { font:20px/1.6 SimSun,serif; letter-spacing:5px; }
 #craft-stars .cs-nav { position:absolute; bottom:5%; left:var(--pad); display:flex; gap:4px; }
-#craft-stars .cs-ratio {
-  position:absolute; left:64%; top:76%; z-index:2; padding:3px 2px; margin:-3px -2px;
-  font:600 1em/1.18 "Segoe UI",Arial,sans-serif; font-variant-numeric:tabular-nums;
-  white-space:nowrap; color:white;
-  text-shadow:0 1px 2px #000,0 0 3px #010719,0 0 6px #010719;
-  background:radial-gradient(ellipse,#020916ed 25%,#020916b0 52%,transparent 75%);
+#craft-stars.panned :is(.cs-title,.cs-note) {
+  background:#041020eb; border-radius:14px; box-shadow:0 0 12px 5px #041020eb;
 }
+#craft-stars.panned [data-cs]:not(.cs-inline) { background-color:#08182e; }
+#craft-stars .cs-ratio {
+  position:absolute; left:60%; top:70%; z-index:2; width:max-content;
+  font:500 1em/1 Arial,sans-serif; font-variant-numeric:tabular-nums;
+  white-space:nowrap; color:#f4faff;
+  transform-origin:0 0; transform:scaleX(var(--stretch,1));
+  text-shadow:0 1px 2px #000; background:#030b1bef;
+  border-radius:.18em; box-shadow:0 0 2px 1px #030b1bcc;
+}
+#craft-stars [data-short] .cs-ratio, #craft-stars .cs-reading.short { color:#ffb072; font-weight:700; }
 #craft-stars .cs-world [data-star] :is(img,svg) { width:68%; height:68%; }
 #craft-stars.dense .cs-sky :is(path,circle) { vector-effect:non-scaling-stroke; }
 #craft-stars .cs-note { max-height:76dvh; overflow:auto; touch-action:pan-y; scrollbar-width:thin; }
 #craft-stars .cs-portrait { width:74px; margin:22px auto; }
-#craft-stars .cs-reading { color:white; font:bold 16px/1.3 "Segoe UI",sans-serif; }
+#craft-stars .cs-reading { color:#f4faff; font:500 16px/1.3 "Segoe UI",sans-serif; }
 #craft-stars .cs-direct { color:#effaff; }
 #craft-stars .cs-trial { display:flex; align-items:center; justify-content:center; gap:6px; }
 #craft-stars button.cs-inline { min-height:30px; padding-inline:4px; }
@@ -4901,16 +4934,15 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   #craft-stars .cs-title { letter-spacing:2px; font-size:17px; }
   #craft-stars .cs-nav { bottom:14px; left:3%; gap:1px; }
   #craft-stars .cs-nav button, #craft-stars .cs-trail button { padding:4px 8px; }
-  #craft-stars .cs-nav button:not([data-cs=view]) { min-width:30px; font-size:17px; }
+  #craft-stars .cs-nav button { min-width:30px; font-size:17px; }
   #craft-stars .cs-note { max-height:280px; }
   #craft-stars .cs-portrait { margin:0; width:58px; }
-  #craft-stars .cs-ratio { left:62%; top:75%; }
   #craft-stars .cs-items, #craft-stars .cs-trial { justify-content:flex-start; }
 }
 @media (max-height:570px) and (min-aspect-ratio:6/5) {
   #craft-stars .cs-portrait { display:none; }
   #craft-stars .cs-note { max-height:76dvh; width:26%; }
-  #craft-stars .cs-tools { bottom:2%; right:auto; left:2%; }
+  #craft-stars [data-cs=reset] { bottom:2%; right:auto; left:2%; }
   #craft-stars .cs-nav { bottom:16%; }
 
   #craft-stars .cs-note button.cs-inline { min-height:24px; }

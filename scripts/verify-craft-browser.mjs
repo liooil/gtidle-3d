@@ -1356,14 +1356,21 @@ async function checkStarMap(page) {
   const action = name => map.locator('[data-cs=' + name + ']');
   const key = k => page.keyboard.press(k);
   const focused = async locator => assert.ok(await locator.evaluate(el => el === document.activeElement), String(locator));
-  const snap = async (name, closeUp = false) => {
+  const snap = async (name, cropNote = false) => {
     if (!process.env.CRAFT_STAR_SHOTS) return;
     // 让浏览器释放开场与视口切换的临时合成层，再截取像素图标。
     if (!name.includes('growth')) await page.waitForTimeout(280);
-    const clip = closeUp ? { x: 1120, y: 156, width: 320, height: 560 } : undefined;
+    const clip = cropNote ? { x: 1120, y: 156, width: 320, height: 560 } : undefined;
     await page.screenshot({ path: join(process.env.CRAFT_STAR_SHOTS, name + '.png'), clip });
   };
   const center = async () => node(0).boundingBox();
+  const disc = () => map.locator('.cs-stage').evaluate(el=>el.clientWidth);
+  const wheel = async (ticks,scale) => {
+    const box=await map.locator('.cs-stage').boundingBox();
+    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+    for(let i=0;i<Math.abs(ticks);i++) await page.mouse.wheel(0,-Math.sign(ticks)*100);
+    await page.waitForFunction(w=>Math.abs(parseFloat(document.querySelector('.cs-world').style.width)-w)<.01,await disc()*scale);
+  };
   const itemPin = map.locator('[data-bookmark-item]');
   const recipePin = map.locator('[data-bookmark-recipe]');
   const marks = () => page.evaluate(() => Game.state.bookmarks);
@@ -1389,7 +1396,9 @@ async function checkStarMap(page) {
     }
   };
   const fit = async () => {
-    assert.equal(await map.locator('.cs-legend,.cs-name,[data-star][data-craft-tip]').count(),0);
+    assert.equal(await map.locator('.cs-legend,.cs-name,[data-star][data-craft-tip],.cs-tools,[data-cs=view],[data-cs=in],[data-cs=out]').count(),0);
+    assert.doesNotMatch(await map.evaluate(el=>[el.ariaDescription,...[...el.querySelectorAll('button:not(.cs-inline)')].flatMap(b=>[b.innerText,b.ariaLabel,b.dataset.craftTip])].join('|')),/近看|全图|加减缩放|放大|缩小|[＋−]/);
+    assert.match(await map.getAttribute('aria-description'),/滚轮缩放/);
     assert.deepEqual(await map.evaluate(el => {
       const report = [];
       if (!el.matches(':modal') || el.clientWidth !== innerWidth || el.clientHeight !== innerHeight ||
@@ -1488,7 +1497,7 @@ async function checkStarMap(page) {
   await fit();
   await snap('02-classic-1440');
   await snap('note-recipe', true);
-  await action('view').click();
+  await wheel(9,4);
   assert.deepEqual(await map.evaluate(el=>{
     const missed=[];
     for(let i=1;i<=216;i++) {
@@ -1502,7 +1511,8 @@ async function checkStarMap(page) {
     }
     return missed;
   }),[]);
-  await action('view').click();
+  await key('0');
+  await fit();
   const pointAt = async i => {
     await node(i).evaluate(b=>b.focus({preventScroll:true}));
     await key('ArrowLeft');
@@ -1555,16 +1565,22 @@ async function checkStarMap(page) {
   assert.ok(await map.evaluate(el => el.contains(document.activeElement)));
   await key('Shift+Tab');
   await focused(node(2));
-  await page.mouse.move(720, 440);
-  await page.mouse.wheel(0, -140);
-  await page.waitForFunction(() => document.querySelector('.cs-tools span').textContent === '120%');
+  await wheel(1,Math.exp(.168));
+  const world=map.locator('.cs-world');
+  const snapshot=await world.boundingBox();
+  for(const k of ['+','=','-','NumpadAdd','NumpadSubtract']) {
+    await key(k);
+    await page.waitForTimeout(45);
+    assert.deepEqual(await world.boundingBox(),snapshot);
+  }
+  console.log('OK wheel only, no zoom controls or keyboard zoom');
   const before = await center();
   await page.mouse.move(330, 275);
   await page.mouse.down();
   await page.mouse.move(400, 305, { steps: 5 });
   await page.mouse.up();
   assert.ok(Math.abs((await center()).x - before.x - 70) < 1);
-  await key('+');
+  await checkNote(2, true, true);
   const zoomed = await center();
   const original = await node(2).elementHandle();
   await recipePin.click();
@@ -1578,7 +1594,7 @@ async function checkStarMap(page) {
   await key('a');
   assert.ok((await center()).x > before.x + 100);
   await action('reset').click();
-  assert.equal(await map.locator('.cs-tools span').innerText(), '100%');
+  await fit();
   await action('root').click();
   await action('skip').click();
   assert.match(await map.locator('.cs-caption strong').innerText(), /火箭控制电脑/);
@@ -1647,9 +1663,9 @@ async function checkStarMap(page) {
       await page.mouse.move(3, 3);
       await fit();
       await snap(theme + '-' + width);
-      await action('in').click();
-      assert.equal(await map.locator('.cs-tools span').innerText(), '125%');
-      await action('out').click();
+      await wheel(1,Math.exp(.168));
+      await wheel(-1,1);
+      await fit();
       await action('close').click();
       await focused(launch);
     }

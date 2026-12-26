@@ -1,3 +1,4 @@
+import { shortReading } from './star-quantity';
 import type { GtIdleLiveBridge } from '../gtidle/bridge';
 import { readMachineBufferStock, isManualCraftRecipe, recipeInputsMap, recipeOutputsMap, recipeToolsMap, type SolvedChecklist } from './checklist-engine';
 import type { StarHost } from './star-actions';
@@ -5,7 +6,7 @@ import type { Star } from './star-tree';
 import { escapeHtml as esc } from './presentation';
 
 export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLElement,
-  icon: (id:string)=>string, solved: ()=>SolvedChecklist | undefined, unreadable: ReadonlySet<string>, hiddenReading: (s: Star)=>string) {
+  icon: (id:string)=>string, solved: ()=>SolvedChecklist | undefined, unreadable: ReadonlySet<string>, readingFor: (s: Star)=>string) {
   const panel = dialog.querySelector<HTMLElement>('.cs-caption')!;
   const label = (id:string) => esc(b.ITEMS[id]?.name || id);
   const unit = (id:string) => b.ITEMS[id]?.fluid ? ' mB' : '';
@@ -17,7 +18,7 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
   let batches = 1, max = 0, uses = false, previous = '';
   const portrait = (s: Star, reading: string) =>
     '<div class="cs-portrait">'+icon(s.id)+'</div><strong>'+label(s.id)+
-    (reading ? ' <span class="cs-reading">'+reading+'</span>' : '')+unit(s.id)+'</strong>';
+    (reading ? ' <span class="cs-reading'+(shortReading(reading)?' short':'')+'">'+reading+'</span>' : '')+unit(s.id)+'</strong>';
   function update() {
     const s = previewing ?? selected;
     const plan = solved(), r = s.recipe, id = s.id;
@@ -28,7 +29,7 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
     const n = previewing ? 1 : batches;
     const material = plan?.materials.find(m=>m.itemId===id && !m.isTool);
     const step = r && plan?.steps.find(step=>step.recipeId===r.id);
-    let html = portrait(s,hiddenReading(s));
+    let html = portrait(s,readingFor(s));
     const context = !plan ? '' : stale ? '选方已变，请重开' :
       esc(host.plan().name) + (plan.deductStock ? '' : ' · 理论用量');
     if (context) html += '<div class="cs-context">'+context+'</div>';
