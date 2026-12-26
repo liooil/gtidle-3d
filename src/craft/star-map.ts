@@ -6,7 +6,7 @@ import { pickRecipeForItem } from './checklist-engine';
 import { readBookmarks } from './bookmarks';
 import { starFavorites, starTree, type Star } from './star-tree';
 import { paintSky } from './star-sky';
-import { quantities, starReading, arrangeStars, starLayout, starInk, shortReading } from './star-quantity';
+import { quantities, starReading, arrangeStars, starLayout, starInk, readingMarkup, shortReading } from './star-quantity';
 import { starCaption } from './star-caption';
 
 const round = Math.round;
@@ -24,14 +24,14 @@ function orbits(stars: Star[]) {
     const gap = s.radius - p.radius;
     const d = 'M' + point(p.radius, p.angle) + 'C' + point(p.radius + gap * .6, p.depth ? p.angle : s.angle - .48)
       + ' ' + point(s.radius - gap * .48, s.angle - .07) + ' ' + point(s.radius, s.angle);
-    return `<path data-ray="${s.index}" d="${d}" pathLength="1" stroke="${s.color}" stroke-width="${s.depth < 3 ? 2.4 : 1.5}" style="--delay:${delay(s) - 260}ms"/>`;
+    return `<path data-ray="${s.index}" d="${d}" pathLength="1" stroke-width="${s.depth < 3 ? 2 : 1.5}" style="--delay:${delay(s) - 260}ms"/>`;
   }).join('');
   const rings = [...new Map(stars.map(s => [s.depth, round(s.radius)])).values()].filter(Boolean);
   return `<svg class="cs-sky" viewBox="-550 -550 1100 1100" aria-hidden="true" fill="none">
-    <g class="cs-orbits" stroke="#a2dfff">
+    <g class="cs-orbits" stroke="#a9c1df">
       <circle r="94" opacity=".42" stroke-dasharray="1 5"/>
-      <circle r="74" stroke="#70f4ff" stroke-width="2" stroke-dasharray="41 8 4 8 8 86" opacity=".8"/>
-      <circle r="80" stroke="#70f4ff" stroke-dasharray="2 3 16 65"/>
+      <circle r="74" stroke="#d1e3ff" stroke-width="2" stroke-dasharray="41 8 4 8 8 86" opacity=".8"/>
+      <circle r="80" stroke="#d1e3ff" stroke-dasharray="2 3 16 65"/>
       <path d="${ticks}" opacity=".49"/><circle r="518" opacity=".23"/>
       <circle r="540" opacity=".14"/><circle r="513" stroke-dasharray="2 10" opacity=".5"/>
       ${[...new Set([...rings, 86, 222, 371])].map(r => `<circle r="${r}" opacity=".15"/>`).join('')}
@@ -40,14 +40,14 @@ function orbits(stars: Star[]) {
         <path d="M0 -521V-513 M-3 -517H3" stroke="#fff"/>
         <path d="M0 -495V-65" opacity=".12" stroke-dasharray="2 9"/>
       </g>`).join('')}
-      ${stars[0].children.map(s => `<g stroke="${s.color}" transform="rotate(${s.angle*360/turn})">
+      ${stars[0].children.map(s => `<g stroke="#9fbde7" opacity=".62" transform="rotate(${s.angle*360/turn})">
         <circle r="518" stroke-width="3" stroke-dasharray="104 4000" stroke-dashoffset="52"/>
         <circle cx="518" r="4" fill="white"/>
       </g>`).join('')}
     </g><g class="cs-rays">${paths}</g>
     <g class="cs-dust">${stars.slice(1).map(s => {
       const r = s.radius + s.size/2 + 6;
-      return `<path stroke="${s.color}" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.5 5 0.1 7" d="M${point(r,s.angle)}L${point(r+15,s.angle+.012)}"/>`;
+      return `<path stroke-width="2" stroke-linecap="round" stroke-dasharray="0.5 5 0.1 7" d="M${point(r,s.angle)}L${point(r+15,s.angle+.012)}"/>`;
     }).join('')}</g>
   </svg>`;
 }
@@ -131,9 +131,10 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     const current = button.querySelector('.cs-ratio');
     if (!text) { current?.remove(); return; }
     const span = current ?? document.createElement('span');
-    span.textContent = text;
+    span.innerHTML = readingMarkup(text);
     if (!current) {
       span.className = 'cs-ratio';
+      span.setAttribute('aria-hidden','true');
       button.append(span);
     }
   }
@@ -189,7 +190,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     extinguish();
     buttons[s.index].classList.add('cs-glow');
     if (s.parent && reaches) buttons[s.parent.index].classList.add('cs-glow');
-    const ray = world.querySelector<SVGPathElement>('[data-ray="' + s.index + '"]');
+    const ray = rays[s.index-1];
     if (ray && !motion.matches) {
       const path = ray.cloneNode(false) as SVGPathElement;
       path.removeAttribute('data-ray');
@@ -238,6 +239,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     growthFrame = requestAnimationFrame(advance);
   }
   function visibility() {
+    preview();
     settle();
     if (face.active()) face.reset(true);
     if (!document.hidden) {
@@ -285,6 +287,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     world.style.transform = `translate(-50%,-50%) translate(${state.x}px,${state.y}px)`;
   }
   function resetView() {
+    preview();
     settle();
     Object.assign(state,{x:0,y:0,zoom:1});
     layout();
@@ -302,6 +305,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     });
   }
   function resize() {
+    preview();
     stopZoom();
     const previous = diameter;
     scheduleSky();
@@ -340,11 +344,33 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
       else wheelFrame=requestAnimationFrame(advanceZoom);
     }
   }
+  // Each non-root occurrence has its own incoming edge, in star index order.
+  let rays: SVGPathElement[] = [];
+  let traced = new Set<number>();
   function trace(s: Star) {
-    world.querySelectorAll('.lit').forEach(e => e.classList.remove('lit'));
-    for (let p: Star | undefined = s; p?.parent; p = p.parent) {
-      world.querySelector(`[data-ray="${p.index}"]`)?.classList.add('lit');
+    const next = new Set<number>();
+    for (let p: Star | undefined = s; p; p = p.parent) next.add(p.index);
+    function highlight(i: number, active: boolean) {
+      buttons[i].classList.toggle('along',active);
+      if (i) rays[i-1].classList.toggle('lit',active);
     }
+    for (const i of traced) if (!next.has(i)) highlight(i,false);
+    for (const i of next) if (!traced.has(i)) highlight(i,true);
+    traced = next;
+  }
+  function preview(s?: Star) {
+    if (s?.index === state.selected) s = undefined;
+    if (s === hovering) return;
+    if (s && el('.cs-note').contains(document.activeElement)) {
+      // Don't hide a keyboard user's focused action under a passing pointer.
+      if (document.activeElement?.matches(':focus-visible')) return;
+      focusStar(stars[state.selected],true);
+    }
+    hovering = s;
+    dialog.classList.toggle('preview',!!s);
+    trace(s ?? stars[state.selected]);
+    if (s) caption.preview(s);
+    else caption.restore();
   }
   function markStar(s: Star) {
     const b = buttons[s.index];
@@ -399,6 +425,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     b.setAttribute('aria-pressed', 'true');
     trace(s);
     hovering = undefined;
+    dialog.classList.remove('preview');
     caption.reset();
     updateCaption();
     el('[data-cs=root]').hidden = !s.parent || s.id === stars[0].id;
@@ -437,8 +464,10 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     slots=starLayout(stars,ratios);
     el('.cs-trail').hidden = !trail.length;
     world.innerHTML = orbits(stars) + stars.map(s => `<button type="button" data-star="${s.index}" data-depth="${s.depth}" tabindex="-1"
-      style="--light:${s.color};--delay:${delay(s)}ms;left:${50+s.x/11}%;top:${50+s.y/11}%">${icon(s.id)}${ratios[s.index] ? '<span class="cs-ratio">'+ratios[s.index]+'</span>' : ''}</button>`).join('');
+      style="--delay:${delay(s)}ms;left:${50+s.x/11}%;top:${50+s.y/11}%">${icon(s.id)}${ratios[s.index] ? '<span class="cs-ratio" aria-hidden="true">'+readingMarkup(ratios[s.index])+'</span>' : ''}</button>`).join('');
     buttons = [...world.querySelectorAll('button')];
+    rays = [...world.querySelectorAll<SVGPathElement>('[data-ray]')];
+    traced.clear();
     layout();
     stars.forEach(markStar);
     select(stars[state.selected]);
@@ -465,7 +494,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   dialog.onkeydown = e => {
     e.stopPropagation();
     if (e.ctrlKey || e.altKey || e.metaKey) return;
-    if (hovering) { hovering = undefined; caption.restore(); trace(stars[state.selected]); }
+    preview();
     const key = e.key.toLowerCase(), s = stars[state.selected];
     if (e.repeat && (key === 'enter' || key === ' ')) { e.preventDefault(); return; }
     if (key === 'escape') { if (face.active()) face.reset(true); else close(); }
@@ -495,27 +524,24 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     e.preventDefault();
     if (key !== 'enter') settle();
   };
-  const starAt = (t: EventTarget | null) => stars[Number((t as Element)?.closest<HTMLElement>('[data-star]')?.dataset.star)];
+  const starAt = (t: EventTarget | null) => t instanceof Element ? stars[Number(t.closest<HTMLElement>('[data-star]')?.dataset.star)] : undefined;
   world.addEventListener('focusin', e => { const s = starAt(e.target); if (s && !automatic) { settle(); select(s); } });
-  world.onpointerover = e => {
+  // A captured drag ending over a star also fires pointerover. Only deliberate
+  // mouse motion should replace the note after a pan or wheel gesture.
+  world.onpointermove = e => {
     const s = starAt(e.target);
     if (!s || e.buttons || e.pointerType !== 'mouse' || face.active() || dialog.classList.contains('growing')) return;
-    trace(s);
-    if (s.index !== state.selected) {
-      hovering = s;
-      caption.preview(s);
-    }
+    preview(s);
   };
   world.onpointerout = e => {
-    if (starAt(e.target) === starAt(e.relatedTarget)) return;
-    trace(stars[state.selected]);
-    if (hovering) { hovering = undefined; caption.restore(); }
+    if (hovering && !starAt(e.relatedTarget)) preview();
   };
   world.ondblclick = e => { const s = starAt(e.target); if (s) travel(s); };
   dialog.onwheel = e => {
     if (!e.deltaY || (e.target as Element).closest('.cs-note')) return;
     e.preventDefault();
     e.stopPropagation();
+    preview();
     const r = stage.getBoundingClientRect();
     zoom(Math.exp(-Math.sign(e.deltaY)*Math.min(1,Math.abs(e.deltaY)/(e.deltaMode?3:100))*.168), e.clientX - r.left - r.width/2, e.clientY - r.top - r.height/2);
   };
@@ -533,6 +559,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     if (drag?.id !== e.pointerId) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!moved && Math.hypot(dx, dy) < 5) return;
+    preview();
     moved = true;
     dialog.setPointerCapture(e.pointerId);
     state.x = drag.ox + dx;

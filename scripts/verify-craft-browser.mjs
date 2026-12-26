@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
 // Keep old automation from silently running only the default suite.
-const verifyQuantities = process.argv.includes('--quantities') || process.argv.includes('--names');
+const verifyQuantities = process.argv.includes('--colors') || process.argv.includes('--quantities') || process.argv.includes('--names');
 const assets = process.argv.slice(2).find(arg => !arg.startsWith('--')) || '../gtidle-multiplayer/public';
 const template = readFileSync(join(assets, 'index.html'), 'utf8')
   .replace(/<script src="(?:mp-client|gtidle-craft)\.js"><\/script>/g, '');

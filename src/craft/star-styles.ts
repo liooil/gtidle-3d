@@ -4,7 +4,7 @@ export const STAR_CSS = `
   font-weight:700; white-space:nowrap; flex:none;
 }
 #craft-stars {
-  --light:#8af8ee; --pad:3.3vw; --disc:min(95vh,62vw);
+  --light:#9ddfff; --ink:#e4efff; --less:#ffa160; --trace:#53efff; --pad:3.3vw; --disc:min(95vh,62vw);
   position:fixed; inset:0; width:100%; height:100%; padding:0; margin:0; max-width:none; max-height:none;
   border:0; border-radius:0; box-shadow:none; overflow:clip; overscroll-behavior:none; touch-action:none;
   color:#e6f6ff; color-scheme:dark; font:14px/1.6 "Microsoft YaHei",system-ui,sans-serif;
@@ -31,34 +31,48 @@ export const STAR_CSS = `
 #craft-stars .cs-stage:active { cursor:grabbing; }
 #craft-stars .cs-world { width:1100px; height:1100px; position:absolute; left:50%; top:50%; }
 #craft-stars .cs-sky { width:100%; height:100%; overflow:visible; }
-#craft-stars .cs-rays path { opacity:.84; }
-#craft-stars .cs-dust { opacity:.6; }
-#craft-stars .cs-rays .lit { stroke-width:3; opacity:1; filter:drop-shadow(0 0 5px #bff); }
+#craft-stars .cs-dust { opacity:.6; stroke:#97afd5; }
+#craft-stars .cs-rays [data-ray] { stroke:#96b4de; opacity:.76; }
+#craft-stars .cs-rays:has(.lit) [data-ray]:not(.lit) { opacity:.56; }
+#craft-stars .cs-rays [data-ray].lit {
+  stroke:var(--trace); opacity:1; stroke-width:2.35px;
+  vector-effect:non-scaling-stroke; filter:drop-shadow(0 0 1.8px #45d8ff9c);
+}
 #craft-stars [data-star], #craft-stars .cs-portrait {
   display:grid; place-items:center; border-radius:50%; position:relative;
-  border:1.4px solid color-mix(in srgb,var(--light) 80%,#122648);
-  background:radial-gradient(ellipse at 45% 35%,#19324b,#041126 68%,var(--light) 120%);
-  box-shadow:0 0 0 2px #081628,0 0 14px color-mix(in srgb,var(--light) 39%,transparent);
+  border:1.4px solid #84a0c6;
+  background:radial-gradient(ellipse at 42% 24%,#203558,#07132a 70%,#2c476b);
+  box-shadow:0 0 0 1px #061027,0 0 7px #789cce38;
 }
 #craft-stars [data-star] {
   position:absolute; transform:translate(-50%,-50%); padding:0;
 }
 #craft-stars [data-star] :is(img,svg), #craft-stars .cs-portrait :is(img,svg) { width:73%; height:73%; }
 #craft-stars [data-star="0"], #craft-stars .cs-portrait {
-  background:radial-gradient(#2b546c,#081f38 64%,var(--light) 96%);
-  box-shadow:0 0 23px #82ffffac,0 0 86px #289dffbc,inset 0 0 12px var(--light);
+  background:radial-gradient(#284064,#0b1932 68%,#91aaca 97%);
+  box-shadow:0 0 16px #8dbbf38a,inset 0 0 10px #accffb; border-color:#bad7f5;
 }
 #craft-stars [data-star="0"]::before, #craft-stars .cs-portrait::before,
 #craft-stars [data-star="0"]::after, #craft-stars .cs-portrait::after {
-  content:""; position:absolute; inset:-10%; border:2px solid var(--light); border-inline-color:transparent;
+  content:""; position:absolute; inset:-10%; border:2px solid #c5deff; border-inline-color:transparent;
   border-radius:50%; transform:rotate(32deg); pointer-events:none;
 }
 #craft-stars [data-star="0"]::after, #craft-stars .cs-portrait::after {
   inset:-16%; border-width:1px; transform:rotate(-63deg); opacity:.7;
 }
-#craft-stars [data-star]:is(:hover,[aria-pressed=true]):not([data-star="0"]) {
-  z-index:1; transform:translate(-50%,-50%); border-color:white;
-  box-shadow:0 0 0 3px #112039,0 0 0 5px var(--light),0 0 29px var(--light);
+#craft-stars [data-star].along:not([aria-pressed=true]) {
+  border-color:var(--trace); box-shadow:0 0 0 1px var(--trace);
+}
+#craft-stars [data-star][aria-pressed=true] {
+  z-index:1; border-color:white;
+  box-shadow:0 0 0 1.5px #071226,0 0 0 3px white,0 0 9px #b9e6ff77;
+}
+#craft-stars.preview .cs-note > :is(.cs-actions,.cs-pins) { visibility:hidden; }
+#craft-stars.preview .cs-portrait { border-color:var(--trace); }
+@media (max-width:890px) {
+  #craft-stars .cs-rays [data-ray]:not(.lit) { vector-effect:non-scaling-stroke; stroke-width:.84px; }
+  #craft-stars .cs-rays [data-ray].lit { stroke-width:1.85px; filter:none; }
+  #craft-stars [data-star][aria-pressed=true] { box-shadow:0 0 0 1px #071226,0 0 0 2px white; }
 }
 #craft-stars [data-star="0"]:focus-visible { outline:none; }
 #craft-stars [data-star="0"] :is(img,svg), #craft-stars .cs-portrait :is(img,svg) { filter:brightness(1.25) drop-shadow(0 2px 5px #000b); }
@@ -235,17 +249,17 @@ export const STAR_CSS = `
 #craft-stars .cs-ratio {
   position:absolute; left:60%; top:70%; z-index:2; width:max-content;
   font:500 1em/1 Arial,sans-serif; font-variant-numeric:tabular-nums;
-  white-space:nowrap; color:#f4faff;
+  white-space:nowrap; color:var(--ink);
   transform-origin:0 0; transform:scaleX(var(--stretch,1));
   text-shadow:0 1px 2px #000; background:#030b1bef;
   border-radius:.18em; box-shadow:0 0 2px 1px #030b1bcc;
 }
-#craft-stars [data-short] .cs-ratio, #craft-stars .cs-reading.short { color:#ffb072; font-weight:700; }
+#craft-stars .cs-ratio b, #craft-stars .cs-reading b { color:var(--less); font-weight:700; pointer-events:none; }
 #craft-stars .cs-world [data-star] :is(img,svg) { width:68%; height:68%; }
 #craft-stars.dense .cs-sky :is(path,circle) { vector-effect:non-scaling-stroke; }
 #craft-stars .cs-note { max-height:76dvh; overflow:auto; touch-action:pan-y; scrollbar-width:thin; }
 #craft-stars .cs-portrait { width:74px; margin:22px auto; }
-#craft-stars .cs-reading { color:#f4faff; font:500 16px/1.3 "Segoe UI",sans-serif; }
+#craft-stars .cs-reading { color:var(--ink); font:500 16px/1.3 "Segoe UI",sans-serif; }
 #craft-stars .cs-direct { color:#effaff; }
 #craft-stars .cs-trial { display:flex; align-items:center; justify-content:center; gap:6px; }
 #craft-stars button.cs-inline { min-height:30px; padding-inline:4px; }

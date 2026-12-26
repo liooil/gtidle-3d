@@ -28,6 +28,14 @@ export function shortReading(text: string) {
   return Number(owned)<Number(need);
 }
 
+// Only starReading's numeric output is passed here. Keep the slash and demand
+// together as ordinary text so the entire value is still a single hit target.
+export function readingMarkup(text: string) {
+  if (!shortReading(text)) return text;
+  const [owned, need] = text.split('/');
+  return '<b>'+owned+'</b>/'+need;
+}
+
 const footprint = (text='') => Math.max(1.18,Math.min(1.88,.52+text.length*.19));
 
 // Preserve the tree's cyclic order, including the seam at the end of each ring.
@@ -40,9 +48,7 @@ export function arrangeStars(stars: Star[], readings: string[] = []) {
     // A long single chain does not need six squeezed concentric rings. Place
     // later ingredients in the nearest open arc around the first recipe.
     const n = stars[0].children.length;
-    stars[0].color='#b1d9ef';
     for (const s of stars.slice(1)) {
-      s.color=stars[0].color;
       s.radius = s.depth===1 ? 360 : 397;
       s.angle = -Math.PI/2 + (s.index-1-(n===3 ? .5 : 0))*tau/n;
       if (s.depth>1) {

@@ -49,6 +49,9 @@ export async function checkEcho(page) {
     assert.match(await face.innerText(),/原木/);
     if (first) {
       assert.match(await face.innerText(),/共 3 批/);
+      await star('log').hover();
+      assert.equal(await $('#craft-stars.preview').count(),0);
+      assert.ok(await act('make').isVisible());
       await shot('03-preview');
     }
     if (first) await act('make').evaluate(b => { b.click(); b.click(); });
@@ -57,6 +60,8 @@ export async function checkEcho(page) {
       assert.ok(await act('make').evaluate(b=>b===document.activeElement));
       await key('Enter');
     }
+    assert.deepEqual(await page.evaluate(()=>['.cs-return','[data-ray].lit'].map(s=>getComputedStyle(document.querySelector(s)).stroke)),
+      ['rgb(237, 255, 255)','rgb(83, 239, 255)']);
     assert.equal(await $('.cs-return').count(),1);
     assert.equal(await $('.cs-return.reaches').count(),first?0:1);
     assert.equal(await $('[data-star="0"].cs-glow').count(),first?0:1);
