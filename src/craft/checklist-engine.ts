@@ -325,7 +325,10 @@ export function solveCraftingChecklist(
   bridge: Pick<GtIdleLiveBridge, 'Game' | 'ITEMS' | 'RECIPE_BY_ID' | 'RECIPES' | 'Catalog'>,
   plan: CraftingPlanSpec,
   dim: string,
+  watch?: { total: Map<string, number>; accessible: Map<string, number> },
 ): SolvedChecklist {
+  watch?.total.clear();
+  watch?.accessible.clear();
   const qtyReader = typeof bridge.Game.craftQuantityReader === 'function'
     ? bridge.Game.craftQuantityReader(dim)
     : null;
@@ -340,6 +343,7 @@ export function solveCraftingChecklist(
     if (v === undefined) {
       v = readLiveStock(bridge, dim, id, qtyReader);
       realStockCache.set(id, v);
+      watch?.total.set(id, v);
     }
     return v;
   };
@@ -617,6 +621,11 @@ export function solveCraftingChecklist(
       : (manual && inputsAllMet ? entry.batches : 0);
     const canCraftNow = manual && craftMax >= 1;
     const manualChecked = checkedSet.has(r.id);
+    // Machine output transferred to the bag can enable crafting at unchanged total stock.
+    if (watch && qtyReader && manual && !manualChecked) {
+      for (const {itemId} of inputs)
+        if (!watch.accessible.has(itemId)) watch.accessible.set(itemId,qtyReader.owned(itemId));
+    }
     const status: ChecklistStep['status'] = manualChecked
       ? 'done'
       : canCraftNow

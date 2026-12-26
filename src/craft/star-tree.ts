@@ -19,6 +19,7 @@ export interface Star {
   alternatives: number;
   stop?: 'cycle' | 'limit';
   boundary?: string;
+  material?: boolean;
   color: string;
   x: number;
   y: number;
@@ -69,6 +70,7 @@ export function starTree(bridge: GtIdleLiveBridge, target: string, saved: Readon
           return [];
         }
         if (!r) {
+          s.material = true;
           s.boundary = plan.stopItems.includes(s.id) ? '清单到此为止' :
             choice.candidates.length ? '清单未选方' : '底层原料';
           return [];

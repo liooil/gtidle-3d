@@ -10,6 +10,7 @@ export interface StarHost {
   dim(): string;
   visiting(): boolean;
   solve(): SolvedChecklist;
+  stockChanged(): boolean;
 }
 
 export function manualIssue(b: GtIdleLiveBridge, dim: string, r: GtIdleRecipe, n: number) {
@@ -52,10 +53,16 @@ export function costs(b: GtIdleLiveBridge, r: GtIdleRecipe, manual: boolean) {
   ];
 }
 
-export function relation(plan: CraftingPlanSpec, solved: SolvedChecklist, id: string, r?: GtIdleRecipe): {
+export function relation(plan: CraftingPlanSpec, solved: SolvedChecklist, id: string, r?: GtIdleRecipe, material = false): {
   text: string; row?: Origin; different?: boolean;
 } {
   if (!plan.targets.length) return { text:'还没有目标' };
+  const m = solved.materials.find(x => !x.isTool && x.itemId === id);
+  const raw = m && {
+    text:(m.missing ? (solved.deductStock ? '清单缺 ' : '理论差额 ') + m.missing : '清单需 ' + m.needed) + (m.isFluid ? ' mB' : ''),
+    row:{kind:'material' as const,id},
+  };
+  if (material && raw) return raw;
   const step = solved.steps.find(x => x.recipeId === r?.id && recipeOutputsMap(x.recipe)[id] > 0);
   const t = solved.targets.find(x => x.itemId === id);
   if (t && t.recipeId !== r?.id) return { text:'也是目标 · 清单用方不同', row:{kind:'target',id}, different:true };
@@ -64,9 +71,7 @@ export function relation(plan: CraftingPlanSpec, solved: SolvedChecklist, id: st
     row:{kind:'step',id:step.itemId,recipe:step.recipeId},
   };
   if (t) return {text:'目标 ' + t.targetQty + ' · 现有 ' + t.owned, row:{kind:'target',id}};
-  const m = solved.materials.find(x => !x.isTool && x.itemId === id);
-  if (m) return { text:(m.missing ? '清单缺 ' + m.missing : '清单需 ' + m.needed) + (m.isFluid ? ' mB' : ''),
-    row:{kind:'material',id} };
+  if (raw) return raw;
   const uses = solved.steps.find(x => x.inputs.some(i => i.itemId === id));
   if (uses) return { text:'直接用于工序', row:{kind:'step',id:uses.itemId,recipe:uses.recipeId} };
   if (solved.byproducts.some(x => x.itemId === id)) return { text:'计划预计会产出它' };
