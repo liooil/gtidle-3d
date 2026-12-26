@@ -15,7 +15,8 @@ const colors = {
 
 type Casting = GtIdleRawDevice['casting'];
 
-function topColor(casting: Casting): number | undefined {
+/** One real furnace only. No liquid means the floor remains visible. */
+export function smelteryTopColor(casting: Casting): number | undefined {
   if (!casting?.molten) return;
   const { molten, order = [] } = casting;
   const valid = (key: string): key is keyof typeof colors => Object.hasOwn(colors, key) &&
@@ -31,11 +32,11 @@ function topColor(casting: Casting): number | undefined {
 }
 
 export function smelterySurface(casting?: Casting, devices: GtIdleRawDevice[] = []): number {
-  const selected = topColor(casting);
+  const selected = smelteryTopColor(casting);
   if (selected !== undefined) return selected;
   for (const d of devices) {
     if (!d.deployed || d.type !== 'smeltery') continue;
-    const other = topColor(d.casting);
+    const other = smelteryTopColor(d.casting);
     if (other !== undefined) return other;
   }
   // Empty collection portrait only. Never add a layer to the actual furnace.

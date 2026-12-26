@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.20.11';
+export const PLUGIN_VERSION = '0.20.12';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.20.12',
+    date: '2026-12-26',
+    highlights: ['3D 工厂中的匠魂冶炼炉现在只显示本炉实际最顶层的熔液。暂停时仍可看到液面，空炉露出炉底。'],
+  },
   {
     version: '0.20.11',
     date: '2026-12-26',

@@ -9,6 +9,7 @@ import {
 } from '../gtidle/importer';
 import { registerStructures, specForGtIdle } from '../gtidle/catalog';
 import { MachineAlbum } from './machine-album';
+import { smelteryTopColor } from './smeltery-melt';
 import { Renderer, resolveDimBiome, type OverlayMode, type RenderTheme, type RenderVisual, type WeatherKind } from '../render/renderer';
 import { computePaths3D, type Cell, type RouteMetrics } from '../core/routing';
 import type { SceneNode } from '../core/types';
@@ -1180,6 +1181,11 @@ export class GtIdle3DWidget {
       const nm = this.scene.meta.get(m.id);
       if (!nm) continue;
       const rawEntity = nm.entityKind === 'device' ? devMap.get(m.id) : contMap.get(m.id);
+      if (nm.gtType === 'smeltery') {
+        const d = devMap.get(m.id);
+        nm.smelteryColor = d?.deployed && d.type === 'smeltery' && d.dim === nm.dim
+          ? smelteryTopColor(d.casting) : undefined;
+      }
       this.nodeMeters.set(m.id, computeNodeMeterData(nm, rawEntity, this.bridge, this.currentDim));
     }
   }
@@ -1209,6 +1215,7 @@ export class GtIdle3DWidget {
     );
     return {
       ...visual,
+      smelteryColor: nm.smelteryColor,
       inspection: this.inspection?.id === m.id && this.selectedId === m.id ? this.inspection : undefined,
       emittingSteam: /产汽/.test(nm.statusText),
       residualHeat: /余热/.test(nm.statusText),
