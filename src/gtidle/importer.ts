@@ -51,6 +51,7 @@ export interface GtIdleRawDevice {
   buffer?: Record<string, number>;
   fluids?: Record<string, number>;
   itemBuffer?: { in?: Record<string, number>; out?: Record<string, number> };
+  casting?: { molten?: Record<string, number> };
   structureId?: string;
 }
 

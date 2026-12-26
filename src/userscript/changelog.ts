@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.20.9';
+export const PLUGIN_VERSION = '0.20.10';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.20.10',
+    date: '2026-12-26',
+    highlights: ['修复全家福中匠魂冶炼炉误显示岩浆的问题。炉内按实际熔液显示最多四种颜色，空炉时演示锡、钴、铝和金的熔液。'],
+  },
   {
     version: '0.20.9',
     date: '2026-12-26',

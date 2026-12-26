@@ -5,6 +5,7 @@ import type { GtIdleLiveBridge } from './bridge';
 import { machineRoster, ownedMachineIds, type MachineEntry } from './machine-roster';
 import { albumLayout, albumPlayback, albumStates, paintStage, workStroke, type AlbumSlot } from './album-stage';
 import { albumStyle } from './machine-album-style';
+import { smelteryBands } from './smeltery-melt';
 
 interface Exhibit extends PortraitView {
   playback: ReturnType<typeof albumPlayback>;
@@ -210,9 +211,12 @@ export class MachineAlbum {
       }
       // A different running member does not change a family's demo. Only
       // liquid-bearing exhibits sample the chosen instance's contents.
-      next[i] = JSON.stringify([lit, def.liquid && instance?.id, def.tileKey, def.w, def.d, def.h]);
+      const melt = lit && id === 'smeltery'
+        ? smelteryBands(instance && 'casting' in instance ? instance.casting?.molten : undefined, devices)
+        : undefined;
+      next[i] = JSON.stringify([lit, def.liquid && instance?.id, def.tileKey, def.w, def.d, def.h, melt]);
       if (!resized && next[i] === this.signatures[i]) return this.views[i];
-      return { id, slot, def, playback, running: playback !== 'idle', lit, shadow: true, x: 0, y: 0,
+      return { id, slot, def, melt, playback, running: playback !== 'idle', lit, shadow: true, x: 0, y: 0,
         pixelsPerUnit, rise: slot.rise, width: slot.width, height: slot.height };
     });
     const changed = views.filter((_, i) => resized || next[i] !== this.signatures[i]);
