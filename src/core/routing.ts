@@ -1,5 +1,8 @@
 import type { Medium, SceneData, SceneNode, SceneWire } from './types';
 
+// Avoid resolving Math through the userscript window proxy on every A* expansion.
+const { abs, sign, min, max } = Math;
+
 /**
  * 3D 体素坐标 [x, y, z]：
  * - 工业介质默认分层：电缆走地下夹层 z = -1（备选 -2/-3），物品管走地面 z = 0，流体管走低架桥 z = 1（备选 z = 2 / z = 0）；
@@ -183,11 +186,11 @@ function buildLayerCostTable(w: SceneWire, prefZ: number): Float32Array {
     const nz = zi + MIN_Z;
     if (nz === prefZ) { tbl[zi] = 0; continue; }
     if ((w.level ?? 0) < 0) {
-      tbl[zi] = nz === -2 ? 0.25 : nz === -3 ? 0.55 : 1.6 + Math.max(0, nz) * 0.6;
+      tbl[zi] = nz === -2 ? 0.25 : nz === -3 ? 0.55 : 1.6 + max(0, nz) * 0.6;
     } else if (w.medium === 'power') {
       tbl[zi] = nz === -2 ? 0.22 : nz === -3 ? 0.5 : nz === 0 ? 1.15 : 1.8 + nz * 0.5;
     } else if (w.medium === 'fluid') {
-      tbl[zi] = nz === 2 ? 0.45 : nz === 0 ? 1.85 : nz === -1 ? 1.1 : 1.5 + Math.abs(nz - 1) * 0.3;
+      tbl[zi] = nz === 2 ? 0.45 : nz === 0 ? 1.85 : nz === -1 ? 1.1 : 1.5 + abs(nz - 1) * 0.3;
     } else {
       tbl[zi] = nz === 1 ? 0.55 : nz === -1 ? 0.65 : nz === -2 ? 0.85 : nz === 2 ? 1.15 : 1.2;
     }
@@ -203,8 +206,8 @@ function simplify3D(cells: Cell[]): Cell[] {
     const [x0, y0, z0] = cells[i - 1];
     const [x1, y1, z1] = cells[i];
     const [x2, y2, z2] = cells[i + 1];
-    const d1x = Math.sign(x1 - x0), d1y = Math.sign(y1 - y0), d1z = Math.sign(z1 - z0);
-    const d2x = Math.sign(x2 - x1), d2y = Math.sign(y2 - y1), d2z = Math.sign(z2 - z1);
+    const d1x = sign(x1 - x0), d1y = sign(y1 - y0), d1z = sign(z1 - z0);
+    const d2x = sign(x2 - x1), d2y = sign(y2 - y1), d2z = sign(z2 - z1);
     if (d1x !== d2x || d1y !== d2y || d1z !== d2z) out.push(cells[i]);
   }
   out.push(cells[cells.length - 1]);
@@ -221,8 +224,8 @@ export function walkVoxels(path: Cell[], visit: (x: number, y: number, z: number
   for (let i = 0; i < path.length - 1; i++) {
     const [x0, y0, z0] = path[i];
     const [x1, y1, z1] = path[i + 1];
-    const dx = Math.sign(x1 - x0), dy = Math.sign(y1 - y0), dz = Math.sign(z1 - z0);
-    const steps = Math.abs(x1 - x0) + Math.abs(y1 - y0) + Math.abs(z1 - z0);
+    const dx = sign(x1 - x0), dy = sign(y1 - y0), dz = sign(z1 - z0);
+    const steps = abs(x1 - x0) + abs(y1 - y0) + abs(z1 - z0);
     let x = x0, y = y0, z = z0;
     const start = i === 0 ? 0 : 1;
     if (start === 1) { x += dx; y += dy; z += dz; }
@@ -303,7 +306,7 @@ export function computePaths3D(state: SceneData, sizeOf: SizeResolver = defaultS
   for (let i = 0; i < nodeCount; i++) {
     const m = state.nodes[i];
     const w = nodeW[i], d = nodeD[i], h = nodeH[i];
-    const maxDz = Math.min(h - 1, MAX_Z);
+    const maxDz = min(h - 1, MAX_Z);
     for (let dx = 0; dx < w; dx++) {
       const gx = m.x + dx;
       for (let dy = 0; dy < d; dy++) {
@@ -370,11 +373,11 @@ export function computePaths3D(state: SceneData, sizeOf: SizeResolver = defaultS
       }
     }
     // 四个侧面
-    const maxSideZ = Math.min(hZ - 1, MAX_Z);
+    const maxSideZ = min(hZ - 1, MAX_Z);
     for (let dz = 0; dz <= maxSideZ; dz++) {
       const zBias = w.medium === 'fluid'
         ? (dz === 1 ? 0 : dz === 0 ? 0.5 : 0.75)
-        : Math.abs(dz - prefZ) * 0.45;
+        : abs(dz - prefZ) * 0.45;
       for (let dy = 0; dy < dY; dy++) {
         pushIfFree(m.x + wX, m.y + dy, dz, 0, zBias);
         pushIfFree(m.x - 1, m.y + dy, dz, 2, zBias);
@@ -484,12 +487,12 @@ export function computePaths3D(state: SceneData, sizeOf: SizeResolver = defaultS
 
     const gcx = b.x + (nodeW[bi] - 1) * 0.5;
     const gcy = b.y + (nodeD[bi] - 1) * 0.5;
-    const distAB = Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+    const distAB = abs(a.x - b.x) + abs(a.y - b.y);
     const hWeight = distAB > 18 ? 1.25 : 1.08;
-    const maxCost = strict ? Math.max(4.5 * distAB + 56, 48) : Math.max(6.0 * distAB + 240, 220);
+    const maxCost = strict ? max(4.5 * distAB + 56, 48) : max(6.0 * distAB + 240, 220);
     const maxExpansions = strict
-      ? Math.min(12000, Math.max(3000, distAB * 240))
-      : Math.min(4500, Math.max(1500, distAB * 100));
+      ? min(12000, max(3000, distAB * 240))
+      : min(4500, max(1500, distAB * 100));
 
     heap.clear();
     for (let i = 0; i < starts.voxels.length; i++) {
@@ -509,7 +512,7 @@ export function computePaths3D(state: SceneData, sizeOf: SizeResolver = defaultS
         const yi = (rem / W) | 0;
         const xi = rem - yi * W;
         const sx = xi + bx0, sy = yi + by0, sz = zi + MIN_Z;
-        const h = (Math.abs(sx - gcx) + Math.abs(sy - gcy)) * hWeight + Math.abs(sz - prefZ) * 0.6;
+        const h = (abs(sx - gcx) + abs(sy - gcy)) * hWeight + abs(sz - prefZ) * 0.6;
         heap.push(sk, initG, initG + h);
       }
     }
@@ -578,7 +581,7 @@ export function computePaths3D(state: SceneData, sizeOf: SizeResolver = defaultS
           gScore[nk] = nextG;
           came[nk] = ck;
           const nx = nxi + bx0, ny = nyi + by0, nz = nzi + MIN_Z;
-          const h = (Math.abs(nx - gcx) + Math.abs(ny - gcy)) * hWeight + Math.abs(nz - prefZ) * 0.6;
+          const h = (abs(nx - gcx) + abs(ny - gcy)) * hWeight + abs(nz - prefZ) * 0.6;
           heap.push(nk, nextG, nextG + h);
         }
       }
@@ -683,7 +686,7 @@ export function computePaths3D(state: SceneData, sizeOf: SizeResolver = defaultS
     const ai = wireAIdx[i], bi = wireBIdx[i];
     if (ai < 0 || bi < 0) return 0;
     const a = state.nodes[ai], b = state.nodes[bi];
-    return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+    return abs(a.x - b.x) + abs(a.y - b.y);
   };
   order.sort((p, q) => {
     if (wireMed[p] !== wireMed[q]) return wireMed[p] - wireMed[q];

@@ -1,3 +1,4 @@
+import { bakeGroundPixels } from './ground';
 import { cropWorkshopUV, workshopFaces, workshopLidHeight } from './workshop';
 import { collectorRim, collectorSurface, rimWidth } from '../core/multiblock';
 import { hologramColors, type Hologram } from '../core/hologram';
@@ -290,7 +291,9 @@ export class Renderer {
   readonly atlas: Atlas;
   private prog: WebGLProgram;
   private tex: WebGLTexture;
-  private chunkTex: WebGLTexture;
+  // Per WebGL context, bounded by 3 themes × 5 biomes (3.75 MiB RGBA8).
+  private readonly grounds = new Map<string, WebGLTexture>();
+  private chunkTex: WebGLTexture | null = null;
   private decalTex: WebGLTexture | null = null;
   private decals: GLBuf | null = null;
   private uVP: WebGLUniformLocation;
@@ -390,9 +393,6 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
-    // 预烘焙一张 256×256 的 16×16 区块地砖纹理（支持 classic / ae / endfield 三套主题）
-    this.chunkTex = this.bakeChunkTexture('classic', 'overworld');
-
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -447,164 +447,44 @@ export class Renderer {
   private refreshChunkTexture(): void {
     const gl = this.gl;
     gl.clearColor(0, 0, 0, 0);
-    const oldTex = this.chunkTex;
-    this.chunkTex = this.bakeChunkTexture(this.theme, this.dimBiome);
-    if (oldTex) gl.deleteTexture(oldTex);
+    // Resolve only the final combination after the host has synced both settings.
+    this.chunkTex = null;
     this.groundSig = '';
     this.shadowSig = '';
+  }
+
+  private groundFor(biome: DimBiome): WebGLTexture {
+    const key = this.theme + ':' + biome;
+    let texture = this.grounds.get(key);
+    if (!texture) {
+      texture = this.bakeChunkTexture(this.theme, biome);
+      this.grounds.set(key, texture);
+    }
+    return texture;
+  }
+
+  warmGround(biome: DimBiome): void {
+    if (!this.chunkTex || this.gl.isContextLost()) return;
+    this.groundFor(biome);
+    this.gl.bindTexture(this.gl.TEXTURE_2D, this.tex);
+  }
+
+  disposeGroundTextures(): void {
+    if (!this.gl.isContextLost()) {
+      for (const texture of this.grounds.values()) this.gl.deleteTexture(texture);
+    }
+    this.grounds.clear();
+    this.chunkTex = null;
   }
 
   private bakeChunkTexture(theme: RenderTheme, biome: DimBiome): WebGLTexture {
     const gl = this.gl;
     const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 256;
+    c.width = c.height = 256;
     const ctx = c.getContext('2d')!;
-    ctx.imageSmoothingEnabled = false;
-
-    if (theme === 'ae') {
-      // AE2 灰紫终端斜边网格板 + ME 青色区块界线（轻微混入维度色调）
-      const tint = biome === 'nether' ? [1.08, 0.92, 0.92] : biome === 'garden' ? [0.92, 1.06, 0.95] : [1, 1, 1];
-      for (let gx = 0; gx < 16; gx++) {
-        for (let gy = 0; gy < 16; gy++) {
-          const ox = gx * 16, oy = gy * 16;
-          const n = (((gx * 73856093) ^ (gy * 19349663)) & 15) - 7;
-          const isBorder = gx === 0 || gy === 0;
-          const baseR = Math.min(255, Math.round(((isBorder ? 174 : 158) + n) * tint[0]));
-          const baseG = Math.min(255, Math.round(((isBorder ? 190 : 162) + n) * tint[1]));
-          const baseB = Math.min(255, Math.round(((isBorder ? 204 : 182) + n) * tint[2]));
-          ctx.fillStyle = `rgb(${baseR},${baseG},${baseB})`;
-          ctx.fillRect(ox, oy, 16, 16);
-          // 经典 AE 凹凸像素边
-          ctx.fillStyle = isBorder ? '#32a9c2' : '#cfd3e2';
-          ctx.fillRect(ox, oy, 16, 1);
-          ctx.fillRect(ox, oy, 1, 16);
-          ctx.fillStyle = isBorder ? '#1d768c' : '#7a7f96';
-          ctx.fillRect(ox + 15, oy, 1, 16);
-          ctx.fillRect(ox, oy + 15, 16, 1);
-          // 格角小铆钉点
-          ctx.fillStyle = isBorder ? '#d6f7ff' : '#e4e7f2';
-          ctx.fillRect(ox + 2, oy + 2, 1, 1);
-        }
-      }
-    } else if (theme === 'endfield') {
-      // 终末地（Endfield）高对比浅白工程网格底板 + 细工业点阵 + 炭黑区块界线
-      for (let gx = 0; gx < 16; gx++) {
-        for (let gy = 0; gy < 16; gy++) {
-          const ox = gx * 16, oy = gy * 16;
-          const n = (((gx * 73856093) ^ (gy * 19349663)) & 7) - 3;
-          const isBorder = gx === 0 || gy === 0;
-          const v = (isBorder ? 232 : 241) + n;
-          const tr = biome === 'nether' ? 6 : biome === 'garden' ? -5 : 0;
-          const tg = biome === 'garden' ? 4 : biome === 'nether' ? -6 : 0;
-          const tb = biome === 'nether' ? -8 : biome === 'garden' ? -4 : -2;
-          ctx.fillStyle = `rgb(${Math.min(255, v + tr)},${Math.min(255, v + tg)},${Math.min(255, v + tb)})`;
-          ctx.fillRect(ox, oy, 16, 16);
-          // 浅灰细网格线 & 区块深炭界线
-          ctx.fillStyle = isBorder ? '#9a9a94' : '#d8d8d3';
-          ctx.fillRect(ox, oy, 16, 1);
-          ctx.fillRect(ox, oy, 1, 16);
-          // 交叉点工程点阵标记
-          ctx.fillStyle = isBorder ? '#242424' : '#b2b2ab';
-          ctx.fillRect(ox, oy, 2, 2);
-        }
-      }
-    } else {
-      // 经典模式：按维度定制 MC 风格像素生态地面纹理（16×16 区块预烘焙）
-      const dstImg = ctx.createImageData(256, 256);
-      const dst = dstImg.data;
-      const hash2 = (x: number, y: number, seed = 0) => {
-        let h = Math.imul(x + 374761393, 668265263) ^ Math.imul(y + 1274126177, 2246822519) ^ Math.imul(seed + 1, 3266489917);
-        h = Math.imul(h ^ (h >>> 13), 1274126177);
-        return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
-      };
-
-      for (let gx = 0; gx < 16; gx++) {
-        for (let gy = 0; gy < 16; gy++) {
-          const isChunkEdge = gx === 0 || gy === 0;
-          const tileRand = hash2(gx, gy, 11);
-          for (let py = 0; py < 16; py++) {
-            for (let px = 0; px < 16; px++) {
-              const wx = gx * 16 + px;
-              const wy = gy * 16 + py;
-              const pRand = hash2(wx, wy, 3);
-              const pRand2 = hash2(wx >> 1, wy >> 1, 7);
-              const isCellGrid = px === 0 || py === 0;
-              let r = 46, g = 58, b = 48;
-
-              if (biome === 'overworld') {
-                // 主世界：自然苔藓草地 + 淡泥土/鹅卵石斑点 + 低对比工程格线
-                const grassShade = 0.86 + tileRand * 0.14 + (pRand - 0.5) * 0.16;
-                r = 66 * grassShade;
-                g = 104 * grassShade;
-                b = 58 * grassShade;
-                if (pRand2 > 0.84) {
-                  r += 10; g += 18; b += 6;
-                } else if (pRand < 0.08) {
-                  r = 82 * grassShade; g = 74 * grassShade; b = 60 * grassShade;
-                }
-                if (isCellGrid) { r *= 0.88; g *= 0.90; b *= 0.88; }
-                if (isChunkEdge) { r = r * 1.18 + 12; g = g * 1.22 + 16; b = b * 1.14 + 8; }
-              } else if (biome === 'nether') {
-                // 下界：暗红地狱岩 + 深玄武岩裂纹 + 炽热岩浆脉络微光
-                const nShade = 0.82 + tileRand * 0.18 + (pRand - 0.5) * 0.24;
-                r = 96 * nShade;
-                g = 40 * nShade;
-                b = 38 * nShade;
-                if (pRand2 > 0.86 && pRand > 0.65) {
-                  r = 185; g = 86; b = 32;
-                } else if (pRand < 0.14) {
-                  r = 56 * nShade; g = 26 * nShade; b = 28 * nShade;
-                }
-                if (isCellGrid) { r *= 0.84; g *= 0.82; b *= 0.82; }
-                if (isChunkEdge) { r = r * 1.3 + 26; g = g * 1.18 + 10; b = b * 1.05 + 6; }
-              } else if (biome === 'garden') {
-                // 花园：永久正午明媚翡翠草坪 + 棋盘式修剪草纹 + 零星野花点缀
-                const checker = ((gx + gy) & 1) ? 1.04 : 0.96;
-                const gShade = (0.90 + tileRand * 0.12 + (pRand - 0.5) * 0.14) * checker;
-                r = 88 * gShade;
-                g = 148 * gShade;
-                b = 76 * gShade;
-                if (pRand2 > 0.86) { r += 14; g += 22; b += 10; }
-                if (px > 3 && px < 13 && py > 3 && py < 13 && hash2(wx, wy, 99) > 0.9965) {
-                  const fc = hash2(gx, gy, 53);
-                  if (fc < 0.35) { r = 246; g = 222; b = 96; }
-                  else if (fc < 0.7) { r = 244; g = 166; b = 192; }
-                  else { r = 245; g = 250; b = 255; }
-                }
-                if (isCellGrid) { r *= 0.91; g *= 0.93; b *= 0.91; }
-                if (isChunkEdge) { r = r * 1.16 + 14; g = g * 1.18 + 18; b = b * 1.12 + 10; }
-              } else if (biome === 'end') {
-                // 末地：淡米黄末地石多孔纹理 + 淡紫虚空区块线
-                const eShade = 0.88 + tileRand * 0.12 + (pRand - 0.5) * 0.18;
-                r = 186 * eShade;
-                g = 182 * eShade;
-                b = 132 * eShade;
-                if (pRand < 0.12) { r *= 0.78; g *= 0.77; b *= 0.74; }
-                if (isCellGrid) { r *= 0.91; g *= 0.90; b *= 0.89; }
-                if (isChunkEdge) { r = r * 0.95 + 16; g = g * 0.88 + 8; b = b * 1.12 + 24; }
-              } else {
-                // 月球：银灰月壤 + 环形山微坑纹理
-                const mShade = 0.85 + tileRand * 0.16 + (pRand - 0.5) * 0.2;
-                r = 112 * mShade;
-                g = 116 * mShade;
-                b = 126 * mShade;
-                if (pRand2 < 0.16) { r *= 0.78; g *= 0.79; b *= 0.82; }
-                if (isCellGrid) { r *= 0.88; g *= 0.89; b *= 0.90; }
-                if (isChunkEdge) { r = r * 1.2 + 12; g = g * 1.22 + 14; b = b * 1.28 + 18; }
-              }
-
-              const di = (wy * 256 + wx) * 4;
-              dst[di] = Math.max(0, Math.min(255, Math.round(r)));
-              dst[di + 1] = Math.max(0, Math.min(255, Math.round(g)));
-              dst[di + 2] = Math.max(0, Math.min(255, Math.round(b)));
-              dst[di + 3] = 255;
-            }
-          }
-        }
-      }
-      ctx.putImageData(dstImg, 0, 0);
-    }
+    const pixels = ctx.createImageData(256, 256);
+    pixels.data.set(bakeGroundPixels(theme, biome));
+    ctx.putImageData(pixels, 0, 0);
 
     const tex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -1471,9 +1351,10 @@ export class Renderer {
     const pxWorld = 1 / Math.max(12, BASE_PPU * this.zoom);
 
     // 确定性哈希，保证每个采样槽位粒子平滑连续
+    const { sin, floor } = Math;
     const hash01 = (n: number): number => {
-      const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
-      return s - Math.floor(s);
+      const s = sin(n * 127.1 + 311.7) * 43758.5453123;
+      return s - floor(s);
     };
 
     if (isSnow) {
@@ -1489,7 +1370,7 @@ export class Renderer {
         const speed = 2.2 + h3 * 1.6;
         const prog = ((nowSec * speed) / zTop + h2) % 1;
         const z = (1 - prog) * zTop;
-        const sway = Math.sin(nowSec * (1.4 + h3 * 1.2) + i) * 0.45;
+        const sway = sin(nowSec * (1.4 + h3 * 1.2) + i) * 0.45;
         const drift = (zTop - z) * windSlope * 0.5 + sway;
         const bx = minX + h1 * spanX + rx * drift;
         const by = minY + hash01(i * 7 + 5) * spanY + ry * drift;
@@ -1512,7 +1393,7 @@ export class Renderer {
         const h4 = hash01(i * 5 + 4);
         const speed = (isThunder ? 24 : 18) + h3 * 7;
         const phase = (nowSec * speed) / zTop + h2;
-        const prog = phase - Math.floor(phase);
+        const prog = phase - floor(phase);
         const zBot = (1 - prog) * zTop;
         const zHead = zBot + dropLen * (0.75 + h4 * 0.55);
         // 落点锚定在世界坐标，顶部沿风向反推，落地后在落点激起小水花
@@ -2101,6 +1982,7 @@ export class Renderer {
 
   render(): void {
     const gl = this.gl;
+    this.chunkTex ??= this.groundFor(this.dimBiome);
     if (this.sizeDirty || this.canvas.width <= 1 || this.canvas.height <= 1) this.resize();
     this.updateCamera();
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);

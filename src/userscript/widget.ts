@@ -226,6 +226,7 @@ export class GtIdle3DWidget {
   private renamingInspectorId: string | null = null;
 
   private raf = 0;
+  private groundIdle?: number;
   private dragging = false;
   private moved = false;
   private dragStart = { x: 0, y: 0, cx: 0, cy: 0 };
@@ -556,6 +557,37 @@ export class GtIdle3DWidget {
   }
 
   private bindEvents(): void {
+    this.canvasEl.addEventListener('webglcontextlost', e => {
+      e.preventDefault();
+      this.cancelGroundWarmup();
+      this.renderer?.disposeGroundTextures();
+      this.album.close();
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+    });
+    this.canvasEl.addEventListener('webglcontextrestored', () => {
+      const old = this.renderer;
+      if (!old || !this.hybridAtlas) return;
+      // All handles belong to the lost context, including the shader and atlas.
+      const restored = new Renderer(this.canvasEl, this.hybridAtlas.atlas);
+      restored.center = old.center;
+      restored.zoom = old.zoom;
+      restored.overlay = old.overlay;
+      restored.mezzanine = old.mezzanine;
+      restored.overheadTranslucent = this.overheadTranslucent;
+      restored.showGlassRoof = this.showGlassRoof;
+      this.renderer = restored;
+      this.drawerFaces.reset();
+      if (this.open) {
+        this.syncUITheme();
+        this.rebuildFromLive(false);
+        this.startLoop();
+      }
+    });
+    window.addEventListener('pagehide', () => {
+      this.cancelGroundWarmup();
+      this.renderer?.disposeGroundTextures();
+    });
     this.rootEl.querySelector('#gt3d-btn-close')!.addEventListener('click', () => this.close());
     this.rootEl.querySelector('#gt3d-btn-sheet')?.addEventListener('click', () => {
       this.setMobileSheetOpen(!this.mobileSheetOpen);
@@ -909,6 +941,7 @@ export class GtIdle3DWidget {
   }
 
   close(preserveWindows = false): void {
+    this.cancelGroundWarmup();
     this.album.close();
     if (this.changelogOpen) this.toggleChangelog(false);
     if (this.confirmOpen) this.closeConfirmDialog();
@@ -1253,8 +1286,33 @@ export class GtIdle3DWidget {
     this.pathsDirty = false;
   }
 
+  private cancelGroundWarmup(): void {
+    if (this.groundIdle !== undefined) window.cancelIdleCallback(this.groundIdle);
+    this.groundIdle = undefined;
+  }
+
+  // Only prepare the alternate ground after the first 3D frame. Never wake
+  // the 2D page or force a bake on a busy frame with an idle timeout.
+  private scheduleGroundWarmup(): void {
+    if (!window.requestIdleCallback || !this.renderer || !this.scene) return;
+    const renderer = this.renderer;
+    const target = renderer.dimBiome === 'overworld' ? 'garden' : 'overworld';
+    if (!this.scene.dims.some(d => resolveDimBiome(d.id) === target)) return;
+    this.cancelGroundWarmup();
+    let attempts = 12;
+    const prepare = (deadline: IdleDeadline) => {
+      this.groundIdle = undefined;
+      if (!this.open || document.hidden || this.album.isOpen || renderer !== this.renderer ||
+          renderer.dimBiome === target) return;
+      if (deadline.timeRemaining() >= 6) renderer.warmGround(target);
+      else if (--attempts > 0) this.groundIdle = window.requestIdleCallback(prepare);
+    };
+    this.groundIdle = window.requestIdleCallback(prepare);
+  }
+
   private startLoop(): void {
     if (this.raf) return;
+    let firstFrame = true;
     const tick = (now: number) => {
       if (!this.open || this.album.isOpen) { this.raf = 0; return; }
       this.raf = requestAnimationFrame(tick);
@@ -1308,6 +1366,10 @@ export class GtIdle3DWidget {
         // 独立 60fps 3D 天气粒子层（雨丝 / 地面水花 / 雪花）
         this.renderer.updateWeather(now * 0.001);
         this.renderer.render();
+        if (firstFrame) {
+          firstFrame = false;
+          this.scheduleGroundWarmup();
+        }
         this.updateMapLabels();
         if (!this.minimapCollapsed) this.drawMinimap();
         // 移动触屏设备无鼠标指针：定时上报当前 3D 视野中心点，让队友看到你正在看哪里

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.20.13
+// @version      0.20.14
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -2453,11 +2453,11 @@
     const bridges = new Path2D();
     const joined = /* @__PURE__ */ new Set();
     while (rest.length) {
-      let from = connected[0], end = 0, min = Infinity;
+      let from = connected[0], end = 0, min2 = Infinity;
       for (const a of connected) for (let i = 0; i < rest.length; i++) {
         const b = rest[i], cost = (a.x - b.x) ** 2 + 2 * (a.y - b.y) ** 2;
-        if (cost < min) {
-          min = cost;
+        if (cost < min2) {
+          min2 = cost;
           from = a;
           end = i;
         }
@@ -2465,7 +2465,7 @@
       const to = rest.splice(end, 1)[0];
       bridges.moveTo(from.x, from.y);
       bridges.lineTo(to.x, to.y);
-      if (!joined.has(from) && min < (unit * 10.3) ** 2) {
+      if (!joined.has(from) && min2 < (unit * 10.3) ** 2) {
         piers.push([...from.pier, ...to.pier]);
         joined.add(from);
         joined.add(to);
@@ -2878,6 +2878,215 @@
       }
     }
   }
+  function bakeGroundPixels(theme, biome) {
+    const { imul, max: max2, min: min2, round } = Math;
+    const dst = new Uint8ClampedArray(256 * 256 * 4);
+    function rect(x, y, w, h, rgb) {
+      for (let j = y; j < y + h; j++) {
+        let i = (j * 256 + x) * 4;
+        for (let k = 0; k < w; k++) {
+          dst[i++] = rgb >>> 16;
+          dst[i++] = rgb >>> 8 & 255;
+          dst[i++] = rgb & 255;
+          dst[i++] = 255;
+        }
+      }
+    }
+    if (theme === "ae") {
+      const tint = biome === "nether" ? [1.08, 0.92, 0.92] : biome === "garden" ? [0.92, 1.06, 0.95] : [1, 1, 1];
+      for (let gx = 0; gx < 16; gx++) {
+        for (let gy = 0; gy < 16; gy++) {
+          const ox = gx * 16, oy = gy * 16;
+          const n = ((gx * 73856093 ^ gy * 19349663) & 15) - 7;
+          const isBorder = gx === 0 || gy === 0;
+          const baseR = min2(255, round(((isBorder ? 174 : 158) + n) * tint[0]));
+          const baseG = min2(255, round(((isBorder ? 190 : 162) + n) * tint[1]));
+          const baseB = min2(255, round(((isBorder ? 204 : 182) + n) * tint[2]));
+          rect(ox, oy, 16, 16, baseR << 16 | baseG << 8 | baseB);
+          const light = isBorder ? 3320258 : 13620194;
+          rect(ox, oy, 16, 1, light);
+          rect(ox, oy, 1, 16, light);
+          const dark = isBorder ? 1930892 : 8028054;
+          rect(ox + 15, oy, 1, 16, dark);
+          rect(ox, oy + 15, 16, 1, dark);
+          const dot = isBorder ? 14088191 : 15001586;
+          rect(ox + 2, oy + 2, 1, 1, dot);
+        }
+      }
+    } else if (theme === "endfield") {
+      for (let gx = 0; gx < 16; gx++) {
+        for (let gy = 0; gy < 16; gy++) {
+          const ox = gx * 16, oy = gy * 16;
+          const n = ((gx * 73856093 ^ gy * 19349663) & 7) - 3;
+          const isBorder = gx === 0 || gy === 0;
+          const v = (isBorder ? 232 : 241) + n;
+          const tr = biome === "nether" ? 6 : biome === "garden" ? -5 : 0;
+          const tg = biome === "garden" ? 4 : biome === "nether" ? -6 : 0;
+          const tb = biome === "nether" ? -8 : biome === "garden" ? -4 : -2;
+          rect(ox, oy, 16, 16, min2(255, v + tr) << 16 | min2(255, v + tg) << 8 | min2(255, v + tb));
+          const edge = isBorder ? 10132116 : 14211283;
+          rect(ox, oy, 16, 1, edge);
+          rect(ox, oy, 1, 16, edge);
+          const pin = isBorder ? 2368548 : 11711147;
+          rect(ox, oy, 2, 2, pin);
+        }
+      }
+    } else {
+      const hash2 = (x, y, seed = 0) => {
+        let h = imul(x + 374761393, 668265263) ^ imul(y + 1274126177, 2246822519) ^ imul(seed + 1, 3266489917);
+        h = imul(h ^ h >>> 13, 1274126177);
+        return ((h ^ h >>> 16) >>> 0) / 4294967295;
+      };
+      for (let gx = 0; gx < 16; gx++) {
+        for (let gy = 0; gy < 16; gy++) {
+          const isChunkEdge = gx === 0 || gy === 0;
+          const tileRand = hash2(gx, gy, 11);
+          for (let py = 0; py < 16; py++) {
+            for (let px = 0; px < 16; px++) {
+              const wx = gx * 16 + px;
+              const wy = gy * 16 + py;
+              const pRand = hash2(wx, wy, 3);
+              const pRand2 = hash2(wx >> 1, wy >> 1, 7);
+              const isCellGrid = px === 0 || py === 0;
+              let r = 46, g = 58, b = 48;
+              if (biome === "overworld") {
+                const grassShade = 0.86 + tileRand * 0.14 + (pRand - 0.5) * 0.16;
+                r = 66 * grassShade;
+                g = 104 * grassShade;
+                b = 58 * grassShade;
+                if (pRand2 > 0.84) {
+                  r += 10;
+                  g += 18;
+                  b += 6;
+                } else if (pRand < 0.08) {
+                  r = 82 * grassShade;
+                  g = 74 * grassShade;
+                  b = 60 * grassShade;
+                }
+                if (isCellGrid) {
+                  r *= 0.88;
+                  g *= 0.9;
+                  b *= 0.88;
+                }
+                if (isChunkEdge) {
+                  r = r * 1.18 + 12;
+                  g = g * 1.22 + 16;
+                  b = b * 1.14 + 8;
+                }
+              } else if (biome === "nether") {
+                const nShade = 0.82 + tileRand * 0.18 + (pRand - 0.5) * 0.24;
+                r = 96 * nShade;
+                g = 40 * nShade;
+                b = 38 * nShade;
+                if (pRand2 > 0.86 && pRand > 0.65) {
+                  r = 185;
+                  g = 86;
+                  b = 32;
+                } else if (pRand < 0.14) {
+                  r = 56 * nShade;
+                  g = 26 * nShade;
+                  b = 28 * nShade;
+                }
+                if (isCellGrid) {
+                  r *= 0.84;
+                  g *= 0.82;
+                  b *= 0.82;
+                }
+                if (isChunkEdge) {
+                  r = r * 1.3 + 26;
+                  g = g * 1.18 + 10;
+                  b = b * 1.05 + 6;
+                }
+              } else if (biome === "garden") {
+                const checker = gx + gy & 1 ? 1.04 : 0.96;
+                const gShade = (0.9 + tileRand * 0.12 + (pRand - 0.5) * 0.14) * checker;
+                r = 88 * gShade;
+                g = 148 * gShade;
+                b = 76 * gShade;
+                if (pRand2 > 0.86) {
+                  r += 14;
+                  g += 22;
+                  b += 10;
+                }
+                if (px > 3 && px < 13 && py > 3 && py < 13 && hash2(wx, wy, 99) > 0.9965) {
+                  const fc = hash2(gx, gy, 53);
+                  if (fc < 0.35) {
+                    r = 246;
+                    g = 222;
+                    b = 96;
+                  } else if (fc < 0.7) {
+                    r = 244;
+                    g = 166;
+                    b = 192;
+                  } else {
+                    r = 245;
+                    g = 250;
+                    b = 255;
+                  }
+                }
+                if (isCellGrid) {
+                  r *= 0.91;
+                  g *= 0.93;
+                  b *= 0.91;
+                }
+                if (isChunkEdge) {
+                  r = r * 1.16 + 14;
+                  g = g * 1.18 + 18;
+                  b = b * 1.12 + 10;
+                }
+              } else if (biome === "end") {
+                const eShade = 0.88 + tileRand * 0.12 + (pRand - 0.5) * 0.18;
+                r = 186 * eShade;
+                g = 182 * eShade;
+                b = 132 * eShade;
+                if (pRand < 0.12) {
+                  r *= 0.78;
+                  g *= 0.77;
+                  b *= 0.74;
+                }
+                if (isCellGrid) {
+                  r *= 0.91;
+                  g *= 0.9;
+                  b *= 0.89;
+                }
+                if (isChunkEdge) {
+                  r = r * 0.95 + 16;
+                  g = g * 0.88 + 8;
+                  b = b * 1.12 + 24;
+                }
+              } else {
+                const mShade = 0.85 + tileRand * 0.16 + (pRand - 0.5) * 0.2;
+                r = 112 * mShade;
+                g = 116 * mShade;
+                b = 126 * mShade;
+                if (pRand2 < 0.16) {
+                  r *= 0.78;
+                  g *= 0.79;
+                  b *= 0.82;
+                }
+                if (isCellGrid) {
+                  r *= 0.88;
+                  g *= 0.89;
+                  b *= 0.9;
+                }
+                if (isChunkEdge) {
+                  r = r * 1.2 + 12;
+                  g = g * 1.22 + 14;
+                  b = b * 1.28 + 18;
+                }
+              }
+              const di = (wy * 256 + wx) * 4;
+              dst[di] = max2(0, min2(255, round(r)));
+              dst[di + 1] = max2(0, min2(255, round(g)));
+              dst[di + 2] = max2(0, min2(255, round(b)));
+              dst[di + 3] = 255;
+            }
+          }
+        }
+      }
+    }
+    return dst;
+  }
   const chests = /* @__PURE__ */ new Set([
     "chest",
     "largeChest",
@@ -3232,15 +3441,15 @@
     if (t < 0) return null;
     return [ray.origin[0] + ray.dir[0] * t, ray.origin[1] + ray.dir[1] * t, plane];
   }
-  function rayAABB(ray, min, max) {
+  function rayAABB(ray, min2, max2) {
     let tmin = -Infinity, tmax = Infinity;
     for (let i = 0; i < 3; i++) {
       const o = ray.origin[i], d = ray.dir[i];
       if (Math.abs(d) < 1e-9) {
-        if (o < min[i] || o > max[i]) return null;
+        if (o < min2[i] || o > max2[i]) return null;
       } else {
-        let t1 = (min[i] - o) / d;
-        let t2 = (max[i] - o) / d;
+        let t1 = (min2[i] - o) / d;
+        let t2 = (max2[i] - o) / d;
         if (t1 > t2) [t1, t2] = [t2, t1];
         tmin = Math.max(tmin, t1);
         tmax = Math.min(tmax, t2);
@@ -3447,7 +3656,6 @@ void main() {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      this.chunkTex = this.bakeChunkTexture("classic", "overworld");
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -3457,7 +3665,9 @@ void main() {
     atlas;
     prog;
     tex;
-    chunkTex;
+    // Per WebGL context, bounded by 3 themes × 5 biomes (3.75 MiB RGBA8).
+    grounds = /* @__PURE__ */ new Map();
+    chunkTex = null;
     decalTex = null;
     decals = null;
     uVP;
@@ -3579,217 +3789,39 @@ void main() {
     refreshChunkTexture() {
       const gl = this.gl;
       gl.clearColor(0, 0, 0, 0);
-      const oldTex = this.chunkTex;
-      this.chunkTex = this.bakeChunkTexture(this.theme, this.dimBiome);
-      if (oldTex) gl.deleteTexture(oldTex);
+      this.chunkTex = null;
       this.groundSig = "";
       this.shadowSig = "";
+    }
+    groundFor(biome) {
+      const key = this.theme + ":" + biome;
+      let texture = this.grounds.get(key);
+      if (!texture) {
+        texture = this.bakeChunkTexture(this.theme, biome);
+        this.grounds.set(key, texture);
+      }
+      return texture;
+    }
+    warmGround(biome) {
+      if (!this.chunkTex || this.gl.isContextLost()) return;
+      this.groundFor(biome);
+      this.gl.bindTexture(this.gl.TEXTURE_2D, this.tex);
+    }
+    disposeGroundTextures() {
+      if (!this.gl.isContextLost()) {
+        for (const texture of this.grounds.values()) this.gl.deleteTexture(texture);
+      }
+      this.grounds.clear();
+      this.chunkTex = null;
     }
     bakeChunkTexture(theme, biome) {
       const gl = this.gl;
       const c = document.createElement("canvas");
-      c.width = 256;
-      c.height = 256;
+      c.width = c.height = 256;
       const ctx = c.getContext("2d");
-      ctx.imageSmoothingEnabled = false;
-      if (theme === "ae") {
-        const tint = biome === "nether" ? [1.08, 0.92, 0.92] : biome === "garden" ? [0.92, 1.06, 0.95] : [1, 1, 1];
-        for (let gx = 0; gx < 16; gx++) {
-          for (let gy = 0; gy < 16; gy++) {
-            const ox = gx * 16, oy = gy * 16;
-            const n = ((gx * 73856093 ^ gy * 19349663) & 15) - 7;
-            const isBorder = gx === 0 || gy === 0;
-            const baseR = Math.min(255, Math.round(((isBorder ? 174 : 158) + n) * tint[0]));
-            const baseG = Math.min(255, Math.round(((isBorder ? 190 : 162) + n) * tint[1]));
-            const baseB = Math.min(255, Math.round(((isBorder ? 204 : 182) + n) * tint[2]));
-            ctx.fillStyle = `rgb(${baseR},${baseG},${baseB})`;
-            ctx.fillRect(ox, oy, 16, 16);
-            ctx.fillStyle = isBorder ? "#32a9c2" : "#cfd3e2";
-            ctx.fillRect(ox, oy, 16, 1);
-            ctx.fillRect(ox, oy, 1, 16);
-            ctx.fillStyle = isBorder ? "#1d768c" : "#7a7f96";
-            ctx.fillRect(ox + 15, oy, 1, 16);
-            ctx.fillRect(ox, oy + 15, 16, 1);
-            ctx.fillStyle = isBorder ? "#d6f7ff" : "#e4e7f2";
-            ctx.fillRect(ox + 2, oy + 2, 1, 1);
-          }
-        }
-      } else if (theme === "endfield") {
-        for (let gx = 0; gx < 16; gx++) {
-          for (let gy = 0; gy < 16; gy++) {
-            const ox = gx * 16, oy = gy * 16;
-            const n = ((gx * 73856093 ^ gy * 19349663) & 7) - 3;
-            const isBorder = gx === 0 || gy === 0;
-            const v = (isBorder ? 232 : 241) + n;
-            const tr = biome === "nether" ? 6 : biome === "garden" ? -5 : 0;
-            const tg = biome === "garden" ? 4 : biome === "nether" ? -6 : 0;
-            const tb = biome === "nether" ? -8 : biome === "garden" ? -4 : -2;
-            ctx.fillStyle = `rgb(${Math.min(255, v + tr)},${Math.min(255, v + tg)},${Math.min(255, v + tb)})`;
-            ctx.fillRect(ox, oy, 16, 16);
-            ctx.fillStyle = isBorder ? "#9a9a94" : "#d8d8d3";
-            ctx.fillRect(ox, oy, 16, 1);
-            ctx.fillRect(ox, oy, 1, 16);
-            ctx.fillStyle = isBorder ? "#242424" : "#b2b2ab";
-            ctx.fillRect(ox, oy, 2, 2);
-          }
-        }
-      } else {
-        const dstImg = ctx.createImageData(256, 256);
-        const dst = dstImg.data;
-        const hash2 = (x, y, seed = 0) => {
-          let h = Math.imul(x + 374761393, 668265263) ^ Math.imul(y + 1274126177, 2246822519) ^ Math.imul(seed + 1, 3266489917);
-          h = Math.imul(h ^ h >>> 13, 1274126177);
-          return ((h ^ h >>> 16) >>> 0) / 4294967295;
-        };
-        for (let gx = 0; gx < 16; gx++) {
-          for (let gy = 0; gy < 16; gy++) {
-            const isChunkEdge = gx === 0 || gy === 0;
-            const tileRand = hash2(gx, gy, 11);
-            for (let py = 0; py < 16; py++) {
-              for (let px = 0; px < 16; px++) {
-                const wx = gx * 16 + px;
-                const wy = gy * 16 + py;
-                const pRand = hash2(wx, wy, 3);
-                const pRand2 = hash2(wx >> 1, wy >> 1, 7);
-                const isCellGrid = px === 0 || py === 0;
-                let r = 46, g = 58, b = 48;
-                if (biome === "overworld") {
-                  const grassShade = 0.86 + tileRand * 0.14 + (pRand - 0.5) * 0.16;
-                  r = 66 * grassShade;
-                  g = 104 * grassShade;
-                  b = 58 * grassShade;
-                  if (pRand2 > 0.84) {
-                    r += 10;
-                    g += 18;
-                    b += 6;
-                  } else if (pRand < 0.08) {
-                    r = 82 * grassShade;
-                    g = 74 * grassShade;
-                    b = 60 * grassShade;
-                  }
-                  if (isCellGrid) {
-                    r *= 0.88;
-                    g *= 0.9;
-                    b *= 0.88;
-                  }
-                  if (isChunkEdge) {
-                    r = r * 1.18 + 12;
-                    g = g * 1.22 + 16;
-                    b = b * 1.14 + 8;
-                  }
-                } else if (biome === "nether") {
-                  const nShade = 0.82 + tileRand * 0.18 + (pRand - 0.5) * 0.24;
-                  r = 96 * nShade;
-                  g = 40 * nShade;
-                  b = 38 * nShade;
-                  if (pRand2 > 0.86 && pRand > 0.65) {
-                    r = 185;
-                    g = 86;
-                    b = 32;
-                  } else if (pRand < 0.14) {
-                    r = 56 * nShade;
-                    g = 26 * nShade;
-                    b = 28 * nShade;
-                  }
-                  if (isCellGrid) {
-                    r *= 0.84;
-                    g *= 0.82;
-                    b *= 0.82;
-                  }
-                  if (isChunkEdge) {
-                    r = r * 1.3 + 26;
-                    g = g * 1.18 + 10;
-                    b = b * 1.05 + 6;
-                  }
-                } else if (biome === "garden") {
-                  const checker = gx + gy & 1 ? 1.04 : 0.96;
-                  const gShade = (0.9 + tileRand * 0.12 + (pRand - 0.5) * 0.14) * checker;
-                  r = 88 * gShade;
-                  g = 148 * gShade;
-                  b = 76 * gShade;
-                  if (pRand2 > 0.86) {
-                    r += 14;
-                    g += 22;
-                    b += 10;
-                  }
-                  if (px > 3 && px < 13 && py > 3 && py < 13 && hash2(wx, wy, 99) > 0.9965) {
-                    const fc = hash2(gx, gy, 53);
-                    if (fc < 0.35) {
-                      r = 246;
-                      g = 222;
-                      b = 96;
-                    } else if (fc < 0.7) {
-                      r = 244;
-                      g = 166;
-                      b = 192;
-                    } else {
-                      r = 245;
-                      g = 250;
-                      b = 255;
-                    }
-                  }
-                  if (isCellGrid) {
-                    r *= 0.91;
-                    g *= 0.93;
-                    b *= 0.91;
-                  }
-                  if (isChunkEdge) {
-                    r = r * 1.16 + 14;
-                    g = g * 1.18 + 18;
-                    b = b * 1.12 + 10;
-                  }
-                } else if (biome === "end") {
-                  const eShade = 0.88 + tileRand * 0.12 + (pRand - 0.5) * 0.18;
-                  r = 186 * eShade;
-                  g = 182 * eShade;
-                  b = 132 * eShade;
-                  if (pRand < 0.12) {
-                    r *= 0.78;
-                    g *= 0.77;
-                    b *= 0.74;
-                  }
-                  if (isCellGrid) {
-                    r *= 0.91;
-                    g *= 0.9;
-                    b *= 0.89;
-                  }
-                  if (isChunkEdge) {
-                    r = r * 0.95 + 16;
-                    g = g * 0.88 + 8;
-                    b = b * 1.12 + 24;
-                  }
-                } else {
-                  const mShade = 0.85 + tileRand * 0.16 + (pRand - 0.5) * 0.2;
-                  r = 112 * mShade;
-                  g = 116 * mShade;
-                  b = 126 * mShade;
-                  if (pRand2 < 0.16) {
-                    r *= 0.78;
-                    g *= 0.79;
-                    b *= 0.82;
-                  }
-                  if (isCellGrid) {
-                    r *= 0.88;
-                    g *= 0.89;
-                    b *= 0.9;
-                  }
-                  if (isChunkEdge) {
-                    r = r * 1.2 + 12;
-                    g = g * 1.22 + 14;
-                    b = b * 1.28 + 18;
-                  }
-                }
-                const di = (wy * 256 + wx) * 4;
-                dst[di] = Math.max(0, Math.min(255, Math.round(r)));
-                dst[di + 1] = Math.max(0, Math.min(255, Math.round(g)));
-                dst[di + 2] = Math.max(0, Math.min(255, Math.round(b)));
-                dst[di + 3] = 255;
-              }
-            }
-          }
-        }
-        ctx.putImageData(dstImg, 0, 0);
-      }
+      const pixels = ctx.createImageData(256, 256);
+      pixels.data.set(bakeGroundPixels(theme, biome));
+      ctx.putImageData(pixels, 0, 0);
       const tex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
@@ -4565,9 +4597,10 @@ void main() {
       const zTop = isSnow ? 15 : 17;
       const count = isSnow ? 180 : isThunder ? 320 : 230;
       const pxWorld = 1 / Math.max(12, BASE_PPU * this.zoom);
+      const { sin, floor } = Math;
       const hash01 = (n) => {
-        const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
-        return s - Math.floor(s);
+        const s = sin(n * 127.1 + 311.7) * 43758.5453123;
+        return s - floor(s);
       };
       if (isSnow) {
         const snowCol = [0.95, 0.98, 1];
@@ -4582,7 +4615,7 @@ void main() {
           const speed = 2.2 + h3 * 1.6;
           const prog = (nowSec * speed / zTop + h2) % 1;
           const z = (1 - prog) * zTop;
-          const sway = Math.sin(nowSec * (1.4 + h3 * 1.2) + i) * 0.45;
+          const sway = sin(nowSec * (1.4 + h3 * 1.2) + i) * 0.45;
           const drift = (zTop - z) * windSlope * 0.5 + sway;
           const bx = minX + h1 * spanX + rx * drift;
           const by = minY + hash01(i * 7 + 5) * spanY + ry * drift;
@@ -4605,7 +4638,7 @@ void main() {
           const h4 = hash01(i * 5 + 4);
           const speed = (isThunder ? 24 : 18) + h3 * 7;
           const phase = nowSec * speed / zTop + h2;
-          const prog = phase - Math.floor(phase);
+          const prog = phase - floor(phase);
           const zBot = (1 - prog) * zTop;
           const zHead = zBot + dropLen * (0.75 + h4 * 0.55);
           const landX = minX + h1 * spanX;
@@ -5199,6 +5232,7 @@ void main() {
     }
     render() {
       const gl = this.gl;
+      this.chunkTex ??= this.groundFor(this.dimBiome);
       if (this.sizeDirty || this.canvas.width <= 1 || this.canvas.height <= 1) this.resize();
       this.updateCamera();
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -5424,6 +5458,7 @@ void main() {
       };
     }
   }
+  const { abs, sign, min, max } = Math;
   const DX = new Int8Array([1, 0, -1, 0, 0, 0]);
   const DY = new Int8Array([0, 1, 0, -1, 0, 0]);
   const DZ = new Int8Array([0, 0, 0, 0, 1, -1]);
@@ -5560,11 +5595,11 @@ void main() {
         continue;
       }
       if ((w.level ?? 0) < 0) {
-        tbl[zi] = nz === -2 ? 0.25 : nz === -3 ? 0.55 : 1.6 + Math.max(0, nz) * 0.6;
+        tbl[zi] = nz === -2 ? 0.25 : nz === -3 ? 0.55 : 1.6 + max(0, nz) * 0.6;
       } else if (w.medium === "power") {
         tbl[zi] = nz === -2 ? 0.22 : nz === -3 ? 0.5 : nz === 0 ? 1.15 : 1.8 + nz * 0.5;
       } else if (w.medium === "fluid") {
-        tbl[zi] = nz === 2 ? 0.45 : nz === 0 ? 1.85 : nz === -1 ? 1.1 : 1.5 + Math.abs(nz - 1) * 0.3;
+        tbl[zi] = nz === 2 ? 0.45 : nz === 0 ? 1.85 : nz === -1 ? 1.1 : 1.5 + abs(nz - 1) * 0.3;
       } else {
         tbl[zi] = nz === 1 ? 0.55 : nz === -1 ? 0.65 : nz === -2 ? 0.85 : nz === 2 ? 1.15 : 1.2;
       }
@@ -5578,8 +5613,8 @@ void main() {
       const [x0, y0, z0] = cells[i - 1];
       const [x1, y1, z1] = cells[i];
       const [x2, y2, z2] = cells[i + 1];
-      const d1x = Math.sign(x1 - x0), d1y = Math.sign(y1 - y0), d1z = Math.sign(z1 - z0);
-      const d2x = Math.sign(x2 - x1), d2y = Math.sign(y2 - y1), d2z = Math.sign(z2 - z1);
+      const d1x = sign(x1 - x0), d1y = sign(y1 - y0), d1z = sign(z1 - z0);
+      const d2x = sign(x2 - x1), d2y = sign(y2 - y1), d2z = sign(z2 - z1);
       if (d1x !== d2x || d1y !== d2y || d1z !== d2z) out.push(cells[i]);
     }
     out.push(cells[cells.length - 1]);
@@ -5594,8 +5629,8 @@ void main() {
     for (let i = 0; i < path.length - 1; i++) {
       const [x0, y0, z0] = path[i];
       const [x1, y1, z1] = path[i + 1];
-      const dx = Math.sign(x1 - x0), dy = Math.sign(y1 - y0), dz = Math.sign(z1 - z0);
-      const steps = Math.abs(x1 - x0) + Math.abs(y1 - y0) + Math.abs(z1 - z0);
+      const dx = sign(x1 - x0), dy = sign(y1 - y0), dz = sign(z1 - z0);
+      const steps = abs(x1 - x0) + abs(y1 - y0) + abs(z1 - z0);
       let x = x0, y = y0, z = z0;
       const start = i === 0 ? 0 : 1;
       if (start === 1) {
@@ -5673,7 +5708,7 @@ void main() {
     for (let i = 0; i < nodeCount; i++) {
       const m = state.nodes[i];
       const w = nodeW[i], d = nodeD[i], h = nodeH[i];
-      const maxDz = Math.min(h - 1, MAX_Z);
+      const maxDz = min(h - 1, MAX_Z);
       for (let dx = 0; dx < w; dx++) {
         const gx = m.x + dx;
         for (let dy = 0; dy < d; dy++) {
@@ -5735,9 +5770,9 @@ void main() {
           for (let dy = 0; dy < dY; dy++) pushIfFree(m.x + dx, m.y + dy, hZ, 4, topBias);
         }
       }
-      const maxSideZ = Math.min(hZ - 1, MAX_Z);
+      const maxSideZ = min(hZ - 1, MAX_Z);
       for (let dz = 0; dz <= maxSideZ; dz++) {
-        const zBias = w.medium === "fluid" ? dz === 1 ? 0 : dz === 0 ? 0.5 : 0.75 : Math.abs(dz - prefZ) * 0.45;
+        const zBias = w.medium === "fluid" ? dz === 1 ? 0 : dz === 0 ? 0.5 : 0.75 : abs(dz - prefZ) * 0.45;
         for (let dy = 0; dy < dY; dy++) {
           pushIfFree(m.x + wX, m.y + dy, dz, 0, zBias);
           pushIfFree(m.x - 1, m.y + dy, dz, 2, zBias);
@@ -5835,10 +5870,10 @@ void main() {
       }
       const gcx = b.x + (nodeW[bi] - 1) * 0.5;
       const gcy = b.y + (nodeD[bi] - 1) * 0.5;
-      const distAB = Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+      const distAB = abs(a.x - b.x) + abs(a.y - b.y);
       const hWeight = distAB > 18 ? 1.25 : 1.08;
-      const maxCost = strict ? Math.max(4.5 * distAB + 56, 48) : Math.max(6 * distAB + 240, 220);
-      const maxExpansions = strict ? Math.min(12e3, Math.max(3e3, distAB * 240)) : Math.min(4500, Math.max(1500, distAB * 100));
+      const maxCost = strict ? max(4.5 * distAB + 56, 48) : max(6 * distAB + 240, 220);
+      const maxExpansions = strict ? min(12e3, max(3e3, distAB * 240)) : min(4500, max(1500, distAB * 100));
       heap.clear();
       for (let i = 0; i < starts.voxels.length; i++) {
         const sv = starts.voxels[i];
@@ -5857,7 +5892,7 @@ void main() {
           const yi = rem / W | 0;
           const xi = rem - yi * W;
           const sx = xi + bx0, sy = yi + by0, sz = zi + MIN_Z;
-          const h = (Math.abs(sx - gcx) + Math.abs(sy - gcy)) * hWeight + Math.abs(sz - prefZ) * 0.6;
+          const h = (abs(sx - gcx) + abs(sy - gcy)) * hWeight + abs(sz - prefZ) * 0.6;
           heap.push(sk, initG, initG + h);
         }
       }
@@ -5915,7 +5950,7 @@ void main() {
             gScore[nk] = nextG;
             came[nk] = ck;
             const nx = nxi + bx0, ny = nyi + by0, nz = nzi + MIN_Z;
-            const h = (Math.abs(nx - gcx) + Math.abs(ny - gcy)) * hWeight + Math.abs(nz - prefZ) * 0.6;
+            const h = (abs(nx - gcx) + abs(ny - gcy)) * hWeight + abs(nz - prefZ) * 0.6;
             heap.push(nk, nextG, nextG + h);
           }
         }
@@ -6012,7 +6047,7 @@ void main() {
       const ai = wireAIdx[i], bi = wireBIdx[i];
       if (ai < 0 || bi < 0) return 0;
       const a = state.nodes[ai], b = state.nodes[bi];
-      return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+      return abs(a.x - b.x) + abs(a.y - b.y);
     };
     order.sort((p, q) => {
       if (wireMed[p] !== wireMed[q]) return wireMed[p] - wireMed[q];
@@ -6114,8 +6149,13 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.20.13";
+  const PLUGIN_VERSION = "0.20.14";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.20.14",
+      date: "2026-12-26",
+      highlights: ["优化 3D 布线和地表计算，按主题和维度生态复用地表纹理，首次出图后空闲时预热主世界或花园地表。"]
+    },
     {
       version: "0.20.13",
       date: "2026-12-26",
@@ -6668,11 +6708,11 @@ void main() {
     }
     refresh(normalize2 = false) {
       const tank = this.selected;
-      const { gauges, input, max } = tankPlan(this.bridge.Game, tank, this.gauge.valueAsNumber);
+      const { gauges, input, max: max2 } = tankPlan(this.bridge.Game, tank, this.gauge.valueAsNumber);
       if (normalize2 || this.gauge.value && this.gauge.valueAsNumber !== gauges) this.gauge.value = String(gauges);
       const capacity = tank.volume ? ` · ${tank.volume.toLocaleString()} mB` : "";
-      const status = max ? `可建 ${max} 座` : "暂不可建 · 仍可预览";
-      this.summary.classList.toggle("ready", max > 0);
+      const status = max2 ? `可建 ${max2} 座` : "暂不可建 · 仍可预览";
+      this.summary.classList.toggle("ready", max2 > 0);
       this.summary.innerHTML = `
       <strong>${tank.width} × ${tank.width} × ${tank.height}${capacity}</strong>
       <div>仪表玻璃可替换 0–${tank.limit} 块非框架壁板，保留底部阀门。</div>
@@ -6725,13 +6765,13 @@ void main() {
       if (!row) return;
       const { Game, ITEMS } = this.bridge;
       const retired = inactive(row);
-      const max = retired ? 0 : Game.buildMax?.(row.id) ?? 0;
+      const max2 = retired ? 0 : Game.buildMax?.(row.id) ?? 0;
       const cost = (retired ? void 0 : Game.structureInputs?.(row.id)) ?? row.input ?? {};
       const [title, note, status, chips] = this.summary.children;
       title.textContent = row.name || ITEMS[row.out]?.name || row.id;
       note.textContent = row.note || "";
-      status.textContent = (retired ? "旧版已停用 · 仅供预览" : max ? `可建 ${max} 座` : "暂不可建 · 仍可预览") + " · 材料（可用/需要）";
-      this.summary.classList.toggle("ready", max > 0);
+      status.textContent = (retired ? "旧版已停用 · 仅供预览" : max2 ? `可建 ${max2} 座` : "暂不可建 · 仍可预览") + " · 材料（可用/需要）";
+      this.summary.classList.toggle("ready", max2 > 0);
       const html = this.materials(cost);
       if (chips.innerHTML !== html) chips.innerHTML = html;
       this.action.textContent = retired ? "仅预览" : "预览/选址";
@@ -6986,9 +7026,9 @@ void main() {
             ) });
             continue;
           }
-          const max = ready ? Game.buildMax?.(s.id) ?? 0 : 0;
-          const status = inactive(s) ? "已停用 · 仅供预览" : max ? `可建 ${max}` : "暂不可建";
-          rows2.push({ ready: max > 0, html: () => card(
+          const max2 = ready ? Game.buildMax?.(s.id) ?? 0 : 0;
+          const status = inactive(s) ? "已停用 · 仅供预览" : max2 ? `可建 ${max2}` : "暂不可建";
+          rows2.push({ ready: max2 > 0, html: () => card(
             s.out,
             s.name || label(s.out),
             `${status} · ${s.note || s.id}`,
@@ -7806,7 +7846,7 @@ void main() {
           itemRatio = storageRatio;
           const compartments = Number(itemDef.compartments);
           if (!itemDef.compacting && compartments > 1 && cap > 0) {
-            const fullest = Object.values(inventory).reduce((max, n) => n > max ? n : max, 0);
+            const fullest = Object.values(inventory).reduce((max2, n) => n > max2 ? n : max2, 0);
             if (fullest > 0) itemRatio = clamp01(fullest / (cap / compartments));
           }
         } else {
@@ -10576,6 +10616,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
     lastInspectorSig = "";
     renamingInspectorId = null;
     raf = 0;
+    groundIdle;
     dragging = false;
     moved = false;
     dragStart = { x: 0, y: 0, cx: 0, cy: 0 };
@@ -10862,6 +10903,36 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       });
     }
     bindEvents() {
+      this.canvasEl.addEventListener("webglcontextlost", (e) => {
+        e.preventDefault();
+        this.cancelGroundWarmup();
+        this.renderer?.disposeGroundTextures();
+        this.album.close();
+        cancelAnimationFrame(this.raf);
+        this.raf = 0;
+      });
+      this.canvasEl.addEventListener("webglcontextrestored", () => {
+        const old = this.renderer;
+        if (!old || !this.hybridAtlas) return;
+        const restored = new Renderer(this.canvasEl, this.hybridAtlas.atlas);
+        restored.center = old.center;
+        restored.zoom = old.zoom;
+        restored.overlay = old.overlay;
+        restored.mezzanine = old.mezzanine;
+        restored.overheadTranslucent = this.overheadTranslucent;
+        restored.showGlassRoof = this.showGlassRoof;
+        this.renderer = restored;
+        this.drawerFaces.reset();
+        if (this.open) {
+          this.syncUITheme();
+          this.rebuildFromLive(false);
+          this.startLoop();
+        }
+      });
+      window.addEventListener("pagehide", () => {
+        this.cancelGroundWarmup();
+        this.renderer?.disposeGroundTextures();
+      });
       this.rootEl.querySelector("#gt3d-btn-close").addEventListener("click", () => this.close());
       this.rootEl.querySelector("#gt3d-btn-sheet")?.addEventListener("click", () => {
         this.setMobileSheetOpen(!this.mobileSheetOpen);
@@ -11228,6 +11299,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       this.startLoop();
     }
     close(preserveWindows = false) {
+      this.cancelGroundWarmup();
       this.album.close();
       if (this.changelogOpen) this.toggleChangelog(false);
       if (this.confirmOpen) this.closeConfirmDialog();
@@ -11552,8 +11624,30 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       this.routeCache.set(sc.dim, { sig: this.lastTopologySig, paths: res.paths, metrics: res.metrics, ms: this.routeMs });
       this.pathsDirty = false;
     }
+    cancelGroundWarmup() {
+      if (this.groundIdle !== void 0) window.cancelIdleCallback(this.groundIdle);
+      this.groundIdle = void 0;
+    }
+    // Only prepare the alternate ground after the first 3D frame. Never wake
+    // the 2D page or force a bake on a busy frame with an idle timeout.
+    scheduleGroundWarmup() {
+      if (!window.requestIdleCallback || !this.renderer || !this.scene) return;
+      const renderer = this.renderer;
+      const target = renderer.dimBiome === "overworld" ? "garden" : "overworld";
+      if (!this.scene.dims.some((d) => resolveDimBiome(d.id) === target)) return;
+      this.cancelGroundWarmup();
+      let attempts = 12;
+      const prepare = (deadline) => {
+        this.groundIdle = void 0;
+        if (!this.open || document.hidden || this.album.isOpen || renderer !== this.renderer || renderer.dimBiome === target) return;
+        if (deadline.timeRemaining() >= 6) renderer.warmGround(target);
+        else if (--attempts > 0) this.groundIdle = window.requestIdleCallback(prepare);
+      };
+      this.groundIdle = window.requestIdleCallback(prepare);
+    }
     startLoop() {
       if (this.raf) return;
+      let firstFrame = true;
       const tick = (now) => {
         if (!this.open || this.album.isOpen) {
           this.raf = 0;
@@ -11607,6 +11701,10 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
           this.renderer.updateFlowPulses(now * 1e-3);
           this.renderer.updateWeather(now * 1e-3);
           this.renderer.render();
+          if (firstFrame) {
+            firstFrame = false;
+            this.scheduleGroundWarmup();
+          }
           this.updateMapLabels();
           if (!this.minimapCollapsed) this.drawMinimap();
           if (this.isTouchCursorMode && now - this.lastMpCursorSent > 1800) {

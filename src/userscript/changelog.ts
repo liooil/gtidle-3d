@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.20.13';
+export const PLUGIN_VERSION = '0.20.14';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.20.14',
+    date: '2026-12-26',
+    highlights: ['优化 3D 布线和地表计算，按主题和维度生态复用地表纹理，首次出图后空闲时预热主世界或花园地表。'],
+  },
   {
     version: '0.20.13',
     date: '2026-12-26',
