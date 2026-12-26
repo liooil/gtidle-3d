@@ -281,4 +281,60 @@ export const STAR_CSS = `
   #craft-stars .cs-machine button { min-width:30px; }
   #craft-stars .cs-face .cs-actions { margin-top:4px; }
 }
+
+/* 题名不随世界缩放。仅少数有落款的星使用亮边。 */
+#craft-stars [data-star][data-fact=need] { border-color:#dfa879; }
+#craft-stars [data-star][data-named]:not(:hover,[aria-pressed=true]) {
+  --ink:#a0dfef; border-color:var(--ink); box-shadow:0 0 0 1px var(--ink),0 0 14px var(--ink);
+}
+#craft-stars [data-star][data-named][data-fact=need] { --ink:#ffb578; }
+#craft-stars [data-star][data-named][data-fact=ready] { --ink:#83ffe2; }
+#craft-stars .cs-names { position:absolute; left:50%; top:50%; }
+#craft-stars.growing .cs-names { visibility:hidden; }
+#craft-stars button.cs-name {
+  --ink:#a0dfef; position:absolute; transform:translate(-50%,-50%); display:flex; align-items:center;
+  gap:7px; height:36px; white-space:nowrap; justify-content:center;
+  color:#eefaff; text-shadow:0 0 4px #010916,0 1px 4px #020715;
+  font:500 16px "Noto Serif SC",SimSun,serif; letter-spacing:1px;
+}
+#craft-stars button.cs-name.need { --ink:#ffc39c; color:#fff1d9; }
+#craft-stars button.cs-name.ready { --ink:#83ffe2; }
+#craft-stars .cs-name span { overflow:hidden; text-overflow:ellipsis; }
+#craft-stars .cs-name small { color:var(--ink); font:13px "Microsoft YaHei",system-ui; letter-spacing:0; }
+#craft-stars .cs-name::before,#craft-stars .cs-name::after {
+  content:""; pointer-events:none; position:absolute; top:5px; left:100%; height:1px;
+  width:var(--ray); background:var(--ink); opacity:.7; transform-origin:left; transform:rotate(var(--angle));
+}
+#craft-stars .cs-name.west::before { left:0; }
+#craft-stars .cs-name::after { left:0; width:100%; transform:none; background:linear-gradient(to left,var(--ink),transparent); }
+#craft-stars .cs-name.west::after { background:linear-gradient(to right,var(--ink),transparent); }
+#craft-stars .cs-name.north::before,#craft-stars .cs-name.north::after { top:31px; }
+#craft-stars button.cs-name.stacked { flex-direction:column; gap:0; }
+#craft-stars .cs-name.stacked span { max-width:100%; }
+#craft-stars .cs-name.stacked::before,#craft-stars .cs-name.stacked::after { top:-1px; }
+#craft-stars .cs-name.stacked.north::before,#craft-stars .cs-name.stacked.north::after { top:37px; }
+#craft-stars .cs-name:hover { color:white; text-shadow:0 0 8px var(--ink); }
+#craft-stars .cs-fact { color:#ffcfac; }
+#craft-stars .cs-legend [data-cs] {
+  min-height:28px; padding:0; border:0; background:none; pointer-events:auto;
+  color:#9af8ee; font-size:12px; letter-spacing:0;
+}
+#craft-stars .cs-legend [data-cs=materials] { color:#ffc09c; }
+#craft-stars .cs-legend [data-cs]:disabled { color:#bbcddd; cursor:default; }
+#craft-stars .cs-legend button:enabled:hover { text-decoration:underline; }
+@media (max-width:1160px), (max-aspect-ratio:6/5) {
+  #craft-stars button.cs-name { font-size:14px; gap:5px; }
+  #craft-stars .cs-name small { font-size:12px; }
+  #craft-stars .cs-legend:has(button:not([hidden])) { gap:10px; letter-spacing:0; }
+}
+@media (max-width:890px), (max-aspect-ratio:6/5) {
+  #craft-stars .cs-legend:has(button:not([hidden])) { top:120px; }
+}
+@media (max-width:360px) {
+  #craft-stars .cs-legend:has(button:not([hidden])) { gap:6px; }
+  #craft-stars .cs-legend span::before { width:16px; }
+}
+@media (max-height:570px) and (min-aspect-ratio:6/5) {
+  #craft-stars .cs-legend:has(button:not([hidden])) { top:auto; gap:1px; }
+}
 `;

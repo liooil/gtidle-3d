@@ -176,7 +176,7 @@ export function starNote(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLDialog
       opener = key;
       const s = current();
       informed = true;
-      const fact = relation(host.plan(),host.solve(),s.id,s.recipe);
+      const fact = relation(host.plan(),host.solve(),s.id,s.recipe,!!linked() && s.material);
       const row = fact.row;
       jump = () => row && locate(row);
       show(['《' + host.plan().name + '》',fact.text + (row?.kind === 'target' && !fact.different ? unit(s.id) : '') + (fact.text === '直接用于工序' && row ? ' · ' + label(row.id) : '')],
