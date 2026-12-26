@@ -7,7 +7,7 @@
 | [3D 工厂视图 0.20.12](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js) | `F9` 打开等距工厂，布线、编辑、查看机器全家福 | `npm run build:3d` |
 | [合成中心 1.3.1](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-craft.user.js) | `Shift+C` 查配方、管理合成清单。从图鉴或清单点 ✧ 进入星图，点星查计划、手作一批或选机下单。沿回光看下一步，Esc 回到来处 | `npm run build:craft` |
 | [AI 助手 0.2.11](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-agent.user.js) | `F8` 打开工程助手，本地检索或使用自己的 DeepSeek API Key | `npm run build:agent` |
-| [GTOS+ 1.1.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtos-plus.user.js) | 原版 **GTOS** 按钮或 `~`，增加 59 条命令，查询进度、采集、生产和登月 | `npm run build:gtos` |
+| [GTOS+ 1.1.1](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtos-plus.user.js) | 原版 **GTOS** 按钮或 `~`，增加 59 条命令，查询进度、采集、生产和登月 | `npm run build:gtos` |
 
 另有 [GTIdle 单档实时模拟器（Windows x64）](player/README.md) · 实验版，默认回写原档，请先自行备份。
 
@@ -22,6 +22,8 @@
 适配 GTIdle 0.13.11 / 0.13.12。打开原版 GTOS，标题显示 **GTOS+** 即已启用。输入 `help` 看命令列表、`progress` 看主线和可选进度、`fees` 看采集等操作的费用。无需安装 3D 或 AI 助手。
 
 用 `speed` 查看当前倍率、剩余瓶秒和可选档位。输入 `speed 1x`、`speed 2x`、`speed 5x` 或 `speed 10x`，也可省略 `x`。`speed off` 恢复常速。关窗后由原版循环推进，每额外完成 1 游戏秒消耗 1 瓶秒。 使用写入命令前请先备份。
+
+**采集工具**　`gather` / `collect` 默认按原版采集用途预设选工具；工具不可用回退空手，显式工具优先，流体桶仍由 `bucket` 设置决定。详见[采集工具说明](docs/gtos-plus.md)。
 
 [使用说明、命令清单和截图](docs/gtos-plus.md) · [Greasy Fork 介绍文案](docs/greasyfork-gtos-plus-listing.md)
 

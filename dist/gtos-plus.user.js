@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle GTOS+ 完整命令行
 // @namespace    https://github.com/liooil/gtidle-3d/gtos-plus
-// @version      1.1.0
+// @version      1.1.1
 // @description  为《放置格雷 GTIdle》原版 GTOS 增加进度、采集、制造、工厂、航天、凋灵与时间之瓶命令，独立运行。
 // @author       liooil
 // @license      MIT
@@ -530,11 +530,11 @@
   define("inventory [关键词]", "可用物品、流体及工具耐久");
   define("items 关键词", "查物品 ID 或中文名");
   define("pools [池ID]", "本维度资源和可探索目标");
-  define("gather 池ID [工具ID|hand] [次数]", "按点击次数采集，跨资源时仍使用指定工具");
+  define("gather 池ID [工具ID|hand] [次数]", "每次点击按当前资源选采集预设，不可用时空手。gather forest 2 用预设点击两次，hand 指定空手");
   define("explore 池ID [目标ID]", "探索一次，指定目标时最多探索 10000 次");
   define("default 池ID", "返回默认资源");
   define("probe 池ID 目标ID|off", "使用探矿器锁定目标，off 取消");
-  define("collect 池ID 物品ID 数量 [工具ID]", "重复探索和采集至新增指定数量，液体按 mB 计");
+  define("collect 池ID 物品ID 数量 [工具ID|hand]", "探索后逐次选采集预设，显式工具或 hand 全程优先。液体按 mB 计，仍需装备桶");
   define("recipe 物品ID或配方ID [批数]", "查看对应配方、按批计算的原料和可用机器");
   define("craft 配方ID [批数]", "手工或熔炉制造，耗时任务关窗运行，用 jobs 查看");
   define("auto 配方ID [批数]", "按收藏配方自动合成");
@@ -599,8 +599,30 @@
       state.moonLanded ? "已在月面着陆，可用 dim moon 进入月球" : state.phase === "idle" ? "发射需求 " + (need(g.launchRequirements()) || "已满足") : "任务进行中，关闭 GTOS 后继续飞行"
     ].join("\n");
   }
+  function resourceSlot(items, id) {
+    if (items[id]?.mobHealth) return "sword";
+    if (items[id]?.fluid) return "bucket";
+    if (["log", "resin"].includes(id)) return "axe";
+    if (["dirt", "sand", "gravel", "clay", "snowBlock", "aluminiumGravelOre"].includes(id)) return "shovel";
+    if (["stick", "string", "sugarCane", "slimeBall", "wool", "gunpowder", "dyeSquidInk", "blaze", "blazePowder"].includes(id))
+      return "sword";
+    return "pick";
+  }
+  function gatherTool(g, items, id, explicit) {
+    if (items[id]?.requiredTool) {
+      const required = g.forestryGatherTool?.(id);
+      if (required && explicit !== void 0 && explicit !== required)
+        throw Error("该资源需要专用工具 " + required);
+      return explicit ?? (required && items[required]?.tool ? required : "hand");
+    }
+    if (explicit !== void 0) return explicit;
+    const mounted = g.state.settings.gatherTools?.[resourceSlot(items, id)];
+    if (!mounted || mounted === "hand") return "hand";
+    const item = items[mounted];
+    return item?.tool && g.count(mounted) >= (item.electric ? 10 : 1) ? mounted : "hand";
+  }
   function resources(g, items, dim, cmd, a) {
-    const [pid, arg, amount, tool = "hand"] = a;
+    const [pid, arg, amount, tool] = a;
     const defs = g.pools(dim);
     const describe = (d) => {
       const at = g.state.pools[dim + ":" + d.id];
@@ -627,9 +649,11 @@
       throw Error("探索达到上限");
     };
     const before = g.state.stats.clicks;
-    const hit = (id) => {
+    const hit = (explicit) => {
+      const resource = pool().item;
+      const id = gatherTool(g, items, resource, explicit);
       if (id !== "hand" && !items[id]?.tool) throw Error("工具 ID 无效");
-      chargeClick(g, dim, items, pool().item);
+      chargeClick(g, dim, items, resource);
       const charges = g.state.tools.probe || 0;
       g.gather(dim, pid, id);
       if ((g.state.tools.probe || 0) < charges) chargeSearch(g, dim);
@@ -643,7 +667,7 @@
     if (cmd === "gather") {
       const bare = amount === void 0 && /^\d+$/.test(arg);
       const n = number(bare ? arg : amount ?? 1, 1e5);
-      for (let i = 0; i < n; i++) hit(bare ? "hand" : arg || "hand");
+      for (let i = 0; i < n; i++) hit(bare ? void 0 : arg);
     }
     if (cmd === "collect") {
       const n = number(amount, 1e6);
@@ -833,8 +857,9 @@
       return transaction(() => execute(api, line, parsed));
     };
   }
-  const VERSION = "1.1.0";
+  const VERSION = "1.1.1";
   const CHANGELOG = [
+    "gather/collect 默认按原版采集用途预设选工具；工具不可用回退空手，显式工具仍优先，流体桶仍由 bucket 设置决定。",
     "命令策略版本 1：AI 只读审批改用 GTOS+ 的整条命令策略，覆盖新增查询与条件查询子形态；写入、界面和未知命令仍需审批。",
     "独立安装，沿用 GTOS 按钮和 ~，提供 59 条扩展命令、原版帮助、历史和错误回滚。",
     "speed 仅设置原版 1x、2x、5x、10x 档位。关窗后由游戏推进与扣费，speed off 恢复常速。fees 查看费用。",

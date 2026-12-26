@@ -42,11 +42,11 @@ define('dim [维度ID]', '列出维度或切换到已解锁维度（本会话）
 define('inventory [关键词]', '可用物品、流体及工具耐久');
 define('items 关键词', '查物品 ID 或中文名');
 define('pools [池ID]', '本维度资源和可探索目标');
-define('gather 池ID [工具ID|hand] [次数]', '按点击次数采集，跨资源时仍使用指定工具');
+define('gather 池ID [工具ID|hand] [次数]', '每次点击按当前资源选采集预设，不可用时空手。gather forest 2 用预设点击两次，hand 指定空手');
 define('explore 池ID [目标ID]', '探索一次，指定目标时最多探索 10000 次');
 define('default 池ID', '返回默认资源');
 define('probe 池ID 目标ID|off', '使用探矿器锁定目标，off 取消');
-define('collect 池ID 物品ID 数量 [工具ID]', '重复探索和采集至新增指定数量，液体按 mB 计');
+define('collect 池ID 物品ID 数量 [工具ID|hand]', '探索后逐次选采集预设，显式工具或 hand 全程优先。液体按 mB 计，仍需装备桶');
 define('recipe 物品ID或配方ID [批数]', '查看对应配方、按批计算的原料和可用机器');
 define('craft 配方ID [批数]', '手工或熔炉制造，耗时任务关窗运行，用 jobs 查看');
 define('auto 配方ID [批数]', '按收藏配方自动合成');
@@ -113,8 +113,35 @@ function flight(g: CommandGame) {
         '任务进行中，关闭 GTOS 后继续飞行'].join('\n');
 }
 
+// Mirror the game's resourceSlot, which differs from gatherRole (click cost).
+function resourceSlot(items: Items, id: string) {
+  if (items[id]?.mobHealth) return 'sword';
+  if (items[id]?.fluid) return 'bucket';
+  if (['log', 'resin'].includes(id)) return 'axe';
+  if (['dirt', 'sand', 'gravel', 'clay', 'snowBlock', 'aluminiumGravelOre'].includes(id)) return 'shovel';
+  if (['stick', 'string', 'sugarCane', 'slimeBall', 'wool', 'gunpowder', 'dyeSquidInk', 'blaze', 'blazePowder'].includes(id))
+    return 'sword';
+  return 'pick';
+}
+
+function gatherTool(g: CommandGame, items: Items, id: string, explicit?: string) {
+  if (items[id]?.requiredTool) {
+    // Game.gather would silently spend the forestry tool even for explicit hand.
+    const required = g.forestryGatherTool?.(id);
+    if (required && explicit !== undefined && explicit !== required)
+      throw Error('该资源需要专用工具 ' + required);
+    return explicit ?? (required && items[required]?.tool ? required : 'hand');
+  }
+  if (explicit !== undefined) return explicit;
+  const mounted = g.state.settings.gatherTools?.[resourceSlot(items, id)];
+  if (!mounted || mounted === 'hand') return 'hand';
+  const item = items[mounted];
+  // Buckets are containers. Game.gather handles the bucket slot separately.
+  return item?.tool && g.count(mounted) >= (item.electric ? 10 : 1) ? mounted : 'hand';
+}
+
 function resources(g: CommandGame, items: Items, dim: string, cmd: string, a: string[]) {
-  const [pid, arg, amount, tool = 'hand'] = a;
+  const [pid, arg, amount, tool] = a;
   const defs = g.pools(dim);
   const describe = (d: Pool) => {
     const at = g.state.pools[dim + ':' + d.id];
@@ -142,9 +169,11 @@ function resources(g: CommandGame, items: Items, dim: string, cmd: string, a: st
     throw Error('探索达到上限');
   };
   const before = g.state.stats.clicks;
-  const hit = (id: string) => {
+  const hit = (explicit?: string) => {
+    const resource = pool().item;
+    const id = gatherTool(g, items, resource, explicit);
     if (id !== 'hand' && !items[id]?.tool) throw Error('工具 ID 无效');
-    chargeClick(g, dim, items, pool().item);
+    chargeClick(g, dim, items, resource);
     const charges = g.state.tools.probe || 0;
     g.gather(dim, pid, id);
     if ((g.state.tools.probe || 0) < charges) chargeSearch(g, dim);
@@ -158,7 +187,7 @@ function resources(g: CommandGame, items: Items, dim: string, cmd: string, a: st
   if (cmd === 'gather') {
     const bare = amount === undefined && /^\d+$/.test(arg);
     const n = number(bare ? arg : amount ?? 1, 100000);
-    for (let i = 0; i < n; i++) hit(bare ? 'hand' : arg || 'hand');
+    for (let i = 0; i < n; i++) hit(bare ? undefined : arg);
   }
   if (cmd === 'collect') {
     const n = number(amount, 1000000);
