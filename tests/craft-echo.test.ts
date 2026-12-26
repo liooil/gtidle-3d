@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import type { GtIdleLiveBridge, GtIdleRecipe } from '../src/gtidle/bridge';
 import { solveCraftingChecklist, type CraftingPlanSpec } from '../src/craft/checklist-engine';
 import { starTree } from '../src/craft/star-tree';
-import { quantities, starReading, arrangeStars, starLayout } from '../src/craft/star-quantity';
+import { quantities, starReading, arrangeStars, starLayout, starInk, shortReading } from '../src/craft/star-quantity';
 import { newOpportunities, relation } from '../src/craft/star-actions';
 import { inspectMachine, submitOrder } from '../src/craft/star-order';
 
@@ -65,6 +65,11 @@ it('uses whole-plan inputs for intermediates and materials for repeated leaves',
   expect([...quantities(solve()).entries()].sort()).toEqual([['box',1],['log',7],['plank',6],['rod',2]]);
 });
 
+it('marks only known stock below known demand',()=>{
+  for (const text of ['0/3','6/12','3/13']) expect(shortReading(text)).toBe(true);
+  for (const text of ['0/0','30/12','4/4','?/12','6','']) expect(shortReading(text)).toBe(false);
+});
+
 it('distinguishes zero, unknown, tool wear and cycles; keeps the full graph intact',()=>{
   const {tree,solve,plan,b}=trip();
   const stars=tree(), solved=solve();
@@ -77,10 +82,14 @@ it('distinguishes zero, unknown, tool wear and cycles; keeps the full graph inta
   expect(quantities(undefined).get(stars[2].id)).toBeUndefined();
   arrangeStars(stars);
   expect(stars[1].children).toHaveLength(1);
-  const widths=stars.map(()=>550);
-  const fit=starLayout(stars,widths,390,true);
-  expect(fit.detail).toBeGreaterThan(390);
-  expect(starLayout(stars,widths,fit.detail,false).visible.every(Boolean)).toBe(true);
+  const slots=starLayout(stars);
+  for (const slot of slots) for (const diameter of [386,566,855,3300]) {
+    const {height,stretch,size}=starInk(slot,diameter/1100,96,16,7);
+    expect(height).toBeGreaterThan(0);
+    expect(stretch).toBeGreaterThan(0);
+    expect(size*.2+height).toBeLessThanOrEqual(slot.bottom*diameter/1100);
+    expect(size*.1+height*stretch*7*.58).toBeLessThanOrEqual(slot.right*diameter/1100);
+  }
   plan.stopItems=[];
   const cycled=tree();
   const cycle=cycled.find(s=>s.stop==='cycle')!;

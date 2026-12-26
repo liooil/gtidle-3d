@@ -83,11 +83,16 @@ export async function checkQuantities(page) {
       const failures=[];
       const rects=ratios.map(e=>e&&!e.hidden?e.getBoundingClientRect():null);
       const stage=document.querySelector('.cs-stage').getBoundingClientRect();
-      const ui=[...document.querySelectorAll('.cs-note,.cs-title,.cs-tools,.cs-nav,.cs-trail,.cs-exit')]
+      const ui=[...document.querySelectorAll('.cs-note,.cs-title,[data-cs=reset],.cs-nav,.cs-trail,.cs-exit')]
         .map(el=>el.getBoundingClientRect()).filter(r=>r.width);
-      if(!detail && (document.querySelector('#craft-stars.panned,[data-cs=expand]')||
-         document.querySelector('.cs-tools span').textContent!=='100%')) failures.push('not overview');
-      let visible=0;
+      const layer=document.querySelector('.cs-window'), css=getComputedStyle(layer);
+      if(css.clipPath!=='none'||css.maskImage!=='none'||layer.offsetWidth!==innerWidth||layer.offsetHeight!==innerHeight)
+        failures.push('clipped window');
+      if(document.querySelector('#craft-stars :is([data-cs=expand],[data-cs=view],[data-cs=out],[data-cs=in])')) failures.push('zoom buttons');
+      if(!detail && (document.querySelector('#craft-stars.panned')||
+         document.querySelector('.cs-world').offsetWidth!==Math.round(stage.width))) failures.push('not overview');
+      let visible=0,short=0,hits=0,onscreen=0;
+      const fonts=[], chars=[];
       const boxes=stars.map(e=>e.getBoundingClientRect());
       for(const [i,b] of stars.entries()) {
         const r=rects[i],box=boxes[i];
@@ -97,10 +102,28 @@ export async function checkQuantities(page) {
           !ui.some(u=>t.left<u.right && t.right>u.left && t.top<u.bottom && t.bottom>u.top);
         if(box.width>0 && box.height>0 && getComputedStyle(b).opacity==='1' && inside(box) && hit(box)) visible++;
         else if(!detail) failures.push(['icon',i,box.toJSON()]);
-        if(detail && ratios[i] && !r) failures.push(['hidden in detail',i]);
-        if (r ? !/^(?:[1-9]\d*|\d+\/\d+)$/.test(b.innerText)||r.height<16||
-          r.x<box.x+box.width/2||r.y<box.y+box.height/2 : b.innerText!=='')
-          failures.push(['label',i,b.innerText]);
+        const text=ratios[i]?.textContent||'';
+        const [have,want]=text.split('/').map(Number);
+        const deficit=have<want;
+        if(deficit) short++;
+        if(deficit!==b.hasAttribute('data-short')||deficit!==b.ariaLabel.includes('低于需求')) failures.push(['short',i]);
+        if (ratios[i] && !r) failures.push(['hidden',i]);
+        if (r) {
+          const style=getComputedStyle(ratios[i]);
+          if(style.color!==(deficit?'rgb(255, 176, 114)':'rgb(244, 250, 255)')||
+             style.fontWeight!==(deficit?'700':'500'))failures.push(['color',i,style.color]);
+          if(!/^(?:[1-9]\d*|\d+\/\d+)$/.test(text)||r.height<6||r.width<text.length*2||
+             r.x<box.x+box.width/2-.1||r.y<box.y+box.height/2-.1||
+             !ratios[i].checkVisibility({opacityProperty:true,visibilityProperty:true})||ratios[i].scrollWidth>ratios[i].clientWidth+1)
+            failures.push(['label',i,text,r.width,r.height]);
+          fonts.push(r.height);
+          chars.push(r.width/text.length);
+          if(r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&
+            !ui.some(u=>r.left<u.right&&r.right>u.left&&r.top<u.bottom&&r.bottom>u.top)) {
+            onscreen++;
+            if(hit(r)) hits++; else failures.push(['hit',i]);
+          }
+        } else if(b.innerText!=='') failures.push(['blank',i]);
         for(const [j,t] of [...rects,...boxes].entries()) {
           if(r && t && i!==j%stars.length && r.x<t.right&&r.right>t.x&&r.top<t.bottom&&r.bottom>t.top) failures.push(['overlap',i,j]);
         }
@@ -108,14 +131,19 @@ export async function checkQuantities(page) {
       }
       const bounds=[Math.min(...boxes.map(r=>r.left)),Math.min(...boxes.map(r=>r.top)),
         Math.max(...boxes.map(r=>r.right)),Math.max(...boxes.map(r=>r.bottom))].map(Math.round);
-      return {n:stars.length,visible,bounds,labels:rects.filter(Boolean).length,
+      return {n:stars.length,visible,bounds,short,onscreen,hits,
+        minHeight:+Math.min(...fonts).toFixed(2),minChar:+Math.min(...chars).toFixed(2),labels:rects.filter(Boolean).length,
         layers:Math.max(...stars.map(b=>+b.dataset.depth)),width:innerWidth,disc:document.querySelector('.cs-world').offsetWidth,
         errors:failures.slice(0,5),known:ratios.filter(e=>e?.textContent.includes('/')).length,blank:ratios.filter(e=>!e).length};
     },detail);
     console.log(kind,JSON.stringify(result));
     await shot(kind+'-'+result.width);
     assert.deepEqual(result.errors,[]);
-    if(!detail) assert.equal(result.visible,result.n);
+    assert.equal(result.labels,result.n-result.blank);
+    if(!detail) {
+      assert.equal(result.visible,result.n);
+      assert.equal(result.hits,result.labels);
+    }
     return result;
   };
   const signature=()=>page.evaluate(()=>({
@@ -301,16 +329,112 @@ export async function checkQuantities(page) {
     assert.equal(overview.layers,6);
     assert.equal(overview.known,204);
     assert.equal(overview.blank,5);
+    assert.equal(overview.short,202);
+    assert.ok(overview.minHeight>=8);
     assert.ok(await read('rocket').isVisible());
     const leaf=$('[data-star="208"]');
     await leaf.click();
     assert.equal(await leaf.getAttribute('aria-pressed'),'true');
-    if(await leaf.locator('.cs-ratio').isHidden())
-      assert.equal(await $('.cs-reading').innerText(),await leaf.locator('.cs-ratio').textContent());
+    assert.equal(await $('.cs-reading').innerText(),await leaf.locator('.cs-ratio').textContent());
     await shot('selected-'+width);
-    await act('view').click();
+    const stage=await $('.cs-stage').boundingBox();
+    const wheel=async direction=>{
+      const before=await $('.cs-world').evaluate(el=>el.offsetWidth);
+      await page.mouse.move(stage.x+stage.width/2,stage.y+stage.height/2);
+      await page.mouse.wheel(0,direction*100);
+      await page.waitForFunction(before=>document.querySelector('.cs-world').offsetWidth!==before,before);
+    };
+    const verify=async name=>{
+      const stats=await inspect(name,true);
+      assert.equal(stats.labels,overview.known);
+      assert.equal(stats.short,overview.short);
+    };
+    // Sample real wheel events and the browser's intermediate animation frames.
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    const x=Math.floor(stage.x+stage.width*.62),y=Math.floor(stage.y+stage.height*.42);
+    for(const direction of [-1,1]) {
+      await page.mouse.move(x,y);
+      const end=overview.disc*(direction===-1?Math.exp(.168*2):1);
+      await page.evaluate(({end,x,y})=>{
+        const w=document.querySelector('.cs-world'),start=w.getBoundingClientRect();
+        const rx=(x-start.x)/start.width,ry=(y-start.y)/start.height;
+        const labels=[...w.querySelectorAll('.cs-ratio')];
+        window.samples=[];
+        const record=()=>{
+          const r=w.getBoundingClientRect();
+          if(r.width!==window.samples.at(-1)?.width){
+            let count=0,short=0,errors=0;
+            const boxes=[...w.querySelectorAll('[data-star]')].map(el=>({r:el.getBoundingClientRect(),el}));
+            const panels=[...document.querySelectorAll('.cs-note,.cs-title,.cs-trail,.cs-nav,.cs-exit,[data-cs=reset]')].map(el=>el.getBoundingClientRect());
+            let hits=0;
+            for(const b of labels) {
+              const t=b.getBoundingClientRect(),cs=getComputedStyle(b);
+              if(t.width>0&&t.height>0&&b.checkVisibility({opacityProperty:true,visibilityProperty:true}))count++;
+              const crosses=q=>t.left<q.right&&t.right>q.left&&t.top<q.bottom&&t.bottom>q.top;
+              if(boxes.some(q=>q.el!==b.parentElement&&crosses(q.r)))errors++;
+              boxes.push({el:b.parentElement,r:t});
+              if(t.left>=0&&t.top>=0&&t.right<=innerWidth&&t.bottom<=innerHeight&&!panels.some(crosses)) {
+                if(!b.contains(document.elementFromPoint(t.x+t.width/2,t.y+t.height/2)))errors++;
+                else hits++;
+              }
+              const [owned,need]=b.textContent.split('/').map(Number);
+              if(owned<need)short++;
+              if(cs.color!==(owned<need?'rgb(255, 176, 114)':'rgb(244, 250, 255)'))errors++;
+            }
+            window.samples.push({width:r.width,count,short,errors,hits,drift:Math.hypot(x-r.x-r.width*rx,y-r.y-r.height*ry)});
+          }
+          if(Math.abs(r.width-end)>.03 && window.samples.length<100)requestAnimationFrame(record);
+          else window.recorded=true;
+        };
+        window.recorded=false;
+        record();
+      },{end,x,y});
+      await page.mouse.wheel(0,100*direction);
+      await page.mouse.wheel(0,100*direction);
+      await page.waitForFunction(()=>window.recorded);
+      const frames=await page.evaluate(()=>window.samples);
+      const values=frames.map(f=>f.width);
+      const drift=Math.max(...frames.map(f=>f.drift));
+      console.log('motion',width,direction,{drift,frames:frames.length,minHits:Math.min(...frames.map(f=>f.hits)),widths:values.map(Math.round)});
+      assert.ok(frames.length>=5 && drift<1);
+      assert.ok(frames.every((f,i)=>f.count===204&&f.short===202&&!f.errors&&(!i||(values[i-1]-f.width)*direction>0)));
+      await page.waitForTimeout(110);
+      assert.equal(await $('.cs-world').evaluate(el=>el.getBoundingClientRect().width),values.at(-1));
+      await verify(direction===-1?'smooth-in':'smooth-out');
+    }
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const steps=Math.ceil(Math.log(Math.max(4,3300/overview.disc))/.168);
+    for(let k=1;k<=steps;k++) {
+      await wheel(-1);
+      if(k===5) {
+        await verify('wheel');
+        const edge=await page.evaluate(()=>{
+          const w=document.querySelector('.cs-window');
+          const hits=[...w.querySelectorAll('[data-star]')].map(el=>{
+            const b=el.getBoundingClientRect();
+            return {x:b.x+b.width/2,y:b.y+b.height/2,el};
+          }).filter(({x,y,el})=>el.contains(document.elementFromPoint(x,y)));
+          const left=hits.filter(p=>p.x<innerWidth*.15),right=hits.filter(p=>p.x>innerWidth*.82);
+          return {x:left[0].x,y:left[0].y,left:left.length,right:right.length};
+        });
+        assert.ok(edge.left>0&&edge.right>0);
+        const start=await $('.cs-world').boundingBox();
+        await page.mouse.move(edge.x,edge.y);
+        await page.mouse.down();
+        await page.mouse.move(edge.x+40,edge.y+10,{steps:3});
+        await page.mouse.up();
+        assert.ok(Math.abs((await $('.cs-world').boundingBox()).x-start.x-40)<1);
+        assert.equal(await leaf.getAttribute('aria-pressed'),'true');
+        await verify('pan');
+        console.log('OK edge pan',width,edge);
+      }
+    }
+    assert.equal(await $('.cs-world').evaluate(el=>el.offsetWidth),Math.max(3300,overview.disc*4));
     assert.equal(await leaf.getAttribute('aria-pressed'),'true');
-    assert.equal((await inspect('detail',true)).labels,overview.known);
+    await verify('max');
+    await act('prev').click();
+    await act('next').click();
+    await verify('detail');
     await leaf.locator('.cs-ratio').click();
     await act('next').click();
     const report=await page.evaluate(()=>{
@@ -331,8 +455,10 @@ export async function checkQuantities(page) {
     await shot('outer-'+width);
     await $('[data-star="208"] .cs-ratio').click();
     assert.equal(await $('[data-star="208"]').getAttribute('aria-pressed'),'true');
-    assert.equal(await act('view').innerText(),'全图');
-    await act('view').click();
+    for(let k=1;k<=steps;k++) {
+      await wheel(1);
+      if(k===3) await verify('shrinking');
+    }
     assert.equal(await $('[data-star="208"]').getAttribute('aria-pressed'),'true');
     await star('rocket').click();
     assert.deepEqual(await inspect('full'),overview);
@@ -344,8 +470,8 @@ export async function checkQuantities(page) {
       assert.match(await caption.innerText(),/用 1/);
       await shot('plate-390');
       await star('rocket').click();
-      await act('in').click();
-      await act('out').click();
+      await wheel(-1);
+      await act('reset').click();
       assert.deepEqual(await inspect('zoom-back'),overview);
     }
     assert.equal(await solves(),count);

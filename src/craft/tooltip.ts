@@ -42,7 +42,7 @@ export function installCraftTooltip() {
     }
     // 菜单内的提示贴在菜单外侧，避免挡住相邻选项。
     const menu = el.closest('.ca-category,.gt3d-plan-manage')?.querySelector(':is([role=listbox],#gt3d-plan-actions):not([hidden])');
-    const rect = (menu ?? el.closest('#craft-stars .cs-note,#craft-stars .cs-tools'))?.getBoundingClientRect() ?? (pointer
+    const rect = (menu ?? el.closest('#craft-stars .cs-note,#craft-stars [data-cs=reset]'))?.getBoundingClientRect() ?? (pointer
       ? { left: pointer.clientX + 12, top: pointer.clientY, bottom: pointer.clientY }
       : el.getBoundingClientRect());
     const pos = tipPosition(rect.left, rect.top, rect.bottom, width, height, innerWidth, innerHeight);

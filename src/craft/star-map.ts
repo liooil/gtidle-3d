@@ -6,7 +6,7 @@ import { pickRecipeForItem } from './checklist-engine';
 import { readBookmarks } from './bookmarks';
 import { starFavorites, starTree, type Star } from './star-tree';
 import { paintSky } from './star-sky';
-import { quantities, starReading, arrangeStars, starLayout } from './star-quantity';
+import { quantities, starReading, arrangeStars, starLayout, starInk, shortReading } from './star-quantity';
 import { starCaption } from './star-caption';
 
 const round = Math.round;
@@ -26,7 +26,7 @@ function orbits(stars: Star[]) {
       + ' ' + point(s.radius - gap * .48, s.angle - .07) + ' ' + point(s.radius, s.angle);
     return `<path data-ray="${s.index}" d="${d}" pathLength="1" stroke="${s.color}" stroke-width="${s.depth < 3 ? 2.4 : 1.5}" style="--delay:${delay(s) - 260}ms"/>`;
   }).join('');
-  const rings = [...new Set(stars.map(s => round(s.radius)).filter(Boolean))];
+  const rings = [...new Map(stars.map(s => [s.depth, round(s.radius)])).values()].filter(Boolean);
   return `<svg class="cs-sky" viewBox="-550 -550 1100 1100" aria-hidden="true" fill="none">
     <g class="cs-orbits" stroke="#a2dfff">
       <circle r="94" opacity=".42" stroke-dasharray="1 5"/>
@@ -53,7 +53,7 @@ function orbits(stars: Star[]) {
 }
 
 const delay = (s: Star) => s.depth ? 225 + s.depth * 242 + s.index % 8 * 17 : 0;
-type View = { closeUp?: boolean; id: string; selected: number; zoom: number; x: number; y: number };
+type View = { id: string; selected: number; zoom: number; x: number; y: number };
 const view = (id: string): View => ({ id, selected: 0, zoom: 1, x: 0, y: 0 });
 
 export function openStarMap(bridge: GtIdleLiveBridge, target: string,
@@ -63,7 +63,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   dialog.setAttribute('role', 'dialog');
   dialog.setAttribute('aria-modal', 'true');
   dialog.setAttribute('aria-labelledby', 'cs-title');
-  dialog.setAttribute('aria-description', '左右逐星选择，上下沿枝移动，回车换中心，退格返回。WASD 平移，加减缩放，0 复位。');
+  dialog.setAttribute('aria-description', '左右逐星选择，上下沿枝移动，回车换中心，退格返回。WASD 平移，滚轮缩放，0 复位。');
   const action = (key: string, label: string, text = label) =>
     `<button type="button" data-cs="${key}" ${text === label ? '' : hint(label)}>${text}</button>`;
   dialog.innerHTML = `<canvas aria-hidden="true"></canvas>
@@ -79,8 +79,8 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
       </div>
       <div class="cs-actions">${action('root','以此为中心')}${action('lookup','查看配方')}</div>
     </div>
-    <div class="cs-nav"><button data-cs="view"></button>${action('prev','上一星','‹')}${action('next','下一星','›')}</div>
-    <div class="cs-tools">${action('out','缩小','−')}<span></span>${action('in','放大','＋')}${action('reset','重置视角',glyph('locate'))}</div>
+    <div class="cs-nav">${action('prev','上一星','‹')}${action('next','下一星','›')}</div>
+    ${action('reset','重置视角',glyph('locate'))}
 `;
   const el = <T extends HTMLElement = HTMLElement>(selector: string) => dialog.querySelector<T>(selector)!;
   const stage = el('.cs-stage'), world = el('.cs-world');
@@ -100,7 +100,6 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   const planId = host.plan().id;
   const planned = !!host.entry;
   const rootRecipe = () => host.plan().targets.find(t=>t.itemId===state.id)?.recipeId ?? '';
-  const viewButton = el('[data-cs=view]');
   const planStamp = JSON.stringify(host.plan());
   const recipeStamp = () => JSON.stringify([gameState.mode, (gameState.settings as {strict?:boolean} | undefined)?.strict, [...marks.savedRecipes]]);
   const routes = new WeakMap<Star[], string>();
@@ -123,7 +122,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   let ratios: string[] = [], stale = false;
   const unreadable = new Set<string>();
   let hovering: Star | undefined;
-  const caption = starCaption(bridge,host,dialog,icon,() => planned ? latest : undefined, unreadable, s => buttons[s.index].querySelector<HTMLElement>('.cs-ratio')?.hidden ? ratios[s.index] : '');
+  const caption = starCaption(bridge,host,dialog,icon,() => planned ? latest : undefined, unreadable, s => ratios[s.index]);
   function updateCaption() {
     if (!face.active()) caption.show(stars[state.selected],stale);
   }
@@ -202,6 +201,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   const face = starNote(bridge,{...host,solve},dialog,() => stars[state.selected],shine,
     o => travel(stars[state.selected],o), o => close(undefined,o), updateCaption);
   function settle() {
+    stopZoom();
     extinguish();
     cancelAnimationFrame(growthFrame);
     dialog.classList.remove('growing', 'priming');
@@ -260,46 +260,34 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     face.reset();
     leave(id,locate,uses);
   }
-  let disc = 0, diameter = 0, detail = 0, limited = false;
+  let disc = 0, diameter = 0, slots: ReturnType<typeof starLayout>;
   function layout() {
-    const font = stars.length<=10 ? (disc>=600 ? 19 : 16) : 14;
-    const widths = ratios.map(r => Math.ceil(r.length * font * .65));
-    diameter = disc*state.zoom;
-    let fit = starLayout(stars,widths,diameter,state.zoom===1);
-    detail = Math.max(disc*1.5,fit.detail);
-    if (state.closeUp) {
-      diameter = detail;
-      state.zoom = diameter/disc;
-      fit = starLayout(stars,widths,diameter,false);
-    }
-    world.style.width = world.style.height = diameter + 'px';
-    world.style.fontSize = font + 'px';
-    limited = false;
-    buttons.forEach((b,i) => {
-      const size = fit.sizes[i] + 'px';
-      if (b.style.width !== size) b.style.width = b.style.height = size;
-      const number = b.querySelector<HTMLElement>('.cs-ratio');
-      if (number) {
-        number.hidden = !fit.visible[i];
-        if (number.hidden) limited = true;
+    const small=stars.length<=10;
+    diameter=disc*state.zoom;
+    const font=small ? (disc>=600?19:16) : Math.min(15, Math.max(9,diameter*.018));
+    world.style.width=world.style.height=diameter+'px';
+    buttons.forEach((b,i)=>{
+      const s=stars[i];
+      const cap=small ? (s.depth ? 96 : 124) : Math.max(38,Math.min(90,s.size));
+      const {size,height,stretch}=starInk(slots[i],diameter/1100,cap,font,ratios[i].length);
+      const px=size+'px';
+      if (b.style.width!==px) b.style.width=b.style.height=px;
+      if (ratios[i]) {
+        b.style.fontSize=height+'px';
+        b.style.setProperty('--stretch',String(stretch));
       }
     });
     dialog.classList.toggle('dense',diameter>1100);
-    for (const k of ['prev','next']) el('[data-cs='+k+']').hidden = stars.length<=1;
   }
   function move() {
     const away = !!state.x || !!state.y || state.zoom>1;
     dialog.classList.toggle('panned',away);
-    viewButton.hidden = !away && !limited && stars.length<=10;
-    viewButton.textContent = away ? '全图' : '近看';
     world.style.transform = `translate(-50%,-50%) translate(${state.x}px,${state.y}px)`;
-    el('.cs-tools span').textContent = round(state.zoom * 100) + '%';
   }
-  function camera(closeUp = false) {
+  function resetView() {
     settle();
-    Object.assign(state,{x:0,y:0,zoom:1,closeUp});
+    Object.assign(state,{x:0,y:0,zoom:1});
     layout();
-    if (closeUp) center(stars[state.selected]);
     move();
     updateCaption();
   }
@@ -314,6 +302,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     });
   }
   function resize() {
+    stopZoom();
     const previous = diameter;
     scheduleSky();
     layout();
@@ -322,17 +311,34 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     move();
     updateCaption();
   }
-  function zoom(factor: number, x = 0, y = 0) {
-    settle();
-    const z = Math.max(1, Math.min(Math.max(4,detail/disc), state.zoom * factor));
-    if (z<=1.001) return camera();
-    state.x = x + (state.x - x) * z / state.zoom;
-    state.y = y + (state.y - y) * z / state.zoom;
-    state.zoom = z;
-    state.closeUp = false;
+  let wheelFrame=0;
+  let goal={zoom:1,x:0,y:0};
+  function stopZoom() {
+    cancelAnimationFrame(wheelFrame);
+    wheelFrame=0;
+  }
+  function advanceZoom() {
+    const done=motion.matches || (Math.abs(goal.zoom-state.zoom)*disc<1 &&
+      Math.abs(goal.x-state.x)<1 && Math.abs(goal.y-state.y)<1);
+    for (const k of ['zoom','x','y'] as const)
+      state[k]=done ? goal[k] : state[k]+(goal[k]-state[k])*.3;
     layout();
     move();
-    updateCaption();
+    wheelFrame=done ? 0 : requestAnimationFrame(advanceZoom);
+  }
+  function zoom(factor:number,x:number,y:number) {
+    if (!wheelFrame) {
+      settle();
+      goal={zoom:state.zoom,x:state.x,y:state.y};
+    }
+    const z=Math.max(1,Math.min(Math.max(4,3300/disc),goal.zoom*factor));
+    goal=z===1 ? {zoom:1,x:0,y:0} : {
+      zoom:z, x:x+(goal.x-x)*z/goal.zoom, y:y+(goal.y-y)*z/goal.zoom
+    };
+    if (!wheelFrame) {
+      if (motion.matches) advanceZoom();
+      else wheelFrame=requestAnimationFrame(advanceZoom);
+    }
   }
   function trace(s: Star) {
     world.querySelectorAll('.lit').forEach(e => e.classList.remove('lit'));
@@ -346,7 +352,9 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     b.toggleAttribute('data-favorite-item', item);
     b.toggleAttribute('data-favorite-recipe', recipe);
     const [owned,need] = ratios[s.index].split('/');
-    const status = (item ? '，已收藏物品' : '') + (recipe ? '，已收藏配方' : '');
+    const short = shortReading(ratios[s.index]);
+    b.toggleAttribute('data-short',short);
+    const status = (short ? '，低于需求' : '') + (item ? '，已收藏物品' : '') + (recipe ? '，已收藏配方' : '');
     const inventory = unreadable.has(s.id) ? '库存不可读' : '拥有 ' + (owned || '0') + unit(s.id);
     b.setAttribute('aria-label', label(s.id) + '，' + inventory +
       (need == null ? '' : '，需求 ' + need + unit(s.id)) + status);
@@ -417,7 +425,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     stars = previous ?? starTree(bridge, state.id, marks.savedRecipes, planned ? {
       plan:host.plan(), rootRecipe:rootRecipe()
     } : undefined);
-    if (!previous) arrangeStars(stars);
+    for (const k of ['prev','next']) el('[data-cs='+k+']').hidden = stars.length<=1;
     if (planned && !previous) routes.set(stars,recipeStamp());
     if (planned && (!latest || solvedRoute !== recipeStamp() || ((previous || trail.length) && host.stockChanged()))) {
       latest = host.solve();
@@ -425,6 +433,8 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     }
     ratios = [];
     refreshRatios(true);
+    if (!previous) arrangeStars(stars,ratios);
+    slots=starLayout(stars,ratios);
     el('.cs-trail').hidden = !trail.length;
     world.innerHTML = orbits(stars) + stars.map(s => `<button type="button" data-star="${s.index}" data-depth="${s.depth}" tabindex="-1"
       style="--light:${s.color};--delay:${delay(s)}ms;left:${50+s.x/11}%;top:${50+s.y/11}%">${icon(s.id)}${ratios[s.index] ? '<span class="cs-ratio">'+ratios[s.index]+'</span>' : ''}</button>`).join('');
@@ -460,9 +470,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     if (e.repeat && (key === 'enter' || key === ' ')) { e.preventDefault(); return; }
     if (key === 'escape') { if (face.active()) face.reset(true); else close(); }
     else if (key === 'backspace') back();
-    else if (key === '+' || key === '=') zoom(1.25);
-    else if (key === '-') zoom(.8);
-    else if (key === '0') camera();
+    else if (key === '0') resetView();
     else if (['w','a','s','d'].includes(key)) {
       state.x += (Number(key === 'a') - Number(key === 'd')) * 60;
       state.y += (Number(key === 'w') - Number(key === 's')) * 60;
@@ -505,11 +513,11 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   };
   world.ondblclick = e => { const s = starAt(e.target); if (s) travel(s); };
   dialog.onwheel = e => {
-    if ((e.target as Element).closest('.cs-note')) return;
+    if (!e.deltaY || (e.target as Element).closest('.cs-note')) return;
     e.preventDefault();
     e.stopPropagation();
     const r = stage.getBoundingClientRect();
-    zoom(e.deltaY < 0 ? 1.2 : 1/1.2, e.clientX - r.left - r.width/2, e.clientY - r.top - r.height/2);
+    zoom(Math.exp(-Math.sign(e.deltaY)*Math.min(1,Math.abs(e.deltaY)/(e.deltaMode?3:100))*.168), e.clientX - r.left - r.width/2, e.clientY - r.top - r.height/2);
   };
   let drag: { id: number; x: number; y: number; ox: number; oy: number } | undefined;
   let moved = false;
@@ -517,6 +525,8 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     moved = false;
     if (e.button || !e.isPrimary || (e.target as Element).closest('button:not([data-star]),.cs-note')) return;
     settle();
+    // A drag starting on a number must not focus/select the star underneath.
+    if (starAt(e.target)) e.preventDefault();
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: state.x, oy: state.y };
   };
   dialog.onpointermove = e => {
@@ -548,14 +558,16 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     }
     if (caption.handle(b.dataset.cs || '')) return;
     const s = stars[state.selected];
-    if (b.dataset.star && (face.active() || Number(b.dataset.star) !== state.selected))
-      select(stars[Number(b.dataset.star)]);
+    if (b.dataset.star) {
+      const target=stars[Number(b.dataset.star)];
+      if (face.active() || target!==s) select(target);
+      focusStar(target,true);
+    }
     switch (b.dataset.cs) {
       case 'prev': case 'next':
         settle();
         focusStar(stars[(state.selected + (b.dataset.cs === 'next' ? 1 : -1) + stars.length) % stars.length]);
         break;
-      case 'view': camera(!dialog.classList.contains('panned')); break;
       case 'close': close(); break;
       case 'skip': settle(); focusStar(s); break;
       case 'back': back(); break;
@@ -563,9 +575,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
       case 'root': travel(s); break;
       case 'lookup': close(s.id); break;
       case 'catalog-uses': close(s.id,undefined,true); break;
-      case 'in': zoom(1.25); break;
-      case 'out': zoom(.8); break;
-      case 'reset': camera(); break;
+      case 'reset': resetView(); break;
     }
   };
   document.body.append(dialog);

@@ -23,9 +23,16 @@ export function starReading(owned: number | undefined, need: number | undefined)
   return known && owned > 0 ? String(owned) : '';
 }
 
+export function shortReading(text: string) {
+  const [owned,need]=text.split('/');
+  return Number(owned)<Number(need);
+}
+
+const footprint = (text='') => Math.max(1.18,Math.min(1.88,.52+text.length*.19));
+
 // Preserve the tree's cyclic order, including the seam at the end of each ring.
 // Spread crowded siblings around their own ring, never enlarge the viewport.
-export function arrangeStars(stars: Star[]) {
+export function arrangeStars(stars: Star[], readings: string[] = []) {
   const rings: Star[][] = [];
   for (const s of stars) (rings[s.depth] ??= []).push(s);
   const tau = Math.PI*2;
@@ -87,41 +94,69 @@ export function arrangeStars(stars: Star[]) {
       s.y = Math.sin(s.angle)*radius;
     }
   }
+  // Reserve a rectangular footprint for each icon and its lower-right text.
+  // Relax neighbours once, in world units. Positions then stay fixed across
+  // inventory changes and wheel frames, including stars with no stock yet.
+  const pitch = Math.min(102, 818 / Math.sqrt(stars.length));
+  const aspect=stars.map((_,i)=>footprint(readings[i]));
+  for (let pass=0; pass<48; pass++) {
+    let moved = false;
+    for (let i=1; i<stars.length; i++) {
+      const a=stars[i];
+      for (let j=0; j<i; j++) {
+        const b=stars[j], dx=a.x-b.x, dy=a.y-b.y;
+        const distance=Math.max(Math.abs(dx)/aspect[dx>0?j:i],Math.abs(dy),.01);
+        const gap=pitch*(j ? 1 : 1.85);
+        if (distance>=gap-.05) continue;
+        const push=(gap/distance-1)*(j ? .51 : 1);
+        a.x+=dx*push;
+        a.y+=dy*push;
+        if (j) { b.x-=dx*push; b.y-=dy*push; }
+        moved=true;
+      }
+      const radius=Math.sqrt(a.x*a.x+a.y*a.y);
+      if (radius>516) { a.x*=516/radius; a.y*=516/radius; }
+      a.x=Math.min(543-pitch*(aspect[i]-.33),a.x);
+      a.y=Math.min(505,a.y);
+    }
+    if (!moved) break;
+  }
+  for (const s of stars.slice(1)) {
+    s.radius=Math.hypot(s.x,s.y);
+    s.angle=Math.atan2(s.y,s.x);
+  }
 }
 
-// World coordinates are always normalized to 1100. The camera alone decides
-// the disc diameter. Resolve collisions in screen pixels, without layout reads.
-export function starLayout(stars: Star[], widths: number[], diameter: number, overview: boolean) {
-  const small = stars.length<=10;
-  const scale = diameter/1100;
-  const caps = stars.map(s=>small ? (s.depth ? 96 : 124) : Math.max(38,Math.min(90,s.size)));
-  const sizes = stars.map((s,i)=>Math.min(caps[i],(small ? (s.depth ? 158 : 210) : Math.max(35,s.size))*scale));
-  let detail = 0;
-  for (const [i,a] of stars.entries()) for (let j=0;j<i;j++) {
-    const dx = Math.abs(stars[j].x-a.x), dy = Math.abs(stars[j].y-a.y);
-    const limit = Math.max(dx,dy)*scale*.86;
-    sizes[i]=Math.min(sizes[i],limit);
-    sizes[j]=Math.min(sizes[j],limit);
-    // Sufficient space for both icons, upper pins and the longer reading.
-    const cap = Math.max(caps[i],caps[j]);
-    const w = Math.max(cap+12,cap*.66+Math.max(widths[i],widths[j])+14);
-    const h = Math.max(cap+22,cap*.8+44);
-    detail = Math.max(detail,1100*Math.min(w/dx,h/dy));
+// Measure in normalized coordinates once per tree. A pair is separated along
+// at least one axis. Reserve room on that axis for the left/upper star's text.
+export function starLayout(stars: Star[], readings:string[] = []) {
+  const small=stars.length<=10;
+  const aspect=stars.map((_,i)=>small ? 1.34 : footprint(readings[i]));
+  const slots=stars.map(s=>({
+    icon:small ? (s.depth ? 158 : 210) : Math.max(s.size,35),
+    right:548-s.x, bottom:548-s.y
+  }));
+  for (let i=1;i<stars.length;i++) for (let j=0;j<i;j++) {
+    const dx=stars[i].x-stars[j].x, dy=stars[i].y-stars[j].y;
+    const span=Math.max(Math.abs(dx)/aspect[dx>0?j:i],Math.abs(dy));
+    for (const k of [i,j]) slots[k].icon=Math.min(slots[k].icon,span*(small ? .86 : .59));
   }
-  const boxes = stars.map((s,i)=>{
-    const x=s.x*scale, y=s.y*scale, r=sizes[i]/2;
-    return {left:x-r-2,right:x+r+2,top:y-r-5,bottom:y+r+4};
-  });
-  const visible = stars.map((s,i)=>{
-    if (!widths[i] || (sizes[i]<23 && s.depth)) return false;
-    if (overview && stars.length>60 && s.depth>1) return false;
-    const x=s.x*scale, y=s.y*scale;
-    const left=x+sizes[i]*.12-4, top=y+sizes[i]*.25-5;
-    const right=x+sizes[i]*.15+widths[i]+5, bottom=y+sizes[i]*.28+26;
-    if (overview && (right>diameter/2-3 || bottom>diameter/2-3)) return false;
-    if (boxes.some((b,j)=>i!==j && left<b.right && right>b.left && top<b.bottom && bottom>b.top)) return false;
-    boxes.push({left,top,right,bottom});
-    return true;
-  });
-  return {sizes,visible,detail:Math.ceil(detail)};
+  for (let i=1;i<stars.length;i++) for (let j=0;j<i;j++) {
+    const dx=stars[i].x-stars[j].x, dy=stars[i].y-stars[j].y;
+    if (Math.abs(dx)>Math.abs(dy)*aspect[dx>0?j:i]) {
+      const l=slots[dx>0?j:i], r=slots[dx>0?i:j];
+      l.right=Math.min(l.right,Math.abs(dx)-r.icon*.51);
+    } else {
+      const t=slots[dy>0?j:i], b=slots[dy>0?i:j];
+      t.bottom=Math.min(t.bottom,Math.abs(dy)-b.icon*.51);
+    }
+  }
+  return slots;
+}
+
+export function starInk(slot: ReturnType<typeof starLayout>[number], scale:number, cap:number, font:number, length:number) {
+  const size=Math.min(cap,slot.icon*scale);
+  const height=Math.min(font,(slot.bottom*scale-size*.2)*.94);
+  const width=(slot.right*scale-size*.1)*.94;
+  return {size,height,stretch:Math.min(1,width/(Math.max(1,length)*height*.58))};
 }
