@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.20.8
+// @version      0.20.9
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -2227,160 +2227,310 @@
       };
     });
   }
-  const rowWidth = (row) => row.reduce((acc, s) => acc + s.width, 0);
-  const byHeight = (a, b) => b.height - a.height || b.width - a.width;
-  function structureRows(sizes, count) {
-    const sorted = sizes.slice().sort(byHeight);
-    const rows2 = Array.from({ length: count }, () => []);
-    const target = rowWidth(sizes) / count;
-    if (count === 2) {
-      for (const s of sorted) rows2[rowWidth(rows2[0]) < rowWidth(rows2[1]) ? 0 : 1].push(s);
-    } else {
-      if (count >= 4) {
-        rows2[0].push(sorted.shift());
-        rows2[1].push(sorted.shift());
-      }
-      for (let i = 0; i < count; i++) {
-        const row = rows2[i];
-        const reserve = rows2.slice(i + 1).reduce((n, r) => n + 4 - r.length, 0);
-        while (sorted.length > reserve) {
-          const room = target - rowWidth(row);
-          const j = sorted.findIndex((s) => s.width <= room + 0.6);
-          if (!reserve) row.push(sorted.shift());
-          else if (j >= 0) row.push(...sorted.splice(j, 1));
-          else if (row.length < 4) row.push(sorted.pop());
-          else break;
+  const landmarks = {
+    "rcTank_aluminium_9x7": [0.5, 0.21, 0.51, 0.24],
+    "shape:distillationTower": [0.386, 0.23, 0.18, 0.16],
+    "shape:steamPurifier": [0.64, 0.33, 0.79, 0.43],
+    "shape:steamBlender": [0.26, 0.42, 0.22, 0.46],
+    "shape:steamPresser": [0.8, 0.35, 0.81, 0.1],
+    "shape:steamSeparator": [0.13, 0.38, 0.45, 0.07],
+    "power_boiler_36": [0.54, 0.54, 0.46, 0.42],
+    "gt_ebf": [0.44, 0.58, 0.35, 0.6],
+    "shape:smeltery": [0.59, 0.77, 0.63, 0.69],
+    "brick_blast_furnace": [0.36, 0.73, 0.12, 0.73],
+    "coke_oven": [0.455, 0.81, 0.41, 0.78],
+    "portal": [0.07, 0.57, 0.09, 0.34],
+    "gardenPortal": [0.92, 0.5, 0.86, 0.25],
+    "shape:forestry_farm_large": [0.86, 0.68, 0.68, 0.88],
+    "shape:cleanroom": [0.16, 0.68, 0.18, 0.88],
+    "shape:oilCracker": [0.74, 0.19, 0.56, 0.54],
+    "power_reactor": [0.89, 0.24, 0.87, 0.59],
+    "power_turbine": [0.72, 0.56, 0.26, 0.3],
+    "shape:steamPump": [0.32, 0.15, 0.17, 0.61],
+    "shape:steamSquasher": [0.2, 0.14, 0.87, 0.77],
+    "shape:steamGrinder": [0.295, 0.765, 0.33, 0.72],
+    "shape:steamFuser": [0.77, 0.81, 0.56, 0.81],
+    "shape:vacuumFreezer": [0.065, 0.76, 0.09, 0.55],
+    "shape:implosionCompressor": [0.69, 0.71, 0.46, 0.92],
+    "shape:collector": [0.935, 0.65, 0.87, 0.9],
+    "shape:steamOven": [0.232, 0.76, 0.29, 0.94]
+  };
+  const workshops = [
+    [6, 0.39, 0.48, 0.13, 0.39],
+    [6, 0.31, 0.67, 0.16, 0.65],
+    [6, 0.83, 0.59, 0.78, 0.19],
+    [5, 0.51, 0.74, 0.56, 0.33],
+    [5, 0.15, 0.55, 0.38, 0.18],
+    [6, 0.76, 0.39, 0.83, 0.54],
+    [5, 0.59, 0.88, 0.48, 0.73],
+    [4, 0.94, 0.79, 0.86, 0.86],
+    [5, 0.39, 0.91, 0.26, 0.84],
+    [6, 0.07, 0.37, 0.14, 0.22],
+    [5, 0.63, 0.24, 0.48, 0.58],
+    [5, 0.88, 0.32, 0.72, 0.94]
+  ];
+  const courtyards = {
+    4: [[0, 0], [2.1, 0.9], [4.2, 0.12], [2.9, 3]],
+    5: [[1.2, 0], [3.5, 0.56], [0, 2.2], [2.25, 3.1], [4.4, 2.65]],
+    6: [[2.25, 0], [1.15, 2.06], [3.44, 2.35], [0, 4.12], [2.1, 4.65], [4.34, 4.41]]
+  };
+  const clamp = (x, lo, hi) => Math.max(lo, Math.min(x, hi));
+  function settle(blocks, w, h, steps, margin) {
+    for (let step = 0; step < steps; step++) {
+      let error = 0;
+      for (let i = 0; i < blocks.length; i++) {
+        const a = blocks[i];
+        for (let j = 0; j < i; j++) {
+          const b = blocks[j];
+          const dx = (a.w + b.w) / 2 + margin - Math.abs(a.x - b.x);
+          const dy = (a.h + b.h) / 2 + margin - Math.abs(a.y - b.y);
+          if (dx <= 0 || dy <= 0) continue;
+          const axis = dx < dy ? "x" : "y";
+          const shift = Math.min(dx, dy) * (a[axis] < b[axis] ? -1 : 1);
+          const part = b.w * b.h / (a.w * a.h + b.w * b.h);
+          a[axis] += shift * part;
+          b[axis] -= shift * (1 - part);
+          const tangent = axis === "x" ? "y" : "x";
+          const slide = Math.abs(shift) * 0.35 * (a[tangent] < b[tangent] ? -1 : 1);
+          a[tangent] += slide * part;
+          b[tangent] -= slide * (1 - part);
+          error = Math.max(error, Math.abs(shift));
         }
       }
+      for (const b of blocks) {
+        b.x = clamp(b.x, b.w / 2, w - b.w / 2);
+        const side = Math.abs(b.x / w - 0.5) * 2;
+        const taper = Math.min(w, h) * 0.14 * side ** 3;
+        b.y = clamp(b.y, b.h / 2 + taper, h - b.h / 2 - taper * 0.72);
+      }
+      if (step && error < 0.03) return true;
     }
-    for (let pass = 0; pass < count; pass++) {
-      const widths = rows2.map(rowWidth);
-      const wide = rows2[widths.indexOf(Math.max(...widths))];
-      const narrow = rows2[widths.indexOf(Math.min(...widths))];
-      const delta = rowWidth(wide) - rowWidth(narrow);
-      let score = 0, pair;
-      for (const a of wide) for (const b of narrow) {
-        const gain = delta - Math.abs(delta - 2 * (a.width - b.width)) - Math.abs(a.height - b.height) * 0.65;
-        if (gain > score) {
-          score = gain;
-          pair = { a, b };
-        }
-      }
-      if (!pair) break;
-      wide[wide.indexOf(pair.a)] = pair.b;
-      narrow[narrow.indexOf(pair.b)] = pair.a;
-    }
-    return rows2.map((row) => {
-      row.sort(byHeight);
-      const centred = [row[0]];
-      let balance = 0;
-      for (const s of row.slice(1)) {
-        if (balance > 0) {
-          centred.unshift(s);
-          balance -= s.width;
-        } else {
-          centred.push(s);
-          balance += s.width;
-        }
-      }
-      return centred;
-    });
+    return false;
   }
   function albumLayout(width, height, models, firstSingle) {
-    const gutter = Math.ceil(width * 0.03);
-    const available = width - 2 * gutter;
-    const sizes = models.map(({ w, d, h, tileKey }, index) => {
+    const sky = Math.round(height * (width < height ? 0.15 : 0.18));
+    const mx = Math.min(width * 0.06, Math.max(width * 0.026, height * 0.017)), my = height * 0.05;
+    const fold = clamp((1.55 - width / height) / 1.06, 0, 1);
+    const sizes = models.map(({ w, d, h, tileKey }) => {
       const span = (w + d) * Math.SQRT1_2;
       const rise = tileKey.startsWith("shape:steam") || tileKey.startsWith("power_boiler_") || tileKey === "gt_ebf" || tileKey === "gt_printer_lv" ? 1.2 : 0;
-      return { index, width: span + 0.54, height: span / 2 + (h + rise) * Math.sqrt(0.75) + 0.36, rise };
+      return { w: span + 0.54, h: span / 2 + (h + rise) * Math.sqrt(0.75) + 0.36, rise };
     });
-    const singles = sizes.slice(firstSingle);
-    const gridHeight = Math.max(...singles.map((s) => s.height));
-    const minSky = Math.round(height * (width < height ? 0.16 : 0.18));
-    const edge = Math.max(2, Math.round(height * 2e-3));
-    let bestScore = -Infinity, pixelsPerUnit = 0;
-    let rows2 = [];
-    for (let n = 1; n <= Math.floor(firstSingle / 4); n++) {
-      const structures = structureRows(sizes.slice(0, firstSingle), n);
-      if (structures.some((r) => r.length < 4)) continue;
-      for (let m = 1; m <= 6; m++) {
-        const grid = Array.from({ length: m }, (_, i) => singles.slice(Math.round(i * singles.length / m), Math.round((i + 1) * singles.length / m)));
-        const candidate = [...structures, ...grid];
-        const heights2 = candidate.map((row, i) => i < n ? Math.max(...row.map((s) => s.height)) : gridHeight);
-        const widths = candidate.map(rowWidth);
-        const space = height - minSky - candidate.length * (edge + 1);
-        const ppu = Math.min(
-          space / (heights2.reduce((a, b) => a + b) + candidate.length * 0.32),
-          ...widths.map((w, i) => (available - candidate[i].length) / w)
-        );
-        const fill = Math.min(...widths) * ppu / available;
-        const score = ppu * Math.min(1, fill / 0.76) ** 2;
-        if (score > bestScore) {
-          bestScore = score;
-          pixelsPerUnit = ppu;
-          rows2 = candidate;
-        }
-      }
+    const area = sizes.reduce((sum, s) => sum + s.w * s.h, 0);
+    const initial = Math.sqrt(width * (height - sky) * (0.53 + 0.055 * fold) / area);
+    for (let scale = initial; scale >= initial * 0.25; scale *= 0.97) {
+      const w = (width - 2 * mx) / scale, h = (height - sky - my) / scale;
+      const blocks = sizes.slice(0, firstSingle).map((size, i) => {
+        const [x, y, u, v] = landmarks[models[i].tileKey];
+        return { ...size, x: (x + (u - x) * fold) * w, y: (y + (v - y) * fold) * h };
+      });
+      let first = firstSingle;
+      const groups = workshops.map(([count, x, y, u, v], i) => {
+        const points = courtyards[count].map(([a, b]) => {
+          if (i % 2) a = -a;
+          if (i % 3) b = -b;
+          return i % 4 === 1 ? [b, a] : [a, b];
+        });
+        const members = points.map(([x2, y2]) => {
+          const s = sizes[first++];
+          return { ...s, x: x2, y: y2 - s.rise * Math.sqrt(0.75) / 2 };
+        });
+        const left = Math.min(...members.map((b) => b.x - b.w / 2));
+        const right = Math.max(...members.map((b) => b.x + b.w / 2));
+        const top = Math.min(...members.map((b) => b.y - b.h / 2));
+        const bottom = Math.max(...members.map((b) => b.y + b.h / 2));
+        blocks.push({
+          x: w * (x + (u - x) * fold),
+          y: h * (y + (v - y) * fold),
+          w: right - left,
+          h: bottom - top,
+          rise: 0
+        });
+        return members.map((b) => ({ ...b, x: b.x - (left + right) / 2, y: b.y - (top + bottom) / 2 }));
+      });
+      settle(blocks, w, h, 45, 0.65);
+      const centres = blocks.splice(firstSingle);
+      groups.forEach((members, i) => {
+        for (const b of members) blocks.push({ ...b, x: centres[i].x + b.x, y: centres[i].y + b.y });
+      });
+      if (!settle(blocks, w, h, 160, 0.2)) continue;
+      const slots = blocks.map((b) => {
+        const width2 = Math.ceil(b.w * scale), height2 = Math.ceil(b.h * scale);
+        return {
+          x: Math.round(mx + b.x * scale - width2 / 2),
+          y: Math.round(sky + b.y * scale - height2 / 2),
+          width: width2,
+          height: height2,
+          rise: b.rise
+        };
+      });
+      if (slots.some((a, i) => slots.some((b, j) => j < i && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height))) continue;
+      return {
+        sky,
+        slots,
+        pixelsPerUnit: scale,
+        firstSingle,
+        // Offset of the east corner from the base centre for non-square footprints.
+        skew: models.map((m) => (m.w - m.d) * Math.SQRT1_2 / 2),
+        core: models.map((m) => ["rcTank_aluminium_9x7", "power_boiler_36", "gt_ebf"].includes(m.tileKey))
+      };
     }
-    const slots = sizes.map((s) => ({
-      x: 0,
-      y: 0,
-      rise: s.rise,
-      width: Math.ceil(s.width * pixelsPerUnit),
-      height: Math.ceil(s.height * pixelsPerUnit)
-    }));
-    const heights = rows2.map((row) => row[0].index < firstSingle ? Math.max(...row.map((s) => slots[s.index].height)) : Math.ceil(gridHeight * pixelsPerUnit));
-    const spare = height - minSky - heights.reduce((a, b) => a + b) - rows2.length * edge;
-    const pad = Math.min(Math.floor(spare / rows2.length), Math.round(pixelsPerUnit * 0.68));
-    const sky = minSky + spare - pad * rows2.length;
-    const columns = Math.max(...rows2.filter((r) => r[0].index >= firstSingle).map((r) => r.length));
-    const gridGap = (available - columns * slots[firstSingle].width) / (columns - 1);
-    let top = sky;
-    const tiers = rows2.map((row, i) => {
-      const height2 = heights[i] + pad + edge;
-      const bottom = top + height2 - edge - Math.floor(pad * (row[0].index < firstSingle ? 0.3 : 0.75));
-      const used = row.reduce((sum, s) => sum + slots[s.index].width, 0);
-      const step = row[0].index < firstSingle ? (available - used) / (row.length - 1) : gridGap;
-      const gap = Math.min(step, width * 0.039);
-      let left = (width - used - gap * (row.length - 1)) / 2;
-      for (const { index } of row) {
-        const slot = slots[index];
-        slot.x = Math.round(left);
-        slot.y = bottom - slot.height;
-        left += slot.width + gap;
-      }
-      const tier = { y: top, height: height2, edge };
-      top += height2;
-      return tier;
-    });
-    return { sky, tiers, slots, pixelsPerUnit };
+    throw new Error("No disjoint projection fits the album canvas");
   }
-  function paintStage(ctx, skyline, { sky, tiers }) {
+  function hullChain(points) {
+    const path = [];
+    for (const p of points) {
+      while (path.length >= 2) {
+        const a = path[path.length - 2], b = path[path.length - 1];
+        if ((b[0] - a[0]) * (p[1] - a[1]) > (b[1] - a[1]) * (p[0] - a[0])) break;
+        path.pop();
+      }
+      path.push(p);
+    }
+    path.pop();
+    return path;
+  }
+  function paintStage(ctx, skyline, { sky, slots, firstSingle, core, skew, pixelsPerUnit: unit }) {
     const { width: w, height: h } = ctx.canvas;
-    ctx.fillStyle = "#091827";
-    ctx.fillRect(0, 0, w, h);
-    const horizon = sky + Math.round(tiers[0].height * 0.29);
+    const horizon = Math.round(sky + unit * 1.7);
     const sw = Math.min(2560, Math.max(780, 350 * w / horizon));
     const sh = Math.max(220, Math.min(350, sw * horizon / w));
     ctx.drawImage(skyline, (2560 - sw) / 2, 0, sw, sh, 0, 0, w, horizon);
-    tiers.forEach((tier, index) => {
-      const { y, height } = tier;
-      const base = y + height;
-      const edge = tier.edge;
-      const start = index ? y : horizon;
-      const gradient = ctx.createLinearGradient(0, start, 0, base);
-      gradient.addColorStop(0, index ? "#0d1f31" : "#243d49");
-      gradient.addColorStop(0.65, index < 3 ? "#355568" : "#294659");
-      gradient.addColorStop(1, "#203c50");
-      ctx.fillStyle = gradient;
-      ctx.fillRect(0, start, w, base - start - edge);
-      const rim = ctx.createLinearGradient(0, 0, w, 0);
-      rim.addColorStop(0, "#243e50");
-      rim.addColorStop(0.5, "#7294a5");
-      rim.addColorStop(1, "#243e50");
-      ctx.fillStyle = rim;
-      ctx.fillRect(0, base - edge, w, Math.max(1, edge / 3));
+    const sea = ctx.createLinearGradient(0, horizon, 0, h);
+    sea.addColorStop(0, "#264657");
+    sea.addColorStop(0.32, "#112f44");
+    sea.addColorStop(1, "#061524");
+    ctx.fillStyle = sea;
+    ctx.fillRect(0, horizon, w, h - horizon);
+    const reflection = ctx.createRadialGradient(w / 2, horizon, 0, w / 2, horizon, h * 0.72);
+    reflection.addColorStop(0, "#ffcd8080");
+    reflection.addColorStop(0.54, "#65b6cc20");
+    reflection.addColorStop(1, "#65b6cc00");
+    ctx.fillStyle = reflection;
+    ctx.fillRect(0, horizon, w, h - horizon);
+    for (let i = 0; i < 2200; i++) {
+      const x = i * 0.754877666 % 1 * w;
+      const y = i * 0.56984029 % 1 * (h - horizon);
+      ctx.fillStyle = i % 3 && Math.abs(x - w / 2) < w * 0.09 ? "#ffe3a333" : "#80c5dc18";
+      ctx.fillRect(x, horizon + y, (0.25 + Math.sin(i) ** 4 * 1.4) * unit, Math.max(1, unit * 0.045));
+    }
+    const docks = slots.map((s, i) => {
+      const span = s.width - 0.54 * unit;
+      return {
+        x: s.x + s.width / 2,
+        y: s.y + s.height - span / 4 - unit * 0.18,
+        r: span / 2 + unit * 0.81,
+        offset: skew[i] * unit
+      };
     });
+    const piers = docks.slice(0, firstSingle).map((d) => [d]);
+    let start = piers.length;
+    for (const [count] of workshops) {
+      piers.push(docks.slice(start, start + count));
+      start += count;
+    }
+    const hubs = piers.map((pier) => ({
+      pier,
+      x: pier.reduce((sum, d) => sum + d.x, 0) / pier.length,
+      y: pier.reduce((sum, d) => sum + d.y, 0) / pier.length
+    }));
+    const central = docks.filter((_, i) => core[i]);
+    piers.push(central);
+    const connected = [hubs[0]], rest = hubs.slice(1);
+    const bridges = new Path2D();
+    const joined = /* @__PURE__ */ new Set();
+    while (rest.length) {
+      let from = connected[0], end = 0, min = Infinity;
+      for (const a of connected) for (let i = 0; i < rest.length; i++) {
+        const b = rest[i], cost = (a.x - b.x) ** 2 + 2 * (a.y - b.y) ** 2;
+        if (cost < min) {
+          min = cost;
+          from = a;
+          end = i;
+        }
+      }
+      const to = rest.splice(end, 1)[0];
+      bridges.moveTo(from.x, from.y);
+      bridges.lineTo(to.x, to.y);
+      if (!joined.has(from) && min < (unit * 10.3) ** 2) {
+        piers.push([...from.pier, ...to.pier]);
+        joined.add(from);
+        joined.add(to);
+      }
+      connected.push(to);
+    }
+    const rail = (width, color) => {
+      ctx.lineWidth = width * unit;
+      ctx.strokeStyle = color;
+      ctx.stroke(bridges);
+    };
+    rail(0.84, "#071420");
+    rail(0.6, "#617c88");
+    const bases = new Path2D();
+    for (const pier of piers) {
+      const points = pier.flatMap(({ x, y, r, offset }) => {
+        const cut = r * 0.17;
+        return [
+          [x - r, y - offset / 2 - cut / 2],
+          [x - r, y - offset / 2 + cut / 2],
+          [x + r, y + offset / 2 - cut / 2],
+          [x + r, y + offset / 2 + cut / 2],
+          [x - offset - cut, y - r / 2],
+          [x - offset + cut, y - r / 2],
+          [x + offset - cut, y + r / 2],
+          [x + offset + cut, y + r / 2]
+        ];
+      });
+      points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      const hull = [...hullChain(points), ...hullChain(points.reverse())];
+      bases.moveTo(hull[0][0], hull[0][1]);
+      for (const [x, y] of hull) bases.lineTo(x, y);
+      bases.closePath();
+    }
+    const layer = (depth, color) => {
+      ctx.save();
+      ctx.translate(0, depth * unit);
+      ctx.fillStyle = color;
+      ctx.fill(bases);
+      ctx.restore();
+    };
+    ctx.save();
+    ctx.shadowBlur = unit * 0.67;
+    ctx.shadowOffsetY = unit * 0.56;
+    ctx.shadowColor = "#000a";
+    layer(0.7, "#071524");
+    ctx.restore();
+    rail(0.53, "#2a4356");
+    rail(0.07, "#8dccd6");
+    layer(0.9, "#020f2044");
+    layer(0.62, "#030b1488");
+    layer(0.54, "#071522");
+    layer(0.39, "#2c5167");
+    layer(0.32, "#5ba7bd");
+    layer(0.26, "#122d43");
+    layer(0.075, "#81abb6");
+    layer(0, "#3e5d70");
+    ctx.save();
+    ctx.clip(bases);
+    ctx.lineWidth = unit * 0.09;
+    ctx.strokeStyle = "#a4d3db6b";
+    ctx.stroke(bases);
+    for (let i = -h * 2; i < w + h * 2; i += 1.4 * unit) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + h * 2, h);
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i - h * 2, h);
+      ctx.strokeStyle = "#101f344a";
+      ctx.lineWidth = Math.max(1, unit * 0.04);
+      ctx.stroke();
+    }
+    const glow = ctx.createLinearGradient(0, horizon, 0, h);
+    glow.addColorStop(0, "#ffe4a735");
+    glow.addColorStop(1, "#629abb00");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
   }
   const albumStyle = `
 .gt3d-shell .ma-album:not([hidden]) {
@@ -5760,8 +5910,13 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.20.8";
+  const PLUGIN_VERSION = "0.20.9";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.20.9",
+      date: "2026-12-26",
+      highlights: ["机器全家福改为夜港群像。大型结构围绕中央主岛展开，单方块分布在栈桥相连的小码头上，取代逐排展台。横屏和竖屏都能一屏看全 90 项收藏。"]
+    },
     {
       version: "0.20.8",
       date: "2026-12-26",

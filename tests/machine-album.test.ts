@@ -97,55 +97,41 @@ describe('live machine portraits', () => {
     return { ...spec, tileKey: spec.modelKey ?? spec.tileKey };
   });
 
-  it.each(screens)('balances centred decks and aligns grid columns at %i × %i', (width, height) => {
+  it.each(screens)('forms a balanced, clustered harbour without shelf lines at %i × %i', (width, height) => {
     const layout = albumLayout(width, height, defs, 26);
     expect(albumLayout(width, height, defs, 26)).toEqual(layout);
-    const { slots, tiers, sky, pixelsPerUnit } = layout;
-    const available = width - 2 * Math.ceil(width * .03);
-    const multiFill: number[] = [];
-    const grid: number[][] = [];
-    const gridHeights = new Set<number>();
-    let top = sky, seen = 0;
-    for (const tier of tiers) {
-      expect(tier.y).toBe(top);
-      top += tier.height;
-      const row = slots.filter(s => s.y >= tier.y && s.y < top).sort((a, b) => a.x - b.x);
-      seen += row.length;
-      const ends = row.map(s => s.y + s.height);
-      expect(new Set(ends).size).toBe(1);
-      expect(ends[0]).toBeLessThan(top);
-      const fill = row.reduce((n, s) => n + s.width, 0) / available;
-      expect(fill).toBeGreaterThanOrEqual(.70);
-      const left = row[0].x, last = row[row.length - 1];
-      const right = width - last.x - last.width;
-      expect(Math.min(left, right)).toBeGreaterThanOrEqual(.02 * width);
-      expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
-      const gaps = row.slice(1).map((s, i) => s.x - row[i].x - row[i].width);
-      expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0);
-      expect(Math.max(...gaps)).toBeLessThanOrEqual(.045 * width);
-      expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(1);
-      const multi = slots.indexOf(row[0]) < 26;
-      expect(row.every(s => (slots.indexOf(s) < 26) === multi)).toBe(true);
-      if (multi) {
-        expect(grid).toHaveLength(0);
-        expect(row.length).toBeGreaterThanOrEqual(4);
-        expect(tier.height - Math.max(...row.map(s => s.height))).toBeLessThan(pixelsPerUnit + 3);
-        multiFill.push(fill);
-      } else {
-        gridHeights.add(tier.height);
-        grid.push(row.map(s => s.x));
-      }
+    const { slots, sky, pixelsPerUnit: unit } = layout;
+    const stage = height - sky;
+    const centres = slots.map(s => ({
+      x: (s.x + s.width / 2) / width,
+      y: (s.y + s.height / 2 - sky) / stage,
+      area: s.width * s.height,
+    }));
+    const total = centres.reduce((sum, p) => sum + p.area, 0);
+    const centre = (axis: 'x' | 'y') => centres.reduce((sum, p) => sum + p[axis] * p.area, 0) / total;
+    expect(Math.abs(centre('x') - .5)).toBeLessThan(.06);
+    expect(Math.abs(centre('y') - .5)).toBeLessThan(.1);
+    expect(total / (width * stage)).toBeGreaterThan(.47);
+    const tank = centres[defs.findIndex(d => d.tileKey === 'rcTank_aluminium_9x7')];
+    expect(Math.abs(tank.x - .5)).toBeLessThan(.15);
+    expect(tank.y).toBeLessThan(.32);
+
+    // Both scales of machine must occupy all four quadrants. The former
+    // bottom grid left the upper quadrants entirely without small machines.
+    for (const group of [centres.slice(0, 26), centres.slice(26)]) {
+      const counts = [0, 0, 0, 0];
+      for (const p of group) counts[Number(p.x > .5) + 2 * Number(p.y > .5)]++;
+      expect(Math.min(...counts)).toBeGreaterThanOrEqual(4);
     }
-    expect(top).toBe(height);
-    expect(seen).toBe(90);
-    expect(Math.max(...multiFill) - Math.min(...multiFill)).toBeLessThan(.10);
-    expect(gridHeights.size).toBe(1);
-    const counts = grid.map(row => row.length);
-    expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1);
-    for (const row of grid) expect(row).toEqual(grid.find(other => row.length === other.length));
-    if (width === 2455) {
-      expect(multiFill).toHaveLength(2);
-      expect(counts).toEqual([32, 32]);
+    // Test a band, not exact equality: nudging a long row by a few pixels
+    // should not pass. The old layout put 16–32 machines on one baseline.
+    const feet = slots.map(s => s.y + s.height);
+    const longest = Math.max(...feet.map(y => feet.filter(b => Math.abs(y - b) < .45 * unit).length));
+    expect(longest).toBeLessThanOrEqual(10);
+    const small = slots.slice(26);
+    for (const s of small) {
+      const near = small.some(b => b !== s && Math.hypot(s.x - b.x, s.y - b.y) < 3 * unit);
+      expect(near).toBe(true);
     }
   });
 
@@ -154,7 +140,6 @@ describe('live machine portraits', () => {
       const entries = portrait([]);
       const { slots, sky, pixelsPerUnit } = albumLayout(width, height, defs, 26);
       expect(slots).toHaveLength(90);
-      expect(slots[25].y + slots[25].height).toBeLessThan(slots[26].y);
       expect(pixelsPerUnit).toBeGreaterThan(0);
       const spans = slots.map((slot, i) => {
         const { x, y, width: w, height: h, rise } = slot;

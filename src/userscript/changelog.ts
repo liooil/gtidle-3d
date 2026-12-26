@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.20.8';
+export const PLUGIN_VERSION = '0.20.9';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.20.9',
+    date: '2026-12-26',
+    highlights: ['机器全家福改为夜港群像。大型结构围绕中央主岛展开，单方块分布在栈桥相连的小码头上，取代逐排展台。横屏和竖屏都能一屏看全 90 项收藏。'],
+  },
   {
     version: '0.20.8',
     date: '2026-12-26',
