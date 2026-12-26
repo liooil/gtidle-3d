@@ -101,6 +101,8 @@ const workshops = [
   [5, .51,.74, .56,.33], [5, .15,.55, .38,.18], [6, .76,.39, .83,.54],
   [5, .59,.88, .48,.73], [4, .94,.79, .86,.86], [5, .39,.91, .26,.84],
   [6, .07,.37, .14,.22], [5, .63,.24, .48,.58], [5, .88,.32, .72,.94],
+  // Workshop storage and advanced chests have their own quays.
+  [6, .23,.58, .25,.55], [6, .72,.72, .76,.68],
 ];
 
 // Local offsets in world units. Vary the outlines of related workshop groups.

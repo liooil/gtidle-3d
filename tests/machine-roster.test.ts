@@ -15,8 +15,24 @@ const wireless = [
   'wirelessChargerLuV', 'wirelessChargerZPM', 'wirelessChargerUV', 'wirelessChargerUHV', 'hvMicrowaveTransmitter',
 ];
 
+const storage = [
+  'largeChest', 'patternChest', 'glassTank', 'copperChest', 'ironChest', 'steelChest',
+  'goldChest', 'diamondChest', 'crystalChest', 'obsidianChest', 'darkSteelChest', 'dirtChest',
+];
+
 describe('machineRoster', () => {
-  it('fixes all 90 portraits in order regardless of host inventory and classification', () => {
+  it.each(['chest', ...storage])('keeps %s independent even in a stored container', id => {
+    const items = Object.fromEntries(['chest', ...storage].map(k => [k, { container: true, name: '箱-' + k }]));
+    const bridge = host(items, { containers: [{ type: 'other', inventory: { [id]: 1 } }] });
+    const owned = ownedMachineIds(bridge);
+    const lit = machineRoster(bridge).filter(row => row.members.some(m => owned.has(m)));
+    expect(lit.map(row => row.members)).toEqual([[id]]);
+    expect(lit[0].search).toContain('箱-' + id);
+    expect(lit[0].name).toBe('箱-' + id);
+    expect(GTIDLE_SPECS[id].category).toBe('container');
+  });
+
+  it('fixes all 102 portraits in order regardless of host inventory and classification', () => {
     const expected = [
       'portal steamPurifier steamPresser distillationTower rcBoilerLPSolid36 rcTank_aluminium_9x7 gardenPortal',
       'forestry_farm_large steamSeparator largeChemicalReactor mvKanthalBlastFurnace cleanroom steamBlender largeSteamTurbine steamPump',
@@ -26,8 +42,8 @@ describe('machineRoster', () => {
       'toolStation partBuilder stencilTable forestry_beehouse forestry_carpenter forestry_fabricator solarBoiler cauldron bench furnace extractor lvMiner lvPrinter trashItem automationFilterLV chest oakDrawer4 bronzeDrum',
     ].join(' ').split(' ');
     const rows = machineRoster(host({ chest: { container: true }, pipe: { connector: true } }));
-    expect(rows).toHaveLength(90);
-    expect(rows.map(r => r.id)).toEqual([...expected, ...wireless]);
+    expect(rows).toHaveLength(102);
+    expect(rows.map(r => r.id)).toEqual([...expected, ...wireless, ...storage]);
     // The retired static sheet covers only the original entries.
     expect(Object.keys(positions).sort()).toEqual([...expected].sort());
     for (const [x, y, w, h, sx, sy] of Object.values(positions)) {
@@ -70,7 +86,7 @@ describe('machineRoster', () => {
       ['transformerMVLV', 'transformerLVULV'], ['batteryBuffer4by4LV', 'batteryBuffer1by1HV'],
       ['automationFilterLV', 'automationFilterULV'], ['forestry_beehouse', 'forestry_apiary'],
       ['solarBoiler', 'hpSolarBoiler'], ['extractor', 'hpExtractor'], ['furnace', 'autoFurnace'],
-      ['chest', 'ironChest'], ['oakDrawer4', 'oakDrawer2'], ['bronzeDrum', 'steelDrum'],
+      ['oakDrawer4', 'oakDrawer2'], ['bronzeDrum', 'steelDrum'],
     ];
     const ids = [...pairs.map(([, id]) => id), 'mvArcFurnace'];
     const bridge = host(Object.fromEntries(ids.map(id => [id, { device: true }])),
@@ -113,7 +129,7 @@ describe('machineRoster', () => {
     expect(Object.fromEntries(rows.filter(r => r.members.length).map(r => [r.id, r.members]))).toEqual({
       lvCanner: ['mvCanner'], lvFluidCanner: ['hvFluidCanner'], lvFluidExtractor: ['hvFluidExtractor'],
       forestry_fermenter: ['forestry_fermenter'], lvFermenter: ['mvFermenter'],
-      lvGasTurbine: ['hvGasTurbine'], lvOven: ['lvOven'],
+      lvGasTurbine: ['hvGasTurbine'], lvOven: ['lvOven'], patternChest: ['patternChest'],
     });
   });
 });

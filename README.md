@@ -4,7 +4,7 @@
 
 | 点击安装 | 入口和用途 | 单独构建 |
 | --- | --- | --- |
-| [3D 工厂视图 0.20.12](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js) | `F9` 打开等距工厂，布线、编辑、查看机器全家福 | `npm run build:3d` |
+| [3D 工厂视图 0.20.13](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js) | `F9` 打开等距工厂，布线、编辑、查看机器全家福 | `npm run build:3d` |
 | [合成中心 1.3.1](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-craft.user.js) | `Shift+C` 查配方、管理合成清单。从图鉴或清单点 ✧ 进入星图，点星查计划、手作一批或选机下单。沿回光看下一步，Esc 回到来处 | `npm run build:craft` |
 | [AI 助手 0.2.11](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-agent.user.js) | `F8` 打开工程助手，本地检索或使用自己的 DeepSeek API Key | `npm run build:agent` |
 | [GTOS+ 1.1.1](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtos-plus.user.js) | 原版 **GTOS** 按钮或 `~`，增加 59 条命令，查询进度、采集、生产和登月 | `npm run build:gtos` |
@@ -49,7 +49,7 @@
 
 - 在 GTOS 左侧点击 **「3D 视图」**（`F9`）。没有 GTOS 的旧版游戏仍使用右下角悬浮入口。
 - 在 3D 视图中按 **`G`** 部署设备或建造多方块，双击工作台打开详情窗。联机状态与区块管理仅在接入联机客户端时显示。
-- 点击顶栏「机器图鉴」直接查看**机器全家福**。26 座结构和 64 个单方块及配套设备按统一方块比例同屏展示，围绕夜港主岛和栈桥相连的码头成簇分布。九档无线充电器和 HV 微波能量发射机分别点亮，其他系列任一规格即可点亮。未拥有的机器显示黑色剪影。用双指、滚轮或加减键缩放整图，拖动或用方向键平移，点击或按 Esc 关闭。
+- 点击顶栏「机器图鉴」直接查看**机器全家福**。26 座结构和 76 个单方块及配套设备按统一方块比例同屏展示，围绕夜港主岛和栈桥相连的码头成簇分布。木箱、大箱、匠魂模具箱、九种特殊箱、玻璃储罐和十台无线设备分别点亮。合并展示的系列拥有任一规格即可点亮。未拥有的机器显示黑色剪影。用双指、滚轮或加减键缩放整图，拖动或用方向键平移，点击或按 Esc 关闭。
 - **全息建造**：工坊中点击「预览/选址」不扣料。绿色可确认，黄色检查材料或空间，红色检查位置、权限和画布边界。Esc、右键或取消退出。原版若拒绝移动新卡片，插件会定位已建成的实际建筑。
 - **RC 蓄水器**：进入「选择规格」设置材质、底面、高度和仪表玻璃数量，每块玻璃替换一块非框架壁板。预览与确认建造使用同一份原版配方。
 - 工业动力：RC 锅炉和大型化学反应釜支持分层、剖视和展开；反应釜观察窗沿用流体条选中的代表槽。焦炉和锅炉显示炉火，余热产汽没有明火。LV/MV/HV 蒸汽轮机保持单格，发电时叶片旋转。大型蒸汽涡轮等模型仅供有对应设备的宿主使用，不添加配方或解锁机器。
@@ -152,3 +152,5 @@ npm run build:atlas   # 如更新了 public/assets/gt5u 贴图，重新合成 at
 
 - 本仓库代码采用 **MIT License** 开源。
 - 贴图素材源自 [GTNewHorizons/GT5-Unofficial](https://github.com/GTNewHorizons/GT5-Unofficial)（LGPL-3.0）及 Minecraft 原版方块纹理，仅作《放置格雷 GTIdle》非商用粉丝扩展展示用途。
+- 工坊与储物贴图取自 GTNH 2.9.3 客户端中的 Minecraft 1.7.10（Mojang）、[IronChest](https://github.com/GTNewHorizons/IronChest) 6.1.13（GPL-3.0）、[TConstruct](https://github.com/GTNewHorizons/TinkersConstruct) 1.14.126-GTNH（LGPL-3.0）、[Forestry](https://github.com/GTNewHorizons/ForestryMC) 4.11.42（LGPL-3.0）和 [BuildCraft](https://github.com/GTNewHorizons/BuildCraft) 7.1.66（包内 MMPL 1.0.1）。以上为上游项目许可，第三方美术保留原权属，分发前需核对各自素材条款。
+- [工坊材质清单](public/assets/gt5u/workshop.json) 逐张记录原始 JAR、资源路径和 SHA-256。使用本地客户端执行 `python scripts/extract-workshop.py <Minecraft客户端JAR> <mods目录>` 可重新提取，再运行 `npm run build:atlas` 与 `npm run build:3d`。

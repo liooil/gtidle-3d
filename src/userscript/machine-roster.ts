@@ -38,6 +38,8 @@ const single = [
   'oakDrawer4', 'bronzeDrum',
   'wirelessChargerLV', 'wirelessChargerMV', 'wirelessChargerHV', 'wirelessChargerEV', 'wirelessChargerIV',
   'wirelessChargerLuV', 'wirelessChargerZPM', 'wirelessChargerUV', 'wirelessChargerUHV', 'hvMicrowaveTransmitter',
+  'largeChest', 'patternChest', 'glassTank', 'copperChest', 'ironChest', 'steelChest',
+  'goldChest', 'diamondChest', 'crystalChest', 'obsidianChest', 'darkSteelChest', 'dirtChest',
 ];
 
 // Match model series, not recipe machineType (e.g. Oven shares ElectricFurnace).
@@ -54,8 +56,6 @@ const variants: Record<string, string[]> = {
   assembler: ['mvAssembler', 'hvAssembler'],
   forestry_beehouse: ['forestry_apiary'], solarBoiler: ['hpSolarBoiler'],
   furnace: ['autoFurnace'], extractor: ['hpExtractor'],
-  chest: ['largeChest', 'copperChest', 'ironChest', 'steelChest', 'goldChest', 'diamondChest',
-    'crystalChest', 'obsidianChest', 'darkSteelChest'],
   oakDrawer4: ['oakDrawer', 'oakDrawer2'], bronzeDrum: ['steelDrum'],
 };
 

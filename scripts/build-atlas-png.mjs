@@ -11,6 +11,11 @@ const outPng = path.join(assetsDir, 'atlas.png');
 const outUvTs = path.resolve('src/userscript/atlas-uv.ts');
 
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+manifest.workshop = JSON.parse(fs.readFileSync(path.join(assetsDir, 'workshop.json'), 'utf8'));
+for (const { file, sha256 } of Object.values(manifest.workshop)) {
+  const bytes = fs.readFileSync(path.join(assetsDir, file));
+  if (crypto.createHash('sha256').update(bytes).digest('hex') !== sha256) throw Error('Unexpected workshop PNG: ' + file);
+}
 const layers = JSON.parse(fs.readFileSync(path.join(assetsDir, 'animation-layers.json'), 'utf8'));
 for (const [id, faces] of Object.entries(layers.machines)) {
   Object.assign(manifest.machines[id] ??= { casing: 'lv' }, faces);
@@ -232,6 +237,39 @@ const baked = await page.evaluate(async ({ manifest, files, timing }) => {
   }
 
   for (const [id, name] of Object.entries(manifest.fields)) face('mc:' + id, null, name);
+  // Keep old slots stable. ModelChest and ModelLargeChest are UV nets, not block faces.
+  for (const [id, { file }] of Object.entries(manifest.workshop)) {
+    const source = img(file);
+    if (!source) throw Error('Unreadable workshop texture ' + file);
+    const tile = (part, x, y, w, h) => place('wood:' + id + part,
+      c => c.drawImage(source, x, y, w, h, 0, 0, TILE, TILE));
+    if (id.includes(':')) {
+      tile('', 0, 0, 16, 16);
+      continue;
+    }
+    const halves = id === 'largeChest' ? 2 : 1;
+    const width = halves === 2 ? 30 : 14;
+    const segment = width / halves;
+    for (let i = 0; i < halves; i++) {
+      const x = 14 + i * segment;
+      tile(':top' + i, x, 0, segment, 14);
+      tile(':lid' + i, x, 14, segment, 5);
+      tile(':front' + i, x, 34, segment, 9);
+      tile(':rearLid' + i, x + 14 + width, 14, segment, 5);
+      tile(':back' + i, x + 14 + width, 34, segment, 9);
+    }
+    tile(':lidSide', 0, 14, 14, 5);
+    tile(':side', 0, 34, 14, 9);
+    tile(':lock', 1, 1, 2, 4);
+    tile(':lockSide', 0, 1, 1, 4);
+    tile(':lockTop', 1, 0, 2, 1);
+    // Keep the catalog's generic face lookups valid without allocating duplicate slots.
+    const machine = 'm:' + id + ':';
+    for (const face of ['top', 'side', 'front']) {
+      uv[machine + face] ??= uv['wood:' + id + ':' + face + (face === 'side' ? '' : '0')];
+    }
+    uv[machine + 'item'] ??= uv[machine + 'front'];
+  }
   return { size: SIZE, tileSize: TILE, cols: COLS, slots: slot, uv, animations, dataUrl: canvas.toDataURL('image/png') };
 }, { manifest, files, timing: layers.timing });
 

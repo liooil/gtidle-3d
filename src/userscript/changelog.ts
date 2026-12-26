@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.20.12';
+export const PLUGIN_VERSION = '0.20.13';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.20.13',
+    date: '2026-12-26',
+    highlights: ['按 GTNH 原版重绘匠魂工坊、炼药锅、蜂箱、箱子与玻璃储罐。全家福新增 12 个独立收藏位置，大箱、模具箱、九种特殊箱与玻璃储罐分别点亮。'],
+  },
   {
     version: '0.20.12',
     date: '2026-12-26',

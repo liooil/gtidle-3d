@@ -136,10 +136,10 @@ describe('live machine portraits', () => {
   });
 
   it.each(screens)(
-    'projects all 90 models and both shadows at one scale inside disjoint regions at %i × %i', (width, height) => {
+    'projects all 102 models and both shadows at one scale inside disjoint regions at %i × %i', (width, height) => {
       const entries = portrait([]);
       const { slots, sky, pixelsPerUnit } = albumLayout(width, height, defs, 26);
-      expect(slots).toHaveLength(90);
+      expect(slots).toHaveLength(102);
       expect(pixelsPerUnit).toBeGreaterThan(0);
       const spans = slots.map((slot, i) => {
         const { x, y, width: w, height: h, rise } = slot;
@@ -168,5 +168,6 @@ describe('live machine portraits', () => {
       expect(span('rcTank_aluminium_9x7') / span('bench')).toBeCloseTo(9, 4);
       expect(span('mvKanthalBlastFurnace') / span('bench')).toBeCloseTo(3, 4);
       expect(span('wirelessChargerUHV')).toBeCloseTo(span('bench'), 4);
+      expect(span('largeChest') / span('chest')).toBeCloseTo(1.5, 4);
     });
 });

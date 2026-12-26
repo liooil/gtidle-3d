@@ -1,3 +1,4 @@
+import { cropWorkshopUV, workshopFaces, workshopLidHeight } from './workshop';
 import { collectorRim, collectorSurface, rimWidth } from '../core/multiblock';
 import { hologramColors, type Hologram } from '../core/hologram';
 import { steamRotors } from '../core/industrial';
@@ -988,7 +989,10 @@ export class Renderer {
       const model = this.machineModel(def, m);
       const { tiles, isMulti, plan, rot } = model;
       if (ghostIds.has(m.id)) {
-        ghostB.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, [0.16, 0.2, 0.26], 0, rot);
+        const dark: RGB = [0.16, 0.2, 0.26];
+        if (!this.drawWorkshop(ghostB, model.key, rot, m.x, m.y, dark)) {
+          ghostB.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, dark, 0, rot);
+        }
         continue;
       }
       // 如果当前机器正在拖拽移动（单机或整组），则在目标位置画 3D 半透明虚影，原位轻微压暗
@@ -1001,7 +1005,7 @@ export class Renderer {
           ghostB.box(mpPos.x, mpPos.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, pTint, 0, 0);
           ghostB.box(mpPos.x, mpPos.y, def.w, def.d, def.h - 2, def.coilKey, def.coilKey, def.coilKey, this.atlas, pTint, 1, 0);
           ghostB.box(mpPos.x, mpPos.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, pTint, def.h - 1, 0);
-        } else {
+        } else if (!this.drawWorkshop(ghostB, model.key, rot, mpPos.x, mpPos.y, pTint)) {
           ghostB.box(mpPos.x, mpPos.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, pTint, 0, rot);
         }
       }
@@ -1044,8 +1048,9 @@ export class Renderer {
       if (def.topMeter !== null && (!def.inspection || def.inspection.mode === 'full')) {
         const meter: TopMeter = def.topMeter ?? { ratio: 1, color: STATUS_COLOR[m.status] ?? [0.6, 0.6, 0.6] };
         const ratio = Math.max(0, Math.min(1, meter.ratio));
-        const zBg = def.h + 0.016;
-        const zFg = def.h + 0.022;
+        const surface = workshopLidHeight(model.key) ?? def.h;
+        const zBg = surface + 0.016;
+        const zFg = surface + 0.022;
         const pad = def.w > 1 ? 0.22 : 0.11;
         const barDepth = plan?.openBasin ? .09 : def.d >= 3 ? 0.22 : 0.17;
         const marginFront = plan?.openBasin ? .04 : def.d >= 3 ? 0.14 : 0.09;
@@ -1734,6 +1739,17 @@ export class Renderer {
     return { key, active, tiles, isMulti, plan, rot };
   }
 
+  private drawWorkshop(mesh: MeshBuilder, key: string, rot: number, x: number, y: number, tint: RGB) {
+    const faces = workshopFaces(key, rot);
+    if (!faces) return false;
+    const world = ([u,v,z]: [number, number, number]): [number, number, number] => [x+u/16, y+v/16, z/16];
+    for (const { vertices: [a,b,c,d], tile, crop, normal } of faces) {
+      mesh.quad(world(a), world(b), world(c), world(d), cropWorkshopUV(this.atlas.uvOf(tile), crop),
+        tint, normal === 'z' ? SHADE_TOP : normal === 'x' ? SHADE_X : SHADE_Y);
+    }
+    return true;
+  }
+
   /** 只画机器本体；图鉴与实景共用贴图、箱子拼接和控制器，图鉴不加入装配裁切或动态效果。 */
   private drawMachine(sb: MeshBuilder, def: RenderVisual, m: SceneNode, tint: RGB,
     model: ReturnType<Renderer['machineModel']>, mode: 'scene' | 'moving' | 'portrait'): void {
@@ -1752,15 +1768,12 @@ export class Renderer {
       }
       return;
     }
+    if (!isMulti && this.drawWorkshop(sb, key, rot, m.x, m.y, tint)) return;
     // EBF 等带中间线圈层的多方块：底层底座 + 中间两层线圈 + 顶层外壳
     if (isMulti && def.coilKey && def.h >= 4 && this.atlas.has(def.coilKey)) {
       sb.box(m.x, m.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, 0);
       sb.box(m.x, m.y, def.w, def.d, def.h - 2, def.coilKey, def.coilKey, def.coilKey, this.atlas, tint, 1, 0);
       sb.box(m.x, m.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, tint, def.h - 1, 0);
-    } else if (key === 'chest' && def.w === 2 && def.d === 1 && this.atlas.has('vanilla:dchest_front_l')) {
-      // MC 原版 2×1 大箱子：左半 + 右半拼出居中的锁扣
-      sb.box(m.x, m.y, 1, 1, def.h, 'vanilla:dchest_top_l', 'vanilla:chest_side', 'vanilla:dchest_front_l', this.atlas, tint, 0, 0);
-      sb.box(m.x + 1, m.y, 1, 1, def.h, 'vanilla:dchest_top_r', 'vanilla:chest_side', 'vanilla:dchest_front_r', this.atlas, tint, 0, 0);
     } else {
       sb.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, rot);
     }

@@ -1,0 +1,218 @@
+{
+  "chest": {
+    "file": "workshop/normal.png",
+    "jar": "minecraft-1.7.10-client.jar",
+    "path": "assets/minecraft/textures/entity/chest/normal.png",
+    "sha256": "3c6be69bf69a2f923d17c4e9e1089b2ee1d64c728bac017f1432118ac4b1cd7d"
+  },
+  "largeChest": {
+    "file": "workshop/normal_double.png",
+    "jar": "minecraft-1.7.10-client.jar",
+    "path": "assets/minecraft/textures/entity/chest/normal_double.png",
+    "sha256": "cb0f75fd93157a2da6ac4217b53ba8c51a9ecf43b07008b2ff8827a173dde3b4"
+  },
+  "mc_bench:top": {
+    "file": "workshop/crafting_table_top.png",
+    "jar": "minecraft-1.7.10-client.jar",
+    "path": "assets/minecraft/textures/blocks/crafting_table_top.png",
+    "sha256": "32208808c69c258cb99bd40e42a64c2a796ae3f0506fc02368d808379578283d"
+  },
+  "mc_bench:front": {
+    "file": "workshop/crafting_table_front.png",
+    "jar": "minecraft-1.7.10-client.jar",
+    "path": "assets/minecraft/textures/blocks/crafting_table_front.png",
+    "sha256": "2d26be595d1984df716ecf84e6a70cdbf219aefdf7494414bb1e2866954b43db"
+  },
+  "mc_bench:side": {
+    "file": "workshop/crafting_table_side.png",
+    "jar": "minecraft-1.7.10-client.jar",
+    "path": "assets/minecraft/textures/blocks/crafting_table_side.png",
+    "sha256": "aa1d8bfee4b59059597dd19dea73d3efa65617799403742c8295483d7f1e5f9e"
+  },
+  "mc_cauldron:top": {
+    "file": "workshop/cauldron_top.png",
+    "jar": "minecraft-1.7.10-client.jar",
+    "path": "assets/minecraft/textures/blocks/cauldron_top.png",
+    "sha256": "0c9a3f250e79c1589479e443db86e040d90b14aca5a4d8816a70465d7a44f574"
+  },
+  "mc_cauldron:side": {
+    "file": "workshop/cauldron_side.png",
+    "jar": "minecraft-1.7.10-client.jar",
+    "path": "assets/minecraft/textures/blocks/cauldron_side.png",
+    "sha256": "7e5662cfe24c45720d32364552b69faa5c95dd9e40c0733ce3435eb49ca3735c"
+  },
+  "mc_cauldron:inner": {
+    "file": "workshop/cauldron_inner.png",
+    "jar": "minecraft-1.7.10-client.jar",
+    "path": "assets/minecraft/textures/blocks/cauldron_inner.png",
+    "sha256": "432dbf5996e8e0c6088319d32d9e7c10f6f69c2ddd4366bddcd79b389ccecd51"
+  },
+  "mc_cauldron:bottom": {
+    "file": "workshop/cauldron_bottom.png",
+    "jar": "minecraft-1.7.10-client.jar",
+    "path": "assets/minecraft/textures/blocks/cauldron_bottom.png",
+    "sha256": "12d12880e26bf3bfb578150c0ce87c80cb60a8eebadd004c8dfc0ab2a604ddbb"
+  },
+  "copperChest": {
+    "file": "workshop/copperchest.png",
+    "jar": "IronChest-6.1.13.jar",
+    "path": "assets/ironchest/textures/model/copperchest.png",
+    "sha256": "4c2e786e40b8445e192292541c604633e7d5c965f910c8cf66eba70890c84a04"
+  },
+  "ironChest": {
+    "file": "workshop/ironchest.png",
+    "jar": "IronChest-6.1.13.jar",
+    "path": "assets/ironchest/textures/model/ironchest.png",
+    "sha256": "63da2af56b437fcf3ac6db3c25d02c7085865cad276d4cf3539dc4cf6577783a"
+  },
+  "steelChest": {
+    "file": "workshop/silverchest.png",
+    "jar": "IronChest-6.1.13.jar",
+    "path": "assets/ironchest/textures/model/silverchest.png",
+    "sha256": "a02c0a2039b91936cda7d2ee2b981e86287ae130df2c427b8ccb64c3c22caebb"
+  },
+  "goldChest": {
+    "file": "workshop/goldchest.png",
+    "jar": "IronChest-6.1.13.jar",
+    "path": "assets/ironchest/textures/model/goldchest.png",
+    "sha256": "9971feea99dd1bb30407a98a59dae0bebce19acb27e060bfac671a0b3c46ba52"
+  },
+  "diamondChest": {
+    "file": "workshop/diamondchest.png",
+    "jar": "IronChest-6.1.13.jar",
+    "path": "assets/ironchest/textures/model/diamondchest.png",
+    "sha256": "01248fecd85c7406f44ba642bd6ed06bbfbfc3fd4d904cbb32977b39c17097f2"
+  },
+  "crystalChest": {
+    "file": "workshop/crystalchest.png",
+    "jar": "IronChest-6.1.13.jar",
+    "path": "assets/ironchest/textures/model/crystalchest.png",
+    "sha256": "8ed931c4ef1e3be8e1cdbf718bc3e65c3d2b8ab81753362172fd5da91e122ef3"
+  },
+  "obsidianChest": {
+    "file": "workshop/obsidianchest.png",
+    "jar": "IronChest-6.1.13.jar",
+    "path": "assets/ironchest/textures/model/obsidianchest.png",
+    "sha256": "c0bcba3d2157fd311d4c8915f76fda9d79a0be6a0136df3ca6b9df8c2951485b"
+  },
+  "darkSteelChest": {
+    "file": "workshop/darksteelchest.png",
+    "jar": "IronChest-6.1.13.jar",
+    "path": "assets/ironchest/textures/model/darksteelchest.png",
+    "sha256": "bdd73f9644f11e2284b374a65912ae86d1172fa30b03f5ae224cc9d2bc96d41f"
+  },
+  "dirtChest": {
+    "file": "workshop/dirtchest.png",
+    "jar": "IronChest-6.1.13.jar",
+    "path": "assets/ironchest/textures/model/dirtchest.png",
+    "sha256": "23661fc0351e41b8d2c98d1e14f56ebc012676aa1bb7fb35c3f0271e0c4663fb"
+  },
+  "mc_tool_station:top": {
+    "file": "workshop/toolstation_top.png",
+    "jar": "TConstruct-1.14.126-GTNH.jar",
+    "path": "assets/tinker/textures/blocks/toolstation_top.png",
+    "sha256": "12fde30eb5284fd0371785ca2ce4153e443c605101799e2792c18a8c821b5e23"
+  },
+  "mc_tool_station:side": {
+    "file": "workshop/toolstation_side.png",
+    "jar": "TConstruct-1.14.126-GTNH.jar",
+    "path": "assets/tinker/textures/blocks/toolstation_side.png",
+    "sha256": "83e1727dce663ed7b58b646302dc42ab9a204294274d0ca619f894e11ddc4502"
+  },
+  "mc_tool_station:bottom": {
+    "file": "workshop/toolstation_bottom.png",
+    "jar": "TConstruct-1.14.126-GTNH.jar",
+    "path": "assets/tinker/textures/blocks/toolstation_bottom.png",
+    "sha256": "9dd3c835cdf48f5d73ca77f1545d587967441f0de3cff557cbb83f09e43b1686"
+  },
+  "mc_part_builder:top": {
+    "file": "workshop/partbuilder_oak_top.png",
+    "jar": "TConstruct-1.14.126-GTNH.jar",
+    "path": "assets/tinker/textures/blocks/partbuilder_oak_top.png",
+    "sha256": "f2b311875168893c4628984e44315b14f53f0089feb2ee83ab21ae6882f820d5"
+  },
+  "mc_part_builder:side": {
+    "file": "workshop/partbuilder_oak_side.png",
+    "jar": "TConstruct-1.14.126-GTNH.jar",
+    "path": "assets/tinker/textures/blocks/partbuilder_oak_side.png",
+    "sha256": "f9dc35974b0f8b0d4e1131717abcba8642f149b46b7407bbc03b6fad9d739eb2"
+  },
+  "mc_part_builder:bottom": {
+    "file": "workshop/partbuilder_oak_bottom.png",
+    "jar": "TConstruct-1.14.126-GTNH.jar",
+    "path": "assets/tinker/textures/blocks/partbuilder_oak_bottom.png",
+    "sha256": "6f24bf4e31b5f91d63da2e1543c1beafe8086d6a594d82abd834148c62670c21"
+  },
+  "mc_stencil_table:top": {
+    "file": "workshop/stenciltable_oak_top.png",
+    "jar": "TConstruct-1.14.126-GTNH.jar",
+    "path": "assets/tinker/textures/blocks/stenciltable_oak_top.png",
+    "sha256": "fdb2d4dfbde62cf98a1280714114ee3e0c8d303690b07b2e9e12ec9632f0b7a5"
+  },
+  "mc_stencil_table:side": {
+    "file": "workshop/stenciltable_oak_side.png",
+    "jar": "TConstruct-1.14.126-GTNH.jar",
+    "path": "assets/tinker/textures/blocks/stenciltable_oak_side.png",
+    "sha256": "7b81213b9ac779015f3832bd9731ffd9d21796c1f28a40321c1f848355e4d5b4"
+  },
+  "mc_stencil_table:bottom": {
+    "file": "workshop/stenciltable_oak_bottom.png",
+    "jar": "TConstruct-1.14.126-GTNH.jar",
+    "path": "assets/tinker/textures/blocks/stenciltable_oak_bottom.png",
+    "sha256": "9dd3c835cdf48f5d73ca77f1545d587967441f0de3cff557cbb83f09e43b1686"
+  },
+  "mc_pattern_chest:top": {
+    "file": "workshop/patternchest_top.png",
+    "jar": "TConstruct-1.14.126-GTNH.jar",
+    "path": "assets/tinker/textures/blocks/patternchest_top.png",
+    "sha256": "962e301c441ba8fcc1a00ad3e6d839cd4d9a5096c69e200b5c7598120f914ae6"
+  },
+  "mc_pattern_chest:side": {
+    "file": "workshop/patternchest_side.png",
+    "jar": "TConstruct-1.14.126-GTNH.jar",
+    "path": "assets/tinker/textures/blocks/patternchest_side.png",
+    "sha256": "127e497e2ed8187d6e5aa9dc7b363997351d901cedd170065a41fc303b885b3c"
+  },
+  "mc_pattern_chest:bottom": {
+    "file": "workshop/patternchest_bottom.png",
+    "jar": "TConstruct-1.14.126-GTNH.jar",
+    "path": "assets/tinker/textures/blocks/patternchest_bottom.png",
+    "sha256": "962e301c441ba8fcc1a00ad3e6d839cd4d9a5096c69e200b5c7598120f914ae6"
+  },
+  "mc_beehouse:top": {
+    "file": "workshop/beehouse.1.png",
+    "jar": "Forestry-4.11.42.jar",
+    "path": "assets/forestry/textures/blocks/beehouse.1.png",
+    "sha256": "8ad5c693ab0d2f3aca53b8cde6e983f6ab9138748604bad8a4236b4aa6eee940"
+  },
+  "mc_beehouse:bottom": {
+    "file": "workshop/beehouse.0.png",
+    "jar": "Forestry-4.11.42.jar",
+    "path": "assets/forestry/textures/blocks/beehouse.0.png",
+    "sha256": "14555f2b4551c3cad3dea8bc2cbb86e57f8252c3d73245b24e270f8e0ac20c2e"
+  },
+  "mc_beehouse:side": {
+    "file": "workshop/beehouse.4.png",
+    "jar": "Forestry-4.11.42.jar",
+    "path": "assets/forestry/textures/blocks/beehouse.4.png",
+    "sha256": "9a8a3232197159a8ab7f74ae2551f7b036a429c0bf0f2862dd6f65d3549763ca"
+  },
+  "mc_beehouse:front": {
+    "file": "workshop/beehouse.2.png",
+    "jar": "Forestry-4.11.42.jar",
+    "path": "assets/forestry/textures/blocks/beehouse.2.png",
+    "sha256": "26af3991fea68c3c724531ca42372754d592bfde1df124134ec5e2e6463c9fbb"
+  },
+  "mc_glass_tank:side": {
+    "file": "workshop/side.png",
+    "jar": "buildcraft-7.1.66.jar",
+    "path": "assets/buildcraftfactory/textures/blocks/tankBlock/side.png",
+    "sha256": "7edb5a33a0cf16c535586fb364151fdfe5fa43c2f3067bd0f8dc4cc29c0b6d97"
+  },
+  "mc_glass_tank:top": {
+    "file": "workshop/topbottom.png",
+    "jar": "buildcraft-7.1.66.jar",
+    "path": "assets/buildcraftfactory/textures/blocks/tankBlock/topbottom.png",
+    "sha256": "a38970a15001e22d0b8ac3301ea2b4863b74e0967a268afe89be2f28f1566362"
+  }
+}
