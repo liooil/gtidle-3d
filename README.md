@@ -5,7 +5,7 @@
 | 点击安装 | 入口和用途 | 单独构建 |
 | --- | --- | --- |
 | [3D 工厂视图 0.20.14](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js) | `F9` 打开等距工厂，布线、编辑、查看机器全家福 | `npm run build:3d` |
-| [合成中心 1.6.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-craft.user.js) | `Shift+C` 查配方、管理合成清单。星图全窗平移，滚轮平滑缩放，准星或 0 复位。右下常显拥有量/需求量，低于需求仅拥有量用暖杏色，无需求只显示正库存。冰青线追溯来路，白环标记选星。点星或数字认物、试算、手作或选机下单，Esc 回到来处 | `npm run build:craft` |
+| [合成中心 1.7.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-craft.user.js) | `Shift+C` 查配方、管理合成清单。可固定此刻的整单需求，换世界后按本地库存手作或选机下单。星图全窗平移，滚轮平滑缩放，准星或 0 复位。冰青线追溯来路，白环标记选星，Esc 回到来处 | `npm run build:craft` |
 | [AI 助手 0.2.11](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-agent.user.js) | `F8` 打开工程助手，本地检索或使用自己的 DeepSeek API Key | `npm run build:agent` |
 | [GTOS+ 1.1.1](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtos-plus.user.js) | 原版 **GTOS** 按钮或 `~`，增加 59 条命令，查询进度、采集、生产和登月 | `npm run build:gtos` |
 
@@ -40,6 +40,7 @@
 - 配方图鉴与原版「制造 → 配方 → 全部物品」共用搜索词。悬停物品后按 `R` 查配方、`U` 查用途。
 - 物品名和配方卡上的星标分别收藏物品和配方，与原版收藏夹双向同步。搜索、分类或切换「全部 / 手工 / 可做」后，收藏物品在匹配结果中置顶，收藏配方在所选物品的合成配方中置顶。用途沿用原版顺序。
 - 在原版配方卡上点「+ 清单」加入计划，或在面板里批量合成、选择机器下单。清单默认优先使用收藏配方。配方和清单均支持迷你模式，桌面配方窗可拖动右下角调整大小。定位机器会切到原版 2D 连接画布。
+- 在普通或迷你清单的搜索框旁点「固定」，目标进度、原料缺口和工序批数就保留在这一刻。换世界或补齐库存后，单步操作仍按本地条件核对，回执留在工序旁。再点解除会立刻重算，恢复计划编辑和「合成就绪」。各计划独立保留快照，关窗再开仍在，刷新页面、换档或删除计划后清除。
 
 生产诊断与预设知识的参考见 [GTIdle 工厂生产模式手册](docs/factory-patterns.md)：先看玩家的生产目标，满仓、堵塞、停机或低负载都可能是正常设计。
 
@@ -145,6 +146,7 @@ npm run build         # 检查类型并构建 3D、合成中心和 GTOS+
 npm run build:local   # 3D（内联图集）、合成中心和 GTOS+ 的 .local.user.js 版本
 npm run build:agent:local  # AI 助手本地版
 node scripts/verify-craft-browser.mjs  # 使用相邻 gtidle-multiplayer/public 的原版资源进行隔离验证
+node scripts/verify-craft-browser.mjs --pin  # 固定清单、跨世界单步操作和快照生命周期
 npm run build:atlas   # 如更新了 public/assets/gt5u 贴图，重新合成 atlas.png 与带哈希的 atlas-uv.ts
 ```
 

@@ -200,6 +200,14 @@ html[data-ui-theme="endfield"] .gt3d-chk .gt3d-recipe-arrow { color: #161616; }
 }
 .gt3d-chk-search-box { position: relative; flex: 1; min-width: 0; }
 .gt3d-chk-search-box .gt3d-search { width: 100%; }
+#gt3d-chk-pin { min-height: 26px !important; font-variant-numeric: tabular-nums; }
+#gt3d-chk-pin[aria-disabled=true] { opacity: .72; cursor: help; }
+.gt3d-chk .ca-pin-live { flex-basis: 100%; color: var(--ca-machine); }
+.gt3d-chk .ca-receipt { color: var(--ca-accent); font-size: 12px; margin: 3px 2px 0; }
+.gt3d-chk .ca-pin-warning { text-align: center; }
+.gt3d-chk[data-view=atlas] .ca-pin-warning { display: none; }
+.gt3d-chk .st-pinned .ca-badge { font-size: 11px; }
+.gt3d-chk .st-pinned .gt3d-chk-step-main > button:not([data-toggle-feed]) { padding-inline: 4px; }
 .gt3d-chk-drop {
   position: absolute;
   left: 0;
