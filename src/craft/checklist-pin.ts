@@ -8,7 +8,6 @@ import { inspectMachine } from './star-order';
 export interface ChecklistPin {
   solved: SolvedChecklist;
   route: string;
-  time: string;
   source: string;
   stale: boolean;
   receipts: Map<string, string>;
@@ -25,8 +24,7 @@ export function pinChecklist(b: GtIdleLiveBridge, solved: SolvedChecklist, route
   return {
     // Recipes can be page-world objects shared with the catalog. Copy nested maps too.
     solved: JSON.parse(JSON.stringify(solved)),
-    route, time: new Date().toTimeString().slice(0, 5),
-    source: b.Game.dimensions?.().find(d => d.id === solved.dim)?.name || solved.dim,
+    route, source: b.Game.dimensions?.().find(d => d.id === solved.dim)?.name || solved.dim,
     stale: false, receipts: new Map(),
   };
 }

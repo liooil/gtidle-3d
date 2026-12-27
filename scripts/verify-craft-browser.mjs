@@ -197,11 +197,13 @@ async function checkTooltips(page) {
         await probe('[data-rid=iron] [data-machine=locate]', /^定位机器$/);
         await click('button[data-view=plan]');
         if (!mini) {
-          await probe('#gt3d-chk-plan-sel', /切换合成计划/);
-          await probe('#gt3d-chk-new', /新建计划/);
-          await probe('#gt3d-chk-manage', /管理当前计划/);
-          await probe('#gt3d-chk-deduct', /扣除当前维度库存/);
-          await click('#gt3d-chk-manage');
+          await probe('#gt3d-chk-plan-sel', /切换或管理计划/);
+          await probe('#gt3d-chk-pin', /固定此刻的清单需求/);
+          await click('#gt3d-chk-plan-sel');
+          await first('#gt3d-chk-new').hover();
+          await verify(first('#gt3d-chk-new'), /新建计划/);
+          await first('#gt3d-chk-ren').focus();
+          await verify(first('#gt3d-chk-ren'), /重命名当前计划/);
           await first('#gt3d-chk-del').hover();
           await verify(first('#gt3d-chk-del'), /清空清单/);
           await click('#gt3d-chk-ren');
@@ -273,8 +275,14 @@ async function checkPlanControls(page) {
   const find = selector => panel.locator(selector);
   const select = find('#gt3d-chk-plan-sel');
   const create = find('#gt3d-chk-new');
-  const manage = find('#gt3d-chk-manage');
-  const deduct = find('#gt3d-chk-deduct');
+  const choices = find('[role=menuitemradio]');
+  const currentId = () => select.evaluate(el => el.value);
+  const switchPlan = async id => {
+    await select.click();
+    await find('[role=menuitemradio][value="' + id + '"]').click();
+    assert.equal(await currentId(), id);
+    await focused(select);
+  };
   const dialog = find('#gt3d-plan-dialog');
   const input = dialog.locator('input');
   const accept = dialog.locator('[data-accept]');
@@ -283,14 +291,14 @@ async function checkPlanControls(page) {
   const focused = async el => assert.ok(await el.evaluate(node => node === document.activeElement), String(el));
   const key = k => page.keyboard.press(k);
   const action = async id => {
-    await manage.click();
-    assert.equal(await manage.getAttribute('aria-expanded'), 'true');
+    await select.click();
+    assert.equal(await select.getAttribute('aria-expanded'), 'true');
     await find('#gt3d-chk-' + id).click();
-    assert.equal(await manage.getAttribute('aria-expanded'), 'false');
+    assert.equal(await select.getAttribute('aria-expanded'), 'false');
     assert.ok(await dialog.isVisible());
   };
   const selected = async (name, count) => {
-    assert.equal(await select.locator('option:checked').textContent(), name + ' (' + count + ')');
+    assert.equal(await find('[role=menuitemradio][aria-checked=true]').locator('strong').textContent(), name);
     assert.equal(await find('.gt3d-chk-sel strong').textContent(), name);
     assert.equal(await find('.gt3d-chk-sel span').textContent(), count + ' 项');
     assert.equal(await find('#gt3d-target-count').textContent(), String(count));
@@ -314,21 +322,30 @@ async function checkPlanControls(page) {
     }
   });
   await selected('默认清单', 0);
-  const oldId = await select.inputValue();
-  await manage.click();
+  const oldId = await currentId();
+  await select.click();
   await key('Escape');
-  await focused(manage);
-  assert.equal(await manage.getAttribute('aria-expanded'), 'false');
-  await manage.click();
+  await focused(select);
+  assert.equal(await select.getAttribute('aria-expanded'), 'false');
+  await select.click();
   await find('#gt3d-chk-search').click();
-  assert.equal(await manage.getAttribute('aria-expanded'), 'false');
-  await manage.click();
-  await key('Tab');
+  assert.equal(await select.getAttribute('aria-expanded'), 'false');
+  await focused(find('#gt3d-chk-search'));
+  await select.press('ArrowDown');
+  await focused(choices.first());
+  await key('End');
   await focused(find('#gt3d-chk-del'));
+  await key('ArrowLeft');
+  await focused(find('#gt3d-chk-ren'));
   await key('Tab');
+  await focused(find('#gt3d-chk-pin'));
+  assert.equal(await select.getAttribute('aria-expanded'), 'false');
+  await key('Shift+Tab');
+  await focused(select);
+  await key('Space');
+  await key('Home');
+  await key('ArrowDown');
   await focused(create);
-  assert.equal(await manage.getAttribute('aria-expanded'), 'false');
-
   await key('Enter');
   await assertSelectedText('计划 2');
   await key('Shift+Tab');
@@ -340,14 +357,14 @@ async function checkPlanControls(page) {
   await focused(input);
   assert.equal(await input.inputValue(), '草稿');
   await key('Escape');
-  await focused(create);
+  await focused(select);
   assert.ok(await panel.isVisible());
-  await create.click();
+  await action('new');
   await page.mouse.click(5, 5);
-  await focused(create);
+  await focused(select);
   assert.ok(await dialog.isHidden());
-  assert.equal(await select.locator('option').count(), 1);
-  await create.click();
+  assert.equal(await choices.count(), 1);
+  await action('new');
   await assertSelectedText('计划 2');
   for (const [name, message] of [['   ', /请输入/], [' 默认清单 ', /同名/], ['名'.repeat(33), /32/]]) {
     await input.fill(name);
@@ -359,7 +376,7 @@ async function checkPlanControls(page) {
   await input.fill('名'.repeat(32));
   assert.ok(await accept.isEnabled());
   await cancel.click();
-  await create.click();
+  await action('new');
   await input.dispatchEvent('compositionstart');
   await key('Enter');
   assert.ok(await dialog.isVisible());
@@ -367,31 +384,30 @@ async function checkPlanControls(page) {
   await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
   assert.ok(await dialog.isVisible());
   await key('Enter');
-  await focused(create);
+  await focused(select);
   await selected('计划 2', 0);
-  const newId = await select.inputValue();
+  const newId = await currentId();
   assert.notEqual(newId, oldId);
   assert.equal((await store()).activeId, newId);
   await addTarget();
-  await deduct.click();
   await selected('计划 2', 1);
-  await select.selectOption(oldId);
+  await switchPlan(oldId);
   await selected('默认清单', 0);
-  assert.equal(await deduct.getAttribute('aria-pressed'), 'true');
-  await select.selectOption(newId);
-  assert.equal(await deduct.getAttribute('aria-pressed'), 'false');
+  assert.ok((await store()).plans.every(p => p.deductStock));
+  await switchPlan(newId);
+  assert.equal(await find('#gt3d-chk-deduct').count(), 0);
   const before = await store();
   await action('ren');
   await assertSelectedText('计划 2');
   await input.fill('不保存');
   await key('Escape');
-  await focused(manage);
+  await focused(select);
   assert.deepEqual(await store(), before);
   await action('ren');
   const name = '木板'.repeat(16);
   await input.fill('  ' + name + '  ');
   await accept.click();
-  await focused(manage);
+  await focused(select);
   await selected(name, 1);
   for (const [width, height] of [[390,844],[960,670],[651,1167]]) {
     await page.setViewportSize({ width, height });
@@ -413,15 +429,14 @@ async function checkPlanControls(page) {
   assert.deepEqual(await store(), before);
   await action('del');
   await accept.click();
-  await focused(manage);
+  await focused(select);
   await selected('默认清单', 0);
   const remaining = { activeId: oldId, plans: [before.plans[0]] };
   assert.deepEqual(await store(), remaining);
   await reopen();
-  assert.equal(await select.inputValue(), oldId);
-  assert.equal(await select.locator('option').count(), 1);
+  assert.equal(await currentId(), oldId);
+  assert.equal(await choices.count(), 1);
   await addTarget();
-  await deduct.click();
   await find('[data-step-check=plank]').check();
   const populated = await store();
   assert.ok(populated.plans[0].checkedSteps.length);
@@ -432,41 +447,83 @@ async function checkPlanControls(page) {
   assert.deepEqual(await store(), populated);
   await action('del');
   await accept.click();
-  remaining.plans[0].deductStock = false;
   assert.deepEqual(await store(), remaining);
   await reopen();
   await selected('默认清单', 0);
-  assert.equal(await select.inputValue(), oldId);
-  assert.equal(await deduct.getAttribute('aria-pressed'), 'false');
-  await create.click();
+  assert.equal(await currentId(), oldId);
+  assert.equal(await find('#gt3d-chk-deduct').count(), 0);
+  await action('new');
   await input.fill('  临时计划  ');
   await key('Enter');
   await selected('临时计划', 0);
   await action('ren');
   await input.fill('计划 3');
   await key('Enter');
-  const middle = await select.inputValue();
-  await create.click();
+  const middle = await currentId();
+  await action('new');
   await assertSelectedText('计划 4');
   await key('Enter');
-  const third = await select.inputValue();
-  await select.selectOption(middle);
+  const third = await currentId();
+  await switchPlan(middle);
   await action('del');
   await accept.click();
-  assert.equal(await select.inputValue(), oldId);
+  assert.equal(await currentId(), oldId);
   assert.deepEqual((await store()).plans.map(p => p.id), [oldId, third]);
   await action('del');
   await accept.click();
-  assert.equal(await select.inputValue(), third);
+  assert.equal(await currentId(), third);
   await selected('计划 4', 0);
-  await create.click();
+  await action('new');
   await key('Enter');
   await action('ren');
-  await select.evaluate((el, id) => { el.value = id; el.dispatchEvent(new Event('change')); }, third);
+  // Another tab removes the plan while its rename dialog is open.
+  await page.evaluate(id => {
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    const key = 'gtidle3d.checklists.v1';
+    const data = JSON.parse(localStorage[key]);
+    data.plans = data.plans.filter(p => p.id === id);
+    data.activeId = id;
+    frame.contentWindow.localStorage.setItem(key, JSON.stringify(data));
+    frame.remove();
+  }, third);
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(await currentId(), third);
   assert.ok(await dialog.isHidden());
-  await create.click();
+  await action('new');
   await find('button[data-view=atlas]').evaluate(el => el.click());
   assert.ok(await dialog.isHidden());
+  // Scroll only the plan list. The active name, commands and search remain accessible.
+  await page.evaluate(() => {
+    const plans = Array.from({length:18}, (_,i) => ({
+      id:'long' + i, name:'月球基地'.repeat(7) + (i + 1), deductStock:false,
+      targets:[], recipeOverrides:{}, stopItems:[], checkedSteps:[],
+    }));
+    localStorage.setItem('gtidle3d.checklists.v1', JSON.stringify({activeId:'long17',plans}));
+  });
+  await page.setViewportSize({width:390,height:844});
+  await reopen();
+  await select.press('Enter');
+  await focused(choices.last());
+  assert.ok(await find('.gt3d-plan-list').evaluate(list => {
+    const row = list.lastElementChild.getBoundingClientRect(), box = list.getBoundingClientRect();
+    return list.scrollTop > 0 && list.scrollWidth <= list.clientWidth && row.top >= box.top - 1 && row.bottom <= box.bottom + 1;
+  }));
+  for (const el of [select,create,find('#gt3d-chk-ren'),find('#gt3d-chk-del'),find('#gt3d-chk-search')]) {
+    assert.ok(await el.evaluate(b => {
+      const r = b.getBoundingClientRect();
+      return b.scrollWidth <= b.clientWidth && b.contains(document.elementFromPoint(r.left + r.width/2,r.top + r.height/2));
+    }));
+  }
+  if (process.env.CRAFT_PLAN_SHOTS) await page.screenshot({path:join(process.env.CRAFT_PLAN_SHOTS,'many-390.png')});
+  await key('Home');
+  await focused(choices.first());
+  await key('Space');
+  await focused(select);
+  assert.equal(await currentId(),'long0');
+  assert.ok((await store()).plans.every(p => p.deductStock === true));
+  await reopen();
+  assert.equal(await currentId(),'long0');
   console.log('OK plan controls, blocked native dialogs, focus, IME, validation, switch, persistence, delete and clear');
 }
 
@@ -511,30 +568,75 @@ async function checkPlanLayout(page) {
       await shot('after-' + name);
       await auditPanel(panel);
       assert.ok(await panel.evaluate(el => [el, el.querySelector('.gt3d-plan-bar')].every(n => n.scrollWidth <= n.clientWidth)));
-      const boxes = await measure('#gt3d-chk-plan-sel,#gt3d-chk-manage,#gt3d-chk-new,#gt3d-chk-deduct');
-      assert.equal(boxes.length, 4);
-      const primary = boxes[2];
-      assert.ok(primary.width >= 90 && (width > 500 || primary.height >= 44));
+      const boxes = await measure('.gt3d-plan-bar button:visible');
+      assert.deepEqual(boxes.map(b => b.id), ['gt3d-chk-plan-sel','gt3d-chk-pin']);
+      const [primary, lock] = boxes;
+      assert.ok(primary.width >= lock.width * 5 && primary.top === lock.top && primary.right < lock.left);
+      assert.ok(width > 500 || (primary.height >= 44 && lock.height >= 44));
+      assert.equal(await find('#gt3d-chk-manage,#gt3d-chk-deduct').count(), 0);
+      assert.equal(await find('#gt3d-chk-pin').innerText(), '');
+      assert.equal(await find('#gt3d-chk-pin svg').count(), 1);
+      await click('#gt3d-chk-pin');
+      assert.equal(await find('#gt3d-chk-pin').getAttribute('aria-pressed'), 'true');
+      await shot('locked-' + name);
+      await click('#gt3d-chk-pin');
+      const menu = async () => {
+        await click('#gt3d-chk-plan-sel');
+        const controls = await measure('.gt3d-plan-bar button');
+        assert.equal(controls.length, 5 + await find('[role=menuitemradio]').count());
+        assert.equal(await find('#gt3d-plan-actions [role=menuitem]').count(), 3);
+        const [search, qty] = await find('#gt3d-chk-search,#gt3d-chk-qty').evaluateAll(nodes => nodes.map(el => {
+          const r = el.getBoundingClientRect();
+          return { top:r.top, hit:document.elementFromPoint(r.left + r.width/2, r.top + r.height/2) === el };
+        }));
+        assert.ok(search.hit && qty.hit && controls.every(c => c.bottom <= search.top));
+      };
+      await menu();
+      await click('#gt3d-chk-search');
+      assert.ok(await find('#gt3d-chk-search').evaluate(el => el === document.activeElement));
+      assert.ok(await find('#gt3d-plan-actions').isHidden());
+      await menu();
       assert.match(await find('#gt3d-chk-new').innerText(), /新建计划/);
       await click('#gt3d-chk-new');
       assert.equal(await page.locator('.gtidle-craft-tip').count(), 0);
       await measure('#gt3d-plan-dialog input,#gt3d-plan-dialog button');
+      assert.ok(await find('#gt3d-plan-dialog').evaluate(d =>
+        d.getBoundingClientRect().top >= document.querySelector('#gt3d-chk-search').getBoundingClientRect().bottom));
       await shot('dialog-' + name);
       await page.keyboard.press('Escape');
-      await click('#gt3d-chk-manage');
-      await measure('.gt3d-plan-bar button, #gt3d-chk-plan-sel');
-      await shot('manage-' + name);
+      await menu();
       await click('#gt3d-chk-del');
       await measure('#gt3d-plan-dialog button');
       await shot('clear-' + name);
       await click('#gt3d-plan-dialog [data-cancel]');
+      await menu();
+      await click('#gt3d-chk-new');
+      const field = find('#gt3d-plan-dialog input');
+      await field.fill('火箭备料');
+      await field.press('Enter');
+      await menu();
+      await click('#gt3d-chk-ren');
+      await field.fill('月球基地');
+      await field.press('Enter');
+      await menu();
+      await shot('menu-' + name);
+      await find('[role=menuitemradio]').first().click();
+      assert.equal(await find('#gt3d-chk-plan-sel strong').innerText(), '默认清单');
+      await menu();
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      assert.equal(await find('#gt3d-chk-plan-sel strong').innerText(), '月球基地');
+      await menu();
+      await click('#gt3d-chk-del');
+      await click('#gt3d-plan-dialog [data-accept]');
+      assert.equal(await find('#gt3d-chk-plan-sel strong').innerText(), '默认清单');
       await click('#gt3d-chk-mini');
       assert.ok(await find('.gt3d-plan-bar').isHidden());
       await auditPanel(panel);
       await shot('mini-' + name);
       await click('#gt3d-chk-mini');
       assert.ok(await find('.gt3d-plan-bar').isVisible());
-      console.log('OK plan layout', name, 'new', Math.round(primary.width), 'x', primary.height);
+      console.log('OK plan layout', name, 'selector', Math.round(primary.width), 'x', primary.height);
     }
   }
   // 状态徽标同时包含 img 和 SVG 机器图标，二者都必须限制为 18px，不能把徽标撑高。

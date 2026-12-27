@@ -60,7 +60,7 @@ it('uses whole-plan inputs for intermediates and materials for repeated leaves',
   plan.checkedSteps=['plank'];
   plan.deductStock=false;
   expect([...quantities(solve()).entries()].sort()).toEqual([['box',1],['log',7],['plank',6],['rod',2]]);
-  expect(relation(plan,solve(),'log',undefined,true).text).toBe('理论差额 6');
+  expect(relation(plan,solve(),'log',undefined,true).text).toBe('清单缺 6');
   stock.log=9;
   expect([...quantities(solve()).entries()].sort()).toEqual([['box',1],['log',7],['plank',6],['rod',2]]);
 });
@@ -139,20 +139,25 @@ it('links only a direct newly ready target, never a checked, indirect or spent o
   expect(opportunities()).toHaveLength(0);
   plan.checkedSteps=[];
   plan.deductStock=false;
-  expect(opportunities()).toHaveLength(0);
+  expect(opportunities().map(t=>t.itemId)).toEqual(['rod']);
+  expect(newOpportunities(before,{...solve(),dim:'garden'},new Set(['plank']))).toHaveLength(0);
   plan.deductStock=true;
   stock.plank=0;
   expect(opportunities()).toHaveLength(0);
 });
 
-it('distinguishes other routes, theoretical totals, raw materials and secondary products',()=>{
-  const {plan,solve}=trip();
+it('distinguishes other routes, legacy inventory settings, raw materials and secondary products',()=>{
+  const {plan,solve,stock}=trip();
+  stock.plank=2;
   plan.deductStock=false;
   const solved=solve();
   expect(relation(plan,solved,'box').different).toBe(true);
   expect(relation(plan,solved,'log').row?.kind).toBe('material');
   const r=solved.steps.find(s=>s.recipeId==='plank')!.recipe;
-  expect(relation(plan,solved,'plank',r).text).toContain('理论');
+  expect(relation(plan,solved,'plank',r).text).toBe('同配方共 2 批');
+  expect(solved.deductStock).toBe(true);
+  plan.deductStock=true;
+  expect(solve()).toEqual(solved);
   solved.byproducts.push({itemId:'extra',qty:1,isFluid:false});
   expect(relation(plan,solved,'extra').text).toContain('预计');
   expect(relation(plan,solved,'unknown').row).toBeUndefined();

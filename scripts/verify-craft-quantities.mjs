@@ -41,7 +41,7 @@ export async function checkQuantities(page) {
       }
       else overrides.plank='plank';
       const id=space?'rocket':plankOnly?'plank':'chest';
-      const plan={id:'a',name:space?'火箭计划':'林间小屋',deductStock:kind!=='theory',checkedSteps:[],
+      const plan={id:'a',name:space?'火箭计划':'林间小屋',deductStock:kind!=='legacy',checkedSteps:[],
         stopItems:kind==='rocket'?['ingotHeavy1']:kind==='stop'?['mod_IndustrialCraft2_blockRubber_0']:space?[]:['log','flint'],recipeOverrides:overrides,
         targets:[{itemId:id,qty:space?1:plankOnly?12:3,recipeId:space?Catalog.recipes(id,'makes')[0].id:id}]};
       if(kind==='dense') plan.targets=['siliconSGHotIngot','rocket','rocketControlComputerT1','display',
@@ -320,9 +320,9 @@ export async function checkQuantities(page) {
   await prepare('multi');
   assert.equal(await read('plank').innerText(),'6/14');
   assert.deepEqual(await $('[data-star]:has([data-recipe-item=log]) .cs-ratio').allInnerTexts(),['12/16','12/16']);
-  await prepare('theory');
-  assert.equal(await read('log').innerText(),'12/18');
-  assert.match(await caption.innerText(),/理论用量/);
+  await prepare('legacy');
+  assert.equal(await read('log').innerText(),'12/15');
+  assert.doesNotMatch(await caption.innerText(),/理论用量/);
   await prepare('rocket');
   assert.equal(await read('heavyDutyPlateT1').textContent(),'3/13');
   for(const width of [1440,960,651,390]){
@@ -527,5 +527,5 @@ export async function checkQuantities(page) {
     }
     await act('close').click();
   }
-  console.log('OK off-list, trial, idle, transfer, multi, theory, dense');
+  console.log('OK off-list, trial, idle, transfer, multi, legacy inventory, dense');
 }

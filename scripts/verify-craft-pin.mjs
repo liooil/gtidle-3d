@@ -10,6 +10,11 @@ export async function checkPin(page) {
   const panel = $('#gt3d-checklist');
   const pin = $('#gt3d-chk-pin');
   const plan = '#gt3d-chk-plan-sel';
+  const switchPlan = async id => {
+    await click(plan);
+    await click('[role=menuitemradio][value="' + id + '"]');
+    assert.equal(await $(plan).getAttribute('aria-expanded'), 'false');
+  };
   const launch = '#gtidle-craft-launch';
   const open = async () => { await click(launch); await click('button[data-view=plan]'); };
   const shot = async name => { if (dir) await panel.screenshot({path:join(dir, name + '.png')}); };
@@ -59,7 +64,17 @@ export async function checkPin(page) {
   });
   await open();
   const before = await saved();
-  assert.equal(await pin.innerText(), '固定');
+  const unlocked = await pin.locator('path').getAttribute('d');
+  assert.equal(await pin.innerText(), '');
+  assert.equal(await pin.getAttribute('aria-label'), '固定此刻的清单需求');
+  assert.deepEqual(await panel.evaluate(root => {
+    const b = root.querySelector('#gt3d-chk-pin'), d = root.querySelector('#gt3d-chk-plan-sel');
+    const rb = b.getBoundingClientRect(), rd = d.getBoundingClientRect();
+    return { inSearch: !!b.closest('#gt3d-chk-add'), inPlan: !!b.closest('.gt3d-plan-bar'),
+      beside: b.previousElementSibling === d, right: rb.left >= rd.right - 1,
+      center: Math.abs((rb.top + rb.bottom - rd.top - rd.bottom) / 2) <= 1,
+      icons: b.querySelectorAll('svg').length, text: b.innerText.trim() };
+  }), { inSearch:false, inPlan:true, beside:true, right:true, center:true, icons:1, text:'' });
   assert.ok(await $('[data-craft-all-ready]').isVisible());
   const feed = $('[data-toggle-feed=plank]');
   const make = $('[data-craft-step=plank]');
@@ -81,9 +96,13 @@ export async function checkPin(page) {
   await pin.focus();
   await key('Space');
   await pressed(true);
-  assert.match(await pin.innerText(), /^已固定 · \d\d:\d\d$/);
+  assert.equal(await pin.innerText(), '');
+  assert.equal(await pin.locator('svg').count(), 1);
+  assert.notEqual(await pin.locator('path').getAttribute('d'), unlocked);
+  assert.ok(await pin.evaluate(el => el.classList.contains('active')));
   const tip = await pin.getAttribute('aria-label');
-  assert.match(tip, /已固定 · \d\d:\d\d · 来源：主世界 · 再点解除/);
+  assert.equal(await pin.getAttribute('data-craft-tip'), tip);
+  assert.equal(tip, '已固定 · 来源：主世界 · 再点解除');
   await key('Shift+Tab');
   await key('Tab');
   assert.ok(await focused(pin));
@@ -144,7 +163,7 @@ export async function checkPin(page) {
   assert.deepEqual(await saved(), before);
   console.log('OK snapshot, inventory, manual validation, receipt, repeat warning and marks');
 
-  for (const selector of ['#gt3d-chk-deduct','[data-trem=plank]','[data-stop-item=plank]','.gt3d-chk-target [data-pick-rec=plank]']) {
+  for (const selector of ['[data-trem=plank]','[data-stop-item=plank]','.gt3d-chk-target [data-pick-rec=plank]']) {
     await click(selector);
     assert.ok(await focused(pin));
     assert.match(await $('.gt3d-feedback').innerText(), /解除固定/);
@@ -218,23 +237,23 @@ export async function checkPin(page) {
   await pressed(true);
   assert.equal(await pin.getAttribute('aria-label'), tip);
   assert.deepEqual(await demand(), frozen);
-  await $(plan).selectOption('b');
+  await switchPlan('b');
   await pressed(false);
   await pin.click();
   await pressed(true);
-  await $(plan).selectOption('a');
+  await switchPlan('a');
   await pressed(true);
   assert.deepEqual(await demand(), frozen);
   assert.match(await receipt.innerText(), /刚手作/);
-  await $(plan).selectOption('b');
+  await switchPlan('b');
   await pressed(true);
-  await click('#gt3d-chk-manage');
+  await click(plan);
   await click('#gt3d-chk-del');
   await click('#gt3d-plan-dialog [data-accept]');
   assert.equal((await saved()).plans.length, 1);
   await pressed(true);
   assert.deepEqual(await demand(), frozen);
-  await click('#gt3d-chk-manage');
+  await click(plan);
   await click('#gt3d-chk-del');
   await click('#gt3d-plan-dialog [data-accept]');
   assert.deepEqual(await demand(), frozen);
@@ -244,7 +263,7 @@ export async function checkPin(page) {
   const fit = async () => {
     const issues = await panel.evaluate(root => {
       const bad = [];
-      for (const el of root.querySelectorAll('.gt3d-chk-add,#gt3d-chk-pin,.gt3d-chk-body,.gt3d-chk-step-main,[data-toggle-feed],.gt3d-chk-step-main button,.ca-receipt')) {
+      for (const el of root.querySelectorAll('.gt3d-chk-add,.gt3d-plan-bar,#gt3d-chk-pin,.gt3d-chk-body,.gt3d-chk-step-main,[data-toggle-feed],.gt3d-chk-step-main button,.ca-receipt')) {
         if (el.scrollWidth > el.clientWidth + 1) bad.push(el.outerHTML.slice(0, 100));
       }
       for (const row of root.querySelectorAll('.gt3d-chk-step-main')) {
@@ -256,7 +275,7 @@ export async function checkPin(page) {
         }
       }
       const button = root.querySelector('#gt3d-chk-pin'), r = button.getBoundingClientRect();
-      if (!button.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))) bad.push('covered');
+      if (r.width && r.height && !button.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))) bad.push('covered');
       if (root.querySelector('[title],[data-tooltip]')) bad.push('native tooltip');
       return bad;
     });
@@ -268,7 +287,7 @@ export async function checkPin(page) {
       await page.setViewportSize({width,height});
       await fit();
       await click('#gt3d-chk-mini');
-      assert.equal(await pin.innerText(), '已固定');
+      assert.equal(await pin.isVisible(), false);
       assert.equal(await pin.getAttribute('aria-label'), tip);
       await fit();
       await feed.focus();
@@ -296,19 +315,17 @@ export async function checkPin(page) {
 
   await page.evaluate(() => { Game.state.inventory.plank = 0; });
   await $('[data-craft-all-ready]').waitFor();
-  await click('#gt3d-chk-mini');
   await pin.click();
-  assert.equal(await pin.innerText(), '已固定');
+  await pressed(true);
   await make.evaluate(b => { Game.state.bookmarks.recipes.push('plank'); b.click(); });
   assert.equal(await page.evaluate(() => Game.count('log')), 3);
   assert.match(await $('.ca-pin-warning').innerText(), /计划已变化/);
   assert.equal(await make.count(), 0);
   await pin.click();
-  assert.equal(await pin.innerText(), '固定');
+  await pressed(false);
   await pin.click();
   await page.evaluate(() => { Game.state.settings.strict = !Game.state.settings.strict; });
   await $('.ca-pin-warning').waitFor();
-  await click('#gt3d-chk-mini');
   await pin.click();
   await page.evaluate(() => { Game.setDimension(ui.dim = 'garden1'); });
   await tick();
@@ -332,11 +349,14 @@ export async function checkPin(page) {
   });
   await $('.ca-pin-warning').waitFor();
   assert.equal(await $('[data-tqty=plank]').inputValue(), '6');
-  assert.equal(await $('#gt3d-chk-deduct').getAttribute('aria-pressed'), 'true');
+  assert.equal(await $('#gt3d-chk-deduct').count(), 0);
   assert.equal(await make.count(), 0);
   await pin.click();
   assert.equal(await $('[data-tqty=plank]').inputValue(), '22');
-  assert.equal(await $('#gt3d-chk-deduct').getAttribute('aria-pressed'), 'false');
+  assert.equal(await $('[data-step-rid=iron]').count(), 0);
+  assert.doesNotMatch(await panel.innerText(), /理论用量|扣库存/);
+  await check.check();
+  assert.equal((await saved()).plans[0].deductStock, true);
   await pin.click();
   await pressed(true);
   await page.evaluate(() => { Game.sandbox({powerGrid:false}); });

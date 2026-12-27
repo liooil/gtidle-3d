@@ -60,7 +60,7 @@ export function relation(plan: CraftingPlanSpec, solved: SolvedChecklist, id: st
   if (!plan.targets.length) return { text:'还没有目标' };
   const m = solved.materials.find(x => !x.isTool && x.itemId === id);
   const raw = m && {
-    text:(m.missing ? (solved.deductStock ? '清单缺 ' : '理论差额 ') + m.missing : '清单需 ' + m.needed) + (m.isFluid ? ' mB' : ''),
+    text:(m.missing ? '清单缺 ' + m.missing : '清单需 ' + m.needed) + (m.isFluid ? ' mB' : ''),
     row:{kind:'material' as const,id},
   };
   if (material && raw) return raw;
@@ -68,7 +68,7 @@ export function relation(plan: CraftingPlanSpec, solved: SolvedChecklist, id: st
   const t = solved.targets.find(x => x.itemId === id);
   if (t && t.recipeId !== r?.id) return { text:'也是目标 · 清单用方不同', row:{kind:'target',id}, different:true };
   if (step) return {
-    text:'同配方' + (plan.deductStock ? '共 ' : '理论 ') + step.batches + ' 批' + (step.manualChecked ? ' · 已手动勾选' : ''),
+    text:'同配方共 ' + step.batches + ' 批' + (step.manualChecked ? ' · 已手动勾选' : ''),
     row:{kind:'step',id:step.itemId,recipe:step.recipeId},
   };
   if (t) return {text:'目标 ' + t.targetQty + ' · 现有 ' + t.owned, row:{kind:'target',id}};

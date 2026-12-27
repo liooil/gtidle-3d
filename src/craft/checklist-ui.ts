@@ -56,7 +56,6 @@ export class CraftingChecklistUI {
   private rootEl: HTMLElement;
   private bodyEl: HTMLElement;
   private controls: PlanControls;
-  private deductBtnEl: HTMLButtonElement;
   private pinBtnEl: HTMLButtonElement;
   private pins = new Map<string, ChecklistPin>();
   private gameState: GtIdleLiveBridge['Game']['state'];
@@ -99,7 +98,6 @@ export class CraftingChecklistUI {
       this.saveStore();
       this.refresh(true);
     }, (action, name) => this.applyPlanAction(action, name));
-    this.deductBtnEl = this.rootEl.querySelector('#gt3d-chk-deduct')!;
     this.pinBtnEl = this.rootEl.querySelector('#gt3d-chk-pin')!;
     this.miniBtnEl = this.rootEl.querySelector('#gt3d-chk-mini')!;
     this.addSearchEl = this.rootEl.querySelector('#gt3d-chk-search')!;
@@ -146,7 +144,6 @@ export class CraftingChecklistUI {
           <div class="gt3d-chk-drop" id="gt3d-chk-drop"></div>
         </div>
         <input type="number" class="gt3d-num-input" id="gt3d-chk-qty" min="1" max="99999" value="1" ${hint('目标数量')} />
-        <button type="button" class="gt3d-btn" id="gt3d-chk-pin" aria-pressed="false">固定</button>
       </div>
       <strong class="ca-lack ca-pin-warning" role="alert" hidden>${STALE}</strong>
       <div class="gt3d-chk-body" id="gt3d-chk-body"></div>
@@ -165,7 +162,8 @@ export class CraftingChecklistUI {
             p.recipeOverrides ??= {};
             p.stopItems ??= [];
             p.checkedSteps ??= [];
-            if (typeof p.deductStock !== 'boolean') p.deductStock = true;
+            // 兼容旧计划和其他标签页写入的 false，下次保存时一并更新。
+            p.deductStock = true;
           }
           const activeOk = parsed.plans.some(p => p.id === parsed.activeId);
           return { activeId: activeOk ? parsed.activeId : parsed.plans[0].id, plans: parsed.plans };
@@ -222,8 +220,8 @@ export class CraftingChecklistUI {
   private blockEdit() {
     if (this.resetOnImport() && this.open) this.refresh(true);
     if (!this.pin) return false;
-    if (!this.open || this.view !== 'plan') {
-      this.setView('plan');
+    if (!this.open || this.view !== 'plan' || this.mini) {
+      this.setView('plan', false);
       this.toggle(true);
     }
     this.feedback(this.pin.stale ? STALE : UNPIN, false);
@@ -403,12 +401,6 @@ export class CraftingChecklistUI {
     });
     this.miniBtnEl.onclick = () => { this.setView(this.view, !this.mini); this.refresh(true); };
     this.pinBtnEl.onclick = () => this.togglePin();
-    this.deductBtnEl.addEventListener('click', () => {
-      if (this.blockEdit()) return;
-      this.activePlan.deductStock = !this.activePlan.deductStock;
-      this.saveStore();
-      this.refresh(true);
-    });
 
     // 搜索物品加入目标（复用 GTIdle 原生 Catalog.search 拼音/标签/中英文索引）
     this.addSearchEl.addEventListener('input', () => this.renderAddDropdown());
@@ -689,7 +681,7 @@ export class CraftingChecklistUI {
       this.feedback(pin?.stale ? STALE : '设备或世界已变化，请重新选择', false);
     }
     const sig = JSON.stringify([this.mini, dim, route, plan.checkedSteps, pin
-      ? [pin.time, pin.stale, ...pin.receipts, ...actions]
+      ? [pin.stale, ...pin.receipts, ...actions]
       : [solved.targets, solved.materials, solved.byproducts,
         solved.steps.map(s => [s.recipeId, s.batches, s.status, s.craftableBatches, s.ownedOutput, s.deployedMachineIds, s.inputs])]]);
     if (!force && (sig === this.lastRenderSig || this.bodyEl.matches(':active') ||
@@ -703,19 +695,14 @@ export class CraftingChecklistUI {
     this.renderedRoute = route;
     this.renderedDim = dim;
     const then = pin ? '当时' : '';
-    this.deductBtnEl.classList.toggle('active', solved.deductStock);
-    this.deductBtnEl.textContent = solved.deductStock ? '✓ 扣库存' : '理论用量';
-    this.deductBtnEl.setAttribute('aria-pressed', String(solved.deductStock));
-    setHint(this.deductBtnEl, pin ? (solved.deductStock ? '当时扣库存' : '当时用理论用量') + ' · ' + UNPIN : '切换是否扣除当前维度库存');
-    if (!pin) this.deductBtnEl.setAttribute('aria-label', '扣库存');
     this.rootEl.querySelector<HTMLElement>('.ca-pin-warning')!.hidden = !pin?.stale;
     if (force) this.syncPlanSelector();
     const button = this.pinBtnEl;
-    button.textContent = pin ? (this.mini ? '已固定' : '已固定 · ' + pin.time) : '固定';
+    button.innerHTML = glyph(pin ? 'lock' : 'unlock');
     button.classList.toggle('active', !!pin);
     button.setAttribute('aria-pressed', String(!!pin));
     button.setAttribute('aria-disabled', String(!pin && !solved.targets.length));
-    setHint(button, pin ? `已固定 · ${pin.time} · 来源：${pin.source} · 再点解除`
+    setHint(button, pin ? `已固定 · 来源：${pin.source} · 再点解除`
       : solved.targets.length ? '固定此刻的清单需求' : '先添加目标再固定');
 
     if (!solved.targets.length) {
@@ -779,7 +766,7 @@ export class CraftingChecklistUI {
       <section class="gt3d-chk-sec">
         <div class="gt3d-chk-sec-h">
           <span>工序　${pin ? '已标记 ' + steps.filter(s => plan.checkedSteps.includes(s.recipeId)).length : counts.doneSteps}/${steps.length}</span>
-          ${!pin && plan.deductStock && counts.readyManualSteps ? `<button class="primary" data-craft-all-ready="1" ${hint('连续合成就绪的手工工序')}>合成就绪 · ${counts.readyManualSteps}</button>` : ''}
+          ${!pin && counts.readyManualSteps ? `<button class="primary" data-craft-all-ready="1" ${hint('连续合成就绪的手工工序')}>合成就绪 · ${counts.readyManualSteps}</button>` : ''}
         </div>
         <div class="gt3d-chk-steps">${steps.map(s => this.renderStepRow(s, actions.get(s.recipeId))).join('') ||
           `<div class="gt3d-hint">${finished === targets.length ? then + '目标达成' : '直接备料'}</div>`}</div>
@@ -1079,7 +1066,6 @@ export class CraftingChecklistUI {
       const result = liveCraftRecipe(this.bridge, dim, next.recipeId, runN);
       if (!result.ok) { this.feedback(result.msg || '合成失败', false); this.refresh(true); return; }
       totalOps++;
-      if (!this.activePlan.deductStock) break;
     }
     this.refresh(true);
     this.feedback(totalOps > 0 ? `✓ 完成 ${totalOps} 步` : '暂无就绪工序', totalOps > 0);

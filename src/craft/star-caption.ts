@@ -31,7 +31,7 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
     const step = r && plan?.steps.find(step=>step.recipeId===r.id);
     let html = portrait(s,readingFor(s));
     const context = !plan ? '' : stale ? '选方已变，请重开' :
-      esc(host.plan().name) + (plan.deductStock ? '' : ' · 理论用量');
+      esc(host.plan().name);
     if (context) html += '<div class="cs-context">'+context+'</div>';
     if (unreadable.has(id)) html += '<div>当前维度库存不可读</div>';
     if (r) {
@@ -56,7 +56,7 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
     if (s.stop) html += '<div>'+(s.stop==='cycle'?'配方回环':'部分分枝未展开')+'</div>';
     const machine = material?.machineOwned ?? readMachineBufferStock(b,host.dim(),id);
     if (machine) html += '<div>机器内 '+machine+unit(id)+
-      (plan && !stale && material ? ' · '+(plan.deductStock?'清单缺 ':'理论差额 ')+material.missing+unit(id) : '')+'</div>';
+      (plan && !stale && material ? ' · 清单缺 '+material.missing+unit(id) : '')+'</div>';
     if (!previewing && plan && !stale) {
       const rows = plan.steps.flatMap(t=>t.inputs.filter(i=>i.itemId===id).map(i=>
         '<div>'+label(t.itemId)+'用 '+i.needed+unit(id)+'</div>'));
