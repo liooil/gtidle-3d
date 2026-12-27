@@ -131,23 +131,23 @@ describe('AE2 风格手工合成 Checklist 求解引擎', () => {
     expect(ironRow!.stockNodeIds).toEqual(['c_iron']);
   });
 
-  it('关闭扣库存时展示完整理论原料与工序，且支持手动覆盖配方与设为底层原料', () => {
+  it('旧计划即使设置 false 也扣除库存，保留手动选方与停展', () => {
     const bridge = makeTestBridge();
     // 强制铁板改走手工敲板（2铁->1板，需锤子耐久）
     const solved = solveCraftingChecklist(
       bridge,
-      basePlan({ deductStock: false, recipeOverrides: { ironPlate: 'r_plate_hand' } }),
+      basePlan({ targets: [{itemId:'assembler',qty:2}], deductStock: false, recipeOverrides: { ironPlate: 'r_plate_hand' } }),
       'overworld',
     );
-    // 1 组装机 = 2 马达 + 4 铁板 = 8 铁板 + 8 铜导线 → 需 16 铁锭 + 4 铜锭 + 8 锤耐久
+    // 2 台组装机扣除 1 个马达、2 块铁板、4 条导线，需再敲 12 块铁板、轧 8 条导线。
     const ironRow = solved.materials.find(m => m.itemId === 'iron')!;
-    expect(ironRow.needed).toBe(16);
-    expect(ironRow.missing).toBe(6); // 16 - 10
+    expect(ironRow.needed).toBe(24);
+    expect(ironRow.missing).toBe(14); // 24 - 10
     const copperRow = solved.materials.find(m => m.itemId === 'copper')!;
     expect(copperRow.needed).toBe(4);
     expect(copperRow.missing).toBe(2);
     const toolRow = solved.materials.find(m => m.isTool && m.toolKind === 'hammer')!;
-    expect(toolRow.needed).toBe(8);
+    expect(toolRow.needed).toBe(12);
     expect(toolRow.missing).toBe(0);
 
     // 将马达设为「视为底层原料」后不再展开马达上游
