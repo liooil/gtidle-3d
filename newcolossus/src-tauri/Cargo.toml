@@ -1,0 +1,18 @@
+[package]
+name = "newcolossus"
+version = "1.0.0-pre.2"
+edition = "2021"
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+[dependencies]
+windows-core = "0.62"
+tauri = { version = "2", features = ["custom-protocol"] }
+tauri-plugin-single-instance = "2"
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["native-tls"] }
+[profile.dev]
+debug = 0
+[profile.release]
+opt-level = 1
+codegen-units = 64
+strip = true

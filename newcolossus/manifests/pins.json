@@ -1,0 +1,16 @@
+{
+  "baseline/public/atlas.png": "136e728283b8a6d474c612606a525d450868ce3d2e51aa63a6ce964cbe1d931c",
+  "baseline/public/gtidle-3d.js": "6ecbb2da8c2e87bf89b9a62be4bae64f20ab588821327362fe5fefe4dcd05136",
+  "baseline/public/gtidle-agent.js": "75898f0e039821ed01f97c098fdda48dbaae791c4072b758c5b6a604eb75ee92",
+  "baseline/public/gtidle-craft.js": "e184aa6214d4f79e801986dd0d0abf82f9efcaa31decf75bd664255b24e1a8a7",
+  "baseline/public/gtos-plus.js": "ba90dec2d90218967875fff66581c600628897e596d162d0d6fa928fd5073b12",
+  "extensions/catalog-index.js": "5949459c5367965e1fcc099d40466b1fe386893c8806c4e4b139b80e88a9d251",
+  "extensions/collection.js": "f8976503765b3a4b7b0e4fc25c00fb9235bf74d3d7e17766150129d61840685c",
+  "extensions/gt-nh.png": "48ec894e05163eb3be59bd721beb7f0b05cefff6984e8e31477dcf8909eb1746",
+  "extensions/harbor.js": "547fecf255cf5a8478dcc023bcfaebc3fed39c0efe2f7fab4543b4a761e43fd5",
+  "extensions/layers.json": "5324a3b2053612640f12131ad8299cb1280d2b87e3b4651163a8fa8dce211173",
+  "extensions/machines.js": "5e4db6e5b6814af29e427362864664245b807282d4cbf8d17a97cb4fc6a9fd0d",
+  "extensions/prelude.js": "ba42a4237fe82408820ed3b3950535f7d6f3fabaa6304be80a75cea051d6d0b5",
+  "extensions/source.js": "9289cd1bcfd412b36ec7d6bf40d6a355ed3bd70db3c652f154a3afff982a7e5c",
+  "extensions/inject.js": "6b80e5ce42bc5d3321a93f85f2874a9d5ad816fd9d04c26e1f58fcf19eea19db"
+}
