@@ -1,5 +1,6 @@
 import { checkEcho, seedEcho } from './verify-craft-echo.mjs';
 import { checkQuantities } from './verify-craft-quantities.mjs';
+import { checkPin } from './verify-craft-pin.mjs';
 // Only local fixtures, disposable browser contexts and in-memory game profiles.
 import { chromium } from 'playwright-core';
 import { existsSync, readFileSync } from 'node:fs';
@@ -1759,7 +1760,7 @@ async function check(plugins, planTest, engine = browser) {
     if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: html });
     if (!/^\/(images\/)?[\w.-]+$/.test(pathname)) return route.abort();
     const path = join(pathname.endsWith('.user.js') ? 'dist' : assets, pathname);
-    if (planTest === checkQuantities && pathname === '/gtidle-craft.user.js') {
+    if ((planTest === checkQuantities || planTest === checkPin) && pathname === '/gtidle-craft.user.js') {
       const body = readFileSync(path,'utf8').replace(/function solveCraftingChecklist\([^)]*\) \{/,
         '$& window.quantitySolves = (window.quantitySolves || 0) + 1;');
       return route.fulfill({contentType:'application/javascript',body});
@@ -2004,7 +2005,8 @@ async function check(plugins, planTest, engine = browser) {
 }
 
 try {
-  if (verifyQuantities) await check(['craft'], checkQuantities);
+  if (process.argv.includes('--pin')) await check(['craft'], checkPin);
+  else if (verifyQuantities) await check(['craft'], checkQuantities);
   else if (process.argv.includes('--echo')) await check(['craft'], checkEcho);
   else if (process.argv.includes('--starmap')) await check(['craft'], checkStarMap);
   else if (process.argv.includes('--layout')) {
@@ -2015,7 +2017,7 @@ try {
     await check(['craft'], checkPlanLayout);
   }
   else if (!process.argv.includes('--tooltip')) await check(['craft'], checkPlanControls);
-  if (!process.argv.includes('--echo') && !process.argv.includes('--starmap') && !verifyQuantities) {
+  if (!process.argv.includes('--pin') && !process.argv.includes('--echo') && !process.argv.includes('--starmap') && !verifyQuantities) {
     const solo = process.argv.includes('--craft-only') || process.argv.includes('--layout');
     for (const plugins of solo ? [['craft']] : [['craft'], ['craft', '3d'], ['3d', 'craft']]) await check(plugins);
   }
