@@ -11,10 +11,10 @@ function replaceOnce(text, before, after) {
   return text.replace(before, () => after);
 }
 
-export function webInject() {
-  let js = read('extensions/inject.js');
+export function webInject(source,expected) {
+  let js = read(source);
   assert.equal(createHash('sha256').update(js).digest('hex'),
-    '3073f71960ad282bb27358270382aa34a465042b715abb59fb3d993bfd20dada',
+    expected,
     'Review the prepared desktop injection before building the web variant');
   js = replaceOnce(js, 'location.origin === "http://tauri.localhost"', 'location.protocol === "file:"');
   const shim = js.match(/    function GM_xmlhttpRequest\(o\) \{[\s\S]*?(?=    \/\/ Per-script closures)/);
@@ -24,12 +24,16 @@ export function webInject() {
   assert(fallback);
   js = replaceOnce(js, fallback[0], replaceOnce(read('extensions/source-web.js'),
     '      /*READ_ORIGINAL*/', fallback[1].trimEnd().replace(/^/gm, '  ')));
-  js = replaceOnce(js, "install('WebDAV',()=>{", "install('WebDAV',()=>{\n  const fullMode = new URLSearchParams(location.search).get('nc-web-full') === '1';");
-  js = replaceOnce(js, '<strong>WebDAV 云存档</strong>',
-    "<strong>WebDAV 云存档</strong><small>'+(fullMode?'启动脚本模式':'浏览器直开模式')+'</small>");
-  const failure = "'请求失败，请检查网络、证书、重定向或本机存储'";
-  js = replaceOnce(js, failure, "(fullMode ? " + failure +
-    " : '请求失败，请检查网络、证书和重定向。可能是浏览器跨源限制 WebDAV；请使用文件夹内启动脚本，或让 WebDAV 服务允许 CORS')");
+  if (source === 'extensions/inject-webdav.js') {
+    js = replaceOnce(js, "install('WebDAV',()=>{", "install('WebDAV',()=>{\n  const fullMode = new URLSearchParams(location.search).get('nc-web-full') === '1';");
+    js = replaceOnce(js, '<strong>WebDAV 云存档</strong>',
+      "<strong>WebDAV 云存档</strong><small>'+(fullMode?'启动脚本模式':'浏览器直开模式')+'</small>");
+    const failure = "'请求失败，请检查网络、证书、重定向或本机存储'";
+    js = replaceOnce(js, failure, "(fullMode ? " + failure +
+      " : '请求失败，请检查网络、证书和重定向。可能是浏览器跨源限制 WebDAV；请使用文件夹内启动脚本，或让 WebDAV 服务允许 CORS')");
+  } else {
+    assert.doesNotMatch(js,/webdav|nc-cloud|nc-dav|nc-web-full|启动脚本模式|云存档/i);
+  }
   // file: images requested with anonymous CORS cannot feed the WebGL canvas.
   const tankTiles = {};
   for (const {rcTank} of Object.values(now.ITEMS)) {

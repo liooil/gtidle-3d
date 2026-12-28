@@ -1,11 +1,6 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {createHash} from 'node:crypto';
-const pins=JSON.parse(fs.readFileSync('manifests/pins.json','utf8'));
-function check(file,bytes=fs.readFileSync(file)){
-  if(createHash('sha256').update(bytes).digest('hex')!==pins[file])throw Error('Pin mismatch: '+file);
-}
-for(const f of Object.keys(pins))if(f!=='extensions/inject.js')check(f);
+
 import {adapt3d} from './adapt-3d.mjs';
 const read=f=>fs.readFileSync(f,'utf8');
 const atlas=fs.readFileSync('baseline/public/atlas.png').toString('base64');
@@ -65,9 +60,21 @@ for(const name of ['gtos-plus','gtidle-3d','gtidle-craft','gtidle-agent']){
   }
   pieces.push('install("'+name+'",()=>{\n'+source+'\n});');
 }
-pieces.push("install('WebDAV',()=>{\n"+read('extensions/webdav.js')+"\n});");
-const text=read('extensions/prelude.js').replace('/*SCRIPTS*/',()=>pieces.join('\n'));
-new vm.Script(text);
-check('extensions/inject.js',text);
-fs.writeFileSync('extensions/inject.js',text);
-console.log('Prepared 4 local plugins',Buffer.byteLength(text),'bytes');
+const {createHash}=await import('node:crypto');
+const pins=JSON.parse(read('manifests/pins.json'));
+const outputs=['extensions/inject.js','extensions/inject-webdav.js'];
+for(const [file,expected] of Object.entries(pins)){
+  if(!outputs.includes(file) && createHash('sha256').update(fs.readFileSync(file)).digest('hex')!==expected)
+    throw Error('Pin mismatch: '+file);
+}
+const cloud="install('WebDAV',()=>{\n"+read('extensions/webdav.js')+"\n});";
+const variants=outputs.map((file,i)=>{
+  const scripts=i?[...pieces,cloud]:pieces;
+  const text=read('extensions/prelude.js').replace('/*SCRIPTS*/',()=>scripts.join('\n'));
+  new vm.Script(text);
+  const hash=createHash('sha256').update(text).digest('hex');
+  if(hash!==pins[file])throw Error('Pin mismatch: '+file);
+  console.log(file,Buffer.byteLength(text),hash);
+  return {file,text};
+});
+for(const {file,text} of variants)fs.writeFileSync(file,text);

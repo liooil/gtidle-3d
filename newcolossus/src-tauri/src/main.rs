@@ -48,6 +48,11 @@ async fn deepseek(
     let text = response.text().await.map_err(|_| "响应读取失败")?;
     Ok(serde_json::json!({"status":status,"responseText":text}))
 }
+#[cfg(feature = "webdav")]
+const INJECT: &str = include_str!("../../extensions/inject-webdav.js");
+#[cfg(not(feature = "webdav"))]
+const INJECT: &str = include_str!("../../extensions/inject.js");
+
 fn main() {
     let mut context = tauri::generate_context!();
     // CDP smoke copies must never activate a player's running window.
@@ -55,7 +60,9 @@ fn main() {
         && std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_some()
         && ["APPDATA", "LOCALAPPDATA"].iter().all(|name| {
             std::env::var_os(name).is_some_and(|path| {
-                std::path::Path::new(&path).iter().any(|part| part == ".work")
+                std::path::Path::new(&path)
+                    .iter()
+                    .any(|part| part == ".work")
             })
         })
     {
@@ -80,22 +87,24 @@ fn main() {
             let (desktop, mode) = Desktop::load(paths.data);
             let choice = desktop.prefs.lock().unwrap().0.clone();
             app.manage(desktop);
-            let window =
+            let builder =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                     .title("放置格雷：新巨像 · v1.0.0-pre2")
                     .inner_size(1366., 820.)
                     .center()
-                    .data_directory(paths.web)
-                    .additional_browser_args("--disable-web-security")
-                    .devtools(false)
-                    .on_navigation(|u| {
-                        u.origin().ascii_serialization() == "http://tauri.localhost"
-                            && matches!(u.path(), "/" | "/index.html")
-                    })
-                    .on_new_window(|_, _| NewWindowResponse::Deny)
-                    .initialization_script(include_str!("host.js"))
-                    .initialization_script(include_str!("../../extensions/inject.js"))
-                    .build()?;
+                    .data_directory(paths.web);
+            #[cfg(feature = "webdav")]
+            let builder = builder.additional_browser_args("--disable-web-security");
+            let window = builder
+                .devtools(false)
+                .on_navigation(|u| {
+                    u.origin().ascii_serialization() == "http://tauri.localhost"
+                        && matches!(u.path(), "/" | "/index.html")
+                })
+                .on_new_window(|_, _| NewWindowResponse::Deny)
+                .initialization_script(include_str!("host.js"))
+                .initialization_script(INJECT)
+                .build()?;
             tauri::async_runtime::spawn(async move {
                 let app = window.app_handle().clone();
                 let _ = desktop::display(window.clone(), choice, app.state()).await;

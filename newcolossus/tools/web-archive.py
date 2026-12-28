@@ -32,7 +32,11 @@ def copy(key):
 
 with ThreadPoolExecutor(max_workers=8) as pool:
     list(pool.map(copy,hashes))
-expected=set(hashes)|{'_nc/inject.js','_nc/sources.js','启动网页版.cmd','start-web.ps1','使用说明.txt'}
+expected=set(hashes)|{'_nc/inject.js','_nc/sources.js','使用说明.txt'}
+if folder.name.endswith('-Web-WebDAV'):
+    expected.update({'启动网页版.cmd','start-web.ps1'})
+else:
+    check(folder.name.endswith('-Web'),'variant')
 check(names(folder)==expected,'unexpected extra files')
 archive=Path(str(folder)+'.zip')
 total=0

@@ -10,21 +10,27 @@ import {webDav} from './web-dav-smoke.mjs';
 
 process.chdir(path.resolve(import.meta.dirname,'..'));
 const [mode,folder,label]=process.argv.slice(2);
-assert(['direct','full','mini'].includes(mode)&&/^[a-z][a-z0-9-]*$/i.test(label||''));
+assert(['direct','full','mini','race'].includes(mode)&&/^[a-z][a-z0-9-]*$/i.test(label||''));
 const full=mode==='full';
 assert(path.isAbsolute(folder)&&/ /.test(folder)&&/\p{Script=Han}/u.test(folder));
 const dir=fs.realpathSync(folder),work=fs.realpathSync('.work');
 assert(dir.startsWith(work+path.sep));
 const index=path.join(dir,'index.html'),url=pathToFileURL(index);
 assert(fs.statSync(index).isFile());
+const dav=fs.existsSync(path.join(dir,'启动网页版.cmd'));
+assert.equal(fs.existsSync(path.join(dir,'start-web.ps1')),dav);
+assert(!full||dav);
+if(!dav)for(const f of ['_nc/inject.js','使用说明.txt']){
+ assert.doesNotMatch(fs.readFileSync(path.join(dir,f),'utf8'),/WebDAV|nc-cloud|nc-dav|nc-web-full|云存档|允许 CORS/i);
+}
 if(full)url.search='?nc-web-full=1';
 const edge=[process.env['ProgramFiles(x86)'],process.env.ProgramFiles,process.env.LOCALAPPDATA]
  .filter(Boolean).map(d=>path.join(d,'Microsoft/Edge/Application/msedge.exe')).find(f=>fs.existsSync(f));
 assert(edge,'Edge required');
 const profile=full?path.join(dir,'.web-profile'):path.join(work,'edge-'+label);
 assert(!fs.existsSync(profile),'Use a fresh test profile');
-fs.mkdirSync('evidence/round10',{recursive:true});
-const base='round10/'+label,file='evidence/'+base+'.jsonl';
+fs.mkdirSync('evidence/round11/web',{recursive:true});
+const base='round11/web/'+label,file='evidence/'+base+'.jsonl';
 fs.writeFileSync(file,'',{flag:'wx'});
 const log=(...args)=>{fs.appendFileSync(file,JSON.stringify(args)+'\n');console.log(...args)};
 if(!full)fs.mkdirSync(profile);
@@ -46,7 +52,7 @@ async function open(){
  await new Promise(ok=>tmp.close(ok));
  const marker='--nc-smoke='+randomUUID();
  const flags=['--headless=new','--remote-debugging-port='+port,'--enable-automation',marker,
-  '--window-size=1440,960','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking'];
+  '--window-size=1440,960',...(process.env.CI?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:[]),'--disable-background-networking'];
  const options={cwd:dir,windowsHide:true,stdio:['ignore','ignore','inherit']};
  proc=full?spawn(process.env.ComSpec,['/d','/c','启动网页版.cmd',...flags],
    {...options,env:{...process.env,NC_WEB_BROWSER:''}}):
@@ -78,14 +84,26 @@ async function open(){
  log('plugins',state);
  assert.equal(state[1],'normal');assert.deepEqual(state.slice(3,5),['undefined',false]);
  await delay(450);
+ const saved=await js('[saveManagerPanel().includes("nc-cloud"),saveManagerPanel().includes("磁盘快照"),localStorage.getItem("nc.webdav.v1")===null,Object.keys(__NC_WEB_SOURCES__).length]');
+ log('cloud, disk, clean config, sources',saved);
+ assert.deepEqual(saved,[dav,false,true,122]);
 }
 async function close(){
  if(!c)return;
  const current=c;c=null;
  if(!owned){current.close();return}
  owned=false;
- try{await current.call('Browser.close')}finally{current.close()}
- for(let i=0;i<120&&(proc.exitCode===null||(await list()).length);i++)await delay(150);
+ try{await current.call('Browser.close')}catch(error){
+   // Edge may close the CDP transport before acknowledging the shutdown.
+   if(error.message!=='Browser.close timeout')throw error;
+   log('close acknowledgement missing after exit',proc.pid);
+ }finally{current.close()}
+ let gone=0;
+ for(let i=0;i<240&&gone<3;i++){
+   await delay(180);
+   gone=proc.exitCode===null||(await list()).length?0:gone+1;
+ }
+ assert.equal(gone,3);
  assert.equal(proc.exitCode,0);
  assert.equal((await list()).length,0);
  log('closed',proc.pid,proc.exitCode);
@@ -103,12 +121,15 @@ async function stay(){
 async function persistence(){
  assert.equal(await js('Game.state.stats.clicks'),0);
  for(let i=0;i<55&&!await js('Game.state.stats.gathered');i++)await click('[data-id=forest][data-action=gather]:enabled');
- const progress=await js("(async()=>{Game.save();const raw=Game.exportSave(),s=Game.inspectSave(raw).state,row=await SaveVault.putLocal(raw,'round10');return [s.stats.clicks,s.stats.gathered,row.id,JSON.parse(localStorage.getItem('idle-greg-independent-v1')).stats.clicks,await SaveVault.writeSnapshot().catch(e=>e.message)]})()");
+ const progress=await js("(async()=>{Game.save();const raw=Game.exportSave(),s=Game.inspectSave(raw).state,row=await SaveVault.putLocal(raw,'round11');return [s.stats.clicks,s.stats.gathered,row.id,JSON.parse(localStorage.getItem('idle-greg-independent-v1')).stats.clicks,await SaveVault.writeSnapshot().catch(e=>e.message)]})()");
  log('save',progress);assert(progress[0]>0&&progress[1]>0);assert.equal(progress[0],progress[3]);assert.match(progress[4],/不支持磁盘快照/);
  await shot('game');await close();await delay(1800);await open();await stay();
  const restored=await js("(async()=>{const s=Game.inspectSave((await SaveVault.getLocal("+JSON.stringify(progress[2])+")).raw).state;return [Game.state.stats.clicks,Game.state.stats.gathered,s.stats.clicks,s.stats.gathered]})()");
  log('restored',restored);assert.deepEqual(restored,[...progress.slice(0,2),...progress.slice(0,2)]);
  await shot('restart');
+ await click('[data-id=forest][data-action=gather]:enabled');
+ const imported=await js("(async()=>{const before=Game.state.stats.clicks;Game.importSave((await SaveVault.getLocal("+JSON.stringify(progress[2])+")).raw);await Game.runSettled();return [before,Game.state.stats.clicks,Game.state.stats.gathered]})()");
+ log('import',imported);assert(imported[0]>progress[0]);assert.deepEqual(imported.slice(1),progress.slice(0,2));
 }
 async function plugins(){
  await click('.gtos-launch');await wait('!!document.querySelector("#quick-command-form")?.dataset.gtosPlus');
@@ -153,15 +174,30 @@ async function ai(){
  await js("document.querySelector('.gtag-notice details')?.setAttribute('open','')");
  await shot('lookup');await click('.gtag-head-actions [data-act=close]');
 }
+async function race(){
+ for(const enter of [true,false]){
+   if(enter)await click('[data-run=welcome]');
+   else await js('RaceRun.create();void 0');
+   await wait('!!document.querySelector("#run-start")');
+   const point=await js('(()=>{const e=document.querySelector("#run-start");e.scrollIntoView({block:"center"});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()');
+   for(const type of ['mousePressed','mouseReleased'])await c.call('Input.dispatchMouseEvent',{type,...point,button:'left',clickCount:1});
+   await wait('document.readyState==="complete" && window.RaceRun?.active()==='+enter+' && !!window.__GTIDLE_3D_WIDGET__==='+!enter,300);
+   const result=await js('[RaceRun.status().type,!!window.__GTIDLE_GTOS_PLUS__,!!document.querySelector("#gtidle-craft-launch"),!!document.querySelector("#gt3d-fab"),!!document.querySelector(".gtag-launch-btn"),saveManagerPanel().includes("nc-cloud")]');
+   log('switch',result);assert.deepEqual(result,[enter?'race':'normal',!enter,!enter,!enter,!enter,!enter&&dav]);
+   await shot(enter?'race':'normal');
+ }
+}
 try{
  await open();await shot('welcome');
- if(mode!=='mini'){
+ if(mode==='race')await race();
+ else if(mode!=='mini'){
    await stay();
    if(!full)await persistence();
    await plugins();
    await ai();
-   if(!full)await webDav({js,wait,shot,log},false,true);
-   await webDav({js,wait,shot,log},!full);
+   if(dav&&!full)await webDav({js,wait,shot,log},false,true);
+   if(dav)await webDav({js,wait,shot,log},!full);
+   else assert(await js('!document.querySelector("#nc-cloud,#nc-dav") && localStorage.getItem("nc.webdav.v1")===null'));
  }
  await close();
  assert.notEqual(balance,'unexpected response');

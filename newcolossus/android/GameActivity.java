@@ -17,7 +17,6 @@ import org.json.*;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 public final class GameActivity extends Activity {
-    static final String BASE="file:///android_asset/web/";
     static final int EXPORT=21, IMPORT=22;
     final ExecutorService io=Executors.newFixedThreadPool(2);
     WebView view;
@@ -40,10 +39,7 @@ public final class GameActivity extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setSupportMultipleWindows(true);
         s.setSupportZoom(false);
-        // The only entry point is the packaged launch page. No arbitrary file access.
-        s.setAllowFileAccessFromFileURLs(true);
-        s.setAllowUniversalAccessFromFileURLs(true);
-        s.setBlockNetworkLoads(false);
+        Local.configure(s);
         view.setBackgroundColor(0xff101713);
         view.setWebViewClient(new Local());
         view.setWebChromeClient(new WebChromeClient(){
@@ -72,7 +68,7 @@ public final class GameActivity extends Activity {
             getWindow().setAttributes(a);
         }
         if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0,this::goBack);
-        view.loadUrl(BASE+"launch.html");
+        view.loadUrl(Local.ENTRY);
     }
     @Override public void onWindowFocusChanged(boolean focus){
         super.onWindowFocusChanged(focus);
@@ -101,18 +97,6 @@ public final class GameActivity extends Activity {
     void toast(String text){runOnUiThread(()->Toast.makeText(this,text,Toast.LENGTH_SHORT).show());}
     static WebResourceResponse blocked(){
         return new WebResourceResponse("text/plain","UTF-8",403,"Blocked",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
-    }
-    final class Local extends WebViewClient {
-        @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){
-            return !r.isForMainFrame()||!(BASE+"launch.html").equals(r.getUrl().toString());
-        }
-        @Override public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){
-            Uri u=r.getUrl();
-            if(r.isForMainFrame())return (BASE+"launch.html").equals(u.toString())?null:blocked();
-            if("https".equals(u.getScheme()) ||
-               ("http".equals(u.getScheme()) && "127.0.0.1".equals(u.getHost())))return null;
-            return u.toString().startsWith("file:///android_asset/")?null:blocked();
-        }
     }
     static String readText(InputStream in,int limit)throws IOException{
         ByteArrayOutputStream out=new ByteArrayOutputStream();

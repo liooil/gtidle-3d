@@ -1,13 +1,34 @@
 import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {spawn} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 export {delay};
 const port=Number(process.env.NC_PORT||19382);
 export function start(exe,args=[],env) {
  if(!env?.APPDATA||!env?.LOCALAPPDATA)throw Error("isolated profile required");
- const childEnv={...process.env,...env,NC_ISOLATED_SMOKE:"1",WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port='+port};
+ const childEnv={...process.env,...env,NC_ISOLATED_SMOKE:"1",WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--enable-automation --remote-debugging-port='+port};
  for(const k of Object.keys(childEnv))if(k.toUpperCase()==='WEBVIEW2_USER_DATA_FOLDER')delete childEnv[k];
  return spawn(exe,args,{windowsHide:false,stdio:['ignore','ignore','inherit'],env:childEnv});
+}
+export async function verifyDesktopMode(c,pid,cloud,log){
+ let flags;
+ try{
+   const args=(await c.call('Browser.getBrowserCommandLine')).arguments;
+   assert(args.includes('--remote-debugging-port='+port));
+   flags=args.filter(a=>a==='--disable-web-security'||a.startsWith('--remote-debugging-port='));
+ }catch{
+   assert(Number.isSafeInteger(pid));
+   const script="Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe' AND ParentProcessId="+pid+"\" | ForEach-Object {[regex]::Matches($_.CommandLine,'--disable-web-security|--remote-debugging-port=\\d+').Value}";
+   flags=execFileSync('powershell.exe',['-NoProfile','-Command',script],{encoding:'utf8'}).trim().split(/\s+/);
+ }
+ const hasUI=await c.js('saveManagerPanel().includes("nc-cloud")');
+ const configured=await c.js('localStorage.getItem("nc.webdav.v1")!==null');
+ log('desktop mode',{pid,flags,hasUI,configured});
+ assert(flags.includes('--remote-debugging-port='+port));
+ assert.equal(flags.includes('--disable-web-security'),cloud);
+ assert.equal(hasUI,cloud);
+ if(!cloud)assert.equal(configured,false);
 }
 export async function attach(){
  let page;

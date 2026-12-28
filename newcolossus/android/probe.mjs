@@ -2,7 +2,10 @@ import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import {setTimeout as delay} from 'node:timers/promises';
 export {delay};
-export const path='evidence/round9/';
+export const dav=process.argv.includes('--with-webdav');
+export const path='evidence/round11/android/'+(dav?'webdav':'default')+'/';
+export const entry=dav?'file:///android_asset/web/launch.html':'https://appassets.androidplatform.net/index.html';
+export const apk='android/out/IdleGreg-NewColossus-pre2'+(dav?'-webdav':'')+'.apk';
 export const pkg='io.idlegreg.newcolossus';
 export function adb(...args){return execFileSync('adb',['-P','5058','-s','emulator-5590',...args],{maxBuffer:64e6})}
 export const shell=(...args)=>adb('shell',...args).toString().trim();
@@ -13,7 +16,7 @@ export async function connect(){
   adb('forward','tcp:19966','localabstract:webview_devtools_remote_'+pid);
   let page;
   for(let n=0;n<50&&!page;n++){
-    try{page=(await (await fetch('http://127.0.0.1:19966/json/list')).json()).find(p=>p.url==='file:///android_asset/web/launch.html')}catch{}
+    try{page=(await (await fetch('http://127.0.0.1:19966/json/list')).json()).find(p=>p.url===entry)}catch{}
     if(!page)await delay(300);
   }
   if(!page)throw Error('Missing Android WebView');

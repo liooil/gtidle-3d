@@ -17,6 +17,10 @@ on:
       date_version:
         description: 'YYYY.MM.DD (default: Hong Kong date)'
         type: string
+      with_webdav:
+        description: Include WebDAV and relaxed WebView security (artifacts only, no release)
+        type: boolean
+        default: false
       release:
         description: Publish from master only after confirming distribution rights
         type: boolean
@@ -69,6 +73,7 @@ jobs:
         shell: pwsh
     env:
       TOY_URL: ${{ needs.source.outputs.wrapper }}
+      WITH_WEBDAV: ${{ github.event_name == 'workflow_dispatch' && inputs.with_webdav }}
       TOY_BASE: ${{ needs.source.outputs.toyBase }}
       NC_VERSION: ${{ needs.source.outputs.date }}
     steps:
@@ -86,12 +91,22 @@ jobs:
       - run: node tools/prepare.mjs
       - run: rustup toolchain install 1.97.1 --profile minimal
       - run: rustup override set 1.97.1
-      - run: cargo build --release --locked --manifest-path src-tauri/Cargo.toml
-      - run: npm run tauri -- build --no-bundle
-      - run: node tools/package-release.mjs desktop
+      - name: Build and verify Windows variant
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $features = @()
+          $options = @()
+          if ($env:WITH_WEBDAV -eq 'true') {
+            $features = @('--features','webdav')
+            $options = @('--with-webdav')
+          }
+          cargo build --release --locked --manifest-path src-tauri/Cargo.toml @features
+          npm run tauri -- build --no-bundle @features
+          node tools/package-release.mjs desktop --out dist @options
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: newcolossus-desktop
+          name: newcolossus-desktop${{ env.WITH_WEBDAV == 'true' && '-webdav' || '' }}
           path: newcolossus/dist/
           if-no-files-found: error
           retention-days: 5
@@ -108,6 +123,7 @@ jobs:
         shell: pwsh
     env:
       TOY_URL: ${{ needs.source.outputs.wrapper }}
+      WITH_WEBDAV: ${{ github.event_name == 'workflow_dispatch' && inputs.with_webdav }}
       TOY_BASE: ${{ needs.source.outputs.toyBase }}
       NC_VERSION: ${{ needs.source.outputs.date }}
     steps:
@@ -133,11 +149,17 @@ jobs:
             & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" "platforms;android-36" "build-tools;36.0.0"
           }
       - run: node tools/prepare.mjs
-      - run: python -X utf8 android/build.py
-      - run: node tools/package-release.mjs android
+      - name: Build and verify Android variant
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $options = @()
+          if ($env:WITH_WEBDAV -eq 'true') { $options = @('--with-webdav') }
+          python -X utf8 android/build.py @options
+          node tools/package-release.mjs android --out dist @options
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: newcolossus-android
+          name: newcolossus-android${{ env.WITH_WEBDAV == 'true' && '-webdav' || '' }}
           path: newcolossus/dist/
           if-no-files-found: error
           retention-days: 5
@@ -154,6 +176,7 @@ jobs:
         shell: pwsh
     env:
       TOY_URL: ${{ needs.source.outputs.wrapper }}
+      WITH_WEBDAV: ${{ github.event_name == 'workflow_dispatch' && inputs.with_webdav }}
       TOY_BASE: ${{ needs.source.outputs.toyBase }}
       NC_VERSION: ${{ needs.source.outputs.date }}
     steps:
@@ -168,10 +191,14 @@ jobs:
       - name: Fetch the detected revision and verify all 7172 files
         run: node tools/fetch-gtidle.mjs --toy-url "$env:TOY_URL" --expect-base "$env:TOY_BASE"
       - run: node tools/prepare.mjs
-      - run: node tools/package-web.mjs
+      - name: Build Web variant
+        run: |
+          $options = @()
+          if ($env:WITH_WEBDAV -eq 'true') { $options = @('--with-webdav') }
+          node tools/package-web.mjs --out dist/web @options
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: newcolossus-web
+          name: newcolossus-web${{ env.WITH_WEBDAV == 'true' && '-webdav' || '' }}
           path: |
             newcolossus/dist/web/*.zip
             newcolossus/dist/web/release.json
@@ -183,7 +210,7 @@ jobs:
   release:
     needs: [source, desktop, android, web]
     if: >-
-      github.repository == 'liooil/gtidle-3d' && needs.source.outputs.ready == 'true' &&
+      github.repository == 'liooil/gtidle-3d' && !inputs.with_webdav && needs.source.outputs.ready == 'true' &&
       ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/newcolossus-v')) ||
        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.release))
     runs-on: ubuntu-24.04
@@ -224,4 +251,4 @@ jobs:
           fi
           gh release create "$tag" release/* --repo "$GITHUB_REPOSITORY" "${opts[@]}" \
             --prerelease --title "放置格雷：新巨像 v1.0.0-pre2 · $NC_VERSION" \
-            --notes "Windows x64 单文件、Android 临时自签 APK 和 Web 静态 ZIP。Web 解压后打开 index.html，专用启动脚本会放宽浏览器安全限制。切换签名或卸载前请导出存档。"
+            --notes "Windows x64 单文件、Android 临时自签 APK 和 Web 静态 ZIP。三端默认不含 WebDAV。Web 解压后打开 index.html。切换签名或卸载前请导出存档。"
