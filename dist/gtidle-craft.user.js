@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 合成中心
 // @namespace    https://github.com/liooil/gtidle-3d/gtidle-craft
-// @version      1.8.0
+// @version      1.8.1
 // @description  独立配方图鉴与合成清单，支持原版物品和配方收藏、同步搜索、批量合成与机器下单（Shift+C）。
 // @author       liooil
 // @license      MIT
@@ -683,24 +683,25 @@
       status: status + " · 订单 " + list.length + (same ? " · 已有同配方" : "")
     };
   }
-  function submitOrder(b, dim, r, previous) {
+  function submitOrder(b, dim, r, previous, batches2 = 1) {
     const g = b.Game;
+    if (!Number.isSafeInteger(batches2) || batches2 < 1 || batches2 > 999) return "订单批数必须为 1–999";
     const next = inspectMachine(b, dim, previous.id, r);
     if (!next || next.dev !== previous.dev || !g.order || !g.save || next.reason || next.stamp !== previous.stamp || next.list.some((o, i) => previous.list[i] !== o))
       return next?.reason || "设备或队列已变化，请重新选择";
     const { id, list } = next;
     let accepted = false;
     try {
-      g.order(id, r.id, "finite", 1, "machine", false);
+      g.order(id, r.id, "finite", batches2, "machine", false);
       accepted = true;
       const saved = g.save();
       b.render();
       const d = g.state.devices.find((x) => x.id === id && x.deployed && x.dim === dim);
       const queued = list.length > 0;
       const added = queued ? d?.queue?.[list.length - 1] : d?.order;
-      if (saved !== true || !d || !added || added.recipe !== r.id || added.batch !== 1 || added.mode !== "finite" || added.remaining !== 1 || added.done !== 0 || added.automatic || (queued ? added.output : d.output) !== "machine" || list.includes(added) || (d.queue?.length ?? 0) !== list.length || list.some((o, i) => o !== (i ? d.queue?.[i - 1] : d.order)))
+      if (saved !== true || !d || !added || added.recipe !== r.id || added.batch !== batches2 || added.mode !== "finite" || added.remaining !== batches2 || added.done !== 0 || added.automatic || (queued ? added.output : d.output) !== "machine" || list.includes(added) || (d.queue?.length ?? 0) !== list.length || list.some((o, i) => o !== (i ? d.queue?.[i - 1] : d.order)))
         return "写入或保存未确认，请核对设备，勿重复提交";
-      return { text: queued ? "已排队 · 前有 " + list.length + " 单" : "已接单 · 定量 1 批", id };
+      return { text: queued ? "已排队 · 前有 " + list.length + " 单 · 定量 " + batches2 + " 批" : "已接单 · 定量 " + batches2 + " 批", id };
     } catch (err) {
       return accepted ? "保存或刷新未确认，请核对设备" : err instanceof Error ? err.message : "未确认，请核对设备";
     }
@@ -3788,6 +3789,7 @@
       else if (!pin) facts.push(`${devices} 台设备`);
       const n = pin ? local?.batches ?? 0 : s.isManual && s.canCraftNow ? Math.min(999, s.craftableBatches) : 0;
       const order = pin ? !local?.issue : this.bridge.factoryRecipePicker || this.bridge.openCatalogOrder;
+      const orderBatches = pin ? Math.min(999, Math.max(1, Math.floor(s.batches))) : s.batches;
       const repeat = receipt ? s.isManual ? "再做前请核对库存" : "再下单前请核对设备" : "";
       const live = local && (local.issue || (n ? `可手作 ${n} 批` : `${devices} 台设备`));
       return `<div class="gt3d-chk-step st-${pin ? "pinned" : s.status}" data-step-rid="${rid}" data-gt3d-item="${id}" data-recipe-item="${id}">
@@ -3799,7 +3801,7 @@
         </button>
         ${n ? `<button class="primary" data-craft-step="${rid}" data-craft-n="${n}" ${hint(`${repeat}${pin ? "本地" : ""}合成 ${name} × ${n} 批`)}>${receipt ? "再做" : "合成"} ${n}批</button>` : ""}
         ${devices ? `<button data-loc-step="${rid}" ${hint(`定位机器 · ${devices} 台`)}>${glyph("locate")}</button>` : ""}
-        ${devices && order ? `<button class="primary" data-order-rec="${rid}" data-order-batches="${pin ? 1 : s.batches}" ${hint(`下单 ${name} · ${pin ? 1 : s.batches} 批`)}>下单</button>` : ""}
+        ${devices && order ? `<button class="primary" data-order-rec="${rid}" data-order-batches="${orderBatches}" ${hint(`下单 ${name} · ${orderBatches} 批${pin && s.batches > 999 ? " · 单次上限 999 批" : ""}`)}>下单</button>` : ""}
       </div>
       ${receipt ? `<div class="ca-receipt" role="status">${escapeHtml(receipt)} · ${repeat}</div>` : ""}
       ${feedOpen ? `<div class="gt3d-chk-feed">
@@ -3973,7 +3975,8 @@
         return;
       }
       if (!el.dataset.craftStep) {
-        this.openMachineChooser(step.recipeId, el.dataset.locStep ? "locate" : "order", 1, el);
+        const batches2 = Math.min(999, Math.max(1, Math.floor(step.batches)));
+        this.openMachineChooser(step.recipeId, el.dataset.locStep ? "locate" : "order", batches2, el);
         return;
       }
       if (pin.receipts.has(step.recipeId) && !el.dataset.confirm) {
@@ -4095,7 +4098,7 @@
       }
       if (pin && trigger) {
         const choices = ids.map((id) => inspectMachine(this.bridge, dim, id, r)).filter((d) => !!d);
-        this.machinePreview = { pin, dim, rid: recipeId, choices, trigger };
+        this.machinePreview = { pin, dim, rid: recipeId, batches: batches2, choices, trigger };
       }
       const reqFluids = new Set(
         Object.entries(recipeInputsMap(r, false)).filter(([k, v]) => v > 0 && this.bridge.ITEMS[k]?.fluid).map(([k]) => k)
@@ -4126,7 +4129,7 @@
         </div>
         <div class="flow">${fluidChips}</div>
         <div class="ca-row">
-          ${pin && (!choice || choice.reason) ? `<span class="ca-lack">${escapeHtml(choice?.reason || "设备不可用")}</span>` : `<button type="button" class="gt3d-mini-btn ${action === "order" ? "primary" : ""}" data-mbtn-act="order">${pin ? (choice?.list.length ? "排队" : "下单") + " 1 批" : "下单"}</button>`}
+          ${pin && (!choice || choice.reason) ? `<span class="ca-lack">${escapeHtml(choice?.reason || "设备不可用")}</span>` : `<button type="button" class="gt3d-mini-btn ${action === "order" ? "primary" : ""}" data-mbtn-act="order">${pin ? (choice?.list.length ? "排队" : "下单") + " " + batches2 + " 批" : "下单"}</button>`}
           <button type="button" class="gt3d-mini-btn ${action === "locate" ? "primary" : ""}" data-mbtn-act="locate">定位</button>
         </div>
       </div>`;
@@ -4173,7 +4176,7 @@
     }
     submitPinnedMachine(id, action) {
       const preview = this.machinePreview;
-      const { pin, rid, choices, dim } = preview;
+      const { pin, rid, choices, dim, batches: batches2 } = preview;
       const choice = choices.find((d) => d.id === id);
       this.closePicker(true);
       if (!choice || !this.previewValid(preview) || routeChanged(this.bridge, this.activePlan, pin)) {
@@ -4185,8 +4188,8 @@
         focusBoard2D(this.bridge, id);
         return;
       }
-      const result = submitOrder(this.bridge, dim, this.bridge.RECIPE_BY_ID[rid], choice);
-      const text = typeof result === "string" ? result : (choice.list.length ? "已排队" : "已接单") + " 1 批，未确认交付";
+      const result = submitOrder(this.bridge, dim, this.bridge.RECIPE_BY_ID[rid], choice, batches2);
+      const text = typeof result === "string" ? result : result.text + "，未确认交付";
       pin.receipts.set(rid, text);
       this.refresh(true);
       this.feedback(text, typeof result !== "string");

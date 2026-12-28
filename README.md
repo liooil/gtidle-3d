@@ -5,7 +5,7 @@
 | 点击安装 | 入口和用途 | 单独构建 |
 | --- | --- | --- |
 | [3D 工厂视图 0.20.14](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js) | `F9` 打开等距工厂，布线、编辑、查看机器全家福 | `npm run build:3d` |
-| [合成中心 1.8.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-craft.user.js) | `Shift+C` 查配方、管理合成清单。可固定此刻的整单需求，换世界后按本地库存手作或选机下单。星图全窗平移，滚轮平滑缩放，准星或 0 复位。冰青线追溯来路，白环标记选星，Esc 回到来处 | `npm run build:craft` |
+| [合成中心 1.8.1](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-craft.user.js) | `Shift+C` 查配方、管理合成清单。可固定此刻的整单需求，换世界后按本地库存手作或选机下单。星图全窗平移，滚轮平滑缩放，准星或 0 复位。冰青线追溯来路，白环标记选星，Esc 回到来处 | `npm run build:craft` |
 | [AI 助手 0.2.11](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-agent.user.js) | `F8` 打开工程助手，本地检索或使用自己的 DeepSeek API Key | `npm run build:agent` |
 | [GTOS+ 1.1.1](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtos-plus.user.js) | 原版 **GTOS** 按钮或 `~`，增加 59 条命令，查询进度、采集、生产和登月 | `npm run build:gtos` |
 
@@ -41,7 +41,7 @@
 - 物品名和配方卡上的星标分别收藏物品和配方，与原版收藏夹双向同步。搜索、分类或切换「全部 / 手工 / 可做」后，收藏物品在匹配结果中置顶，收藏配方在所选物品的合成配方中置顶。用途沿用原版顺序。
 - 在原版配方卡上点「+ 清单」加入计划，或在面板里批量合成、选择机器下单。清单默认优先使用收藏配方。配方和清单均支持迷你模式，桌面配方窗可拖动右下角调整大小。定位机器会切到原版 2D 连接画布。
 - 点清单左上角的计划名，展开列表切换计划。列表下方可以新建、重命名和删除计划，只剩一份时可以清空。清单和星图自动计入当前世界的库存，旧计划也适用。
-- 点计划名右侧的锁形图标，锁住此刻的目标进度、原料缺口和工序批数。闭锁高亮时，悬停或用 Tab 聚焦可看来源世界。单步操作按本地条件核对，回执留在工序旁。再点解锁立即重算，恢复编辑和「合成就绪」。各计划独立保留快照，关窗再开仍在，刷新、换档或删除计划后清除。迷你模式隐藏计划栏，展开后可切换计划或解锁。
+ - 点计划名右侧的锁形图标，锁住此刻的目标进度、原料缺口和工序批数。闭锁高亮时，悬停或用 Tab 聚焦可看来源世界。单步操作按本地条件核对，机器下单按下单步骤的计划批数（单次最多 999 批），星图仍默认 1 批；回执留在工序旁。再点解锁立即重算，恢复编辑和「合成就绪」。各计划独立保留快照，关窗再开仍在，刷新、换档或删除计划后清除。迷你模式隐藏计划栏，展开后可切换计划或解锁。
 
 生产诊断与预设知识的参考见 [GTIdle 工厂生产模式手册](docs/factory-patterns.md)：先看玩家的生产目标，满仓、堵塞、停机或低负载都可能是正常设计。
 

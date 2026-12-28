@@ -31,8 +31,9 @@ export function inspectMachine(b: GtIdleLiveBridge, dim: string, id: string, r: 
 export type MachineChoice = NonNullable<ReturnType<typeof inspectMachine>>;
 
 // 单机订单没有稳定 ID。只接受宿主在本次同步调用中追加、且保存和重绘后能核对的对象。
-export function submitOrder(b: GtIdleLiveBridge, dim: string, r: GtIdleRecipe, previous: MachineChoice) {
+export function submitOrder(b: GtIdleLiveBridge, dim: string, r: GtIdleRecipe, previous: MachineChoice, batches = 1) {
   const g = b.Game;
+  if (!Number.isSafeInteger(batches) || batches < 1 || batches > 999) return '订单批数必须为 1–999';
   const next = inspectMachine(b,dim,previous.id,r);
   if (!next || next.dev !== previous.dev || !g.order || !g.save || next.reason || next.stamp !== previous.stamp ||
       next.list.some((o,i) => previous.list[i] !== o))
@@ -40,18 +41,18 @@ export function submitOrder(b: GtIdleLiveBridge, dim: string, r: GtIdleRecipe, p
   const { id, list } = next;
   let accepted = false;
   try {
-    g.order(id,r.id,'finite',1,'machine',false);
+    g.order(id,r.id,'finite',batches,'machine',false);
     accepted = true;
     const saved = g.save();
     b.render();
     const d = g.state.devices.find(x => x.id === id && x.deployed && x.dim === dim) as OrderDevice | undefined;
     const queued = list.length > 0;
     const added = queued ? d?.queue?.[list.length-1] : d?.order;
-    if (saved !== true || !d || !added || added.recipe !== r.id || added.batch !== 1 || added.mode !== 'finite' || added.remaining !== 1 || added.done !== 0 ||
+    if (saved !== true || !d || !added || added.recipe !== r.id || added.batch !== batches || added.mode !== 'finite' || added.remaining !== batches || added.done !== 0 ||
         added.automatic || (queued ? added.output : d.output) !== 'machine' || list.includes(added) ||
         (d.queue?.length ?? 0) !== list.length || list.some((o,i) => o !== (i ? d.queue?.[i-1] : d.order)))
       return '写入或保存未确认，请核对设备，勿重复提交';
-    return { text:queued ? '已排队 · 前有 ' + list.length + ' 单' : '已接单 · 定量 1 批', id };
+    return { text:queued ? '已排队 · 前有 ' + list.length + ' 单 · 定量 ' + batches + ' 批' : '已接单 · 定量 ' + batches + ' 批', id };
   } catch (err) {
     return accepted ? '保存或刷新未确认，请核对设备' : (err instanceof Error ? err.message : '未确认，请核对设备');
   }
