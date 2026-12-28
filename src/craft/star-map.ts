@@ -4,7 +4,7 @@ import type { GtIdleLiveBridge } from '../gtidle/bridge';
 import { craftIcon, glyph, hint } from './presentation';
 import { pickRecipeForItem } from './checklist-engine';
 import { readBookmarks } from './bookmarks';
-import { choosePath, starFavorites, starTree, type Star } from './star-tree';
+import { starFavorites, starTree, type Star } from './star-tree';
 import { paintSky } from './star-sky';
 import { quantities, starReading, arrangeStars, starLayout, starInk, readingMarkup, shortReading } from './star-quantity';
 import { starCaption } from './star-caption';
@@ -67,7 +67,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   dialog.setAttribute('role', 'dialog');
   dialog.setAttribute('aria-modal', 'true');
   dialog.setAttribute('aria-labelledby', 'cs-title');
-  dialog.setAttribute('aria-description', '左右逐星选择，上下沿枝移动，共享星可在星注切换来路，回车换中心，退格返回。WASD 平移，滚轮缩放，0 复位。');
+  dialog.setAttribute('aria-description', '左右逐星选择，上下沿枝移动，回车换中心，退格返回。WASD 平移，滚轮缩放，0 复位。');
   const action = (key: string, label: string, text = label) =>
     `<button type="button" data-cs="${key}" ${text === label ? '' : hint(label)}>${text}</button>`;
   dialog.innerHTML = `<canvas aria-hidden="true"></canvas>
@@ -117,7 +117,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     for (const s of stars) {
       if (!s.recipe && !s.material) continue;
       const choice = pickRecipeForItem(bridge,s.id,plan,saved,s.parent ? undefined : explicit);
-      if (choice.recipe?.id !== s.recipe?.id) return false;
+      if (choice.recipe?.id !== (s.planRecipe ?? s.recipe?.id)) return false;
     }
     routes.set(stars,stamp);
     return true;
@@ -127,7 +127,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   const unreadable = new Set<string>();
   let hovering: Star | undefined;
   const caption = starCaption(bridge,host,dialog,icon,() => planned ? latest : undefined, unreadable, s => ratios[s.index],
-    path => { choosePath(path); trace(stars[state.selected]); }, s => focusStar(s));
+    s => focusStar(s));
   function updateCaption() {
     if (!face.active()) caption.show(stars[state.selected],stale);
   }
@@ -519,7 +519,6 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     else if (key.startsWith('arrow')) {
       settle();
       const step = key === 'arrowleft' ? -1 : 1;
-      if (key === 'arrowdown' && s.children.length) s.children[0].parent = s;
       focusStar(key === 'arrowup' ? s.parent || s : key === 'arrowdown' ? s.children[0] || s :
         stars[(s.index + step + stars.length) % stars.length]);
     } else if (key === 'enter' && world.contains(document.activeElement)) {

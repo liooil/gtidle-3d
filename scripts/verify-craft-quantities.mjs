@@ -46,8 +46,10 @@ export async function checkQuantities(page) {
         targets:[{itemId:id,qty:space?1:plankOnly?12:3,recipeId:space?Catalog.recipes(id,'makes')[0].id:id}]};
       if(kind==='exact209') {
         // An additional real 209-node fixture with no blank readings.
-        plan.stopItems=['ingotHeavy1','color01','mod_ProjectRedCore_projectred_core_part_0'];
+        plan.stopItems=['ingotHeavy1','mod_GalacticraftCore_item_basicItem_19','aluminiumTriplePlate'];
         for(const k of plan.stopItems) delete overrides[k];
+        // These two additional inputs are now visible on the direct routes.
+        for(const itemId of ['siliconSGPlate','tinFineWire']) plan.targets.push({itemId,qty:1,recipeId:''});
       }
       if(kind==='dense') plan.targets=['siliconSGHotIngot','rocket','rocketControlComputerT1','display',
         'heavyDutyPlateT1','chest','stick','steelPlate','stainlessSteelScrew'].map(itemId=>({
@@ -330,7 +332,7 @@ export async function checkQuantities(page) {
   assert.equal(await read('log').innerText(),'12/15');
   assert.doesNotMatch(await caption.innerText(),/理论用量/);
   await prepare('exact209');
-  assert.equal(await $('[data-ray]').count(),289);
+  assert.equal(await $('[data-ray]').count(),284);
   for(const width of [1440,960,651,390]) {
     await size(width);
     const full=await inspect('exact209');
@@ -358,16 +360,16 @@ export async function checkQuantities(page) {
     // Same 1.8 rocket plan (formerly 209 occurrences). The old layer quotas
     // no longer drop complete branches, and retained molds have their own nodes.
     assert.equal(overview.n,216);
-    assert.equal(await $('[data-ray]').count(),296);
+    assert.equal(await $('[data-ray]').count(),306);
     assert.equal(overview.layers,6);
-    assert.equal(overview.known,199);
-    assert.equal(overview.blank,17);
-    assert.equal(overview.short,197);
+    assert.equal(overview.known,198);
+    assert.equal(overview.blank,18);
+    assert.equal(overview.short,196);
     assert.ok(overview.minHeight>=8);
     assert.ok(await read('rocket').isVisible());
     const leaf=$('[data-star="215"]');
     await leaf.click();
-    await checkRoute(page,215,[6,27,68,131,197,215]);
+    await checkRoute(page,215,[2,14,47,99,168,215]);
     assert.equal(await leaf.getAttribute('aria-pressed'),'true');
     assert.equal(await $('.cs-reading').innerText(),await leaf.locator('.cs-ratio').textContent());
     await shot('selected-'+width);
@@ -433,7 +435,7 @@ export async function checkQuantities(page) {
       const drift=Math.max(...frames.map(f=>f.drift));
       console.log('motion',width,direction,{drift,frames:frames.length,minHits:Math.min(...frames.map(f=>f.hits)),widths:values.map(Math.round)});
       assert.ok(frames.length>=5 && drift<1);
-      assert.ok(frames.every((f,i)=>f.count===199&&f.short===197&&!f.errors&&(!i||(values[i-1]-f.width)*direction>0)));
+      assert.ok(frames.every((f,i)=>f.count===198&&f.short===196&&!f.errors&&(!i||(values[i-1]-f.width)*direction>0)));
       await page.waitForTimeout(110);
       assert.equal(await $('.cs-world').evaluate(el=>el.getBoundingClientRect().width),values.at(-1));
       await verify(direction===-1?'smooth-in':'smooth-out');
@@ -468,7 +470,7 @@ export async function checkQuantities(page) {
     assert.equal(await $('.cs-world').evaluate(el=>el.offsetWidth),Math.max(3300,overview.disc*4));
     assert.equal(await leaf.getAttribute('aria-pressed'),'true');
     await verify('max');
-    await checkRoute(page,215,[6,27,68,131,197,215]);
+    await checkRoute(page,215,[2,14,47,99,168,215]);
     await act('prev').click();
     await act('next').click();
     await verify('detail');
