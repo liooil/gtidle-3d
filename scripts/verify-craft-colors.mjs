@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 
-// A route is a sequence of occurrences. The same item can be in two branches.
+// A route selects ordered parent/child pairs; a lit node alone does not identify an edge.
 export async function checkRoute(page, selected, chain) {
   const failures = await page.evaluate(({selected,chain})=>{
     const all=s=>[...document.querySelectorAll('#craft-stars '+s)];
     const errors=[], ice='rgb(83, 239, 255)', white='rgb(255, 255, 255)';
     const stars=all('[data-star]'), rays=all('[data-ray]');
-    if(!stars.length||rays.length!==stars.length-1) errors.push('tree');
+    const pairs=rays.map(r=>r.dataset.from+'/'+r.dataset.ray);
+    if(!stars.length||new Set(pairs).size!==pairs.length||new Set(rays.map(r=>r.dataset.ray)).size!==stars.length-1)
+      errors.push('graph');
+    const links=chain.map((i,j)=>(chain[j-1]??0)+'/'+i);
+    if(links.some(k=>!pairs.includes(k))) errors.push('missing route');
     for(const b of stars) {
       const i=+b.dataset.star, fixed=i===selected, along=!i||chain.includes(i);
       const style=getComputedStyle(b);
@@ -16,7 +20,7 @@ export async function checkRoute(page, selected, chain) {
         errors.push(['node',i,style.borderTopColor,style.boxShadow]);
     }
     for(const ray of rays) {
-      const i=+ray.dataset.ray, active=chain.includes(i), style=getComputedStyle(ray);
+      const i=+ray.dataset.ray, active=links.includes(ray.dataset.from+'/'+i), style=getComputedStyle(ray);
       const emphasis=innerWidth>890?2.35:1.85;
       if(ray.classList.contains('lit')!==active||style.stroke!==(active?ice:'rgb(150, 180, 222)')||
          +style.opacity!==(active?1:chain.length ? .56 : .76)||
@@ -57,7 +61,7 @@ export async function checkColors(page,size,solves) {
   await page.mouse.move(0,0);
   await checkRoute(page,0,[]);
   assert.deepEqual(await $('[data-star]').evaluateAll(bs=>bs.map(b=>b.querySelector('.cs-ratio')?.textContent??null)),
-    [null,'12/3','6/12','4','12/3']);
+    [null,'12/3','6/12','4']);
   assert.equal(await $('.cs-ratio b').count(),1);
   // Even if composited over pure white, the text backing keeps the ink legible.
   const lum=rgb=>rgb.reduce((sum,v,i)=>sum+[.2126,.7152,.0722][i]*
@@ -69,8 +73,10 @@ export async function checkColors(page,size,solves) {
   const before=await solves();
   await star(1).click();
   await checkRoute(page,1,[1]);
-  await star(4).click();
-  await checkRoute(page,4,[2,4]);
+  await $('[data-cs=paths]').click();
+  await $('[data-cs=via-1]').click();
+  await checkRoute(page,1,[2,1]);
+  await star(1).click();
   await page.keyboard.press('ArrowUp');
   await checkRoute(page,2,[2]);
   assert.equal(await solves(),before);
@@ -88,8 +94,8 @@ export async function checkColors(page,size,solves) {
     for(const n of document.querySelectorAll('[data-ray="2"],[data-star="2"]'))
       observer.observe(n,{attributeFilter:['class']});
   });
-  await star(4).hover();
-  await checkRoute(page,2,[2,4]);
+  await star(1).hover();
+  await checkRoute(page,2,[2,1]);
   assert.match(await caption.innerText(),/原木.*12\/3/);
   assert.equal(await $('.cs-note button:visible').count(),0);
   assert.deepEqual(await pinsState(),both);
@@ -100,14 +106,14 @@ export async function checkColors(page,size,solves) {
   assert.deepEqual(await pinsState(),both);
   await checkRoute(page,2,[2]);
   assert.equal(await page.evaluate(()=>window.commonChanges),0);
-  await star(1).hover();
-  await checkRoute(page,2,[1]);
+  await star(3).hover();
+  await checkRoute(page,2,[3]);
   await page.keyboard.press('Tab');
   assert.equal(await $('[data-cs=close]:focus').count(),1);
   await page.keyboard.press('Tab');
   await checkRoute(page,2,[2]);
   assert.ok(await $('.cs-caption button:focus').count());
-  await star(4).hover();
+  await star(1).hover();
   assert.ok(await $('.cs-caption button:focus').count());
   await checkRoute(page,2,[2]);
   await page.mouse.move(0,0);

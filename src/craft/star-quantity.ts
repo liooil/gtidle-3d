@@ -162,7 +162,7 @@ export function starLayout(stars: Star[], readings:string[] = []) {
 
 export function starInk(slot: ReturnType<typeof starLayout>[number], scale:number, cap:number, font:number, length:number) {
   const size=Math.min(cap,slot.icon*scale);
-  const height=Math.min(font,(slot.bottom*scale-size*.2)*.94);
+  const height=Math.min(font,(slot.bottom*scale-size*.2)*.97);
   const width=(slot.right*scale-size*.1)*.94;
   return {size,height,stretch:Math.min(1,width/(Math.max(1,length)*height*.58))};
 }

@@ -26,7 +26,7 @@ export async function checkQuantities(page) {
   async function prepare(kind) {
     await size(1440);
     await page.evaluate(kind=>{
-      const space=['rocket','simple','stop','dense'].includes(kind),plankOnly=kind==='plankOnly';
+      const space=['rocket','simple','stop','dense','exact209'].includes(kind),plankOnly=kind==='plankOnly';
       const overrides={};
       function expand(id,d){
         if(d>4||overrides[id]) return;
@@ -36,7 +36,7 @@ export async function checkQuantities(page) {
         for(const k of Object.keys(r.input||{}))expand(k,d+1);
       }
       if(space){
-        if(kind==='rocket'||kind==='dense') expand('rocket',0);
+        if(kind==='rocket'||kind==='dense'||kind==='exact209') expand('rocket',0);
         if(kind==='rocket') delete overrides.ingotHeavy1;
       }
       else overrides.plank='plank';
@@ -44,6 +44,11 @@ export async function checkQuantities(page) {
       const plan={id:'a',name:space?'火箭计划':'林间小屋',deductStock:kind!=='legacy',checkedSteps:[],
         stopItems:kind==='rocket'?['ingotHeavy1']:kind==='stop'?['mod_IndustrialCraft2_blockRubber_0']:space?[]:['log','flint'],recipeOverrides:overrides,
         targets:[{itemId:id,qty:space?1:plankOnly?12:3,recipeId:space?Catalog.recipes(id,'makes')[0].id:id}]};
+      if(kind==='exact209') {
+        // An additional real 209-node fixture with no blank readings.
+        plan.stopItems=['ingotHeavy1','color01','mod_ProjectRedCore_projectred_core_part_0'];
+        for(const k of plan.stopItems) delete overrides[k];
+      }
       if(kind==='dense') plan.targets=['siliconSGHotIngot','rocket','rocketControlComputerT1','display',
         'heavyDutyPlateT1','chest','stick','steelPlate','stainlessSteelScrew'].map(itemId=>({
           itemId,qty:itemId==='siliconSGHotIngot'?4:itemId==='stick'?2:1,
@@ -56,7 +61,7 @@ export async function checkQuantities(page) {
     await $('#gtidle-craft-launch').waitFor();
     await page.evaluate(kind=>{
       Game.sandbox({powerGrid:false});
-      Object.assign(Game.state,{mode:'normal',inventory:kind==='rocket'?
+      Object.assign(Game.state,{mode:'normal',inventory:kind==='exact209'?{}:kind==='rocket'?
         {rocketFin:4,rocketNoseCone:1,rocketEngine:1,heavyDutyPlateT1:3,smallFuelCanisterModule:1,log:100}:
         ['simple','stop','dense'].includes(kind)?{log:100}:{log:12,plank:6,flint:4},containers:[],devices:Game.state.devices.filter(d=>d.type==='bench'),
         edges:[],groups:[],bookmarks:{items:[],recipes:[]}});
@@ -69,7 +74,7 @@ export async function checkQuantities(page) {
       await $('[data-starmap]').click();
     } else {
       await $('button[data-view=plan]').click();
-      await $('[data-sky=target][data-item='+(['simple','dense','stop','rocket'].includes(kind)?'rocket':'chest')+']').click();
+      await $('[data-sky=target][data-item='+(['simple','dense','stop','rocket','exact209'].includes(kind)?'rocket':'chest')+']').click();
     }
     await $('#craft-stars:not(.growing)').waitFor();
     assert.equal(await $('#cs-title').innerText(),'✧ 合成星图');
@@ -176,7 +181,8 @@ export async function checkQuantities(page) {
   // Both branches contain logs. Unknown stock and zero use the same visual
   // blank, so assert that every accessible name still changes on recovery.
   const logs=$('[data-star]:has([data-recipe-item=log])');
-  assert.ok(await logs.count()>=2);
+  assert.equal(await logs.count(),1);
+  assert.equal(await logs.evaluate(b=>document.querySelectorAll('[data-ray="'+b.dataset.star+'"]').length),2);
   await page.evaluate(()=>{
     window.stockReader=Game.craftQuantityReader;
     Game.craftQuantityReader=function(...args) {
@@ -243,7 +249,7 @@ export async function checkQuantities(page) {
   await prepare('wood');
   for(const width of [1440,390]) {
     await size(width);
-    assert.equal((await inspect('wood')).labels,5);
+    assert.equal((await inspect('wood')).labels,4);
     for(const [id,expected] of Object.entries({chest:'0/3',plank:'6/12',log:'12/15',flint:'4/3'}))
       assert.equal(await read(id).innerText(),expected);
     const chest=await signature();
@@ -319,10 +325,25 @@ export async function checkQuantities(page) {
   await shot('long-390');
   await prepare('multi');
   assert.equal(await read('plank').innerText(),'6/14');
-  assert.deepEqual(await $('[data-star]:has([data-recipe-item=log]) .cs-ratio').allInnerTexts(),['12/16','12/16']);
+  assert.deepEqual(await $('[data-star]:has([data-recipe-item=log]) .cs-ratio').allInnerTexts(),['12/16']);
   await prepare('legacy');
   assert.equal(await read('log').innerText(),'12/15');
   assert.doesNotMatch(await caption.innerText(),/理论用量/);
+  await prepare('exact209');
+  assert.equal(await $('[data-ray]').count(),289);
+  for(const width of [1440,960,651,390]) {
+    await size(width);
+    const full=await inspect('exact209');
+    assert.deepEqual([full.n,full.layers,full.hits,full.short],[209,6,209,209]);
+    await shot('exact209-'+width);
+    const stage=await $('.cs-stage').boundingBox();
+    await page.mouse.move(stage.x+stage.width/2,stage.y+stage.height/2);
+    await page.mouse.wheel(0,-100);
+    await $('#craft-stars.panned').waitFor();
+    assert.equal((await inspect('exact209-wheel',true)).labels,209);
+    await act('reset').click();
+    assert.deepEqual(await inspect('exact209-back'),full);
+  }
   await prepare('rocket');
   assert.equal(await read('heavyDutyPlateT1').textContent(),'3/13');
   for(const width of [1440,960,651,390]){
@@ -334,16 +355,19 @@ export async function checkQuantities(page) {
     const count=await solves();
     const overview=await inspect('rocket');
     await checkRoute(page,0,[]);
-    assert.equal(overview.n,209);
+    // Same 1.8 rocket plan (formerly 209 occurrences). The old layer quotas
+    // no longer drop complete branches, and retained molds have their own nodes.
+    assert.equal(overview.n,216);
+    assert.equal(await $('[data-ray]').count(),296);
     assert.equal(overview.layers,6);
-    assert.equal(overview.known,204);
-    assert.equal(overview.blank,5);
-    assert.equal(overview.short,202);
+    assert.equal(overview.known,199);
+    assert.equal(overview.blank,17);
+    assert.equal(overview.short,197);
     assert.ok(overview.minHeight>=8);
     assert.ok(await read('rocket').isVisible());
-    const leaf=$('[data-star="208"]');
+    const leaf=$('[data-star="215"]');
     await leaf.click();
-    await checkRoute(page,208,[6,13,38,106,176,208]);
+    await checkRoute(page,215,[6,27,68,131,197,215]);
     assert.equal(await leaf.getAttribute('aria-pressed'),'true');
     assert.equal(await $('.cs-reading').innerText(),await leaf.locator('.cs-ratio').textContent());
     await shot('selected-'+width);
@@ -409,7 +433,7 @@ export async function checkQuantities(page) {
       const drift=Math.max(...frames.map(f=>f.drift));
       console.log('motion',width,direction,{drift,frames:frames.length,minHits:Math.min(...frames.map(f=>f.hits)),widths:values.map(Math.round)});
       assert.ok(frames.length>=5 && drift<1);
-      assert.ok(frames.every((f,i)=>f.count===204&&f.short===202&&!f.errors&&(!i||(values[i-1]-f.width)*direction>0)));
+      assert.ok(frames.every((f,i)=>f.count===199&&f.short===197&&!f.errors&&(!i||(values[i-1]-f.width)*direction>0)));
       await page.waitForTimeout(110);
       assert.equal(await $('.cs-world').evaluate(el=>el.getBoundingClientRect().width),values.at(-1));
       await verify(direction===-1?'smooth-in':'smooth-out');
@@ -444,7 +468,7 @@ export async function checkQuantities(page) {
     assert.equal(await $('.cs-world').evaluate(el=>el.offsetWidth),Math.max(3300,overview.disc*4));
     assert.equal(await leaf.getAttribute('aria-pressed'),'true');
     await verify('max');
-    await checkRoute(page,208,[6,13,38,106,176,208]);
+    await checkRoute(page,215,[6,27,68,131,197,215]);
     await act('prev').click();
     await act('next').click();
     await verify('detail');
@@ -453,11 +477,11 @@ export async function checkQuantities(page) {
     const report=await page.evaluate(()=>{
       const next=document.querySelector('[data-cs=next]'),errors=[];
       const start=performance.now();
-      for(let i=1;i<=209;i++){
+      for(let i=1;i<=216;i++){
         next.click();
         const b=document.querySelector('[data-star][aria-pressed=true]');
         const r=(b.querySelector('.cs-ratio')??b).getBoundingClientRect();
-        if(Number(b.dataset.star)!==i%209||!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
+        if(Number(b.dataset.star)!==i%216||!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
           errors.push(i);
       }
       return {errors,ms:Math.round(performance.now()-start)};
@@ -466,13 +490,13 @@ export async function checkQuantities(page) {
     assert.deepEqual(report.errors,[]);
     await act('prev').click();
     await shot('outer-'+width);
-    await $('[data-star="208"] .cs-ratio').click();
-    assert.equal(await $('[data-star="208"]').getAttribute('aria-pressed'),'true');
+    await $('[data-star="215"] .cs-ratio').click();
+    assert.equal(await $('[data-star="215"]').getAttribute('aria-pressed'),'true');
     for(let k=1;k<=steps;k++) {
       await wheel(1);
       if(k===3) await verify('shrinking');
     }
-    assert.equal(await $('[data-star="208"]').getAttribute('aria-pressed'),'true');
+    assert.equal(await $('[data-star="215"]').getAttribute('aria-pressed'),'true');
     await star('rocket').click();
     assert.deepEqual(await inspect('full'),overview);
     if(width===390) {
@@ -501,11 +525,11 @@ export async function checkQuantities(page) {
   });
   await page.waitForFunction(()=>document.querySelector('.cs-world').textContent.includes('4/13'));
   const writes=await page.evaluate(()=>{observer.disconnect();return window.ratioWrites;});
-  assert.ok(writes>0 && writes<209);
+  assert.ok(writes>0 && writes<216);
   assert.equal(await solves(),count+1);
   assert.ok(await plate.evaluate(b=>b.isConnected));
   console.log('dense idle 3s +0 solves; change +1 solve, writes',writes);
-  for(const [kind,n] of [['simple',23],['stop',22],['dense',197]]) {
+  for(const [kind,n] of [['simple',21],['stop',20],['dense',216]]) {
     await prepare(kind);
     assert.equal(await $('[data-star]').count(),n);
     for(const theme of kind==='dense'?['classic','ae','endfield']:['classic']) {

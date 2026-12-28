@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GtIdleLiveBridge, GtIdleRecipe } from '../src/gtidle/bridge';
-import { STAR_LIMIT, starFavorites, starTree } from '../src/craft/star-tree';
+import { STAR_LIMIT, choosePath, starPaths, upstream, starFavorites, starTree } from '../src/craft/star-tree';
 
 function recipe(out: string, input: Record<string, number>, extra: Partial<GtIdleRecipe> = {}): GtIdleRecipe {
   return { id: out, out, n: 1, input, ...extra };
@@ -16,9 +16,10 @@ describe('溯光 · 合成星图', () => {
     const stars = tree(rows);
     expect(stars[0]).toMatchObject({ id: 'a', x: 0, y: 0, count: 1 });
     expect(stars[0].children.map(s => s.id)).toEqual(['b', 'c', 'd']);
-    expect(stars.slice(4).map(s => [s.id, s.count, s.parent?.id, s.depth])).toEqual([
-      ['e', 8, 'b', 2], ['e', 15, 'c', 2],
-    ]);
+    expect(stars.slice(4).map(s => [s.id, s.parents.map(p=>p.id), s.depth])).toEqual([['e',['b','c'],2]]);
+    expect(starPaths(stars[4]).map(path=>path.map(p=>p.id))).toEqual([['a','b','e'],['a','c','e']]);
+    choosePath(starPaths(stars[4])[1]);
+    expect(upstream(stars[4],1)).toBe(stars[2]);
     for (const s of stars.slice(1)) expect(Math.hypot(s.x, s.y)).toBeGreaterThan(s.parent!.radius);
     expect(tree(rows, 'c').map(s => s.count)).toEqual([1, 5]);
     expect(tree(rows, 'e')).toHaveLength(1);
@@ -31,11 +32,11 @@ describe('溯光 · 合成星图', () => {
     const marks = { savedItems: new Set(['b', 'd']), savedRecipes: new Set(['a', 'shared', 'raw']) };
     expect(stars.map(s => [s.id, ...Object.values(starFavorites(s, marks))])).toEqual([
       ['a', false, true], ['b', true, false], ['c', false, false], ['raw', false, false],
-      ['d', true, true], ['d', true, true],
+      ['d', true, true],
     ]);
     marks.savedItems.clear();
-    expect(stars.slice(-2).map(s => starFavorites(s, marks))).toEqual([
-      { item: false, recipe: true }, { item: false, recipe: true },
+    expect(stars.slice(-1).map(s => starFavorites(s, marks))).toEqual([
+      { item: false, recipe: true },
     ]);
     expect(starFavorites(tree(rows, 'c', ['shared'])[0], marks)).toEqual({ item: false, recipe: true });
   });
@@ -51,9 +52,10 @@ describe('溯光 · 合成星图', () => {
 
   it('avoids upstream loops if possible and marks unavoidable returns', () => {
     const rows = [recipe('a', { b: 1 }), recipe('b', { a: 1 })];
-    expect(tree(rows).map(s => s.stop)).toEqual([undefined, undefined, 'cycle']);
+    expect(tree(rows).map(s => s.stop)).toEqual(['cycle','cycle']);
     expect(tree([...rows, recipe('b', { ore: 2 }, { id: 'other' })])[2].id).toBe('ore');
-    expect(tree([recipe('a', { a: 1 })])).toHaveLength(2);
+    expect(tree(rows)[1].backs).toEqual([{id:'a',up:1}]);
+    expect(tree([recipe('a', { a: 1 })])[0].backs).toEqual([{id:'a',up:0}]);
   });
 
   it('bounds width, depth and total nodes and preserves a visible reason at each cut', () => {
@@ -61,13 +63,40 @@ describe('溯光 · 合成星图', () => {
     const line = tree(chain, '0');
     expect(line.at(-1)).toMatchObject({ depth: 6, stop: 'limit' });
     const wide = tree([recipe('a', Object.fromEntries(Array.from({ length: 90 }, (_, i) => [i, 1])))]);
-    expect(wide[0].stop).toBe('limit');
+    expect(wide).toHaveLength(91);
     const rows = chain.flatMap((_, i) => ['x','y','z'].map(prefix =>
       recipe(prefix + i, { ['x'+(i+1)]: 1, ['y'+(i+1)]: 2, ['z'+(i+1)]: 3 })));
     const stars = tree(rows, 'x0');
-    expect(stars).toHaveLength(STAR_LIMIT);
+    expect(stars).toHaveLength(19);
+    expect(starPaths(stars.at(-1)!)).toHaveLength(243);
     expect(stars.every(s => s.children.length === 3 || s.stop === 'limit')).toBe(true);
     expect(stars.every(s => s.size > 0 && s.radius + s.size / 2 < 550)).toBe(true);
-    expect(new Set(stars.map(s => s.x + '/' + s.y)).size).toBe(STAR_LIMIT);
+    expect(new Set(stars.map(s => s.x + '/' + s.y)).size).toBe(19);
+  });
+
+  it('reserves a late plan input and lists each cut when all children really are distinct', () => {
+    const ids = Array.from({length:240},(_,i)=>'item'+i);
+    const row = recipe('a',Object.fromEntries(ids.map(id=>[id,1])));
+    const b = {Game:{state:{}}, RECIPES:[row], ITEMS:{}} as GtIdleLiveBridge;
+    const plan = {id:'p',name:'p',targets:[],recipeOverrides:{},stopItems:[],checkedSteps:[],deductStock:true};
+    const stars = starTree(b,'a',new Set(),{plan,rootRecipe:'a',need:new Map([['item239',2]])});
+    expect(stars).toHaveLength(STAR_LIMIT);
+    expect(stars.at(-1)?.id).toBe('item239');
+    expect(stars[0].omitted).toEqual(ids.slice(214,239));
+  });
+
+  it('distinguishes different continuations of the same recipe before sharing a leaf', () => {
+    const stars=tree([recipe('a',{b:1,c:1}),recipe('b',{d:1}),recipe('c',{d:1}),recipe('d',{e:1}),
+      recipe('e',{b:1}),recipe('e',{ore:1},{id:'alternate'})]);
+    expect(stars.filter(s=>s.id==='d').map(s=>s.children[0].recipe?.id).sort()).toEqual(['alternate','e']);
+    expect(stars.filter(s=>s.id==='ore')).toHaveLength(1);
+  });
+
+  it('does not share a retained catalyst with the same item consumed as a raw input', () => {
+    const rows=[recipe('a',{b:1,c:1}),recipe('b',{ore:1},{catalysts:{mold:1}}),recipe('c',{mold:1})];
+    const b={Game:{state:{}},RECIPES:rows,ITEMS:{}} as GtIdleLiveBridge;
+    const plan={id:'p',name:'p',targets:[],recipeOverrides:{b:'b',c:'c'},stopItems:['mold'],checkedSteps:[],deductStock:true};
+    const stars=starTree(b,'a',new Set(),{plan,rootRecipe:'a'});
+    expect(stars.filter(s=>s.id==='mold').map(s=>s.boundary)).toEqual(['配方保留','清单到此为止']);
   });
 });

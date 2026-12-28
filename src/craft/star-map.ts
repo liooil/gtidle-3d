@@ -4,7 +4,7 @@ import type { GtIdleLiveBridge } from '../gtidle/bridge';
 import { craftIcon, glyph, hint } from './presentation';
 import { pickRecipeForItem } from './checklist-engine';
 import { readBookmarks } from './bookmarks';
-import { starFavorites, starTree, type Star } from './star-tree';
+import { choosePath, starFavorites, starTree, type Star } from './star-tree';
 import { paintSky } from './star-sky';
 import { quantities, starReading, arrangeStars, starLayout, starInk, readingMarkup, shortReading } from './star-quantity';
 import { starCaption } from './star-caption';
@@ -13,19 +13,23 @@ const round = Math.round;
 const turn = Math.PI * 2;
 const point = (r: number, a: number) => round(Math.cos(a) * r) + ' ' + round(Math.sin(a) * r);
 
+const edge = (p: Star, s: Star) => p.index + '/' + s.index;
+
 function orbits(stars: Star[]) {
   let ticks = '';
   for (let i = 0; i < 360; i++) {
     const a = i * turn / 360;
     ticks += 'M' + point(i % 15 ? i % 5 ? 532 : 527 : 520, a) + 'L' + point(535, a);
   }
-  const paths = stars.slice(1).map(s => {
-    const p = s.parent!;
+  const paths = stars.slice(1).flatMap(s => s.parents.map(p => {
     const gap = s.radius - p.radius;
-    const d = 'M' + point(p.radius, p.angle) + 'C' + point(p.radius + gap * .6, p.depth ? p.angle : s.angle - .48)
+    const d = p !== s.parents[0]
+      ? 'M' + point(p.radius,p.angle) + 'Q' + point(Math.max(p.radius,s.radius)*.82,
+        p.angle + Math.atan2(Math.sin(s.angle-p.angle),Math.cos(s.angle-p.angle))/2) + ' ' + point(s.radius,s.angle)
+      : 'M' + point(p.radius, p.angle) + 'C' + point(p.radius + gap * .6, p.depth ? p.angle : s.angle - .48)
       + ' ' + point(s.radius - gap * .48, s.angle - .07) + ' ' + point(s.radius, s.angle);
-    return `<path data-ray="${s.index}" d="${d}" pathLength="1" stroke-width="${s.depth < 3 ? 2 : 1.5}" style="--delay:${delay(s) - 260}ms"/>`;
-  }).join('');
+    return `<path data-ray="${s.index}" data-from="${p.index}" d="${d}" pathLength="1" stroke-width="${s.depth < 3 ? 2 : 1.5}" style="--delay:${delay(s) - 260}ms"/>`;
+  })).join('');
   const rings = [...new Map(stars.map(s => [s.depth, round(s.radius)])).values()].filter(Boolean);
   return `<svg class="cs-sky" viewBox="-550 -550 1100 1100" aria-hidden="true" fill="none">
     <g class="cs-orbits" stroke="#a9c1df">
@@ -63,7 +67,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   dialog.setAttribute('role', 'dialog');
   dialog.setAttribute('aria-modal', 'true');
   dialog.setAttribute('aria-labelledby', 'cs-title');
-  dialog.setAttribute('aria-description', '左右逐星选择，上下沿枝移动，回车换中心，退格返回。WASD 平移，滚轮缩放，0 复位。');
+  dialog.setAttribute('aria-description', '左右逐星选择，上下沿枝移动，共享星可在星注切换来路，回车换中心，退格返回。WASD 平移，滚轮缩放，0 复位。');
   const action = (key: string, label: string, text = label) =>
     `<button type="button" data-cs="${key}" ${text === label ? '' : hint(label)}>${text}</button>`;
   dialog.innerHTML = `<canvas aria-hidden="true"></canvas>
@@ -122,7 +126,8 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   let ratios: string[] = [], stale = false;
   const unreadable = new Set<string>();
   let hovering: Star | undefined;
-  const caption = starCaption(bridge,host,dialog,icon,() => planned ? latest : undefined, unreadable, s => ratios[s.index]);
+  const caption = starCaption(bridge,host,dialog,icon,() => planned ? latest : undefined, unreadable, s => ratios[s.index],
+    path => { choosePath(path); trace(stars[state.selected]); }, s => focusStar(s));
   function updateCaption() {
     if (!face.active()) caption.show(stars[state.selected],stale);
   }
@@ -190,10 +195,11 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     extinguish();
     buttons[s.index].classList.add('cs-glow');
     if (s.parent && reaches) buttons[s.parent.index].classList.add('cs-glow');
-    const ray = rays[s.index-1];
+    const ray = s.parent && rays.get(edge(s.parent,s));
     if (ray && !motion.matches) {
       const path = ray.cloneNode(false) as SVGPathElement;
       path.removeAttribute('data-ray');
+      path.removeAttribute('data-from');
       path.setAttribute('class', 'cs-return' + (reaches ? ' reaches' : ''));
       ray.after(path);
     }
@@ -345,18 +351,20 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     }
   }
   // Each non-root occurrence has its own incoming edge, in star index order.
-  let rays: SVGPathElement[] = [];
-  let traced = new Set<number>();
+  const rays = new Map<string,SVGPathElement>();
+  let traced = new Set<number>(), lit = new Set<string>();
   function trace(s: Star) {
-    const next = new Set<number>();
-    for (let p: Star | undefined = s; p; p = p.parent) next.add(p.index);
-    function highlight(i: number, active: boolean) {
-      buttons[i].classList.toggle('along',active);
-      if (i) rays[i-1].classList.toggle('lit',active);
+    const next = new Set<number>(), links = new Set<string>();
+    for (let p: Star | undefined = s; p; p = p.parent) {
+      next.add(p.index);
+      if (p.parent) links.add(edge(p.parent,p));
     }
-    for (const i of traced) if (!next.has(i)) highlight(i,false);
-    for (const i of next) if (!traced.has(i)) highlight(i,true);
+    for (const i of traced) if (!next.has(i)) buttons[i].classList.remove('along');
+    for (const i of next) if (!traced.has(i)) buttons[i].classList.add('along');
+    for (const k of lit) if (!links.has(k)) rays.get(k)!.classList.remove('lit');
+    for (const k of links) if (!lit.has(k)) rays.get(k)!.classList.add('lit');
     traced = next;
+    lit = links;
   }
   function preview(s?: Star) {
     if (s?.index === state.selected) s = undefined;
@@ -449,15 +457,15 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   function draw(grow: boolean, previous?: Star[]) {
     settle();
     // 返回时保留原枝条与选中索引；新星心才按最新收藏重新选配方。
-    stars = previous ?? starTree(bridge, state.id, marks.savedRecipes, planned ? {
-      plan:host.plan(), rootRecipe:rootRecipe()
-    } : undefined);
-    for (const k of ['prev','next']) el('[data-cs='+k+']').hidden = stars.length<=1;
-    if (planned && !previous) routes.set(stars,recipeStamp());
     if (planned && (!latest || solvedRoute !== recipeStamp() || ((previous || trail.length) && host.stockChanged()))) {
       latest = host.solve();
       solvedRoute = recipeStamp();
     }
+    stars = previous ?? starTree(bridge, state.id, marks.savedRecipes, planned ? {
+      plan:host.plan(), rootRecipe:rootRecipe(), need:quantities(latest)
+    } : undefined);
+    for (const k of ['prev','next']) el('[data-cs='+k+']').hidden = stars.length<=1;
+    if (planned && !previous) routes.set(stars,recipeStamp());
     ratios = [];
     refreshRatios(true);
     if (!previous) arrangeStars(stars,ratios);
@@ -466,7 +474,10 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     world.innerHTML = orbits(stars) + stars.map(s => `<button type="button" data-star="${s.index}" data-depth="${s.depth}" tabindex="-1"
       style="--delay:${delay(s)}ms;left:${50+s.x/11}%;top:${50+s.y/11}%">${icon(s.id)}${ratios[s.index] ? '<span class="cs-ratio" aria-hidden="true">'+readingMarkup(ratios[s.index])+'</span>' : ''}</button>`).join('');
     buttons = [...world.querySelectorAll('button')];
-    rays = [...world.querySelectorAll<SVGPathElement>('[data-ray]')];
+    rays.clear();
+    lit.clear();
+    for (const ray of world.querySelectorAll<SVGPathElement>('[data-ray]'))
+      rays.set(ray.dataset.from+'/'+ray.dataset.ray,ray);
     traced.clear();
     layout();
     stars.forEach(markStar);
@@ -508,6 +519,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     else if (key.startsWith('arrow')) {
       settle();
       const step = key === 'arrowleft' ? -1 : 1;
+      if (key === 'arrowdown' && s.children.length) s.children[0].parent = s;
       focusStar(key === 'arrowup' ? s.parent || s : key === 'arrowdown' ? s.children[0] || s :
         stars[(s.index + step + stars.length) % stars.length]);
     } else if (key === 'enter' && world.contains(document.activeElement)) {

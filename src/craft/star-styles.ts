@@ -202,6 +202,9 @@ export const STAR_CSS = `
 @media (max-width:1160px) {
   #craft-stars button[data-cs=preview] { font-size:12px; }
 }
+#craft-stars .cs-paths { max-height:min(24vh,185px); overflow:auto; overscroll-behavior:contain; }
+#craft-stars .cs-paths button.cs-inline { display:block; width:100%; text-align:left; border-radius:3px; padding:6px; line-height:1.45; }
+#craft-stars .cs-paths button[aria-pressed=true] { color:#53efff; box-shadow:inset 2px 0 currentColor; }
 #craft-stars .cs-inline:hover { text-decoration:underline; }
 #craft-stars .flipped :is(.cs-pins,.cs-caption> :not(.cs-portrait)), #craft-stars .flipped>.cs-actions { display:none; }
 #craft-stars .cs-machine { display:flex; align-items:center; justify-content:center; gap:6px; }
