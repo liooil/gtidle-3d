@@ -1,4 +1,4 @@
-// WebView2 omits Origin on protocol fetch with --disable-web-security.
+// WebView2 omits Origin on protocol fetch when web security is disabled.
 // Use Tauri's JSON message channel and keep its per-launch frame check.
 ;(() => {
   if (window !== top || location.origin !== 'http://tauri.localhost') return;
