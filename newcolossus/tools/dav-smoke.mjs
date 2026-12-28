@@ -12,11 +12,11 @@ const mobile=platform==='android',port=mobile?19731:19732;
 if(mobile){
  assert(process.argv.includes('--with-webdav'),'Use the WebDAV APK and --with-webdav');
  assert.equal(adb('emu','avd','name').toString().split(/\s/)[0],'NC6');
- fs.mkdirSync('evidence/round11/android/webdav',{recursive:true});
+ fs.mkdirSync('evidence/round12/android/webdav',{recursive:true});
 }
-fs.mkdirSync('evidence/round11/windows',{recursive:true});
+fs.mkdirSync('evidence/round12/windows',{recursive:true});
 fs.mkdirSync('.work',{recursive:true});
-const root='evidence/round11/windows/'+label;
+const root='evidence/round12/windows/'+label;
 const log=(...args)=>{console.log(...args);fs.appendFileSync(root+'.jsonl',JSON.stringify(args)+'\n')};
 assert(!fs.existsSync(root+'.jsonl'));
 const app=mobile?'android/out/IdleGreg-NewColossus-pre2-webdav.apk':(process.argv[4]||'src-tauri/target/release/newcolossus.exe');
@@ -36,7 +36,7 @@ try{
  c=await (mobile?connect():attach());
  if(!mobile)await verifyDesktopMode(c,child.pid,true,log);
  const {js,wait}=c;
- const shot=s=>mobile?screen(label+'-'+s):c.shot('round11/windows/'+label+'-'+s);
+ const shot=s=>mobile?screen(label+'-'+s):c.shot('round12/windows/'+label+'-'+s);
  await js('document.querySelector("#nc-dav")?.close();document.querySelector("[data-run=stay]")?.click()');await delay(500);
  await js("ui.tab='settings';ui.settingsSub='存档';render();void 0");
  await wait('document.querySelector("#nc-cloud")');

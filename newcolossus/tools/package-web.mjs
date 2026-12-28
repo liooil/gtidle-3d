@@ -10,7 +10,7 @@ import {webInject,webSources} from './web-inject.mjs';
 process.chdir(path.resolve(import.meta.dirname,'..'));
 const {values}=parseArgs({options:{'with-webdav':{type:'boolean',default:false},out:{type:'string'}}});
 const webdav=values['with-webdav'];
-const base=fs.existsSync('manifests/web.sha256')?'dist':'dist/round11';
+const base=fs.existsSync('manifests/web.sha256')?'dist':'dist/round12';
 const out=values.out??path.join(base,webdav?'webdav':'','web');
 assert(out.trim(),'Missing output directory');
 const hash=b=>createHash('sha256').update(b).digest('hex');

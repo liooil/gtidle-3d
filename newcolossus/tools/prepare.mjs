@@ -70,7 +70,7 @@ for(const [file,expected] of Object.entries(pins)){
 const cloud="install('WebDAV',()=>{\n"+read('extensions/webdav.js')+"\n});";
 const variants=outputs.map((file,i)=>{
   const scripts=i?[...pieces,cloud]:pieces;
-  const text=read('extensions/prelude.js').replace('/*SCRIPTS*/',()=>scripts.join('\n'));
+  const text=read('extensions/prelude.js').replace('/*SCRIPTS*/',()=>scripts.join('\n'))+'\n'+read('extensions/font-family.js');
   new vm.Script(text);
   const hash=createHash('sha256').update(text).digest('hex');
   if(hash!==pins[file])throw Error('Pin mismatch: '+file);

@@ -10,7 +10,7 @@ import {webDav} from './web-dav-smoke.mjs';
 
 process.chdir(path.resolve(import.meta.dirname,'..'));
 const [mode,folder,label]=process.argv.slice(2);
-assert(['direct','full','mini','race'].includes(mode)&&/^[a-z][a-z0-9-]*$/i.test(label||''));
+assert(['direct','full','mini','race','font'].includes(mode)&&/^[a-z][a-z0-9-]*$/i.test(label||''));
 const full=mode==='full';
 assert(path.isAbsolute(folder)&&/ /.test(folder)&&/\p{Script=Han}/u.test(folder));
 const dir=fs.realpathSync(folder),work=fs.realpathSync('.work');
@@ -29,8 +29,8 @@ const edge=[process.env['ProgramFiles(x86)'],process.env.ProgramFiles,process.en
 assert(edge,'Edge required');
 const profile=full?path.join(dir,'.web-profile'):path.join(work,'edge-'+label);
 assert(!fs.existsSync(profile),'Use a fresh test profile');
-fs.mkdirSync('evidence/round11/web',{recursive:true});
-const base='round11/web/'+label,file='evidence/'+base+'.jsonl';
+fs.mkdirSync('evidence/round12/web',{recursive:true});
+const base='round12/web/'+label,file='evidence/'+base+'.jsonl';
 fs.writeFileSync(file,'',{flag:'wx'});
 const log=(...args)=>{fs.appendFileSync(file,JSON.stringify(args)+'\n');console.log(...args)};
 if(!full)fs.mkdirSync(profile);
@@ -121,7 +121,7 @@ async function stay(){
 async function persistence(){
  assert.equal(await js('Game.state.stats.clicks'),0);
  for(let i=0;i<55&&!await js('Game.state.stats.gathered');i++)await click('[data-id=forest][data-action=gather]:enabled');
- const progress=await js("(async()=>{Game.save();const raw=Game.exportSave(),s=Game.inspectSave(raw).state,row=await SaveVault.putLocal(raw,'round11');return [s.stats.clicks,s.stats.gathered,row.id,JSON.parse(localStorage.getItem('idle-greg-independent-v1')).stats.clicks,await SaveVault.writeSnapshot().catch(e=>e.message)]})()");
+ const progress=await js("(async()=>{Game.save();const raw=Game.exportSave(),s=Game.inspectSave(raw).state,row=await SaveVault.putLocal(raw,'round12');return [s.stats.clicks,s.stats.gathered,row.id,JSON.parse(localStorage.getItem('idle-greg-independent-v1')).stats.clicks,await SaveVault.writeSnapshot().catch(e=>e.message)]})()");
  log('save',progress);assert(progress[0]>0&&progress[1]>0);assert.equal(progress[0],progress[3]);assert.match(progress[4],/不支持磁盘快照/);
  await shot('game');await close();await delay(1800);await open();await stay();
  const restored=await js("(async()=>{const s=Game.inspectSave((await SaveVault.getLocal("+JSON.stringify(progress[2])+")).raw).state;return [Game.state.stats.clicks,Game.state.stats.gathered,s.stats.clicks,s.stats.gathered]})()");
@@ -175,21 +175,41 @@ async function ai(){
  await shot('lookup');await click('.gtag-head-actions [data-act=close]');
 }
 async function race(){
+ async function showSettings(){
+   for(const sel of ['[data-action="tab"][data-id="settings"]:not([data-run])','[data-action="settings-sub"][data-id="画面"]']){
+     await wait('document.querySelector('+JSON.stringify(sel)+')?.offsetWidth');
+     const point=await js('(()=>{const e=document.querySelector('+JSON.stringify(sel)+');e.scrollIntoView({block:"center",behavior:"instant"});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()');
+     for(const type of ['mousePressed','mouseReleased'])await c.call('Input.dispatchMouseEvent',{type,...point,button:'left',clickCount:1});
+     await delay(600);
+   }
+   log('settings view',await js("[ui.tab,ui.settingsSub,settingsPage().includes('nc-font-row'),getComputedStyle(document.body).fontFamily]"));
+   await wait("document.querySelector('#nc-font-select')?.offsetWidth");
+ }
  for(const enter of [true,false]){
-   if(enter)await click('[data-run=welcome]');
+   if(enter){
+     await stay();
+     await showSettings();
+     await js("(()=>{const el=document.querySelector('#nc-font-select');el.value='song';el.dispatchEvent(new Event('change',{bubbles:true}));RaceRun.create(true)})()");
+   }
    else await js('RaceRun.create();void 0');
    await wait('!!document.querySelector("#run-start")');
    const point=await js('(()=>{const e=document.querySelector("#run-start");e.scrollIntoView({block:"center"});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()');
    for(const type of ['mousePressed','mouseReleased'])await c.call('Input.dispatchMouseEvent',{type,...point,button:'left',clickCount:1});
    await wait('document.readyState==="complete" && window.RaceRun?.active()==='+enter+' && !!window.__GTIDLE_3D_WIDGET__==='+!enter,300);
+   await delay(2000);
    const result=await js('[RaceRun.status().type,!!window.__GTIDLE_GTOS_PLUS__,!!document.querySelector("#gtidle-craft-launch"),!!document.querySelector("#gt3d-fab"),!!document.querySelector(".gtag-launch-btn"),saveManagerPanel().includes("nc-cloud")]');
    log('switch',result);assert.deepEqual(result,[enter?'race':'normal',!enter,!enter,!enter,!enter,!enter&&dav]);
+   await showSettings();
+   const pref=await js("[document.querySelector('#nc-font-select').value,getComputedStyle(document.body).fontFamily]");
+   log('font after reset',pref);assert.equal(pref[0],enter?'song':'kai');assert(pref[1].includes(enter?'SimSun':'KaiTi'));
+   if(enter)await js("(()=>{const el=document.querySelector('#nc-font-select');el.value='kai';el.dispatchEvent(new Event('change',{bubbles:true}));})()");
    await shot(enter?'race':'normal');
  }
 }
 try{
  await open();await shot('welcome');
- if(mode==='race')await race();
+ if(mode==='font')await (await import('./font-smoke.mjs')).fontSmoke({js,wait,shot,log,restart:async()=>{await close();await delay(1800);await open()}});
+ else if(mode==='race')await race();
  else if(mode!=='mini'){
    await stay();
    if(!full)await persistence();

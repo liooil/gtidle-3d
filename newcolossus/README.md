@@ -1,5 +1,11 @@
 # 放置格雷：新巨像 · pre2 打包
 
+## 界面字体族
+
+进入 **设置 → 画面 → 界面字体族**。默认跟随当前主题。可选择系统无衬线、系统衬线、等宽、微软雅黑、等线、宋体、楷体、黑体，或选择自定义 CSS 字体族，输入 `"Microsoft YaHei", sans-serif` 后点“应用”。本机缺字或缺少字体时由系统回退。点击“恢复默认”可恢复主题原有字体。此设置不改变字号，显式指定的代码字体等仍可能独立显示。
+
+Windows、Android、Web 的默认和可选包均提供该设置。普通档和竞速档共用当前浏览器存储区的 `nc.fontFamily.v1`，不随游戏进度导出或同步。Android 切换网页源、Web 更换浏览器档案时需要分别设置。自定义列表限 200 字符，使用英文逗号分隔，不接受外部资源、CSS 函数或整段样式。不会下载字体。
+
 ## 三端默认版与可选 WebDAV 版
 
 Windows、Android、Web 默认只安装 GTOS+、3D、合成中心和 AI。默认注入不含云存档入口、配置读写或网络客户端。游戏和本地查询离线可用，在线 AI 需要自行配置 DeepSeek。没有自建账号或遥测。
@@ -24,17 +30,17 @@ npm ci
 node tools/prepare.mjs
 npm run tauri -- build --no-bundle
 python -X utf8 android/build.py
-node tools/package-release.mjs --out dist/round11
-node tools/package-web.mjs --out dist/round11/web
+node tools/package-release.mjs --out dist/round12
+node tools/package-web.mjs --out dist/round12/web
 
 # 仅在需要 WebDAV 时运行本段
 npm run tauri -- build --no-bundle --features webdav
 python -X utf8 android/build.py --with-webdav
-node tools/package-release.mjs --with-webdav --out dist/round11/webdav
-node tools/package-web.mjs --with-webdav --out dist/round11/webdav/web
+node tools/package-release.mjs --with-webdav --out dist/round12/webdav
+node tools/package-web.mjs --with-webdav --out dist/round12/webdav/web
 ```
 
-单独打包时在 package-release.mjs 后加 desktop 或 android，已有二进制可用 --exe 指定。只构建 Web 也可用 `npm run package:web -- --out dist/round11/web`。不要将不同版本的清单写进同一目录。prepare 同时生成两份应用注入，manifests/pins.json 为摘要依据。生成物不入库。
+单独打包时在 package-release.mjs 后加 desktop 或 android，已有二进制可用 --exe 指定。只构建 Web 也可用 `npm run package:web -- --out dist/round12/web`。不要将不同版本的清单写进同一目录。prepare 同时生成两份应用注入，manifests/pins.json 为摘要依据。生成物不入库。
 
 ### 可选 WebDAV 的用法与代价
 

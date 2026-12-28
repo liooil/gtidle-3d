@@ -17,7 +17,7 @@ assert(/^\d{4}\.\d{2}\.\d{2}$/.test(date));
 const gameVersion=JSON.parse(fs.readFileSync('src-tauri/tauri.conf.json')).version;
 const gameTag='v'+gameVersion.replace(/-pre\.(\d+)$/, '-pre$1');
 const prefix='放置格雷：新巨像-'+gameTag+'-'+date;
-const out=values.out??(cloud?'dist/round11/webdav':'dist/round11');
+const out=values.out??(cloud?'dist/round12/webdav':'dist/round12');
 assert(out.trim());
 const sha=data=>createHash('sha256').update(data).digest('hex');
 const pin=JSON.parse(fs.readFileSync('manifests/pins.json'));

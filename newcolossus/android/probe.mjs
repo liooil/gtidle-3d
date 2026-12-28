@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import {setTimeout as delay} from 'node:timers/promises';
 export {delay};
 export const dav=process.argv.includes('--with-webdav');
-export const path='evidence/round11/android/'+(dav?'webdav':'default')+'/';
+export const path='evidence/round12/android/'+(dav?'webdav':'default')+'/';
 export const entry=dav?'file:///android_asset/web/launch.html':'https://appassets.androidplatform.net/index.html';
 export const apk='android/out/IdleGreg-NewColossus-pre2'+(dav?'-webdav':'')+'.apk';
 export const pkg='io.idlegreg.newcolossus';

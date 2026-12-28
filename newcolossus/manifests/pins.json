@@ -12,14 +12,15 @@
   "extensions/machines.js": "5e4db6e5b6814af29e427362864664245b807282d4cbf8d17a97cb4fc6a9fd0d",
   "extensions/prelude.js": "ba42a4237fe82408820ed3b3950535f7d6f3fabaa6304be80a75cea051d6d0b5",
   "extensions/source.js": "d98921db86c1f2c7b1b7085b254765dc193de933ca6add0c661041541d1852f1",
-  "extensions/inject.js": "c67e79a873c079794b297202a228039e27d5713370bec1ab772537e4ea882e0f",
+  "extensions/inject.js": "d1d9ea72b0d3e18b7ba9221dfbda824ee600ff5b6402a9ba2a95b4cd5f149f11",
   "extensions/webdav.js": "d14101a7b7ea21e5cf5c0e17e8b012909336cea0fe015568089c022db983801a",
   "extensions/prelude-web.js": "1e866d451c891308db04de50904554155f7992ca6fa3414fc780f36449fc144c",
   "extensions/source-web.js": "18feb03155479d20e9ad06f81f6aed965b53e2d63737dbc148b0147d96c40514",
   "tools/web-inject.mjs": "d19046ce2b83ecc33d49c539f2d3097cda87056279e616322b168a565a11cda2",
   "web-kit/启动网页版.cmd": "a78d0d5145aaa805f027dd92b10dc2010eb21d9bd18a27602d172c7cd6ae5cab",
   "web-kit/start-web.ps1": "a0d1fb1eec8d062b2d6f33c5f58ee736b16df4f4f5535c8a39827070496dd102",
-  "web-kit/使用说明.txt": "b09dbc8cf7ebd01699a09b217a4376891e8b3b0f10efd7fe660bc5c32bd13939",
-  "extensions/inject-webdav.js": "3073f71960ad282bb27358270382aa34a465042b715abb59fb3d993bfd20dada",
-  "web-kit/默认使用说明.txt": "e5cb15c605064b2108c13a7e334262bbb4921aee0a65d06b8952026c0a3fbd43"
+  "web-kit/使用说明.txt": "7d855a5ebcc2497217af45e292640d8dfba90630b00537abe14cfdbd041b26d0",
+  "extensions/inject-webdav.js": "737f793327b929591c45339973991b6a976fd73704e50c8b9191cea8c42f1bec",
+  "web-kit/默认使用说明.txt": "4c20894d90c73b9b30bdf336afe2b38d055f7d2c2dd02d2e36874ea3fe342172",
+  "extensions/font-family.js": "f5cbbcb33bcff3df6124e1342c3bdc51680973b9d5bbe40ea15b3e04e8b2148b"
 }
