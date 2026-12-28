@@ -3,22 +3,21 @@ import { readingMarkup } from './star-quantity';
 import type { GtIdleLiveBridge } from '../gtidle/bridge';
 import { readMachineBufferStock, isManualCraftRecipe, recipeInputsMap, recipeOutputsMap, recipeToolsMap, type SolvedChecklist } from './checklist-engine';
 import type { StarHost } from './star-actions';
-import { starPaths, upstream, type Star } from './star-tree';
+import { upstream, type Star } from './star-tree';
 import { escapeHtml as esc } from './presentation';
 
 export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLElement,
   icon: (id:string)=>string, solved: ()=>SolvedChecklist | undefined, unreadable: ReadonlySet<string>, readingFor: (s: Star)=>string,
-  choose: (path: Star[])=>void, locate: (s: Star)=>void) {
+  locate: (s: Star)=>void) {
   const panel = dialog.querySelector<HTMLElement>('.cs-caption')!;
   const label = (id:string) => esc(b.ITEMS[id]?.name || id);
   const unit = (id:string) => b.ITEMS[id]?.fluid ? ' mB' : '';
   const button = (key:string,text:string) => {
-    const aria = key==='paths' ? ' aria-expanded="'+expanded+'"' : '';
+    const aria = key==='plus' ? ' aria-label="增加试算批数"' : key==='minus' ? ' aria-label="减少试算批数"' : '';
     return '<button class="cs-inline" data-cs="'+key+'"'+aria+'>'+text+'</button>';
   };
   let selected: Star, previewing: Star | undefined, stale = false;
   let uses = false, previous = '';
-  let paths: Star[][] = [], expanded = false;
   const portrait = (s: Star, reading: string) =>
     '<div class="cs-portrait">'+icon(s.id)+'</div><strong>'+label(s.id)+
     (reading ? ' <span class="cs-reading">'+readingMarkup(reading)+'</span>' : '')+unit(s.id)+'</strong>';
@@ -28,7 +27,7 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
     const space = r && ['rocket','launchPad'].includes(r.out);
     const manual = r && !space && !r.structure && !r.castingOnly && isManualCraftRecipe(b,r);
     const actionable = !previewing && r && !space && (manual || r.machine) && !host.visiting() &&
-      !stale && s.stop !== 'cycle' && !r.structure && !r.castingOnly;
+      !stale && !s.planRecipe && s.stop !== 'cycle' && !r.structure && !r.castingOnly;
     const demand = host.demand();
     const target = plan?.targets.find(t=>t.itemId===id);
     const material = plan?.materials.find(m=>m.itemId===id && !m.isTool);
@@ -45,7 +44,7 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
     }
     if (context) html += '<div class="cs-context">'+context+'</div>';
     if (unreadable.has(id)) html += '<div>当前维度库存不可读</div>';
-    if (s.revisit) html += '<div>回到 '+label(id)+'（换了配方）</div>';
+    if (s.planRecipe && !stale && s.stop !== 'cycle') html += '<div>与清单选方不同 · 仅试算</div>';
     if (s.stop === 'cycle') {
       html += '<div>配方回环';
       s.backs?.forEach((back,i) => {
@@ -53,13 +52,6 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
         html += ' · '+(previewing || !back.up ? text : button('backlink-'+i,text+' ›'));
       });
       html += '</div>';
-    }
-    if (!previewing && paths.length>1) {
-      const current = paths.findIndex(path => path.every((p,i) => !i || p.parent === path[i-1]));
-      html += '<div>'+button('paths','来路 '+(current+1)+'/'+paths.length+(expanded?' ⌃':' ›'))+'</div>';
-      if (expanded) html += '<div class="cs-paths" role="group" aria-label="切换来路">'+paths.map((path,i) =>
-        '<button class="cs-inline" data-cs="via-'+i+'" aria-pressed="'+(i===current)+'">'+
-        (i+1)+' · '+path.slice(0,-1).map(p => label(p.id)).join(' → ')+'</button>').join('')+'</div>';
     }
     if (r && s.stop !== 'cycle') {
       const route = space ? 'NASA 工作台 · 航天组装' : manual ? '手工' :
@@ -74,7 +66,8 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
       html += '<div class="cs-items">'+entries(recipeInputsMap(r,!!manual))+' → '+entries(recipeOutputsMap(r))+'</div>';
       for (const [tool,wear] of Object.entries(recipeToolsMap(r)))
         html += '<div>'+esc(b.Catalog?.toolLabel?.(tool) || tool)+' 耐久 −'+wear+'</div>';
-      if (r.catalysts) html += '<div class="cs-items">保留 '+entries(r.catalysts,1)+'</div>';
+      const kept = r.catalysts && entries(r.catalysts,1);
+      if (kept) html += '<div class="cs-items">保留 '+kept+'</div>';
       if (step && host.checked(step.recipeId)) html += '<div>清单已手动勾选</div>';
     }
     if (s.boundary) html += '<div>'+esc(s.boundary)+'</div>';
@@ -92,14 +85,11 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
     if (!previewing) html += button('relation','看清单 ›');
     if (html === previous) return;
     const focused = panel.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.cs : '';
-    const scroll = panel.querySelector('.cs-paths')?.scrollTop;
     panel.innerHTML = previous = html;
-    if (scroll) panel.querySelector('.cs-paths')?.scrollTo(0,scroll);
     if (focused) panel.querySelector<HTMLElement>('[data-cs="'+focused+'"]')?.focus({preventScroll:true});
   }
   return {
     show(s:Star, changed:boolean) {
-      if (selected!==s) paths=starPaths(s);
       selected=s;
       stale=changed;
       update();
@@ -107,16 +97,13 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
     reset() {
       previewing=undefined;
       uses=false;
-      expanded=false;
       panel.parentElement!.scrollTop=0;
     },
     update,
     preview(s:Star) { previewing=s; update(); },
     restore() { previewing=undefined; update(); },
     handle(key:string) {
-      if (key==='paths') expanded=!expanded;
-      else if (key.startsWith('via-')) choose(paths[Number(key.slice(4))]);
-      else if (key.startsWith('backlink-')) {
+      if (key.startsWith('backlink-')) {
         locate(upstream(selected,selected.backs![Number(key.slice(9))].up));
         return true;
       }

@@ -46,6 +46,7 @@ export function starNote(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLDialog
   }
   // Returning to a saved view preserves its geometry. Never silently execute a newly preferred recipe.
   function onRoute(s: Star) {
+    if (s.planRecipe) return false;
     if (!host.entry || host.demand().pinned) return true;
     const plan = host.plan();
     const explicit = s.parent ? undefined : s.recipe?.id;
@@ -56,7 +57,7 @@ export function starNote(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLDialog
   function tick() { action?.update(); }
   function preview() {
     const s = current(), r = s.recipe;
-    if (!r || s.stop === 'cycle' || !validRecipe(b,s.id,r) || host.visiting())
+    if (!r || s.planRecipe || s.stop === 'cycle' || !validRecipe(b,s.id,r) || host.visiting())
       return show([host.demand().stale ? STALE : '当前无法操作，请重新查看']);
     if (!onRoute(s)) return show(['清单选方已变化，请重新打开星图']);
     const dim = host.dim();

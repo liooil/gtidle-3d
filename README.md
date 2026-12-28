@@ -5,7 +5,7 @@
 | 点击安装 | 入口和用途 | 单独构建 |
 | --- | --- | --- |
 | [3D 工厂视图 0.20.14](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js) | `F9` 打开等距工厂，布线、编辑、查看机器全家福 | `npm run build:3d` |
-| [合成中心 1.10.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-craft.user.js) | `Shift+C` 查配方、管理合成清单。清单、星图和配方页共用固定需求和批数控件，换世界后按本地条件手作或选机下单。星图全窗平移，滚轮平滑缩放，准星或 0 复位。相同配方与后续共用星体，点星注切换冰青来路，白环标记选星，Esc 回到来处 | `npm run build:craft` |
+| [合成中心 1.10.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-craft.user.js) | `Shift+C` 查配方、管理合成清单。清单、星图和配方页共用固定需求和批数控件，换世界后按本地条件手作或选机下单。星图全窗平移，滚轮平滑缩放，准星或 0 复位。等价配方子图共享星体并保留全部连线。星注移除路径列表，星图优先选无环配方，不改清单。冰青线沿最短路径回到星心，同长按配方顺序取第一条 | `npm run build:craft` |
 | [AI 助手 0.2.11](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-agent.user.js) | `F8` 打开工程助手，本地检索或使用自己的 DeepSeek API Key | `npm run build:agent` |
 | [GTOS+ 1.1.1](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtos-plus.user.js) | 原版 **GTOS** 按钮或 `~`，增加 59 条命令，查询进度、采集、生产和登月 | `npm run build:gtos` |
 
@@ -41,8 +41,7 @@
 - 物品名和配方卡上的星标分别收藏物品和配方，与原版收藏夹双向同步。搜索、分类或切换「全部 / 手工 / 可做」后，收藏物品在匹配结果中置顶，收藏配方在所选物品的合成配方中置顶。用途沿用原版顺序。
 - 在原版配方卡上点「+ 清单」加入计划，或在面板里批量合成、选择机器下单。清单默认优先使用收藏配方。配方和清单均支持迷你模式，桌面配方窗可拖动右下角调整大小。定位机器会切到原版 2D 连接画布。
 - 点清单左上角的计划名，展开列表切换计划。列表下方可以新建、重命名和删除计划，只剩一份时可以清空。清单和星图自动计入当前世界的库存，旧计划也适用。
-- 点计划名右侧的锁形图标，固定此刻的目标进度、缺口、选方和工序批数。悬停或用 Tab 聚焦可看来源世界。星图同步显示「固定时」的需求。解锁立即按当前世界重算，恢复编辑、收藏和「合成就绪」。各计划分别保留快照，关窗再开仍在，刷新、换档或删除计划即清除。迷你模式隐藏计划栏，展开后可切换计划或解锁。
-- 从工序、星图或配方卡操作时，匹配的产出方预填整单所缺批数，其他可执行配方从 1 批开始。可手输 1–999 批、点快捷值，或用手作「最大」。普通下单请核对设备、批数和输出方向。需要改输出、优先级或设备组时选「原版下单」。同一工序的最近回执三处可见，接单不代表交付。
+ - 点计划名右侧的锁形图标，锁住此刻的目标进度、原料缺口和工序批数。闭锁高亮时，悬停或用 Tab 聚焦可看来源世界。单步操作按本地条件核对，机器下单按下单步骤的计划批数（单次最多 999 批），星图仍默认 1 批；回执留在工序旁。再点解锁立即重算，恢复编辑和「合成就绪」。各计划独立保留快照，关窗再开仍在，刷新、换档或删除计划后清除。迷你模式隐藏计划栏，展开后可切换计划或解锁。
 
 生产诊断与预设知识的参考见 [GTIdle 工厂生产模式手册](docs/factory-patterns.md)：先看玩家的生产目标，满仓、堵塞、停机或低负载都可能是正常设计。
 
@@ -118,8 +117,7 @@ src/
     craft-atlas.ts     配方图鉴与筛选
     bookmarks.ts       原版物品和配方收藏
     catalog-query.ts   双向同步原版全部物品搜索
-    checklist-ui.ts    清单、迷你模式与计划需求
-    recipe-action.ts   三个入口共用的批数、预览、手作和选机确认
+    checklist-ui.ts    清单、迷你模式、机器选择与下单
     checklist-engine.ts  原料与工序求解
   userscript/
     atlas-uv.ts        atlas.png 的纯 UV 坐标表（不含 Base64）
@@ -149,7 +147,6 @@ npm run build         # 检查类型并构建 3D、合成中心和 GTOS+
 npm run build:local   # 3D（内联图集）、合成中心和 GTOS+ 的 .local.user.js 版本
 npm run build:agent:local  # AI 助手本地版
 node scripts/verify-craft-browser.mjs  # 使用相邻 gtidle-multiplayer/public 的原版资源进行隔离验证
-node scripts/verify-craft-browser.mjs --unified  # 固定需求、批数预填、实际订单与跨入口回执
 node scripts/verify-craft-browser.mjs --pin  # 固定清单、跨世界单步操作和快照生命周期
 npm run build:atlas   # 如更新了 public/assets/gt5u 贴图，重新合成 atlas.png 与带哈希的 atlas-uv.ts
 ```

@@ -61,7 +61,7 @@ export async function checkColors(page,size,solves) {
   await page.mouse.move(0,0);
   await checkRoute(page,0,[]);
   assert.deepEqual(await $('[data-star]').evaluateAll(bs=>bs.map(b=>b.querySelector('.cs-ratio')?.textContent??null)),
-    [null,'12/3','6/12','4']);
+    [null,'12/3','6/12',null]);
   assert.equal(await $('.cs-ratio b').count(),1);
   // Even if composited over pure white, the text backing keeps the ink legible.
   const lum=rgb=>rgb.reduce((sum,v,i)=>sum+[.2126,.7152,.0722][i]*
@@ -73,11 +73,15 @@ export async function checkColors(page,size,solves) {
   const before=await solves();
   await star(1).click();
   await checkRoute(page,1,[1]);
-  await $('[data-cs=paths]').click();
-  await $('[data-cs=via-1]').click();
-  await checkRoute(page,1,[2,1]);
-  await star(1).click();
+  assert.equal(await $('[data-ray="1"]').count(),2);
   await page.keyboard.press('ArrowUp');
+  await checkRoute(page,0,[]);
+  await star(2).click();
+  await page.keyboard.press('ArrowDown');
+  await checkRoute(page,1,[1]);
+  await page.keyboard.press('ArrowUp');
+  await checkRoute(page,0,[]);
+  await star(2).click();
   await checkRoute(page,2,[2]);
   assert.equal(await solves(),before);
   for(const flag of ['item','recipe']) {
@@ -90,14 +94,8 @@ export async function checkColors(page,size,solves) {
   await $('.cs-face [data-batch]').fill('2');
   assert.match(await $('.cs-face').innerText(),/2 批/);
   await $('[data-cs=dismiss]').click();
-  await page.evaluate(()=>{
-    window.commonChanges=0;
-    const observer=new MutationObserver(ms=>window.commonChanges+=ms.length);
-    for(const n of document.querySelectorAll('[data-ray="2"],[data-star="2"]'))
-      observer.observe(n,{attributeFilter:['class']});
-  });
   await star(1).hover();
-  await checkRoute(page,2,[2,1]);
+  await checkRoute(page,2,[1]);
   assert.match(await caption.innerText(),/原木.*12\/3/);
   assert.equal(await $('.cs-note button:visible').count(),0);
   assert.deepEqual(await pinsState(),both);
@@ -110,7 +108,6 @@ export async function checkColors(page,size,solves) {
   await star(2).focus();
   assert.deepEqual(await pinsState(),both);
   await checkRoute(page,2,[2]);
-  assert.equal(await page.evaluate(()=>window.commonChanges),0);
   await star(3).hover();
   await checkRoute(page,2,[3]);
   await page.keyboard.press('Tab');
@@ -124,7 +121,7 @@ export async function checkColors(page,size,solves) {
   await page.mouse.move(0,0);
   await star(2).click();
   await page.mouse.move(0,0);
-  console.log('OK direct/indirect occurrences, unchanged common edge, keyboard focus, read-only hover, pins, trial restore');
+  console.log('OK shared log, stable shortest edge, keyboard focus, read-only hover, pins, trial restore');
   for(const width of [1440,390]) {
     await size(width);
     for(const theme of ['classic','ae','endfield']) {

@@ -67,6 +67,11 @@ export async function checkGraph(page) {
   const star = id => $('[data-star]:has([data-recipe-item="'+id+'"])');
   const act = key => $('[data-cs="'+key+'"]');
   const caption = $('.cs-caption');
+  const cleanNote = async () => {
+    assert.doesNotMatch(await caption.textContent(),/来路/);
+    assert.equal(await $('.cs-paths,[data-cs="paths"],[data-cs^="via-"]').count(),0);
+    assert.doesNotMatch(await page.locator('#craft-stars').getAttribute('aria-description'),/来路/);
+  };
   const size = width => page.setViewportSize({width,height:width===1440?900:width===960?670:844});
   await page.addInitScript(()=>localStorage.removeItem('idle-greg-save-v081-moon'));
   await page.emulateMedia({reducedMotion:'reduce'});
@@ -121,7 +126,13 @@ export async function checkGraph(page) {
       const parents=graph[i].parents;
       return parents.length?parents.flatMap(j=>paths(j,[i,...trail]).map(path=>[...path,i])):[[]];
     };
-    graph.forEach((_,i)=>paths(i));
+    // Enumerate actual SVG paths only in this test. Each star should light its
+    // shortest one, breaking ties by the first parent reached in breadth order.
+    graph.forEach((_,i)=>{
+      const routes=paths(i);
+      assert.equal(routes[0].length,Math.min(...routes.map(r=>r.length)));
+    });
+    await cleanNote();
     return {graph,paths};
   }
 
@@ -134,6 +145,18 @@ export async function checkGraph(page) {
     const missing=[];
     for(const [i,b] of [...document.querySelectorAll('[data-star]')].entries()) {
       b.focus({preventScroll:true});
+      const lit=[...document.querySelectorAll('[data-ray].lit')];
+      let cursor=i;
+      for(let depth=0;cursor && depth<6;depth++) {
+        const parent=nodes[cursor].parents[0];
+        const index=lit.findIndex(ray=>+ray.dataset.ray===cursor && +ray.dataset.from===parent);
+        if(index<0) break;
+        lit.splice(index,1);
+        cursor=parent;
+      }
+      if(cursor || lit.length) missing.push(['wrong chain',i]);
+      if(/来路/.test(document.querySelector('.cs-caption').textContent) ||
+        document.querySelector('#craft-stars :is(.cs-paths,[data-cs="paths"],[data-cs^="via-"])')) missing.push(['route UI',i]);
       const marked=document.querySelector('.cs-ribbon').dataset.bookmarkRecipe;
       if(!marked) continue;
       const first=document.querySelector('.cs-caption .cs-items');
@@ -162,16 +185,10 @@ export async function checkGraph(page) {
       await star(id).click();
       assert.equal(await page.evaluate(()=>Game.count('copper')),2048);
     }
-    await act('paths').click();
-    assert.equal(await act('paths').getAttribute('aria-expanded'),'true');
-    assert.equal(await $('[data-cs^=via-]').count(),total);
-    for(const j of routes.keys()) {
-      await act('via-'+j).click();
-      await checkRoute(page,i,routes[j]);
-      assert.equal(await act('via-'+j).getAttribute('aria-pressed'),'true');
-    }
-    console.log(id,parents,'parents',total,'verified paths');
-    if(id==='copper') await shot('copper-routes');
+    await cleanNote();
+    await checkRoute(page,i,routes[0]);
+    console.log(id,parents,'parents',total,'paths, default',routes[0]);
+    if(id==='copper') await shot('copper');
   }
   await star('aluminiumSmallGear').click();
   await act('preview').click();
@@ -187,7 +204,7 @@ export async function checkGraph(page) {
   await act('root').click();
   await act('back').click();
   const wireIndex=graph.findIndex(s=>s.id==='wire');
-  await checkRoute(page,wireIndex,paths(wireIndex).at(-1));
+  await checkRoute(page,wireIndex,paths(wireIndex)[0]);
   await act('preview').click();
   assert.match(await $('.cs-face').innerText(),/定量 1 批/);
   await act('order').evaluate(b=>{b.click();b.click();});
@@ -204,56 +221,94 @@ export async function checkGraph(page) {
   for(const width of [1440,960,651,390]) {
     await size(width);
     await star('log').tap();
-    if(!await act('via-0').count()) await act('paths').tap();
-    for(const i of [0,2,1]) {
-      const via=act('via-'+i);
-      if(width===390) await via.tap();
-      else { await via.focus(); await page.keyboard.press('Enter'); assert.ok(await via.evaluate(b=>b===document.activeElement)); }
-      await checkRoute(page,4,logs.paths(4)[i]);
-    }
+    await cleanNote();
+    await checkRoute(page,4,[2,4]);
     await shot('drawer-'+width);
     await page.keyboard.press('ArrowUp');
+    await checkRoute(page,2,[2]);
+    await page.keyboard.press('ArrowDown');
+    await checkRoute(page,4,[2,4]);
+    // Taking the longer plank -> log edge must not reassign log's parent.
+    await star('plank').tap();
     await checkRoute(page,3,[1,3]);
+    await page.keyboard.press('ArrowDown');
+    await checkRoute(page,4,[2,4]);
+    await page.keyboard.press('ArrowUp');
+    await checkRoute(page,2,[2]);
   }
+  await size(1440);
+  await star('woodSlab').click();
+  await page.evaluate(()=>{
+    window.commonChanges=0;
+    const observer=new MutationObserver(ms=>window.commonChanges+=ms.length);
+    for(const n of document.querySelectorAll('[data-ray="1"],[data-star="1"]'))
+      observer.observe(n,{attributeFilter:['class']});
+  });
+  await star('plank').hover();
+  await checkRoute(page,1,[1,3]);
+  await cleanNote();
+  await page.mouse.move(0,0);
+  await checkRoute(page,1,[1]);
+  assert.equal(await page.evaluate(()=>window.commonChanges),0);
   await page.emulateMedia({reducedMotion:'no-preference'});
   await star('plank').click();
-  await act('paths').click();
-  await act('via-1').click();
+  await checkRoute(page,3,[1,3]);
   await act('preview').click();
-  await $('.cs-face [data-n="1"]').first().click();
   await act('make').click();
-  assert.equal(await $('.cs-return').getAttribute('d'),await $('[data-ray="3"][data-from="2"]').getAttribute('d'));
+  assert.equal(await $('.cs-return').getAttribute('d'),await $('[data-ray="3"][data-from="1"]').getAttribute('d'));
   assert.equal(await page.evaluate(()=>Game.count('plank')),2);
   await page.emulateMedia({reducedMotion:'reduce'});
 
-  await open({root:'oakDrawer',inventory:{log:12}},9,10);
-  await star('smoothStone').click();
-  assert.match(await caption.innerText(),/配方回环.*回到 圆石/);
+  const empty=await open({root:'oakDrawer',inventory:{log:12}},8,9);
+  assert.deepEqual(empty.graph.map(s=>[s.id,s.parents,s.label]),[
+    ['oakDrawer',[],undefined],['woodSlab',[0],undefined],['chest',[0],undefined],
+    ['plank',[1,2],undefined],['log',[2,3],'12'],['flint',[2],undefined],
+    ['gravel',[5],undefined],['stone',[6],undefined]]);
+  await star('stone').click();
+  await checkRoute(page,7,[2,5,6,7]);
+  assert.equal(await $('.cs-ribbon').getAttribute('data-bookmark-recipe'),'lv_rock_stone');
+  assert.doesNotMatch(await caption.innerText(),/配方回环|换了配方/);
+  assert.equal(await act('preview').count(),1);
+  await shot('drawer-stone');
+
+  // All recipes for fire charge and gunpowder require each other.
+  await open({root:'fireCharge'},6,5);
+  await star('gunpowder').click();
+  assert.match(await caption.innerText(),/配方回环.*回到 火焰弹/);
   assert.equal(await act('preview').count(),0);
-  await shot('loop');
+  await shot('unavoidable');
   await act('backlink-0').click();
-  assert.equal(await star('stone').count(),1);
-  assert.equal(await star('stone').getAttribute('aria-pressed'),'true');
+  assert.equal(await star('fireCharge').getAttribute('aria-pressed'),'true');
   assert.equal(await act('preview').count(),0);
-  await open({root:'wool',target:'wool'},2,1);
-  assert.match(await caption.innerText(),/配方回环.*回到 羊毛/);
-  assert.equal(await act('preview').count(),0);
+
+  const wool=await open({root:'wool',target:'wool'},2,1);
+  assert.deepEqual(wool.graph.map(s=>s.id),['wool','string']);
+  assert.doesNotMatch(await caption.innerText(),/配方回环|换了配方/);
   await shot('wool');
-  await open({root:'wire',target:'wire',explicit:'lv_wireUnpack_Copper2',
-    books:['lv_wirePack_Copper2','lv_wire_Copper']},4,3);
-  await star('wire').nth(1).click();
-  assert.match(await caption.innerText(),/回到 .*换了配方/);
-  assert.equal(await star('copper').count(),1);
-  await checkRoute(page,2,[1,2]);
-  await shot('wire-revisit');
-  const capped=await open({root:'mvAssembler'},213,266);
-  assert.equal(new Set(capped.graph.map(s=>s.id)).size,107);
+  const wire=await open({root:'wire',target:'wire',explicit:'lv_wireUnpack_Copper2',
+    books:['lv_wirePack_Copper2','lv_wire_Copper']},2,1);
+  assert.deepEqual(wire.graph.map(s=>[s.id,s.parents,s.label]),[['wire',[],'0/1'],['copper',[0],'0/1']]);
+  assert.equal(await $('.cs-ribbon').getAttribute('data-bookmark-recipe'),'lv_wire_Copper');
+  assert.doesNotMatch(await caption.innerText(),/配方回环|换了配方/);
+  assert.match(await caption.innerText(),/仅试算/);
+  assert.equal(await act('preview').count(),0);
+  assert.equal(await $('.cs-items').count(),1);
+  await shot('wire-direct');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage['gtidle3d.checklists.v1']).plans[0].targets[0].recipeId),
+    'lv_wireUnpack_Copper2');
+  await star('copper').click();
+  await checkRoute(page,1,[1]);
+  console.log('OK direct mill, isolated trial, rock breaker, wool, unavoidable fire charge loop');
+  const capped=await open({root:'mvAssembler'},216,265);
+  assert.equal(new Set(capped.graph.map(s=>s.id)).size,119);
   assert.equal(await star('aluminiumSmallGear').count(),1);
   const cuts=await $('[data-star]').evaluateAll(bs=>bs.map(b=>{
     b.focus({preventScroll:true});
     return document.querySelector('.cs-caption').innerText;
   }).filter(text=>text.includes('未展开')));
-  assert.ok(cuts.length && cuts.every(t=>t.includes('六层边界 · 未展开 ')));
-  console.log('free assembler cuts only at depth six',cuts.length);
+  assert.equal(cuts.length,61);
+  assert.equal(cuts.filter(t=>t.includes('六层边界 · 未展开 ')).length,45);
+  assert.equal(cuts.filter(t=>t.includes('星图容量边界 · 未展开 ')).length,16);
+  console.log('free assembler depth cuts 45, capacity cuts 16');
   await shot('free-assembler');
 }
