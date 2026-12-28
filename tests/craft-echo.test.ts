@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import type { GtIdleLiveBridge, GtIdleRecipe } from '../src/gtidle/bridge';
 import { solveCraftingChecklist, type CraftingPlanSpec } from '../src/craft/checklist-engine';
+import { batches } from '../src/craft/recipe-action';
+import { demandStep, demandOwned, pinChecklist, planRoute } from '../src/craft/checklist-pin';
 import { starTree } from '../src/craft/star-tree';
 import { quantities, starReading, arrangeStars, starLayout, starInk, readingMarkup, shortReading } from '../src/craft/star-quantity';
 import { newOpportunities, relation } from '../src/craft/star-actions';
@@ -203,4 +205,41 @@ it('submits the requested finite batch count and verifies primary and queued ent
   expect(queued).toMatchObject({text:'已排队 · 前有 1 单 · 定量 5 批',id:'d'});
   expect(dev.queue[0]).toMatchObject({recipe:'r',mode:'finite',batch:5,remaining:5,output:'machine'});
   expect(submitOrder(b,'m',r,inspectMachine(b,'m','d',r)!,0)).toMatch(/1–999/);
+});
+
+it('prefills aggregate batches only for the requested deterministic product and displayed route',()=>{
+  const {solve,plan,stock,b}=trip();
+  const solved=solve();
+  const plank=demandStep(solved,'plank','plank')!;
+  expect(plank.batches).toBe(3); // 4 for the box and 2 for sticks, 2 per batch
+  expect(demandStep(solved,'plank','plank',true)).toBeUndefined();
+  expect(demandStep(solved,'plank','saw')).toBeUndefined();
+  expect(demandStep({...solved,steps:[plank,plank]},'plank','plank')).toBeUndefined();
+  plan.targets.push({itemId:'plank',qty:2,recipeId:'saw'});
+  const both=solve();
+  expect(demandStep(both,'plank','saw')?.batches).toBe(1);
+  expect(demandStep(both,'plank','plank')?.batches).toBe(3);
+  const fixed=pinChecklist(b,both,planRoute(b,plan),plan);
+  plan.recipeOverrides.plank='saw';
+  stock.plank=80;
+  const root=starTree(b,'plank',new Set(),{plan:fixed.plan,pin:fixed,rootRecipe:'saw'});
+  expect(root[0].recipe?.id).toBe('saw');
+  expect(starTree(b,'box',new Set(),{plan:fixed.plan,pin:fixed,rootRecipe:'box'})[1].recipe?.id).toBe('plank');
+  expect(demandOwned(fixed.solved,'plank')).toBe(0);
+  expect(demandOwned(solve(),'plank')).toBe(80);
+  expect(demandStep(solve(),'plank','saw')).toBeUndefined();
+});
+
+it('rejects byproducts, chance-only outputs, stopped branches and missing ownership',()=>{
+  const {plan,solve}=trip();
+  const solved=solve(), step=demandStep(solved,'plank','plank')!;
+  step.recipe.outputs={plank:2,dust:1};
+  expect(demandStep(solved,'dust','plank')).toBeUndefined();
+  delete step.recipe.outputs.plank;
+  expect(demandStep(solved,'plank','plank')).toBeUndefined();
+  expect(demandOwned(solved,'dust')).toBeUndefined();
+  delete plan.recipeOverrides.plank;
+  plan.stopItems.push('plank');
+  expect(demandStep(solve(),'plank','plank')).toBeUndefined();
+  expect([0,1,36,999,1200].map(batches)).toEqual([1,1,36,999,999]);
 });

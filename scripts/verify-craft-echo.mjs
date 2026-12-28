@@ -17,7 +17,7 @@ export async function checkEcho(page) {
   };
   const $ = selector => page.locator(selector);
   const key = k => page.keyboard.press(k);
-  const act = name => $('[data-cs="'+name+'"]');
+  const act = name => $('#craft-stars [data-cs="'+name+'"]:visible');
   const target = $('[data-sky=target][data-item=chest]');
   const star = id => $('[data-star]:has([data-recipe-item="'+id+'"])').first();
   const face = $('.cs-face');
@@ -47,8 +47,9 @@ export async function checkEcho(page) {
     await star('plank').click();
     await act('preview').click();
     assert.match(await face.innerText(),/原木/);
+    await face.locator('[data-n="1"]').first().click();
     if (first) {
-      assert.match(await face.innerText(),/共 3 批/);
+      assert.match(await face.innerText(),/整单 3 批/);
       await star('log').hover();
       assert.equal(await $('#craft-stars.preview').count(),0);
       assert.ok(await act('make').isVisible());
@@ -56,8 +57,11 @@ export async function checkEcho(page) {
     }
     if (first) await act('make').evaluate(b => { b.click(); b.click(); });
     else {
+      await face.locator('.ca-presets button').last().focus();
       await key('Tab');
       assert.ok(await act('make').evaluate(b=>b===document.activeElement));
+      await key('Enter');
+      assert.match(await act('make').innerText(),/确认/);
       await key('Enter');
     }
     assert.deepEqual(await page.evaluate(()=>['.cs-return','[data-ray].lit'].map(s=>getComputedStyle(document.querySelector(s)).stroke)),
@@ -134,7 +138,7 @@ export async function checkEcho(page) {
   await target.click();
   await key('Enter');
   await act('preview').click();
-  assert.equal(await act('make').count(),0);
+  assert.ok(await act('make').isDisabled());
   await act('close').click();
   await $('#gt3d-chk-mini').click();
   await page.setViewportSize({width:1440,height:900});
@@ -157,14 +161,14 @@ export async function checkEcho(page) {
   await key('Escape');
   await openPreview();
   await page.evaluate(()=>{Game.state.inventory.log=0;});
-  await act('make').click();
+  await act('make').evaluate(b=>b.click());
   assert.equal(await page.evaluate(()=>Game.count('plank')),0);
   assert.equal(await $('.cs-glow').count(),0);
   await act('close').click();
   await page.evaluate(()=>{Game.state.inventory.log=1;});
   await openPreview();
   await page.evaluate(()=>{window.__GTIDLE_MP_ADAPTER__={getVisitingBanner:()=>true};});
-  await act('make').click();
+  await act('make').evaluate(b=>b.click());
   assert.equal(await page.evaluate(()=>Game.count('log')),1);
   await act('close').click();
   await page.evaluate(()=>{delete window.__GTIDLE_MP_ADAPTER__; selectCatalogItem('plank');});
@@ -215,6 +219,8 @@ export async function checkEcho(page) {
   await act('close').click();
   await openOrder();
   assert.match(await face.innerText(),/已有同配方/);
+  await act('order').click();
+  assert.match(await act('order').innerText(),/确认排队/);
   await act('order').click();
   assert.match(await face.innerText(),/已排队/);
   assert.equal((await orders())[4],1);

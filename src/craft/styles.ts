@@ -340,19 +340,6 @@ html[data-ui-theme="endfield"] .gt3d-chk .gt3d-recipe-arrow { color: #161616; }
 .gt3d-chk-pick-row .p-chip { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px; border-radius: 3px; background: #18222e; font: 10.5px ui-monospace, Consolas, monospace; }
 .gt3d-chk-pick-row .p-chip img { width: 16px; height: 16px; image-rendering: pixelated; }
 .gt3d-chk-pick-row .meta > img { width: 18px; height: 18px; image-rendering: pixelated; flex: none; }
-.gt3d-mfluid-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: #172230;
-  border: 1px solid #304258;
-  font: 11px/1.25 ui-monospace, Consolas, monospace;
-  color: #cfe0f2;
-}
-.gt3d-mfluid-pill img { width: 14px; height: 14px; image-rendering: pixelated; }
-.gt3d-mfluid-pill.hit { background: rgba(79, 201, 138, 0.2); border-color: #4fc98a; color: #b8fbd4; font-weight: 600; }
 .gt3d-mach-fluids {
   display: block;
   margin-top: 3px;
@@ -443,10 +430,10 @@ html[data-ui-theme="endfield"] .gt3d-chk { --ca-text: #161616; --ca-machine: #12
 .gt3d-chk .gt3d-hint, .gt3d-chk .gt3d-chk-empty, .gt3d-chk .gt3d-chk-drop-row .sub { color: inherit; }
 .gt3d-chk .gt3d-chk-pick-row { flex: none; }
 .gt3d-chk .gt3d-chk-pick-box { overflow-wrap: anywhere; }
-.gt3d-chk .gt3d-chk-pick-head, .gt3d-chk .gt3d-chk-pick-row .p-chip, .gt3d-chk .gt3d-mfluid-pill { background: var(--ca-well); color: inherit; border-color: var(--ca-edge); }
+.gt3d-chk .gt3d-chk-pick-head, .gt3d-chk .gt3d-chk-pick-row .p-chip { background: var(--ca-well); color: inherit; border-color: var(--ca-edge); }
 .gt3d-chk .gt3d-chk-pick-row .sub { color: inherit; }
 .gt3d-chk .gt3d-chk-pick-row.active, .gt3d-chk .gt3d-chk-pick-row:hover { border-color: var(--ca-accent); }
-.gt3d-chk .gt3d-step-st.ready, .gt3d-chk .gt3d-mfluid-pill.hit { color: var(--ca-accent); }
+.gt3d-chk .gt3d-step-st.ready { color: var(--ca-accent); }
 .gt3d-chk .ca-row button:is([data-bookmark-item],[data-bookmark-recipe]) { font-size: 18px; line-height: 1; padding: 5px; }
 .gt3d-chk .ca-row button:is([data-bookmark-item],[data-bookmark-recipe])[aria-pressed=true] { color: #f9bd42; background: #42331b; border-color: #ba8531; }
 .gt3d-chk[data-view="atlas"] :is(.gt3d-plan-bar,.gt3d-chk-add,.gt3d-chk-body), .gt3d-chk[data-view="plan"] .gt3d-atlas { display: none; }
@@ -538,7 +525,7 @@ html[data-ui-theme="endfield"] .gt3d-chk { --ca-text: #161616; --ca-machine: #12
 .gt3d-atlas button { cursor: pointer; line-height: 1.25; }
 .gt3d-atlas button:is(:hover,:focus-visible):enabled { border-color: var(--ca-accent); }
 .gt3d-atlas button[aria-pressed=true] { border-color: var(--ca-accent); color: var(--ca-accent); background: color-mix(in srgb,var(--ca-accent) 12%,transparent); }
-.gt3d-atlas button.ca-primary { background: var(--ca-accent); color: var(--ca-ink); font-weight: 700; min-width: 74px; }
+.gt3d-chk .ca-operation button.ca-primary { background: var(--ca-accent); color: var(--ca-ink); font-weight: 700; min-width: 74px; }
 .gt3d-atlas button.ca-primary:hover:enabled { filter: brightness(1.12); }
 .gt3d-atlas button:disabled { opacity: .46; cursor: default; }
 .gt3d-atlas img { object-fit: contain; width: 28px; height: 28px; flex: none; image-rendering: pixelated; }
@@ -582,7 +569,7 @@ html[data-ui-theme="endfield"] .gt3d-chk { --ca-text: #161616; --ca-machine: #12
 .ca-flow { display: grid; grid-template-columns: minmax(0,1.65fr) 22px minmax(0,1fr); gap: 8px; align-items: center; }
 .ca-flow strong { color: var(--ca-accent); font-size: 19px; }
 .ca-flow > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,115px),1fr)); gap: 5px; }
-.gt3d-atlas .ca-slot { display: flex; gap: 8px; align-items: center; text-align: left; padding: 6px 9px; }
+.ca-operation .ca-slot { display: flex; gap: 8px; align-items: center; text-align: left; padding: 6px 9px; }
 .ca-slot > span { flex: 1; }
 .ca-slot-name { margin-right: 6px; }
 .ca-slot b { font-size: 14px; display: inline-block; }
@@ -692,4 +679,15 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   .ca-detail .ca-pages { gap: 4px; }
   .ca-detail .ca-pages button { padding-inline: 6px; }
 }
+.ca-operation { display:grid; grid-template-columns:minmax(0,1fr); gap:7px; min-width:0; overflow-wrap:anywhere; }
+.gt3d-chk-step .ca-operation { margin:6px 0; padding:8px; border-top:1px solid var(--ca-edge); }
+.ca-operation span.ca-slot { border:1px solid var(--ca-edge); border-radius:5px; }
+.ca-operation .ca-slot { min-width:0; white-space:normal; }
+.ca-operation .ca-slot img { max-width:26px; max-height:26px; }
+.ca-context, .ca-result { color:var(--ca-accent); font-size:13px; }
+.ca-result:empty, .gt3d-chk-step:has(.ca-receipt) .ca-recent { display:none; }
+.ca-atlas-lock { font-size:13px; color:var(--ca-accent); }
+.ca-device { display:grid; gap:4px; }
+.ca-operation .cs-machine { display:flex; align-items:center; gap:6px; justify-content:center; }
+.ca-operation .cs-machine span { min-width:0; }
 `;

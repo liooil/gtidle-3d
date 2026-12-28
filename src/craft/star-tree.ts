@@ -1,3 +1,4 @@
+import type { ChecklistPin } from './checklist-pin';
 import type { GtIdleLiveBridge, GtIdleRecipe } from '../gtidle/bridge';
 import { type CraftingPlanSpec, pickRecipeForItem, getCandidateRecipes, isManualCraftRecipe, recipeInputsMap, recipeOutputsMap } from './checklist-engine';
 import { orderRecipes } from './bookmarks';
@@ -55,7 +56,7 @@ export function upstream(s: Star, up: number) {
 }
 
 export function starTree(bridge: GtIdleLiveBridge, target: string, saved: ReadonlySet<string>,
-  route?: { plan: CraftingPlanSpec; rootRecipe?: string; need?: ReadonlyMap<string,number> }) {
+  route?: { plan: CraftingPlanSpec; pin?: ChecklistPin; rootRecipe?: string; need?: ReadonlyMap<string,number> }) {
   const strict = (bridge.Game.state.settings as { strict?: boolean } | undefined)?.strict;
   const manual = (r: GtIdleRecipe) => !r.castingOnly && isManualCraftRecipe(bridge, r);
   const cache = new Map<string, readonly GtIdleRecipe[]>();
@@ -79,8 +80,11 @@ export function starTree(bridge: GtIdleLiveBridge, target: string, saved: Readon
       const forced = explicit || plan.recipeOverrides[s.id];
       const choice = (!explicit && choices.get(s.id)) || pickRecipeForItem(bridge, s.id, plan, savedIds, explicit);
       if (!explicit) choices.set(s.id,choice);
-      const r = choice.recipe;
-      if (forced && r?.id !== (bridge.Catalog?.recipeId?.(forced) ?? forced)) {
+      const fixed = explicit
+        ? route.pin?.solved.steps.find(t=>t.recipeId===explicit && t.itemId===s.id)?.recipe
+        : route.pin?.intermediate.get(s.id);
+      const r = fixed ?? choice.recipe;
+      if (!fixed && forced && r?.id !== (bridge.Catalog?.recipeId?.(forced) ?? forced)) {
         s.boundary = '清单指定配方已不可用';
         return [];
       }
@@ -90,12 +94,12 @@ export function starTree(bridge: GtIdleLiveBridge, target: string, saved: Readon
           choice.candidates.length ? '清单未选方' : '底层原料';
         return [];
       }
-      if ((strict && !r.audited) || !Number.isFinite(recipeOutputsMap(r)[s.id])) {
+      if ((!fixed && strict && !r.audited) || !Number.isFinite(recipeOutputsMap(r)[s.id])) {
         s.boundary = '当前配方不可用';
         return [];
       }
       s.recipe = r;
-      s.alternatives = choice.candidates.length - 1;
+      s.alternatives = Math.max(0,choice.candidates.length - 1);
       const n = Math.ceil(s.count / recipeOutputsMap(r)[s.id]);
       return inputs(r).map(([id, q]) => ({ id: norm(id), count: q * n }));
     }

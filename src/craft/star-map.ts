@@ -1,3 +1,4 @@
+import { demandOwned, STALE } from './checklist-pin';
 import { starNote } from './star-note';
 import type { Origin, StarHost } from './star-actions';
 import type { GtIdleLiveBridge } from '../gtidle/bridge';
@@ -57,7 +58,7 @@ function orbits(stars: Star[]) {
 }
 
 const delay = (s: Star) => s.depth ? 225 + s.depth * 242 + s.index % 8 * 17 : 0;
-type View = { id: string; selected: number; zoom: number; x: number; y: number };
+type View = { recipe?: string; id: string; selected: number; zoom: number; x: number; y: number };
 const view = (id: string): View => ({ id, selected: 0, zoom: 1, x: 0, y: 0 });
 
 export function openStarMap(bridge: GtIdleLiveBridge, target: string,
@@ -76,7 +77,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     <div class="cs-trail">${action('back', '上一颗', '← 上一颗')}${action('home', '回到原目标', '起点')}</div>
     <div class="cs-exit">${action('skip', '跳过展开')}${action('close', '关闭星图', glyph('remove'))}</div>
 
-    <div class="cs-note"><div class="cs-caption" aria-live="polite"></div>
+    <div class="cs-note"><div class="cs-lock" role="status"></div><div class="cs-caption" aria-live="polite"></div>
       <div class="cs-face" hidden></div><div class="cs-pins">
         <button type="button" class="cs-crown"></button>
         <button type="button" class="cs-ribbon"></button>
@@ -99,11 +100,15 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   const trail: { view: View; stars: Star[] }[] = [];
   let marks = readBookmarks(bridge);
   let state = view(target);
+  state.recipe = trigger.dataset.rid;
+  const pin = host.pin;
+  if (pin) el('.cs-lock').textContent = pin.stale ? STALE : '已固定 · 解锁后可修改计划';
   let stars: Star[] = [], buttons: HTMLButtonElement[];
   const initialDim = host.dim(), gameState = bridge.Game.state;
   const planId = host.plan().id;
   const planned = !!host.entry;
-  const rootRecipe = () => host.plan().targets.find(t=>t.itemId===state.id)?.recipeId ?? '';
+  const rootRecipe = () => state.recipe ?? pin?.solved.targets.find(t=>t.itemId===state.id)?.recipeId ??
+    host.plan().targets.find(t=>t.itemId===state.id)?.recipeId ?? '';
   const planStamp = JSON.stringify(host.plan());
   const recipeStamp = () => JSON.stringify([gameState.mode, (gameState.settings as {strict?:boolean} | undefined)?.strict, [...marks.savedRecipes]]);
   const routes = new WeakMap<Star[], string>();
@@ -144,7 +149,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     }
   }
   function refreshRatios(initial = false) {
-    stale = planned && !sameRoute();
+    stale = !pin && planned && !sameRoute();
     const need = quantities(planned && !stale ? latest : undefined);
     const reader = planned ? undefined : bridge.Game.craftQuantityReader?.(host.dim());
     const cache = new Map<string,number | undefined>();
@@ -154,13 +159,13 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     unreadable.clear();
     let resize = false;
     for (const s of stars) {
-      if (!cache.has(s.id)) cache.set(s.id,planned ? host.owned(s.id) :
+      if (!cache.has(s.id)) cache.set(s.id,planned ? demandOwned(latest!,s.id) :
         reader?.owned(s.id) ?? bridge.Game.count?.(s.id,host.dim()));
       const value = cache.get(s.id);
-      const unknown = value == null || !Number.isFinite(value) || value < 0;
+      const unknown = (!planned || need.has(s.id)) && (value == null || !Number.isFinite(value) || value < 0);
       const changed = unknown !== previousUnreadable.has(s.id);
       if (unknown) unreadable.add(s.id);
-      const ratio = starReading(value,need.get(s.id));
+      const ratio = planned && !need.has(s.id) ? '' : starReading(value,need.get(s.id));
       const old = ratios[s.index];
       if (old === ratio && !changed) continue;
       ratios[s.index] = ratio;
@@ -182,7 +187,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   function solve() {
     latest = host.solve();
     solvedRoute = recipeStamp();
-    refreshRatios();
+    if (planned) refreshRatios();
     return latest;
   }
   let growthFrame = 0, skyFrame = 0, skyTimer = 0, lightTimer = 0;
@@ -205,7 +210,15 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     }
     lightTimer = window.setTimeout(extinguish,980);
   }
-  const face = starNote(bridge,{...host,solve},dialog,() => stars[state.selected],shine,
+  const face = starNote(bridge,{...host,solve,demand:fresh => {
+    if (fresh) solve();
+    return host.demand();
+  },refresh:() => {
+    if (!pin) {
+      if (planned) solve();
+      else refreshRatios();
+    }
+  }},dialog,() => stars[state.selected],shine,
     o => travel(stars[state.selected],o), o => close(undefined,o), updateCaption);
   function settle() {
     stopZoom();
@@ -389,7 +402,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     const short = shortReading(ratios[s.index]);
     b.toggleAttribute('data-short',short);
     const status = (short ? '，低于需求' : '') + (item ? '，已收藏物品' : '') + (recipe ? '，已收藏配方' : '');
-    const inventory = unreadable.has(s.id) ? '库存不可读' : '拥有 ' + (owned || '0') + unit(s.id);
+    const inventory = planned && !need ? '计划外' : (pin?'固定时':'') + (unreadable.has(s.id) ? '库存不可读' : '拥有 ' + (owned || '0') + unit(s.id));
     b.setAttribute('aria-label', label(s.id) + '，' + inventory +
       (need == null ? '' : '，需求 ' + need + unit(s.id)) + status);
   }
@@ -461,8 +474,8 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
       latest = host.solve();
       solvedRoute = recipeStamp();
     }
-    stars = previous ?? starTree(bridge, state.id, marks.savedRecipes, planned ? {
-      plan:host.plan(), rootRecipe:rootRecipe(), need:quantities(latest)
+    stars = previous ?? starTree(bridge, state.id, pin ? new Set(pin.saved) : marks.savedRecipes, planned ? {
+      plan:host.plan(), pin, rootRecipe:rootRecipe(), need:quantities(latest)
     } : undefined);
     for (const k of ['prev','next']) el('[data-cs='+k+']').hidden = stars.length<=1;
     if (planned && !previous) routes.set(stars,recipeStamp());
@@ -489,6 +502,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     if (!destination && stars[0].id === s.id) return;
     trail.push({ view: state, stars });
     state = view(destination?.id ?? s.id);
+    if (!destination) state.recipe = s.recipe?.id;
     draw(true);
     focusStar(stars[0],true);
   }
@@ -504,7 +518,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   dialog.onclose = () => close();
   dialog.onkeydown = e => {
     e.stopPropagation();
-    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.ctrlKey || e.altKey || e.metaKey || (e.target instanceof HTMLInputElement && e.key !== 'Escape')) return;
     preview();
     const key = e.key.toLowerCase(), s = stars[state.selected];
     if (e.repeat && (key === 'enter' || key === ' ')) { e.preventDefault(); return; }
@@ -590,11 +604,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
       return;
     }
     if (dialog.classList.contains('growing') && (b.matches('[data-star]') || b.closest('.cs-note'))) settle();
-    if (e.detail > 1 && b.matches('[data-cs=make],[data-cs=order]')) return;
-    if (face.handle(b.dataset.cs || '')) {
-      if (!planned && b.dataset.cs === 'make') refreshRatios();
-      return;
-    }
+    if (face.handle(b.dataset.cs || '')) return;
     if (caption.handle(b.dataset.cs || '')) return;
     const s = stars[state.selected];
     if (b.dataset.star) {
@@ -626,15 +636,16 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   document.addEventListener('visibilitychange', visibility);
   motion.addEventListener('change', settle);
   return { close, tick(force: boolean) {
-    if (initialDim !== host.dim() || gameState !== bridge.Game.state || planId !== host.plan().id) return close();
-    if (force) refreshBookmarks();
+    if ((!pin && initialDim !== host.dim()) || gameState !== bridge.Game.state || !host.bound() || planId !== host.plan().id) return close();
+    if (pin?.stale && el('.cs-lock').textContent !== STALE) el('.cs-lock').textContent = STALE;
+    if (force && !pin) refreshBookmarks();
     face.tick();
     if (document.hidden || dialog.classList.contains('growing') || performance.now() < nextPoll) return;
     nextPoll = performance.now() + 1400;
-    if (JSON.stringify(host.plan()) !== planStamp) return close();
-    refreshBookmarks();
+    if (!pin && JSON.stringify(host.plan()) !== planStamp) return close();
+    if (!pin) refreshBookmarks();
     if (!planned) refreshRatios();
-    else if (solvedRoute !== recipeStamp() || host.stockChanged()) solve();
+    else if (!pin && (solvedRoute !== recipeStamp() || host.stockChanged())) solve();
     else if (!face.active()) caption.update();
   } };
 }

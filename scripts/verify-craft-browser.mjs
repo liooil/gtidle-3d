@@ -1,3 +1,4 @@
+import { checkUnified, checkUnifiedManual } from './verify-craft-unified.mjs';
 import { checkEcho, seedEcho } from './verify-craft-echo.mjs';
 import { checkQuantities } from './verify-craft-quantities.mjs';
 import { checkGraph } from './verify-craft-graph.mjs';
@@ -795,18 +796,20 @@ async function checkPlan(page, panel) {
   await click('[data-choose-rid=plank]');
   const before = await page.evaluate(() => Game.count('plank'));
   await click('[data-craft-step=plank]');
+  await click('[data-step-rid=plank] [data-n="1"]');
+  await click('[data-step-rid=plank] [data-make]');
   assert.ok(await page.evaluate(() => Game.count('plank')) > before);
   await search.fill('铁锭');
   await click('[data-add-item=iron]');
   await click('[data-order-rec=iron]');
-  const chooser = find('[data-mchoose-rid=iron]');
-  if (await chooser.count()) await chooser.first().locator('[data-mbtn-act=order]').click();
+  assert.equal(await find('[data-step-rid=iron] [data-batch]').inputValue(),'64');
+  await click('[data-step-rid=iron] [data-cs=native]');
   await page.locator('#dialog[open]').waitFor();
   assert.equal(await page.locator('#factory-order-n').inputValue(), '64');
   await page.keyboard.press('Escape');
   await page.locator('#dialog[open]').waitFor({ state: 'detached' });
-  await click('[data-loc-step=iron]');
-  if (await chooser.count() && await chooser.first().isVisible()) await chooser.first().locator('[data-mbtn-act=locate]').click();
+  await click('[data-step-rid=iron] [data-machine=locate]');
+  await click('[data-step-rid=iron] [data-cs=locate]');
   assert.equal(await page.evaluate(() => ui.factorySub), '连接');
   await click('[data-trem=iron]');
   assert.equal(await find('[data-tqty=iron]').count(), 0);
@@ -1864,7 +1867,7 @@ async function check(plugins, planTest, engine = browser) {
     if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: html });
     if (!/^\/(images\/)?[\w.-]+$/.test(pathname)) return route.abort();
     const path = join(pathname.endsWith('.user.js') ? 'dist' : assets, pathname);
-    if ((planTest === checkQuantities || planTest === checkPin) && pathname === '/gtidle-craft.user.js') {
+    if ((planTest === checkQuantities || planTest === checkUnified || planTest === checkPin) && pathname === '/gtidle-craft.user.js') {
       const body = readFileSync(path,'utf8').replace(/function solveCraftingChecklist\([^)]*\) \{/,
         '$& window.quantitySolves = (window.quantitySolves || 0) + 1;');
       return route.fulfill({contentType:'application/javascript',body});
@@ -1991,8 +1994,7 @@ async function check(plugins, planTest, engine = browser) {
     await panel.locator('.ca-grid [data-gt3d-item=iron]').click();
     const iron = panel.locator('[data-rid="iron"]');
     await iron.locator('[data-machine=order]').click();
-    const choose = panel.locator('[data-mchoose-rid=iron]');
-    if (await choose.count()) await choose.first().locator('[data-mbtn-act=order]').click();
+    await iron.locator('[data-cs=native]').click();
     await page.locator('#dialog[open]').waitFor();
     assert.match(await page.locator('#dialog h2').innerText(), /添加订单/);
     assert.equal(await page.locator('#factory-order-n').inputValue(), '1');
@@ -2001,7 +2003,7 @@ async function check(plugins, planTest, engine = browser) {
     assert.ok(await page.evaluate(() => Game.state.devices.some(d =>
       [d.order, ...(d.queue || [])].some(order => order?.recipe === 'iron'))));
     await iron.locator('[data-machine=locate]').click();
-    if (await choose.count() && await choose.first().isVisible()) await choose.first().locator('[data-mbtn-act=locate]').click();
+    await iron.locator('[data-cs=locate]').click();
     assert.deepEqual(await page.evaluate(() => [ui.tab, ui.factorySub, ui.boardExpanded]), ['factory', '连接', true]);
     await page.evaluate(() => selectCatalogItem('plank'));
     await original.fill('木板');
@@ -2109,7 +2111,11 @@ async function check(plugins, planTest, engine = browser) {
 }
 
 try {
-  if (process.argv.includes('--graph')) await check(['craft'],checkGraph);
+  if (process.argv.includes('--unified')) {
+    await check(['craft'],checkUnifiedManual);
+    await check(['craft'],checkUnified);
+  }
+  else if (process.argv.includes('--graph')) await check(['craft'],checkGraph);
   else if (process.argv.includes('--pin')) await check(['craft'], checkPin);
   else if (verifyQuantities) await check(['craft'], checkQuantities);
   else if (process.argv.includes('--echo')) await check(['craft'], checkEcho);
@@ -2122,7 +2128,7 @@ try {
     await check(['craft'], checkPlanLayout);
   }
   else if (!process.argv.includes('--tooltip')) await check(['craft'], checkPlanControls);
-  if (!process.argv.includes('--graph') && !process.argv.includes('--pin') && !process.argv.includes('--echo') && !process.argv.includes('--starmap') && !verifyQuantities) {
+  if (!process.argv.includes('--unified') && !process.argv.includes('--graph') && !process.argv.includes('--pin') && !process.argv.includes('--echo') && !process.argv.includes('--starmap') && !verifyQuantities) {
     const solo = process.argv.includes('--craft-only') || process.argv.includes('--layout');
     for (const plugins of solo ? [['craft']] : [['craft'], ['craft', '3d'], ['3d', 'craft']]) await check(plugins);
   }

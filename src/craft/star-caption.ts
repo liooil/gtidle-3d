@@ -1,3 +1,4 @@
+import { demandStep, receiptText } from './checklist-pin';
 import { readingMarkup } from './star-quantity';
 import type { GtIdleLiveBridge } from '../gtidle/bridge';
 import { readMachineBufferStock, isManualCraftRecipe, recipeInputsMap, recipeOutputsMap, recipeToolsMap, type SolvedChecklist } from './checklist-engine';
@@ -12,12 +13,11 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
   const label = (id:string) => esc(b.ITEMS[id]?.name || id);
   const unit = (id:string) => b.ITEMS[id]?.fluid ? ' mB' : '';
   const button = (key:string,text:string) => {
-    const aria = key==='plus' ? ' aria-label="增加试算批数"' : key==='minus' ? ' aria-label="减少试算批数"' :
-      key==='paths' ? ' aria-expanded="'+expanded+'"' : '';
+    const aria = key==='paths' ? ' aria-expanded="'+expanded+'"' : '';
     return '<button class="cs-inline" data-cs="'+key+'"'+aria+'>'+text+'</button>';
   };
   let selected: Star, previewing: Star | undefined, stale = false;
-  let batches = 1, max = 0, uses = false, previous = '';
+  let uses = false, previous = '';
   let paths: Star[][] = [], expanded = false;
   const portrait = (s: Star, reading: string) =>
     '<div class="cs-portrait">'+icon(s.id)+'</div><strong>'+label(s.id)+
@@ -29,12 +29,20 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
     const manual = r && !space && !r.structure && !r.castingOnly && isManualCraftRecipe(b,r);
     const actionable = !previewing && r && !space && (manual || r.machine) && !host.visiting() &&
       !stale && s.stop !== 'cycle' && !r.structure && !r.castingOnly;
-    const n = previewing ? 1 : batches;
+    const demand = host.demand();
+    const target = plan?.targets.find(t=>t.itemId===id);
     const material = plan?.materials.find(m=>m.itemId===id && !m.isTool);
-    const step = r && plan?.steps.find(step=>step.recipeId===r.id);
+    const step = r && plan && demandStep(plan,id,r.id);
     let html = portrait(s,readingFor(s));
     const context = !plan ? '' : stale ? '选方已变，请重开' :
-      esc(host.plan().name);
+      (demand.pinned?'固定时 · ':'') + esc(host.plan().name);
+    const missing = target?.remaining ?? material?.missing;
+    if (missing != null) html += '<div>'+(demand.pinned?'固定时':'清单')+'缺 '+missing+unit(id)+'</div>';
+    if (step) {
+      html += '<div>'+(host.plan().targets.length>1?'整单':'计划')+' '+step.batches+' 批</div>';
+      const result = receiptText(demand.receipts.get(step.recipeId));
+      if (result) html += '<div>'+esc(result)+'</div>';
+    }
     if (context) html += '<div class="cs-context">'+context+'</div>';
     if (unreadable.has(id)) html += '<div>当前维度库存不可读</div>';
     if (s.revisit) html += '<div>回到 '+label(id)+'（换了配方）</div>';
@@ -58,25 +66,22 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
         esc(b.Game.recipeMachineLabel?.(r) || (r.machine && b.ITEMS[r.machine]?.name) || '加工');
       const output = recipeOutputsMap(r)[id];
       html += '<div>'+(actionable ? button('preview',route+(manual?'合成 ›':' · 下单 ›')) : route)+'</div>';
-      max = manual && !stale && b.Game.craftMax ? b.Game.craftMax(r.id,host.dim()) : 0;
+      const max = manual && !stale && b.Game.craftMax ? b.Game.craftMax(r.id,host.dim()) : 0;
       const known = manual && !stale && b.Game.craftMax && Number.isSafeInteger(max) && max>=0;
-      if (known) html += '<div class="cs-direct">直接可做 '+max+' 批 · 产出 '+(max*output)+unit(id)+'</div>';
-      const entries = (map:Record<string,number>, multiplier = n) => Object.entries(map).filter(([,q])=>q>0)
+      if (known && !demand.pinned) html += '<div class="cs-direct">本地可做 '+max+' 批 · 产出 '+(max*output)+unit(id)+'</div>';
+      const entries = (map:Record<string,number>, multiplier = 1) => Object.entries(map).filter(([,q])=>q>0)
         .map(([k,q])=>'<span aria-label="'+label(k)+' '+(q*multiplier)+unit(k)+'">'+icon(k)+(q*multiplier)+unit(k)+'</span>').join('');
-      if (!previewing) html += '<div class="cs-trial">试算 '+button('minus','−')+' '+n+' 批 '+button('plus','＋')+
-        (known && max>0 ? button('max','直接最大') : '')+'</div>';
       html += '<div class="cs-items">'+entries(recipeInputsMap(r,!!manual))+' → '+entries(recipeOutputsMap(r))+'</div>';
       for (const [tool,wear] of Object.entries(recipeToolsMap(r)))
-        html += '<div>'+esc(b.Catalog?.toolLabel?.(tool) || tool)+' 耐久 −'+wear*n+'</div>';
+        html += '<div>'+esc(b.Catalog?.toolLabel?.(tool) || tool)+' 耐久 −'+wear+'</div>';
       if (r.catalysts) html += '<div class="cs-items">保留 '+entries(r.catalysts,1)+'</div>';
-      if (step?.manualChecked) html += '<div>清单已手动勾选</div>';
+      if (step && host.checked(step.recipeId)) html += '<div>清单已手动勾选</div>';
     }
     if (s.boundary) html += '<div>'+esc(s.boundary)+'</div>';
     if (s.omitted) html += '<div>'+(s.depthLimit?'六层边界':'星图容量边界')+' · 未展开 '+
       s.omitted.map(label).join('、')+'</div>';
-    const machine = material?.machineOwned ?? readMachineBufferStock(b,host.dim(),id);
-    if (machine) html += '<div>机器内 '+machine+unit(id)+
-      (plan && !stale && material ? ' · 清单缺 '+material.missing+unit(id) : '')+'</div>';
+    const machine = material?.machineOwned ?? (demand.pinned ? 0 : readMachineBufferStock(b,host.dim(),id));
+    if (machine) html += '<div>'+(demand.pinned?'固定时':'')+'机器内 '+machine+unit(id)+'</div>';
     if (!previewing && plan && !stale) {
       const rows = plan.steps.flatMap(t=>t.inputs.filter(i=>i.itemId===id).map(i=>
         '<div>'+label(t.itemId)+'用 '+i.needed+unit(id)+'</div>'));
@@ -101,7 +106,6 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
     },
     reset() {
       previewing=undefined;
-      batches=1;
       uses=false;
       expanded=false;
       panel.parentElement!.scrollTop=0;
@@ -116,9 +120,6 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
         locate(upstream(selected,selected.backs![Number(key.slice(9))].up));
         return true;
       }
-      else if (key==='minus') batches=Math.max(1,batches-1);
-      else if (key==='plus') batches=Math.min(Number.MAX_SAFE_INTEGER,batches+1);
-      else if (key==='max') batches=Math.max(1,max);
       else if (key==='uses') uses=!uses;
       else return false;
       update();

@@ -86,8 +86,10 @@ export async function checkColors(page,size,solves) {
   }
   const both=[['plank','true'],['plank','true']];
   assert.deepEqual(await pinsState(),both);
-  await $('[data-cs=plus]').click();
-  assert.match(await caption.innerText(),/2 批/);
+  await $('[data-cs=preview]').click();
+  await $('.cs-face [data-batch]').fill('2');
+  assert.match(await $('.cs-face').innerText(),/2 批/);
+  await $('[data-cs=dismiss]').click();
   await page.evaluate(()=>{
     window.commonChanges=0;
     const observer=new MutationObserver(ms=>window.commonChanges+=ms.length);
@@ -102,7 +104,10 @@ export async function checkColors(page,size,solves) {
   await $('.cs-portrait').hover();
   assert.ok(await pins.isVisible());
   assert.match(await caption.innerText(),/木板.*6\/12/);
-  assert.match(await $('.cs-trial').innerText(),/2 批/);
+  await $('[data-cs=preview]').click();
+  assert.equal(await $('.cs-face [data-batch]').inputValue(),'2');
+  await $('[data-cs=dismiss]').click();
+  await star(2).focus();
   assert.deepEqual(await pinsState(),both);
   await checkRoute(page,2,[2]);
   assert.equal(await page.evaluate(()=>window.commonChanges),0);

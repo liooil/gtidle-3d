@@ -151,13 +151,17 @@ export async function checkGraph(page) {
     return missing;
   },graph),[]);
   await shot('assembler');
-  for(const [id,parents,total,reading] of [['copper',2,22,'2048'],['wire',5,16,'0/44'],['copperCable',6,8,'0/36']]) {
+  for(const [id,parents,total,reading] of [['copper',2,22,undefined],['wire',5,16,'44/44'],['copperCable',6,8,'0/36']]) {
     const i=graph.findIndex(s=>s.id===id);
     assert.equal(graph[i].parents.length,parents);
     assert.equal(graph[i].label,reading);
     const routes=paths(i);
     assert.equal(routes.length,total);
-    await star(id).locator('.cs-ratio').click();
+    if (reading) await star(id).locator('.cs-ratio').click();
+    else {
+      await star(id).click();
+      assert.equal(await page.evaluate(()=>Game.count('copper')),2048);
+    }
     await act('paths').click();
     assert.equal(await act('paths').getAttribute('aria-expanded'),'true');
     assert.equal(await $('[data-cs^=via-]').count(),total);
@@ -170,8 +174,10 @@ export async function checkGraph(page) {
     if(id==='copper') await shot('copper-routes');
   }
   await star('aluminiumSmallGear').click();
-  await act('plus').click();
-  assert.match(await caption.innerText(),/2 批/);
+  await act('preview').click();
+  await $('.cs-face [data-batch]').fill('2');
+  assert.match(await $('.cs-face').innerText(),/2 批/);
+  await act('dismiss').click();
   await shot('gear');
   await star('wire').click();
   await act('preview').click();
@@ -197,7 +203,7 @@ export async function checkGraph(page) {
   await shot('drawer');
   for(const width of [1440,960,651,390]) {
     await size(width);
-    await star('log').locator('.cs-ratio').tap();
+    await star('log').tap();
     if(!await act('via-0').count()) await act('paths').tap();
     for(const i of [0,2,1]) {
       const via=act('via-'+i);
@@ -214,6 +220,7 @@ export async function checkGraph(page) {
   await act('paths').click();
   await act('via-1').click();
   await act('preview').click();
+  await $('.cs-face [data-n="1"]').first().click();
   await act('make').click();
   assert.equal(await $('.cs-return').getAttribute('d'),await $('[data-ray="3"][data-from="2"]').getAttribute('d'));
   assert.equal(await page.evaluate(()=>Game.count('plank')),2);
