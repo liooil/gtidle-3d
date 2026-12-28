@@ -1,7 +1,7 @@
 import http from 'node:http';
 import {createHash} from 'node:crypto';
 const auth='Basic '+Buffer.from('测试:假:凭据').toString('base64');
-export async function mock(port){
+export async function mock(port,{cors=false}={}){
   const state={files:new Map(),events:[],fault:null};
   const server=http.createServer(async(req,res)=>{
     const {method,url,headers}=req, match=headers['if-match'],none=headers['if-none-match'];
@@ -9,6 +9,16 @@ export async function mock(port){
       state.events.push([method,status,match?'match':none?'new':'-',headers.authorization===auth]);
       res.writeHead(status);res.end(body);
     };
+    if(cors){
+      // A pooled preflight socket can cause Chromium to resubmit a dropped PUT.
+      res.setHeader('Connection','close');
+      res.setHeader('Access-Control-Allow-Origin','*');
+      res.setHeader('Access-Control-Allow-Methods','GET, HEAD, PUT, DELETE, OPTIONS, PROPFIND, MKCOL');
+      res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type, If-Match, If-None-Match, Depth, Cache-Control, Pragma');
+      res.setHeader('Access-Control-Expose-Headers','ETag, Content-Digest, Content-Length, Last-Modified');
+      res.setHeader('Access-Control-Allow-Private-Network','true');
+      if(method==='OPTIONS'&&headers['access-control-request-method'])return reply(204);
+    }
     if(headers.authorization!==auth)return reply(401);
     if(method==='OPTIONS'||method==='MKCOL')return reply(204);
     if(method==='PROPFIND')return reply(207);
@@ -44,5 +54,6 @@ export async function mock(port){
     reply(200,b);
   });
   await new Promise((resolve,reject)=>server.once('error',reject).listen(port,'127.0.0.1',resolve));
-  return Object.assign(state,{close:()=>{server.close();server.closeAllConnections()}});
+  port=server.address().port;
+  return Object.assign(state,{port,close:()=>{server.close();server.closeAllConnections()}});
 }

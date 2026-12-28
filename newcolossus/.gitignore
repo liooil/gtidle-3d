@@ -22,3 +22,7 @@
 local.properties
 __pycache__/
 node_modules/
+
+.web-profile/
+_nc/
+/extensions/inject*.js

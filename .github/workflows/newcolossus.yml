@@ -143,8 +143,45 @@ jobs:
           retention-days: 5
           compression-level: 0
 
+  web:
+    needs: source
+    if: needs.source.outputs.ready == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: newcolossus
+        shell: pwsh
+    env:
+      TOY_URL: ${{ needs.source.outputs.wrapper }}
+      TOY_BASE: ${{ needs.source.outputs.toyBase }}
+      NC_VERSION: ${{ needs.source.outputs.date }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: newcolossus
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Fetch the detected revision and verify all 7172 files
+        run: node tools/fetch-gtidle.mjs --toy-url "$env:TOY_URL" --expect-base "$env:TOY_BASE"
+      - run: node tools/prepare.mjs
+      - run: node tools/package-web.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: newcolossus-web
+          path: |
+            newcolossus/dist/web/*.zip
+            newcolossus/dist/web/release.json
+            newcolossus/dist/web/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 5
+          compression-level: 0
+
   release:
-    needs: [source, desktop, android]
+    needs: [source, desktop, android, web]
     if: >-
       github.repository == 'liooil/gtidle-3d' && needs.source.outputs.ready == 'true' &&
       ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/newcolossus-v')) ||
@@ -169,7 +206,7 @@ jobs:
           pattern: newcolossus-*
           path: incoming
       - run: node newcolossus/tools/merge-release.mjs incoming release
-      - name: Publish both verified standalone files
+      - name: Publish the three verified builds
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -187,4 +224,4 @@ jobs:
           fi
           gh release create "$tag" release/* --repo "$GITHUB_REPOSITORY" "${opts[@]}" \
             --prerelease --title "放置格雷：新巨像 v1.0.0-pre2 · $NC_VERSION" \
-            --notes "Windows x64 单文件与 Android 临时自签 APK。切换签名或卸载前请导出存档。"
+            --notes "Windows x64 单文件、Android 临时自签 APK 和 Web 静态 ZIP。Web 解压后打开 index.html，专用启动脚本会放宽浏览器安全限制。切换签名或卸载前请导出存档。"

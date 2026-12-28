@@ -17,12 +17,18 @@ export async function attach(){
    await delay(200);
  }
  if(!page) throw Error('Local webview not found');
+ const c=await connectPage(page);
+ await c.wait("document.readyState==='complete' && !!document.querySelector('.gtos-launch')");
+ return c;
+}
+export async function connectPage(page,onEvent){
  const socket=new WebSocket(page.webSocketDebuggerUrl);
  const messages=[],pending=new Map();
  let id=0;
  socket.onmessage=({data})=>{
    const m=JSON.parse(data);
    if(m.id) return pending.get(m.id)?.(m);
+   onEvent?.(m.method,m.params);
    if(m.method==='Runtime.exceptionThrown')messages.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);
    if(m.method==='Runtime.consoleAPICalled' && ['error','warning'].includes(m.params.type))
       messages.push([m.params.type,...m.params.args.map(x=>String(x.value||x.description).slice(0,250))]);
@@ -46,11 +52,10 @@ export async function attach(){
     return r.result.value;
  }
  async function shot(name){fs.writeFileSync('evidence/'+name+'.png',Buffer.from((await call('Page.captureScreenshot')).data,'base64'))}
- async function wait(expression){
-   for(let i=0;i<100;i++){try{if(await js(expression))return}catch{}await delay(150)}
+ async function wait(expression,attempts=100){
+   for(let i=0;i<attempts;i++){try{if(await js(expression))return}catch{}await delay(150)}
    throw Error('Timeout '+expression);
  }
- await wait("document.readyState==='complete' && !!document.querySelector('.gtos-launch')");
  return {js,call,shot,wait,messages,close:()=>socket.close()};
 }
 if(process.argv[1]?.endsWith('cdp.mjs')){
