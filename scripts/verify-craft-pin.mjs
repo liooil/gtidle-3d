@@ -200,10 +200,11 @@ export async function checkPin(page) {
   assert.ok(await focused($(order)));
   await click(order);
   await $(confirm).waitFor();
+  assert.match(await $(confirm).innerText(), /下单 3 批/);
   await shot('02-order');
   await $(confirm).click();
-  assert.deepEqual(await orders(), ['iron',1,0]);
-  assert.match(await $('[data-step-rid=iron] .ca-receipt').innerText(), /已接单 1 批，未确认交付/);
+  assert.deepEqual(await orders(), ['iron',3,0]);
+  assert.match(await $('[data-step-rid=iron] .ca-receipt').innerText(), /已接单 · 定量 3 批，未确认交付/);
   await click(order);
   assert.match(await $('.gt3d-chk-picker').innerText(), /请先核对设备/);
   await key('Escape');

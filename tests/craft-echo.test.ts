@@ -182,3 +182,25 @@ it('rejects changed machine state and never treats a no-op or failed save as acc
   b.Game.save=()=>false;
   expect(submitOrder(b,'m',r,preview)).toMatch(/未确认/);
 });
+
+it('submits the requested finite batch count and verifies primary and queued entries',()=>{
+  const dev = {id:'d',dim:'m',type:'mill',deployed:true,paused:false,status:'空转',order:null as unknown,queue:[] as unknown[]};
+  const r = {id:'r',out:'x',n:1,machine:'mill'};
+  let ordered = 0;
+  const b = {ITEMS:{mill:{}},Game:{state:{devices:[dev]},
+    order:(_id:string,_rid:string,_mode:string,n:number)=>{
+      ordered=n; const next={recipe:'r',mode:'finite',batch:n,remaining:n,done:0};
+      if(dev.order)(dev.queue as any[]).push({...next,output:'machine'}); else dev.order=next;
+      Object.assign(dev,{output:'machine'});
+    }, save:()=>true, orderSlots:()=>8, automaticOnlyMachine:()=>false, machineRecipes:()=>[r]},
+    render:()=>{}} as unknown as GtIdleLiveBridge;
+  const accepted=submitOrder(b,'m',r,inspectMachine(b,'m','d',r)!,36);
+  expect(ordered).toBe(36);
+  expect(accepted).toMatchObject({text:'已接单 · 定量 36 批',id:'d'});
+  expect(dev.order).toMatchObject({recipe:'r',mode:'finite',batch:36,remaining:36,done:0});
+  const queued=submitOrder(b,'m',r,inspectMachine(b,'m','d',r)!,5);
+  expect(ordered).toBe(5);
+  expect(queued).toMatchObject({text:'已排队 · 前有 1 单 · 定量 5 批',id:'d'});
+  expect(dev.queue[0]).toMatchObject({recipe:'r',mode:'finite',batch:5,remaining:5,output:'machine'});
+  expect(submitOrder(b,'m',r,inspectMachine(b,'m','d',r)!,0)).toMatch(/1–999/);
+});

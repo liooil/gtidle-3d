@@ -62,7 +62,7 @@ export class CraftingChecklistUI {
   private renderedRoute = '';
   private renderedDim = '';
   private machinePreview?: {
-    pin: ChecklistPin; dim: string; rid: string; choices: MachineChoice[]; trigger: HTMLElement;
+    pin: ChecklistPin; dim: string; rid: string; batches: number; choices: MachineChoice[]; trigger: HTMLElement;
   };
   private miniBtnEl: HTMLButtonElement;
   private addSearchEl: HTMLInputElement;
@@ -845,6 +845,7 @@ export class CraftingChecklistUI {
     else if (!pin) facts.push(`${devices} 台设备`);
     const n = pin ? local?.batches ?? 0 : s.isManual && s.canCraftNow ? Math.min(999, s.craftableBatches) : 0;
     const order = pin ? !local?.issue : this.bridge.factoryRecipePicker || this.bridge.openCatalogOrder;
+    const orderBatches = pin ? Math.min(999, Math.max(1, Math.floor(s.batches))) : s.batches;
     const repeat = receipt ? (s.isManual ? '再做前请核对库存' : '再下单前请核对设备') : '';
     const live = local && (local.issue || (n ? `可手作 ${n} 批` : `${devices} 台设备`));
     return `<div class="gt3d-chk-step st-${pin ? 'pinned' : s.status}" data-step-rid="${rid}" data-gt3d-item="${id}" data-recipe-item="${id}">
@@ -856,7 +857,7 @@ export class CraftingChecklistUI {
         </button>
         ${n ? `<button class="primary" data-craft-step="${rid}" data-craft-n="${n}" ${hint(`${repeat}${pin ? '本地' : ''}合成 ${name} × ${n} 批`)}>${receipt ? '再做' : '合成'} ${n}批</button>` : ''}
         ${devices ? `<button data-loc-step="${rid}" ${hint(`定位机器 · ${devices} 台`)}>${glyph('locate')}</button>` : ''}
-        ${devices && order ? `<button class="primary" data-order-rec="${rid}" data-order-batches="${pin ? 1 : s.batches}" ${hint(`下单 ${name} · ${pin ? 1 : s.batches} 批`)}>下单</button>` : ''}
+        ${devices && order ? `<button class="primary" data-order-rec="${rid}" data-order-batches="${orderBatches}" ${hint(`下单 ${name} · ${orderBatches} 批${pin && s.batches > 999 ? ' · 单次上限 999 批' : ''}`)}>下单</button>` : ''}
       </div>
       ${receipt ? `<div class="ca-receipt" role="status">${esc(receipt)} · ${repeat}</div>` : ''}
       ${feedOpen ? `<div class="gt3d-chk-feed">
@@ -1013,7 +1014,8 @@ export class CraftingChecklistUI {
       return;
     }
     if (!el.dataset.craftStep) {
-      this.openMachineChooser(step.recipeId, el.dataset.locStep ? 'locate' : 'order', 1, el);
+      const batches = Math.min(999, Math.max(1, Math.floor(step.batches)));
+      this.openMachineChooser(step.recipeId, el.dataset.locStep ? 'locate' : 'order', batches, el);
       return;
     }
     if (pin.receipts.has(step.recipeId) && !el.dataset.confirm) {
@@ -1130,7 +1132,7 @@ export class CraftingChecklistUI {
       this.bridge.notify?.('当前维度没有已部署且可运行此配方的机器');
       return;
     }
-    // 固定时即使只有一台也要先看设备与订单，再明确确认一批。
+    // 固定时即使只有一台也要先看设备与订单，再明确确认计划批数。
     const pin = trigger && this.pin;
     if (ids.length === 1 && (!pin || action === 'locate')) {
       this.dispatchMachineAction(ids[0], recipeId, action, batches);
@@ -1138,7 +1140,7 @@ export class CraftingChecklistUI {
     }
     if (pin && trigger) {
       const choices = ids.map(id => inspectMachine(this.bridge, dim, id, r)).filter((d): d is MachineChoice => !!d);
-      this.machinePreview = { pin, dim, rid: recipeId, choices, trigger };
+      this.machinePreview = { pin, dim, rid: recipeId, batches, choices, trigger };
     }
     const reqFluids = new Set(
       Object.entries(recipeInputsMap(r, false))
@@ -1176,7 +1178,7 @@ export class CraftingChecklistUI {
         <div class="flow">${fluidChips}</div>
         <div class="ca-row">
           ${pin && (!choice || choice.reason) ? `<span class="ca-lack">${esc(choice?.reason || '设备不可用')}</span>` :
-            `<button type="button" class="gt3d-mini-btn ${action === 'order' ? 'primary' : ''}" data-mbtn-act="order">${pin ? (choice?.list.length ? '排队' : '下单') + ' 1 批' : '下单'}</button>`}
+            `<button type="button" class="gt3d-mini-btn ${action === 'order' ? 'primary' : ''}" data-mbtn-act="order">${pin ? (choice?.list.length ? '排队' : '下单') + ' ' + batches + ' 批' : '下单'}</button>`}
           <button type="button" class="gt3d-mini-btn ${action === 'locate' ? 'primary' : ''}" data-mbtn-act="locate">定位</button>
         </div>
       </div>`;
@@ -1232,7 +1234,7 @@ export class CraftingChecklistUI {
 
   private submitPinnedMachine(id: string, action: 'locate' | 'order') {
     const preview = this.machinePreview!;
-    const { pin, rid, choices, dim } = preview;
+    const { pin, rid, choices, dim, batches } = preview;
     const choice = choices.find(d => d.id === id);
     this.closePicker(true);
     if (!choice || !this.previewValid(preview) || routeChanged(this.bridge, this.activePlan, pin)) {
@@ -1241,9 +1243,8 @@ export class CraftingChecklistUI {
       return;
     }
     if (action === 'locate') { focusBoard2D(this.bridge, id); return; }
-    const result = submitOrder(this.bridge, dim, this.bridge.RECIPE_BY_ID![rid], choice);
-    const text = typeof result === 'string' ? result :
-      (choice.list.length ? '已排队' : '已接单') + ' 1 批，未确认交付';
+    const result = submitOrder(this.bridge, dim, this.bridge.RECIPE_BY_ID![rid], choice, batches);
+    const text = typeof result === 'string' ? result : result.text + '，未确认交付';
     pin.receipts.set(rid, text);
     this.refresh(true);
     this.feedback(text, typeof result !== 'string');
