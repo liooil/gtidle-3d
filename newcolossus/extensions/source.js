@@ -8,9 +8,23 @@ async function loadDesktopSource(version, scriptUrl, signal) {
       skippedModules.push({index,name,skippedReason:'静态数据',sizeBytes:0,lineCount:0,preview:''});
       continue;
     }
-    const response=await fetch(name,{mode:'same-origin',signal});
-    if(!response.ok)throw Error('读取失败 '+name);
-    const code=await response.text();
+    // Chromium Fetch does not handle file: resources. Only the local script names above qualify.
+    let code;
+    if(location.protocol==='file:'){
+      code=await new Promise((resolve,reject)=>{
+        const xhr=new XMLHttpRequest(), abort=()=>xhr.abort();
+        xhr.open('GET',name);
+        xhr.onload=()=>xhr.responseText?resolve(xhr.responseText):reject(Error('读取失败 '+name));
+        xhr.onerror=xhr.onabort=()=>reject(Error('读取失败 '+name));
+        xhr.onloadend=()=>signal?.removeEventListener('abort',abort);
+        signal?.addEventListener('abort',abort,{once:true});
+        xhr.send();
+      });
+    }else{
+      const response=await fetch(name,{mode:'same-origin',signal});
+      if(!response.ok)throw Error('读取失败 '+name);
+      code=await response.text();
+    }
     const lines=code.split(/\r?\n/);
     indexedModules.push({index,name,sizeBytes:code.length,lineCount:lines.length,preview:lines[0].slice(0,120),lines});
   }

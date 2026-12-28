@@ -1,5 +1,5 @@
 (() => {
-  if (window !== top || location.origin !== 'https://appassets.androidplatform.net') return;
+  if (window !== top || location.href !== 'file:///android_asset/web/launch.html') return;
   // Keep the small touch surface clear until the user opts into group labels.
   const groups='gtidle3d.showGroups.v1';
   if(localStorage.getItem(groups)===null)localStorage.setItem(groups,'0');
@@ -20,7 +20,7 @@
   };
   const q=s=>document.querySelector(s);
   window.ncBack=()=>{
-    const dialog=q('dialog[open]');
+    const dialog=q('#nc-dav[open]')||q('dialog[open]');
     if(dialog){
       if(dialog.dispatchEvent(new Event('cancel',{cancelable:true}))) dialog.close();
       return true;

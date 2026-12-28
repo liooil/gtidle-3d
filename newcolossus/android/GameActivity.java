@@ -17,7 +17,7 @@ import org.json.*;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 public final class GameActivity extends Activity {
-    static final String BASE="https://appassets.androidplatform.net/";
+    static final String BASE="file:///android_asset/web/";
     static final int EXPORT=21, IMPORT=22;
     final ExecutorService io=Executors.newFixedThreadPool(2);
     WebView view;
@@ -40,7 +40,10 @@ public final class GameActivity extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setSupportMultipleWindows(true);
         s.setSupportZoom(false);
-        s.setBlockNetworkLoads(true);
+        // The only entry point is the packaged launch page. No arbitrary file access.
+        s.setAllowFileAccessFromFileURLs(true);
+        s.setAllowUniversalAccessFromFileURLs(true);
+        s.setBlockNetworkLoads(false);
         view.setBackgroundColor(0xff101713);
         view.setWebViewClient(new Local());
         view.setWebChromeClient(new WebChromeClient(){
@@ -69,7 +72,7 @@ public final class GameActivity extends Activity {
             getWindow().setAttributes(a);
         }
         if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0,this::goBack);
-        view.loadUrl(BASE+"index.html");
+        view.loadUrl(BASE+"launch.html");
     }
     @Override public void onWindowFocusChanged(boolean focus){
         super.onWindowFocusChanged(focus);
@@ -101,34 +104,14 @@ public final class GameActivity extends Activity {
     }
     final class Local extends WebViewClient {
         @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){
-            return !r.isForMainFrame()||!(BASE+"index.html").equals(r.getUrl().toString());
+            return !r.isForMainFrame()||!(BASE+"launch.html").equals(r.getUrl().toString());
         }
         @Override public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){
             Uri u=r.getUrl();
-            if(!"GET".equals(r.getMethod())||!u.toString().startsWith(BASE))return blocked();
-            String path=u.getPath().substring(1);
-            if(path.contains("..")||path.contains("\\")||path.startsWith("/")||path.indexOf(0)>=0)return blocked();
-            boolean html=path.equals("index.html");
-            if(html!=r.isForMainFrame())return blocked();
-            String ext=path.substring(path.lastIndexOf('.')+1);
-            String type=MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
-            if(ext.equals("js"))type="application/javascript";
-            if(ext.equals("css"))type="text/css";
-            if(type==null)type="application/octet-stream";
-            try{
-                InputStream in=getAssets().open(path.startsWith("_nc/")?path:"web/"+path);
-                if(html){
-                    try(InputStream src=in){
-                        String body=readText(src,2000000);
-                        String inject="<script src=\"_nc/mobile.js\"></script><script src=\"_nc/inject.js\"></script>";
-                        in=new ByteArrayInputStream(body.replace("</body>",inject+"</body>").getBytes(UTF_8));
-                    }
-                }
-                Map<String,String> h=new HashMap<>();
-                h.put("Cache-Control","no-store");
-                if(html)h.put("Content-Security-Policy","default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' data: blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'");
-                return new WebResourceResponse(type,"UTF-8",200,"OK",h,in);
-            }catch(IOException ex){return blocked();}
+            if(r.isForMainFrame())return (BASE+"launch.html").equals(u.toString())?null:blocked();
+            if("https".equals(u.getScheme()) ||
+               ("http".equals(u.getScheme()) && "127.0.0.1".equals(u.getHost())))return null;
+            return u.toString().startsWith("file:///android_asset/")?null:blocked();
         }
     }
     static String readText(InputStream in,int limit)throws IOException{

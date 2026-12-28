@@ -1,5 +1,20 @@
 # 放置格雷：新巨像 · pre2 打包
 
+## WebDAV 云存档 · 仅普通档
+
+**升级 Android 前先导出 JSON，另存到应用之外。** 本版从 appassets HTTPS 切换到 APK 的 file 入口。原源的自动档、本机槽、插件设置和 AI 对话不会自动转入新源。相同签名覆盖安装会保留应用私有文件，包括 `files/UserData/IdleGregIndependent/snapshot.json`，但快照会由后续保存更新。请先导出，升级后从存档页导入并核对进度。卸载或清除应用数据会删除私有文件。
+
+1. 在网盘预建 `IdleGreg/`，建议给这个目录单独开一个账号或应用密码。打开 **设置 → 存档 → WebDAV 云存档**，输入服务商给出的 HTTPS WebDAV 根地址、相对目录、用户名和应用密码。根地址已经包含专用目录时请清空相对目录。用户名不能有冒号，密码可以。保存配置后手动测试连接。
+2. 点「刷新三个槽」。只操作 `nc-pre2-slot-01.json` 至 `nc-pre2-slot-03.json`。选择当前进度或一个本机槽后上传。已有文件的覆盖和删除需确认，不会删除目录。下载时先检查 UTF-8、8,000,000 字节上限、服务端提供的 SHA-256 摘要及 Game.inspectSave，再新增本机备份。**当前进度不变**，核对后自行读取副本。
+3. 空槽使用 If-None-Match，已存在的文件需强 ETag、HEAD 条件探测通过和 If-Match。弱标签或未通过探测时已有槽只读。412 请刷新后核对。写入后重新读取并比对摘要，删除后检查文件不存在。应用不会自动重发写请求。浏览器网络层仍可能重发，服务端必须正确执行条件头。HEAD 探测不能证明 PUT 和 DELETE 的实现，重要进度请另存本机副本。
+4. 仅支持直连 HTTPS、Basic 认证、HEAD/GET/PUT/DELETE 的服务。目录 HEAD 不支持时尝试深度 0 的 PROPFIND。请用最终地址，不接受重定向。网页登录、验证码、自签证书未受信任及缺少必要方法的服务可能无法使用。仅显式勾选允许 127.0.0.1 的明文 HTTP，限本机假凭据测试。网络、证书和重定向错误在 fetch 中可能只返回同一种失败。未验证具体网盘。
+
+**安全取舍**　Windows WebView2 启用 `--disable-web-security`，Android 为打包的 file 页面启用跨源访问。原有本地导航、拒绝新窗口限制仍在，Android 限制脚本来源和 frame，禁用普通文件与 content 访问。放宽同源策略后，本地页面、插件或导入数据一旦引入恶意脚本，可能读取凭据、访问内网或将数据发往外部。只使用可信构建与存档。密码掩码只影响显示，配置以明文保存在本应用 localStorage，不写入游戏存档。清除配置不会删除云端存档或吊销密码，请在网盘撤销授权。无自动同步、遥测或自建账号服务。竞速档不显示云存档。
+
+### 跨源冒烟测试
+
+本地 Windows 构建完成后，在本目录使用 Node 24 运行 `node tools/dav-smoke.mjs windows dav-check-01`，每次换新标签。测试只对回环地址提供临时假认证服务，使用 .work 下的新 WebView 档案，CDP 端口 19382。Windows CDP 副本须同时具备 NC_ISOLATED_SMOKE=1、WebView2 诊断参数和 .work 下的两个数据目录，才会用独立的单实例标识。Android 测试只用于独立 NC6 模拟器，ADB 服务端口 5058、设备 emulator-5590。安装测试包并进入普通档后，运行 `adb -P 5058 -s emulator-5590 reverse tcp:19731 tcp:19731` 和 `node tools/dav-smoke.mjs android dav-check-02`。测试会添加本机测试备份并清除测试配置，请勿用于个人档案。
+
 Windows x64 单文件和 Android APK 共用一套网页与四个脚本。默认来源是 [bilibili toy](https://www.bilibili.com/toy/GTIdle/)。网页本体、下载缓存、签名身份和构建产物不入库。请在本目录运行以下命令。
 
 ## 何时会构建

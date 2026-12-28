@@ -49,7 +49,20 @@ async fn deepseek(
     Ok(serde_json::json!({"status":status,"responseText":text}))
 }
 fn main() {
+    let mut context = tauri::generate_context!();
+    // CDP smoke copies must never activate a player's running window.
+    if std::env::var("NC_ISOLATED_SMOKE").as_deref() == Ok("1")
+        && std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_some()
+        && ["APPDATA", "LOCALAPPDATA"].iter().all(|name| {
+            std::env::var_os(name).is_some_and(|path| {
+                std::path::Path::new(&path).iter().any(|part| part == ".work")
+            })
+        })
+    {
+        context.config_mut().identifier.push_str(".smoke");
+    }
     tauri::Builder::default()
+        .invoke_system(include_str!("ipc.js"))
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
@@ -73,6 +86,7 @@ fn main() {
                     .inner_size(1366., 820.)
                     .center()
                     .data_directory(paths.web)
+                    .additional_browser_args("--disable-web-security")
                     .devtools(false)
                     .on_navigation(|u| {
                         u.origin().ascii_serialization() == "http://tauri.localhost"
@@ -91,6 +105,6 @@ fn main() {
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .unwrap_or_else(|e| storage::fatal(&e.to_string()));
 }

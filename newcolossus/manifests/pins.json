@@ -11,6 +11,7 @@
   "extensions/layers.json": "5324a3b2053612640f12131ad8299cb1280d2b87e3b4651163a8fa8dce211173",
   "extensions/machines.js": "5e4db6e5b6814af29e427362864664245b807282d4cbf8d17a97cb4fc6a9fd0d",
   "extensions/prelude.js": "ba42a4237fe82408820ed3b3950535f7d6f3fabaa6304be80a75cea051d6d0b5",
-  "extensions/source.js": "9289cd1bcfd412b36ec7d6bf40d6a355ed3bd70db3c652f154a3afff982a7e5c",
-  "extensions/inject.js": "6b80e5ce42bc5d3321a93f85f2874a9d5ad816fd9d04c26e1f58fcf19eea19db"
+  "extensions/source.js": "d98921db86c1f2c7b1b7085b254765dc193de933ca6add0c661041541d1852f1",
+  "extensions/inject.js": "3073f71960ad282bb27358270382aa34a465042b715abb59fb3d993bfd20dada",
+  "extensions/webdav.js": "d14101a7b7ea21e5cf5c0e17e8b012909336cea0fe015568089c022db983801a"
 }

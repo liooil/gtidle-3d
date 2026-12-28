@@ -65,6 +65,7 @@ for(const name of ['gtos-plus','gtidle-3d','gtidle-craft','gtidle-agent']){
   }
   pieces.push('install("'+name+'",()=>{\n'+source+'\n});');
 }
+pieces.push("install('WebDAV',()=>{\n"+read('extensions/webdav.js')+"\n});");
 const text=read('extensions/prelude.js').replace('/*SCRIPTS*/',()=>pieces.join('\n'));
 new vm.Script(text);
 check('extensions/inject.js',text);
