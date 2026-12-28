@@ -66,7 +66,7 @@ export function starNote(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLDialog
   }
   function preview(direction = 0) {
     const s = current(), r = s.recipe;
-    if (host.dim() !== dimAtOpen || game.state !== stateAtOpen || !r || s.stop === 'cycle' || !validRecipe(b,s.id,r) || host.visiting()) return show(['当前无法操作，请重新查看']);
+    if (host.dim() !== dimAtOpen || game.state !== stateAtOpen || !r || s.planRecipe || s.stop === 'cycle' || !validRecipe(b,s.id,r) || host.visiting()) return show(['当前无法操作，请重新查看']);
     if (!onRoute(s)) return show(['清单选方已变化，请重新打开星图']);
     const plan = host.plan();
     const fact = relation(plan, host.solve(),s.id,r);
@@ -106,7 +106,7 @@ export function starNote(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLDialog
     const saved = stamp;
     stamp = '';
     const s = current(), r = s.recipe, dim = host.dim();
-    if (dim !== dimAtOpen || game.state !== stateAtOpen || !saved || !r || s.stop === 'cycle' || host.visiting() || document.hidden || saved !== signature() || !validRecipe(b,s.id,r))
+    if (dim !== dimAtOpen || game.state !== stateAtOpen || !saved || !r || s.planRecipe || s.stop === 'cycle' || host.visiting() || document.hidden || saved !== signature() || !validRecipe(b,s.id,r))
       return show(['预览已失效，请重新查看']);
     if (order) {
       if (!choice || !findDeployedMachinesForRecipe(b,dim,r).includes(choice.id)) return show(['设备已变化，请重新选择']);
