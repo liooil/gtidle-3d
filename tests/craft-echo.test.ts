@@ -54,8 +54,8 @@ it('uses whole-plan inputs for intermediates and materials for repeated leaves',
   const observed=new Map<string,number>();
   const solved=solveCraftingChecklist(b,plan,'overworld',{total:observed,accessible:new Map()});
   const need=quantities(solved);
-  expect(stars.filter(s=>s.id==='log').map(s=>s.count)).toEqual([4,2]);
-  expect(stars.map(s=>need.get(s.id))).toEqual([1,6,7,7]);
+  expect(stars.filter(s=>s.id==='log').map(s=>s.parents.length)).toEqual([2]);
+  expect(stars.map(s=>need.get(s.id))).toEqual([1,6,7]);
   expect(observed.get('plank')).toBe(0);
   plan.checkedSteps=['plank'];
   plan.deductStock=false;

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 合成中心
 // @namespace    https://github.com/liooil/gtidle-3d/gtidle-craft
-// @version      1.8.0
+// @version      1.9.0
 // @description  独立配方图鉴与合成清单，支持原版物品和配方收藏、同步搜索、批量合成与机器下单（Shift+C）。
 // @author       liooil
 // @license      MIT
@@ -906,7 +906,7 @@
       const explicit = s.parent ? void 0 : plan.targets.find((t) => t.itemId === s.id)?.recipeId ?? "";
       return pickRecipeForItem(b, s.id, plan, [...readBookmarks(b).savedRecipes], explicit).recipe?.id === s.recipe?.id;
     }
-    const ready = (s) => !!s?.recipe && onRoute(s) && validRecipe(b, s.id, s.recipe) && !manualIssue(b, host.dim(), s.recipe, 1);
+    const ready = (s) => !!s?.recipe && s.stop !== "cycle" && onRoute(s) && validRecipe(b, s.id, s.recipe) && !manualIssue(b, host.dim(), s.recipe, 1);
     function tick() {
       if (!watching || document.hidden) return;
       const d = game.state.devices.find((x) => x.id === watching && x.dim === host.dim() && x.deployed);
@@ -916,7 +916,7 @@
     }
     function preview(direction = 0) {
       const s = current(), r = s.recipe;
-      if (host.dim() !== dimAtOpen || game.state !== stateAtOpen || !r || !validRecipe(b, s.id, r) || host.visiting()) return show(["当前无法操作，请重新查看"]);
+      if (host.dim() !== dimAtOpen || game.state !== stateAtOpen || !r || s.stop === "cycle" || !validRecipe(b, s.id, r) || host.visiting()) return show(["当前无法操作，请重新查看"]);
       if (!onRoute(s)) return show(["清单选方已变化，请重新打开星图"]);
       const plan = host.plan();
       const fact = relation(plan, host.solve(), s.id, r);
@@ -962,7 +962,7 @@
       const saved = stamp;
       stamp = "";
       const s = current(), r = s.recipe, dim = host.dim();
-      if (dim !== dimAtOpen || game.state !== stateAtOpen || !saved || !r || host.visiting() || document.hidden || saved !== signature() || !validRecipe(b, s.id, r))
+      if (dim !== dimAtOpen || game.state !== stateAtOpen || !saved || !r || s.stop === "cycle" || host.visiting() || document.hidden || saved !== signature() || !validRecipe(b, s.id, r))
         return show(["预览已失效，请重新查看"]);
       if (order) {
         if (!choice || !findDeployedMachinesForRecipe(b, dim, r).includes(choice.id)) return show(["设备已变化，请重新选择"]);
@@ -1051,7 +1051,7 @@
   }
   const STAR_LIMIT = 216;
   const rings = [0, 132, 222, 301, 371, 432, 488];
-  const capacity = [1, 12, 26, 38, 55, 75, 90];
+  const MAX_VISITS = 32768;
   const tau = Math.PI * 2;
   function starFavorites(star, marks) {
     return {
@@ -1059,18 +1059,78 @@
       recipe: !!star.recipe && marks.savedRecipes.has(star.recipe.id)
     };
   }
+  function starPaths(s) {
+    return s.parents.length ? s.parents.flatMap((p) => starPaths(p).map((path) => [...path, s])) : [[s]];
+  }
+  function choosePath(path) {
+    for (let i = 1; i < path.length; i++) path[i].parent = path[i - 1];
+  }
+  function upstream(s, up) {
+    while (up-- > 0 && s.parent) s = s.parent;
+    return s;
+  }
   function starTree(bridge, target, saved, route) {
     const strict = bridge.Game.state.settings?.strict;
     const manual = (r) => !r.castingOnly && isManualCraftRecipe(bridge, r);
     const cache = /* @__PURE__ */ new Map();
     const norm = (id) => bridge.Catalog?.itemId?.(id) ?? id;
-    const stars = [];
-    function add(id, count, parent) {
+    const savedIds = [...saved];
+    const choices = /* @__PURE__ */ new Map();
+    const inputCache = /* @__PURE__ */ new Map();
+    function inputs(r) {
+      let row = inputCache.get(r);
+      if (!row) {
+        row = Object.entries(recipeInputsMap(r, manual(r))).filter(([id, q]) => Number.isFinite(q) && q > 0 && !(route && bridge.ITEMS[id]?.tool));
+        inputCache.set(r, row);
+      }
+      return row;
+    }
+    function choose(s, ancestors) {
+      if (route) {
+        const plan = route.plan;
+        const explicit = s.parent ? void 0 : route.rootRecipe;
+        const forced = explicit || plan.recipeOverrides[s.id];
+        const choice = !explicit && choices.get(s.id) || pickRecipeForItem(bridge, s.id, plan, savedIds, explicit);
+        if (!explicit) choices.set(s.id, choice);
+        const r2 = choice.recipe;
+        if (forced && r2?.id !== (bridge.Catalog?.recipeId?.(forced) ?? forced)) {
+          s.boundary = "清单指定配方已不可用";
+          return [];
+        }
+        if (!r2) {
+          s.material = true;
+          s.boundary = plan.stopItems.includes(s.id) ? "清单到此为止" : choice.candidates.length ? "清单未选方" : "底层原料";
+          return [];
+        }
+        if (strict && !r2.audited || !Number.isFinite(recipeOutputsMap(r2)[s.id])) {
+          s.boundary = "当前配方不可用";
+          return [];
+        }
+        s.recipe = r2;
+        s.alternatives = choice.candidates.length - 1;
+        const n = Math.ceil(s.count / recipeOutputsMap(r2)[s.id]);
+        return inputs(r2).map(([id, q]) => ({ id: norm(id), count: q * n }));
+      }
+      let rows = cache.get(s.id);
+      if (!rows) {
+        rows = orderRecipes(getCandidateRecipes(bridge, s.id).filter((r2) => (!strict || r2.audited) && Number.isFinite(recipeOutputsMap(r2)[s.id])), saved, false, manual);
+        cache.set(s.id, rows);
+      }
+      ancestors.add(s.id);
+      const r = s.recipe = rows.find((row) => !inputs(row).some(([id]) => ancestors.has(norm(id)))) ?? rows[0];
+      if (!r) return [];
+      s.alternatives = rows.length - 1;
+      const batches2 = Math.ceil(s.count / recipeOutputsMap(r)[s.id]);
+      return inputs(r).map(([id, n]) => ({ id: norm(id), count: batches2 * n }));
+    }
+    const visits = [];
+    function visit(id, count, parent) {
       const depth = parent ? parent.depth + 1 : 0;
       const s = {
         id,
-        index: stars.length,
+        index: -1,
         parent,
+        parents: [],
         children: [],
         depth,
         count,
@@ -1082,88 +1142,133 @@
         size: 0,
         weight: 0
       };
-      stars.push(s);
-      parent?.children.push(s);
+      visits.push(s);
       return s;
     }
-    const root = add(norm(target), 1);
-    let layer = [root];
-    while (layer.length) {
-      const pending = layer.map((s) => {
-        const ancestors = /* @__PURE__ */ new Set();
-        for (let p = s.parent; p; p = p.parent) ancestors.add(p.id);
-        if (route) {
-          const plan = route.plan;
-          const explicit = s.parent ? void 0 : route.rootRecipe;
-          const forced = explicit || plan.recipeOverrides[s.id];
-          const choice = pickRecipeForItem(bridge, s.id, plan, [...saved], explicit);
-          const r2 = choice.recipe;
-          if (forced && r2?.id !== (bridge.Catalog?.recipeId?.(forced) ?? forced)) {
-            s.boundary = "清单指定配方已不可用";
-            return [];
-          }
-          if (!r2) {
-            s.material = true;
-            s.boundary = plan.stopItems.includes(s.id) ? "清单到此为止" : choice.candidates.length ? "清单未选方" : "底层原料";
-            return [];
-          }
-          if (strict && !r2.audited || !Number.isFinite(recipeOutputsMap(r2)[s.id])) {
-            s.boundary = "当前配方不可用";
-            return [];
-          }
-          for (let p = s.parent; p; p = p.parent) {
-            if (p.recipe?.id === r2.id) {
-              s.stop = "cycle";
-              return [];
-            }
-          }
-          s.recipe = r2;
-          s.alternatives = choice.candidates.length - 1;
-          const n = Math.ceil(s.count / recipeOutputsMap(r2)[s.id]);
-          return Object.entries(recipeInputsMap(r2, manual(r2))).filter(([id, q]) => Number.isFinite(q) && q > 0 && !bridge.ITEMS[id]?.tool).map(([id, q]) => ({ id: norm(id), count: q * n }));
-        }
-        let rows = cache.get(s.id);
-        if (!rows) {
-          rows = orderRecipes(getCandidateRecipes(bridge, s.id).filter((r2) => (!strict || r2.audited) && Number.isFinite(recipeOutputsMap(r2)[s.id])), saved, false, manual);
-          cache.set(s.id, rows);
-        }
-        if (ancestors.has(s.id)) s.stop = "cycle";
-        ancestors.add(s.id);
-        const inputs = (r2) => Object.entries(recipeInputsMap(r2, manual(r2))).filter(([, n]) => Number.isFinite(n) && n > 0);
-        const r = s.recipe = rows.find((row) => !inputs(row).some(([id]) => ancestors.has(norm(id)))) ?? rows[0];
-        if (!r) return [];
-        s.alternatives = rows.length - 1;
-        if (s.stop) return [];
-        const batches2 = Math.ceil(s.count / recipeOutputsMap(r)[s.id]);
-        return inputs(r).map(([id, n]) => ({ id: norm(id), count: batches2 * n }));
-      });
-      const next = [];
-      const cap = capacity[layer[0].depth + 1] ?? 0;
-      for (let i = 0; pending.some((entries) => i < entries.length); i++) {
-        if (stars.length >= STAR_LIMIT || next.length >= cap) break;
-        pending.forEach((entries, j) => {
-          const entry = entries[i];
-          if (!entry || stars.length >= STAR_LIMIT || next.length >= cap) return;
-          next.push(add(entry.id, entry.count, layer[j]));
-        });
-      }
-      layer.forEach((s, j) => {
-        if (pending[j].length > s.children.length) s.stop = "limit";
-      });
-      layer = next;
+    function omit(s, id) {
+      (s.omitted ??= []).push(id);
+      s.stop ??= "limit";
     }
+    function depthCut(s, id) {
+      if (s.depth < rings.length - 1 && visits.length < MAX_VISITS) return false;
+      s.depthLimit = s.depth >= rings.length - 1;
+      omit(s, id);
+      return true;
+    }
+    visit(norm(target), 1);
+    for (const s of visits) {
+      if (s.boundary) continue;
+      const chain = [];
+      for (let p = s.parent; p; p = p.parent) chain.push(p);
+      const same = chain.find((p) => p.id === s.id);
+      const children = same && !route ? [] : choose(s, new Set(chain.map((p) => p.id)));
+      const loop = s.recipe && chain.find((p) => p.recipe?.id === s.recipe.id) || (same && !s.recipe ? same : void 0);
+      if (loop && s.parent) {
+        const up = chain.indexOf(loop);
+        (s.parent.backs ??= []).push({ id: loop.id, up });
+        for (const member of chain.slice(0, up + 1)) member.stop = "cycle";
+        continue;
+      }
+      if (s.depth >= rings.length && s.parent) {
+        s.parent.depthLimit = true;
+        omit(s.parent, s.id);
+        continue;
+      }
+      if (same) s.revisit = chain.indexOf(same) + 1;
+      s.parent?.children.push(s);
+      if (route && s.recipe?.catalysts) {
+        for (const [key, amount] of Object.entries(s.recipe.catalysts)) {
+          const id = norm(key), item = bridge.ITEMS[id];
+          if (!(amount > 0) || item?.device || item?.container || children.some((c) => c.id === id)) continue;
+          if (depthCut(s, id)) continue;
+          const retained = visit(id, amount, s);
+          retained.boundary = "配方保留";
+          s.children.push(retained);
+        }
+      }
+      for (const input of children) {
+        const returning = s.depth >= rings.length - 1 && [s, ...chain].some((p) => p.id === input.id);
+        if (returning && visits.length < MAX_VISITS || !depthCut(s, input.id))
+          visit(input.id, input.count, s);
+      }
+    }
+    const intern = /* @__PURE__ */ new Map(), nodes = [];
+    for (let i = visits.length - 1; i >= 0; i--) {
+      const s = visits[i];
+      if (s.depth >= rings.length) continue;
+      s.children = [...new Set(s.children.map((c) => nodes[c.index]))];
+      const key = JSON.stringify([
+        s.id,
+        s.recipe?.id,
+        s.boundary,
+        s.material,
+        s.stop,
+        s.revisit,
+        s.backs,
+        s.depthLimit,
+        s.omitted,
+        s.children.map((c) => c.index)
+      ]);
+      let node = intern.get(key);
+      if (!node) {
+        node = s;
+        node.index = nodes.length;
+        intern.set(key, node);
+        nodes.push(node);
+      }
+      node.count = s.count;
+      s.index = node.index;
+    }
+    const root = nodes[visits[0].index];
+    const queue = [root], seen = new Set(queue);
+    for (const s of queue) for (const c of s.children) if (!seen.has(c)) {
+      seen.add(c);
+      c.parent = s;
+      c.depth = s.depth + 1;
+      queue.push(c);
+    }
+    const keep = /* @__PURE__ */ new Set([root]), ids = /* @__PURE__ */ new Set([root.id]);
+    function reserve(s) {
+      const path = [];
+      for (let p = s; p && !keep.has(p); p = p.parent) path.push(p);
+      if (keep.size + path.length <= STAR_LIMIT) for (const p of path) {
+        keep.add(p);
+        ids.add(p.id);
+      }
+    }
+    if (queue.length > STAR_LIMIT) {
+      for (const c of root.children) if (route?.need?.has(c.id)) reserve(c);
+      for (const c of root.children) reserve(c);
+      for (const s of queue) if (!ids.has(s.id) && route?.need?.has(s.id)) reserve(s);
+      for (const s of queue) if (!ids.has(s.id)) reserve(s);
+    }
+    for (const s of queue) reserve(s);
+    const stars = queue.filter((s) => keep.has(s));
+    stars.forEach((s, i) => {
+      s.index = i;
+      s.children = s.children.filter((c) => {
+        if (!keep.has(c)) {
+          omit(s, c.id);
+          return false;
+        }
+        c.parents.push(s);
+        return true;
+      });
+    });
+    const primary = (s) => s.children.filter((c) => c.parent === s);
     const last = stars[stars.length - 1].depth;
     const sparse = stars.length < 24;
     for (let i = stars.length - 1; i >= 0; i--) {
       const s = stars[i], d = s.depth;
       s.radius = d ? rings[d] * Math.min(2.25, 488 / rings[last]) : 0;
       s.size = d ? [0, 64, 48, 39, 33, 28, 23][d] * (sparse ? 1.25 : 1) : sparse ? 124 : 100;
-      s.weight = Math.max((s.size + 9) / Math.max(1, s.radius), s.children.reduce((n, c) => n + c.weight, 0));
+      s.weight = Math.max((s.size + 9) / Math.max(1, s.radius), primary(s).reduce((n, c) => n + c.weight, 0));
     }
     function fan(s, center, span) {
-      const total = s.children.reduce((n, c) => n + c.weight, 0);
+      const children = primary(s);
+      const total = children.reduce((n, c) => n + c.weight, 0);
       let a = center - span / 2;
-      for (const c of s.children) {
+      for (const c of children) {
         const arc = span * c.weight / total;
         c.size = Math.min(c.size, arc * c.radius * 0.82);
         const mid = a + arc / 2;
@@ -1400,20 +1505,21 @@
   }
   function starInk(slot, scale, cap, font, length) {
     const size2 = Math.min(cap, slot.icon * scale);
-    const height = Math.min(font, (slot.bottom * scale - size2 * 0.2) * 0.94);
+    const height = Math.min(font, (slot.bottom * scale - size2 * 0.2) * 0.97);
     const width = (slot.right * scale - size2 * 0.1) * 0.94;
     return { size: size2, height, stretch: Math.min(1, width / (Math.max(1, length) * height * 0.58)) };
   }
-  function starCaption(b, host, dialog, icon, solved, unreadable, readingFor) {
+  function starCaption(b, host, dialog, icon, solved, unreadable, readingFor, choose, locate) {
     const panel = dialog.querySelector(".cs-caption");
     const label = (id) => escapeHtml(b.ITEMS[id]?.name || id);
     const unit = (id) => b.ITEMS[id]?.fluid ? " mB" : "";
     const button = (key, text) => {
-      const aria = key === "plus" ? ' aria-label="增加试算批数"' : key === "minus" ? ' aria-label="减少试算批数"' : "";
+      const aria = key === "plus" ? ' aria-label="增加试算批数"' : key === "minus" ? ' aria-label="减少试算批数"' : key === "paths" ? ' aria-expanded="' + expanded + '"' : "";
       return '<button class="cs-inline" data-cs="' + key + '"' + aria + ">" + text + "</button>";
     };
     let selected, previewing, stale = false;
     let batches2 = 1, max = 0, uses = false, previous = "";
+    let paths2 = [], expanded = false;
     const portrait = (s, reading) => '<div class="cs-portrait">' + icon(s.id) + "</div><strong>" + label(s.id) + (reading ? ' <span class="cs-reading">' + readingMarkup(reading) + "</span>" : "") + unit(s.id) + "</strong>";
     function update() {
       const s = previewing ?? selected;
@@ -1428,7 +1534,21 @@
       const context = !plan ? "" : stale ? "选方已变，请重开" : escapeHtml(host.plan().name);
       if (context) html += '<div class="cs-context">' + context + "</div>";
       if (unreadable.has(id)) html += "<div>当前维度库存不可读</div>";
-      if (r) {
+      if (s.revisit) html += "<div>回到 " + label(id) + "（换了配方）</div>";
+      if (s.stop === "cycle") {
+        html += "<div>配方回环";
+        s.backs?.forEach((back, i) => {
+          const text = "回到 " + label(back.id);
+          html += " · " + (previewing || !back.up ? text : button("backlink-" + i, text + " ›"));
+        });
+        html += "</div>";
+      }
+      if (!previewing && paths2.length > 1) {
+        const current = paths2.findIndex((path) => path.every((p, i) => !i || p.parent === path[i - 1]));
+        html += "<div>" + button("paths", "来路 " + (current + 1) + "/" + paths2.length + (expanded ? " ⌃" : " ›")) + "</div>";
+        if (expanded) html += '<div class="cs-paths" role="group" aria-label="切换来路">' + paths2.map((path, i) => '<button class="cs-inline" data-cs="via-' + i + '" aria-pressed="' + (i === current) + '">' + (i + 1) + " · " + path.slice(0, -1).map((p) => label(p.id)).join(" → ") + "</button>").join("") + "</div>";
+      }
+      if (r && s.stop !== "cycle") {
         const route = space ? "NASA 工作台 · 航天组装" : manual ? "手工" : escapeHtml(b.Game.recipeMachineLabel?.(r) || r.machine && b.ITEMS[r.machine]?.name || "加工");
         const output = recipeOutputsMap(r)[id];
         html += "<div>" + (actionable ? button("preview", route + (manual ? "合成 ›" : " · 下单 ›")) : route) + "</div>";
@@ -1444,7 +1564,7 @@
         if (step?.manualChecked) html += "<div>清单已手动勾选</div>";
       }
       if (s.boundary) html += "<div>" + escapeHtml(s.boundary) + "</div>";
-      if (s.stop) html += "<div>" + (s.stop === "cycle" ? "配方回环" : "部分分枝未展开") + "</div>";
+      if (s.omitted) html += "<div>" + (s.depthLimit ? "六层边界" : "星图容量边界") + " · 未展开 " + s.omitted.map(label).join("、") + "</div>";
       const machine = material?.machineOwned ?? readMachineBufferStock(b, host.dim(), id);
       if (machine) html += "<div>机器内 " + machine + unit(id) + (plan && !stale && material ? " · 清单缺 " + material.missing + unit(id) : "") + "</div>";
       if (!previewing && plan && !stale) {
@@ -1456,11 +1576,14 @@
       if (!previewing) html += button("relation", "看清单 ›");
       if (html === previous) return;
       const focused = panel.contains(document.activeElement) ? document.activeElement.dataset.cs : "";
+      const scroll = panel.querySelector(".cs-paths")?.scrollTop;
       panel.innerHTML = previous = html;
+      if (scroll) panel.querySelector(".cs-paths")?.scrollTo(0, scroll);
       if (focused) panel.querySelector('[data-cs="' + focused + '"]')?.focus({ preventScroll: true });
     }
     return {
       show(s, changed) {
+        if (selected !== s) paths2 = starPaths(s);
         selected = s;
         stale = changed;
         update();
@@ -1469,6 +1592,7 @@
         previewing = void 0;
         batches2 = 1;
         uses = false;
+        expanded = false;
         panel.parentElement.scrollTop = 0;
       },
       update,
@@ -1481,7 +1605,12 @@
         update();
       },
       handle(key) {
-        if (key === "minus") batches2 = Math.max(1, batches2 - 1);
+        if (key === "paths") expanded = !expanded;
+        else if (key.startsWith("via-")) choose(paths2[Number(key.slice(4))]);
+        else if (key.startsWith("backlink-")) {
+          locate(upstream(selected, selected.backs[Number(key.slice(9))].up));
+          return true;
+        } else if (key === "minus") batches2 = Math.max(1, batches2 - 1);
         else if (key === "plus") batches2 = Math.min(Number.MAX_SAFE_INTEGER, batches2 + 1);
         else if (key === "max") batches2 = Math.max(1, max);
         else if (key === "uses") uses = !uses;
@@ -1494,18 +1623,21 @@
   const round = Math.round;
   const turn = Math.PI * 2;
   const point = (r, a) => round(Math.cos(a) * r) + " " + round(Math.sin(a) * r);
+  const edge = (p, s) => p.index + "/" + s.index;
   function orbits(stars) {
     let ticks = "";
     for (let i = 0; i < 360; i++) {
       const a = i * turn / 360;
       ticks += "M" + point(i % 15 ? i % 5 ? 532 : 527 : 520, a) + "L" + point(535, a);
     }
-    const paths2 = stars.slice(1).map((s) => {
-      const p = s.parent;
+    const paths2 = stars.slice(1).flatMap((s) => s.parents.map((p) => {
       const gap = s.radius - p.radius;
-      const d = "M" + point(p.radius, p.angle) + "C" + point(p.radius + gap * 0.6, p.depth ? p.angle : s.angle - 0.48) + " " + point(s.radius - gap * 0.48, s.angle - 0.07) + " " + point(s.radius, s.angle);
-      return `<path data-ray="${s.index}" d="${d}" pathLength="1" stroke-width="${s.depth < 3 ? 2 : 1.5}" style="--delay:${delay(s) - 260}ms"/>`;
-    }).join("");
+      const d = p !== s.parents[0] ? "M" + point(p.radius, p.angle) + "Q" + point(
+        Math.max(p.radius, s.radius) * 0.82,
+        p.angle + Math.atan2(Math.sin(s.angle - p.angle), Math.cos(s.angle - p.angle)) / 2
+      ) + " " + point(s.radius, s.angle) : "M" + point(p.radius, p.angle) + "C" + point(p.radius + gap * 0.6, p.depth ? p.angle : s.angle - 0.48) + " " + point(s.radius - gap * 0.48, s.angle - 0.07) + " " + point(s.radius, s.angle);
+      return `<path data-ray="${s.index}" data-from="${p.index}" d="${d}" pathLength="1" stroke-width="${s.depth < 3 ? 2 : 1.5}" style="--delay:${delay(s) - 260}ms"/>`;
+    })).join("");
     const rings2 = [...new Map(stars.map((s) => [s.depth, round(s.radius)])).values()].filter(Boolean);
     return `<svg class="cs-sky" viewBox="-550 -550 1100 1100" aria-hidden="true" fill="none">
     <g class="cs-orbits" stroke="#a9c1df">
@@ -1539,7 +1671,7 @@
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-modal", "true");
     dialog.setAttribute("aria-labelledby", "cs-title");
-    dialog.setAttribute("aria-description", "左右逐星选择，上下沿枝移动，回车换中心，退格返回。WASD 平移，滚轮缩放，0 复位。");
+    dialog.setAttribute("aria-description", "左右逐星选择，上下沿枝移动，共享星可在星注切换来路，回车换中心，退格返回。WASD 平移，滚轮缩放，0 复位。");
     const action = (key, label2, text = label2) => `<button type="button" data-cs="${key}" ${text === label2 ? "" : hint(label2)}>${text}</button>`;
     dialog.innerHTML = `<canvas aria-hidden="true"></canvas>
     <div class="cs-window"><div class="cs-stage"><div class="cs-world"></div></div></div>
@@ -1596,7 +1728,20 @@
     let ratios = [], stale = false;
     const unreadable = /* @__PURE__ */ new Set();
     let hovering;
-    const caption = starCaption(bridge, host, dialog, icon, () => planned ? latest : void 0, unreadable, (s) => ratios[s.index]);
+    const caption = starCaption(
+      bridge,
+      host,
+      dialog,
+      icon,
+      () => planned ? latest : void 0,
+      unreadable,
+      (s) => ratios[s.index],
+      (path) => {
+        choosePath(path);
+        trace(stars[state.selected]);
+      },
+      (s) => focusStar(s)
+    );
     function updateCaption() {
       if (!face.active()) caption.show(stars[state.selected], stale);
     }
@@ -1664,10 +1809,11 @@
       extinguish();
       buttons[s.index].classList.add("cs-glow");
       if (s.parent && reaches) buttons[s.parent.index].classList.add("cs-glow");
-      const ray = rays[s.index - 1];
+      const ray = s.parent && rays.get(edge(s.parent, s));
       if (ray && !motion.matches) {
         const path = ray.cloneNode(false);
         path.removeAttribute("data-ray");
+        path.removeAttribute("data-from");
         path.setAttribute("class", "cs-return" + (reaches ? " reaches" : ""));
         ray.after(path);
       }
@@ -1823,18 +1969,20 @@
         else wheelFrame = requestAnimationFrame(advanceZoom);
       }
     }
-    let rays = [];
-    let traced = /* @__PURE__ */ new Set();
+    const rays = /* @__PURE__ */ new Map();
+    let traced = /* @__PURE__ */ new Set(), lit = /* @__PURE__ */ new Set();
     function trace(s) {
-      const next = /* @__PURE__ */ new Set();
-      for (let p = s; p; p = p.parent) next.add(p.index);
-      function highlight(i, active) {
-        buttons[i].classList.toggle("along", active);
-        if (i) rays[i - 1].classList.toggle("lit", active);
+      const next = /* @__PURE__ */ new Set(), links = /* @__PURE__ */ new Set();
+      for (let p = s; p; p = p.parent) {
+        next.add(p.index);
+        if (p.parent) links.add(edge(p.parent, p));
       }
-      for (const i of traced) if (!next.has(i)) highlight(i, false);
-      for (const i of next) if (!traced.has(i)) highlight(i, true);
+      for (const i of traced) if (!next.has(i)) buttons[i].classList.remove("along");
+      for (const i of next) if (!traced.has(i)) buttons[i].classList.add("along");
+      for (const k of lit) if (!links.has(k)) rays.get(k).classList.remove("lit");
+      for (const k of links) if (!lit.has(k)) rays.get(k).classList.add("lit");
       traced = next;
+      lit = links;
     }
     function preview(s) {
       if (s?.index === state.selected) s = void 0;
@@ -1924,16 +2072,17 @@
     }
     function draw(grow, previous) {
       settle();
-      stars = previous ?? starTree(bridge, state.id, marks.savedRecipes, planned ? {
-        plan: host.plan(),
-        rootRecipe: rootRecipe()
-      } : void 0);
-      for (const k of ["prev", "next"]) el("[data-cs=" + k + "]").hidden = stars.length <= 1;
-      if (planned && !previous) routes.set(stars, recipeStamp());
       if (planned && (!latest || solvedRoute !== recipeStamp() || (previous || trail.length) && host.stockChanged())) {
         latest = host.solve();
         solvedRoute = recipeStamp();
       }
+      stars = previous ?? starTree(bridge, state.id, marks.savedRecipes, planned ? {
+        plan: host.plan(),
+        rootRecipe: rootRecipe(),
+        need: quantities(latest)
+      } : void 0);
+      for (const k of ["prev", "next"]) el("[data-cs=" + k + "]").hidden = stars.length <= 1;
+      if (planned && !previous) routes.set(stars, recipeStamp());
       ratios = [];
       refreshRatios(true);
       if (!previous) arrangeStars(stars, ratios);
@@ -1942,7 +2091,10 @@
       world.innerHTML = orbits(stars) + stars.map((s) => `<button type="button" data-star="${s.index}" data-depth="${s.depth}" tabindex="-1"
       style="--delay:${delay(s)}ms;left:${50 + s.x / 11}%;top:${50 + s.y / 11}%">${icon(s.id)}${ratios[s.index] ? '<span class="cs-ratio" aria-hidden="true">' + readingMarkup(ratios[s.index]) + "</span>" : ""}</button>`).join("");
       buttons = [...world.querySelectorAll("button")];
-      rays = [...world.querySelectorAll("[data-ray]")];
+      rays.clear();
+      lit.clear();
+      for (const ray of world.querySelectorAll("[data-ray]"))
+        rays.set(ray.dataset.from + "/" + ray.dataset.ray, ray);
       traced.clear();
       layout();
       stars.forEach(markStar);
@@ -1993,6 +2145,7 @@
       else if (key.startsWith("arrow")) {
         settle();
         const step = key === "arrowleft" ? -1 : 1;
+        if (key === "arrowdown" && s.children.length) s.children[0].parent = s;
         focusStar(key === "arrowup" ? s.parent || s : key === "arrowdown" ? s.children[0] || s : stars[(s.index + step + stars.length) % stars.length]);
       } else if (key === "enter" && world.contains(document.activeElement)) {
         if (s.parent) travel(s);
@@ -2594,8 +2747,8 @@
     const space = Number.isFinite(gap) ? Math.max(0, gap) : 0;
     return cols * Math.max(1, natural((height + space) / (rowHeight + space)));
   }
-  function itemPage(total, capacity2, anchor) {
-    const size2 = Math.max(1, natural(capacity2));
+  function itemPage(total, capacity, anchor) {
+    const size2 = Math.max(1, natural(capacity));
     const pages = Math.max(1, Math.ceil(natural(total) / size2));
     const page = Math.min(pages - 1, Math.floor(natural(anchor) / size2));
     return { page, pages, start: page * size2, end: (page + 1) * size2 };
@@ -2725,9 +2878,9 @@
       if (!height) return false;
       const css = getComputedStyle(this.grid);
       const columns = css.gridTemplateColumns.split(" ").length;
-      const capacity2 = itemCapacity(height, columns, parseFloat(css.gridAutoRows), parseFloat(css.rowGap));
-      if (capacity2 === this.capacity) return false;
-      this.capacity = capacity2;
+      const capacity = itemCapacity(height, columns, parseFloat(css.gridAutoRows), parseFloat(css.rowGap));
+      if (capacity === this.capacity) return false;
+      this.capacity = capacity;
       return true;
     }
     initialize() {
@@ -5241,6 +5394,9 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 @media (max-width:1160px) {
   #craft-stars button[data-cs=preview] { font-size:12px; }
 }
+#craft-stars .cs-paths { max-height:min(24vh,185px); overflow:auto; overscroll-behavior:contain; }
+#craft-stars .cs-paths button.cs-inline { display:block; width:100%; text-align:left; border-radius:3px; padding:6px; line-height:1.45; }
+#craft-stars .cs-paths button[aria-pressed=true] { color:#53efff; box-shadow:inset 2px 0 currentColor; }
 #craft-stars .cs-inline:hover { text-decoration:underline; }
 #craft-stars .flipped :is(.cs-pins,.cs-caption> :not(.cs-portrait)), #craft-stars .flipped>.cs-actions { display:none; }
 #craft-stars .cs-machine { display:flex; align-items:center; justify-content:center; gap:6px; }

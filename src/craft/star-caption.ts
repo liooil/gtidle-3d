@@ -2,20 +2,23 @@ import { readingMarkup } from './star-quantity';
 import type { GtIdleLiveBridge } from '../gtidle/bridge';
 import { readMachineBufferStock, isManualCraftRecipe, recipeInputsMap, recipeOutputsMap, recipeToolsMap, type SolvedChecklist } from './checklist-engine';
 import type { StarHost } from './star-actions';
-import type { Star } from './star-tree';
+import { starPaths, upstream, type Star } from './star-tree';
 import { escapeHtml as esc } from './presentation';
 
 export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLElement,
-  icon: (id:string)=>string, solved: ()=>SolvedChecklist | undefined, unreadable: ReadonlySet<string>, readingFor: (s: Star)=>string) {
+  icon: (id:string)=>string, solved: ()=>SolvedChecklist | undefined, unreadable: ReadonlySet<string>, readingFor: (s: Star)=>string,
+  choose: (path: Star[])=>void, locate: (s: Star)=>void) {
   const panel = dialog.querySelector<HTMLElement>('.cs-caption')!;
   const label = (id:string) => esc(b.ITEMS[id]?.name || id);
   const unit = (id:string) => b.ITEMS[id]?.fluid ? ' mB' : '';
   const button = (key:string,text:string) => {
-    const aria = key==='plus' ? ' aria-label="增加试算批数"' : key==='minus' ? ' aria-label="减少试算批数"' : '';
+    const aria = key==='plus' ? ' aria-label="增加试算批数"' : key==='minus' ? ' aria-label="减少试算批数"' :
+      key==='paths' ? ' aria-expanded="'+expanded+'"' : '';
     return '<button class="cs-inline" data-cs="'+key+'"'+aria+'>'+text+'</button>';
   };
   let selected: Star, previewing: Star | undefined, stale = false;
   let batches = 1, max = 0, uses = false, previous = '';
+  let paths: Star[][] = [], expanded = false;
   const portrait = (s: Star, reading: string) =>
     '<div class="cs-portrait">'+icon(s.id)+'</div><strong>'+label(s.id)+
     (reading ? ' <span class="cs-reading">'+readingMarkup(reading)+'</span>' : '')+unit(s.id)+'</strong>';
@@ -34,7 +37,23 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
       esc(host.plan().name);
     if (context) html += '<div class="cs-context">'+context+'</div>';
     if (unreadable.has(id)) html += '<div>当前维度库存不可读</div>';
-    if (r) {
+    if (s.revisit) html += '<div>回到 '+label(id)+'（换了配方）</div>';
+    if (s.stop === 'cycle') {
+      html += '<div>配方回环';
+      s.backs?.forEach((back,i) => {
+        const text = '回到 '+label(back.id);
+        html += ' · '+(previewing || !back.up ? text : button('backlink-'+i,text+' ›'));
+      });
+      html += '</div>';
+    }
+    if (!previewing && paths.length>1) {
+      const current = paths.findIndex(path => path.every((p,i) => !i || p.parent === path[i-1]));
+      html += '<div>'+button('paths','来路 '+(current+1)+'/'+paths.length+(expanded?' ⌃':' ›'))+'</div>';
+      if (expanded) html += '<div class="cs-paths" role="group" aria-label="切换来路">'+paths.map((path,i) =>
+        '<button class="cs-inline" data-cs="via-'+i+'" aria-pressed="'+(i===current)+'">'+
+        (i+1)+' · '+path.slice(0,-1).map(p => label(p.id)).join(' → ')+'</button>').join('')+'</div>';
+    }
+    if (r && s.stop !== 'cycle') {
       const route = space ? 'NASA 工作台 · 航天组装' : manual ? '手工' :
         esc(b.Game.recipeMachineLabel?.(r) || (r.machine && b.ITEMS[r.machine]?.name) || '加工');
       const output = recipeOutputsMap(r)[id];
@@ -53,7 +72,8 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
       if (step?.manualChecked) html += '<div>清单已手动勾选</div>';
     }
     if (s.boundary) html += '<div>'+esc(s.boundary)+'</div>';
-    if (s.stop) html += '<div>'+(s.stop==='cycle'?'配方回环':'部分分枝未展开')+'</div>';
+    if (s.omitted) html += '<div>'+(s.depthLimit?'六层边界':'星图容量边界')+' · 未展开 '+
+      s.omitted.map(label).join('、')+'</div>';
     const machine = material?.machineOwned ?? readMachineBufferStock(b,host.dim(),id);
     if (machine) html += '<div>机器内 '+machine+unit(id)+
       (plan && !stale && material ? ' · 清单缺 '+material.missing+unit(id) : '')+'</div>';
@@ -67,22 +87,36 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
     if (!previewing) html += button('relation','看清单 ›');
     if (html === previous) return;
     const focused = panel.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.cs : '';
+    const scroll = panel.querySelector('.cs-paths')?.scrollTop;
     panel.innerHTML = previous = html;
+    if (scroll) panel.querySelector('.cs-paths')?.scrollTo(0,scroll);
     if (focused) panel.querySelector<HTMLElement>('[data-cs="'+focused+'"]')?.focus({preventScroll:true});
   }
   return {
-    show(s:Star, changed:boolean) { selected=s; stale=changed; update(); },
+    show(s:Star, changed:boolean) {
+      if (selected!==s) paths=starPaths(s);
+      selected=s;
+      stale=changed;
+      update();
+    },
     reset() {
       previewing=undefined;
       batches=1;
       uses=false;
+      expanded=false;
       panel.parentElement!.scrollTop=0;
     },
     update,
     preview(s:Star) { previewing=s; update(); },
     restore() { previewing=undefined; update(); },
     handle(key:string) {
-      if (key==='minus') batches=Math.max(1,batches-1);
+      if (key==='paths') expanded=!expanded;
+      else if (key.startsWith('via-')) choose(paths[Number(key.slice(4))]);
+      else if (key.startsWith('backlink-')) {
+        locate(upstream(selected,selected.backs![Number(key.slice(9))].up));
+        return true;
+      }
+      else if (key==='minus') batches=Math.max(1,batches-1);
       else if (key==='plus') batches=Math.min(Number.MAX_SAFE_INTEGER,batches+1);
       else if (key==='max') batches=Math.max(1,max);
       else if (key==='uses') uses=!uses;

@@ -1,5 +1,6 @@
 import { checkEcho, seedEcho } from './verify-craft-echo.mjs';
 import { checkQuantities } from './verify-craft-quantities.mjs';
+import { checkGraph } from './verify-craft-graph.mjs';
 import { checkPin } from './verify-craft-pin.mjs';
 // Only local fixtures, disposable browser contexts and in-memory game profiles.
 import { chromium } from 'playwright-core';
@@ -1563,7 +1564,7 @@ async function checkStarMap(page) {
   assert.equal(await map.getAttribute('aria-modal'), 'true');
   await focused(node(0));
   assert.equal(await map.locator('[data-star]').count(), 216);
-  assert.equal(await map.locator('[data-ray]').count(), 215);
+  assert.equal(await map.locator('[data-ray]').count(), 250);
   assert.match(await map.locator('.cs-caption strong').innerText(), /火箭/);
   assert.equal(await action('back').isVisible(), false);
   assert.ok(await action('skip').isVisible());
@@ -1581,7 +1582,7 @@ async function checkStarMap(page) {
     return report;
   });
   assert.deepEqual(growth.blooms.sort((a,b) => a-b), Array.from({length:216}, (_,i) => i));
-  assert.equal(growth.beams, 215);
+  assert.equal(growth.beams, 250);
   assert.equal(growth.canceled, 0);
   assert.deepEqual(growth.other.sort(), ['cs-dust','cs-note','cs-orbits']);
   const frames = growth.frames;
@@ -1589,14 +1590,14 @@ async function checkStarMap(page) {
   assert.ok(frames.filter(([,opacity]) => opacity > 0 && opacity < 1).length >= 4);
   assert.ok(frames.some(([,opacity,scale]) => opacity === 1 && scale > 1.05));
   assert.ok(Math.abs(frames.at(-1)[2] - 1) < .01);
-  console.log('OK 216 blooms, 215 beams, orbit and dust', frames.length, 'frames, first/last ms',
+  console.log('OK 216 blooms, 250 beams, orbit and dust', frames.length, 'frames, first/last ms',
     Math.round(frames[0][0]), Math.round(frames.at(-1)[0]));
   assert.equal(await map.evaluate(el => el.getAnimations({ subtree:true }).length), 0);
   await checkNote(0, false, true);
   await checkStar(1, false, false);
   await checkStar(2, true, true);
-  await checkStar(10, true, false);
-  await checkStar(214, true, false);
+  await checkStar(19, true, false);
+  await checkStar(66, true, false);
   await fit();
   await snap('02-classic-1440');
   await snap('note-recipe', true);
@@ -1622,31 +1623,32 @@ async function checkStarMap(page) {
     await key('ArrowRight');
     await node(i).click();
   };
-  await pointAt(10);
-  await checkNote(10, true, false);
+  await pointAt(19);
+  await checkNote(19, true, false);
   await page.mouse.move(4, 4);
   await snap('note-item', true);
-  // Each instance follows the same ID independently of its branch and depth.
+  // All parents now point to a single equivalent recipe instance.
+  assert.equal(await map.locator('[data-ray="19"]').count(),2);
   const copies = async (id, kind) => map.locator('[data-star]:has([data-recipe-item="' + id + '"])')
     .evaluateAll((nodes, kind) => nodes.map(b => b.hasAttribute('data-favorite-' + kind)), kind);
   await itemPin.click();
   assert.equal((await marks()).items.includes('stainlessSteelScrew'), false);
-  await checkNote(10, false, false);
-  assert.deepEqual(await copies('stainlessSteelScrew', 'item'), [false,false,false]);
+  await checkNote(19, false, false);
+  assert.deepEqual(await copies('stainlessSteelScrew', 'item'), [false]);
   await key('Space');
   await focused(itemPin);
-  await checkNote(10, true, false);
-  assert.deepEqual(await copies('stainlessSteelScrew', 'item'), [true,true,true]);
+  await checkNote(19, true, false);
+  assert.deepEqual(await copies('stainlessSteelScrew', 'item'), [true]);
   await pointAt(5);
   await checkNote(5, true, true);
   const plate = await recipePin.getAttribute('data-bookmark-recipe');
   await recipePin.click();
   assert.equal((await marks()).recipes.includes(plate), false);
-  assert.deepEqual(await copies('heavyDutyPlateT1', 'recipe'), [false,false,false,false]);
+  assert.deepEqual(await copies('heavyDutyPlateT1', 'recipe'), [false]);
   await checkNote(5, true, false);
   await key('Enter');
   await focused(recipePin);
-  assert.deepEqual(await copies('heavyDutyPlateT1', 'recipe'), [true,true,true,true]);
+  assert.deepEqual(await copies('heavyDutyPlateT1', 'recipe'), [true]);
   await checkNote(5, true, true);
   await checkStar(1, false, false);
   await pointAt(2);
@@ -1850,7 +1852,7 @@ async function checkStarMap(page) {
 }
 
 async function check(plugins, planTest, engine = browser) {
-  const page = await engine.newPage({ viewport: { width: 1440, height: 900 } });
+  const page = await engine.newPage({ hasTouch: planTest === checkGraph, viewport: { width: 1440, height: 900 } });
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', error => { errors.push(error.message); console.error(error); });
@@ -2107,7 +2109,8 @@ async function check(plugins, planTest, engine = browser) {
 }
 
 try {
-  if (process.argv.includes('--pin')) await check(['craft'], checkPin);
+  if (process.argv.includes('--graph')) await check(['craft'],checkGraph);
+  else if (process.argv.includes('--pin')) await check(['craft'], checkPin);
   else if (verifyQuantities) await check(['craft'], checkQuantities);
   else if (process.argv.includes('--echo')) await check(['craft'], checkEcho);
   else if (process.argv.includes('--starmap')) await check(['craft'], checkStarMap);
@@ -2119,7 +2122,7 @@ try {
     await check(['craft'], checkPlanLayout);
   }
   else if (!process.argv.includes('--tooltip')) await check(['craft'], checkPlanControls);
-  if (!process.argv.includes('--pin') && !process.argv.includes('--echo') && !process.argv.includes('--starmap') && !verifyQuantities) {
+  if (!process.argv.includes('--graph') && !process.argv.includes('--pin') && !process.argv.includes('--echo') && !process.argv.includes('--starmap') && !verifyQuantities) {
     const solo = process.argv.includes('--craft-only') || process.argv.includes('--layout');
     for (const plugins of solo ? [['craft']] : [['craft'], ['craft', '3d'], ['3d', 'craft']]) await check(plugins);
   }
