@@ -1,13 +1,12 @@
 import { openStarMap } from './star-map';
-import { makeManual, newOpportunities } from './star-actions';
-import { inspectMachine, submitOrder, type MachineChoice } from './star-order';
-import { localAction, pinChecklist, planRoute, routeChanged, type ChecklistPin, type LocalAction } from './checklist-pin';
+import { newOpportunities } from './star-actions';
+import { RecipeAction, type ActionHost } from './recipe-action';
+import { STALE, receiptText, type PlanDemand, pinChecklist, planRoute, routeChanged, type ChecklistPin } from './checklist-pin';
 import { ensureBookmarks } from './bookmarks';
 import { PlanControls, planControlsHtml, type PlanAction } from './plan-controls';
 import { CraftAtlas } from './craft-atlas';
-import { focusBoard2D, liveCraftRecipe, type GtIdleLiveBridge, type GtIdleRecipe } from '../gtidle/bridge';
+import { liveCraftRecipe, type GtIdleLiveBridge, type GtIdleRecipe } from '../gtidle/bridge';
 import {
-  findDeployedMachinesForRecipe,
   getBookmarkedRecipeIds,
   getCandidateRecipes,
   isManualCraftRecipe,
@@ -26,7 +25,6 @@ import { formatCount } from '../gtidle/format';
 
 const SIZE_KEY = 'gtidle.craft.atlasSize.v1';
 const STORAGE_KEY = 'gtidle3d.checklists.v1';
-const STALE = '计划已变化，解除固定后查看';
 const UNPIN = '请先解除固定再编辑清单';
 
 interface PersistedChecklistStore {
@@ -60,10 +58,49 @@ export class CraftingChecklistUI {
   private pins = new Map<string, ChecklistPin>();
   private gameState: GtIdleLiveBridge['Game']['state'];
   private renderedRoute = '';
-  private renderedDim = '';
-  private machinePreview?: {
-    pin: ChecklistPin; dim: string; rid: string; batches: number; choices: MachineChoice[]; trigger: HTMLElement;
+  private demand!: PlanDemand;
+  private rowAction?: RecipeAction;
+  private live = new Map<string,Pick<PlanDemand,'route'|'receipts'>>();
+  private watch = { total:new Map<string,number>(), accessible:new Map<string,number>() };
+
+  private stockChanged() {
+    if (this.pin) return false;
+    const dim = this.currentDim(), reader = this.bridge.Game.craftQuantityReader?.(dim);
+    for (const [key, value] of this.watch.accessible)
+      if (!Object.is(reader?.owned(key) ?? this.bridge.Game.count?.(key,dim),value)) return true;
+    for (const [key, value] of this.watch.total)
+      if (readLiveStock(this.bridge,dim,key,reader) !== value) return true;
+    return false;
+  }
+
+  private actionHost: ActionHost = {
+    dim: () => this.currentDim(),
+    visiting: () => this.visiting(),
+    demand: fresh => fresh ? this.readDemand() : this.demand,
+    refresh: () => this.refresh(false),
   };
+
+  private readDemand(reuse = false) {
+    const plan = this.activePlan, pin = this.pin;
+    if (pin) {
+      pin.stale ||= routeChanged(this.bridge,plan,pin);
+      return this.demand = pin;
+    }
+    const route = planRoute(this.bridge,plan);
+    if (reuse && this.demand && !this.demand.pinned && this.demand.route === route &&
+        this.demand.solved.dim === this.currentDim() && !this.stockChanged()) return this.demand;
+    let ledger = this.live.get(plan.id);
+    if (ledger?.route !== route) {
+      ledger = {route,receipts:new Map()};
+      this.live.set(plan.id,ledger);
+    }
+    return this.demand = {
+      plan, route, saved:getBookmarkedRecipeIds(this.bridge), pinned:false, stale:false,
+      solved: solveCraftingChecklist(this.bridge,plan,this.currentDim(),this.watch),
+      receipts:ledger.receipts,
+    };
+  }
+
   private miniBtnEl: HTMLButtonElement;
   private addSearchEl: HTMLInputElement;
   private addQtyEl: HTMLInputElement;
@@ -108,10 +145,8 @@ export class CraftingChecklistUI {
     this.atlas = new CraftAtlas(this.rootEl.querySelector('.gt3d-atlas')!, bridge, {
       starsOpen: () => !!this.stars,
       openStars: (id, trigger) => this.openStars(id, trigger),
-      dim: () => this.currentDim(),
+      ...this.actionHost,
       add: (id, n, recipe) => this.addTarget(id, n, recipe),
-      make: (rid, n) => this.executeCraftStep(rid, n),
-      machine: (rid, action, n) => this.openMachineChooser(rid, action, n),
     });
     try {
       const size = JSON.parse(localStorage.getItem(SIZE_KEY) || 'null');
@@ -192,6 +227,9 @@ export class CraftingChecklistUI {
     if (this.gameState === this.bridge.Game.state) return false;
     this.gameState = this.bridge.Game.state;
     this.pins.clear();
+    this.live.clear();
+    this.rowAction = undefined;
+    this.atlas.resetActions();
     this.lastSolved = null;
     this.lastRenderSig = '';
     this.closePicker();
@@ -209,7 +247,8 @@ export class CraftingChecklistUI {
         this.feedback(solved?.targets.length ? '清单已更新，请核对后再固定' : '先添加目标再固定', false);
         return;
       }
-      this.pins.set(plan.id, pinChecklist(this.bridge, solved, this.renderedRoute));
+      this.live.delete(plan.id);
+      this.pins.set(plan.id, pinChecklist(this.bridge, solved, this.renderedRoute, plan));
     }
     this.closePicker();
     this.addDropEl.classList.remove('open');
@@ -238,6 +277,7 @@ export class CraftingChecklistUI {
   }
 
   lookup(itemId: string, uses: boolean): void {
+    if (this.rowAction?.item === itemId && !this.rowAction.expired && !uses) this.atlas.transfer(this.rowAction);
     this.setView('atlas');
     this.refresh(true);
     this.atlas.lookup(itemId, uses);
@@ -246,6 +286,10 @@ export class CraftingChecklistUI {
   private setView(view: 'atlas' | 'plan', mini = this.mini): void {
     this.stars?.close();
     this.controls.close();
+    if (this.view !== view) {
+      this.rowAction = undefined;
+      if (view === 'plan') this.atlas.resetActions();
+    }
     this.view = view;
     this.mini = mini;
     this.rootEl.classList.toggle('mini', mini);
@@ -335,8 +379,9 @@ export class CraftingChecklistUI {
   escape(): void {
     if (this.controls.closeMenu(true)) return;
     if (this.atlas.group.close(true)) return;
-    if (this.pickerOverlayEl.classList.contains('open')) this.closePicker(true);
+    if (this.pickerOverlayEl.classList.contains('open')) this.closePicker();
     else if (this.addDropEl.classList.contains('open')) this.addDropEl.classList.remove('open');
+    else if (this.rowAction) this.toggleAction(this.rowAction.recipe.id);
     else this.toggle(false);
   }
 
@@ -353,6 +398,8 @@ export class CraftingChecklistUI {
         }, 500);
       }
     } else {
+      this.rowAction = undefined;
+      this.atlas.resetActions();
       this.stars?.close();
       this.controls.close();
       this.atlas.group.close();
@@ -417,6 +464,7 @@ export class CraftingChecklistUI {
     window.addEventListener('storage', e => {
       if (e.key !== STORAGE_KEY || e.storageArea !== localStorage) return;
       const next = this.loadStore();
+      for (const id of this.live.keys()) if (!next.plans.some(p => p.id === id)) this.live.delete(id);
       for (const id of this.pins.keys()) if (!next.plans.some(p => p.id === id)) this.pins.delete(id);
       if (next.plans.some(p => p.id === this.activePlan.id)) next.activeId = this.activePlan.id;
       this.store = next;
@@ -430,6 +478,17 @@ export class CraftingChecklistUI {
       }
     });
 
+    window.addEventListener('click', e => {
+      if (!this.open || !this.pin || !(e.target instanceof Element)) return;
+      const btn = e.target.closest<HTMLElement>('[data-bookmark-item],[data-bookmark-recipe]');
+      if (!btn?.closest('#gt3d-checklist,#craft-stars')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setHint(btn, UNPIN);
+      const alert = document.querySelector('#craft-stars .cs-lock');
+      if (alert) alert.textContent = this.pin.stale ? STALE : UNPIN;
+      else this.feedback(this.pin.stale ? STALE : UNPIN,false);
+    },true);
     // 事件委托处理 Checklist 内部交互（防 500ms 刷新丢失监听）
     // 原版在 document 上更新收藏和存档，事件冒泡到 window 时状态已提交。
     window.addEventListener('click', e => {
@@ -464,6 +523,7 @@ export class CraftingChecklistUI {
     } else {
       const index = plans.indexOf(current);
       this.pins.delete(current.id);
+      this.live.delete(current.id);
       plans.splice(index, 1);
       this.store.activeId = plans[Math.max(0, index - 1)].id;
     }
@@ -584,29 +644,18 @@ export class CraftingChecklistUI {
     const start = rows.indexOf(trigger);
     const anchors = rows.map((b, i) => ({ key: rowKey(b), y: b.getBoundingClientRect().top, distance: Math.abs(start - i) }))
       .sort((a,b) => a.distance - b.distance);
-    // Include intermediate stock even when it satisfied the whole branch on entry.
-    const watch: NonNullable<Parameters<typeof solveCraftingChecklist>[3]> = { total: new Map<string, number>(), accessible: new Map<string, number>() };
-    const solve = () => solveCraftingChecklist(this.bridge,this.activePlan,this.currentDim(),watch);
-    const owned = (id: string) => {
-      if (watch.accessible.has(id)) return watch.accessible.get(id);
-      const n = watch.reader?.owned(id) ?? this.bridge.Game.count?.(id,this.currentDim());
-      if (n != null) watch.accessible.set(id,n);
-      return n;
-    };
-    const stockChanged = () => {
-      const dim = this.currentDim(), reader = this.bridge.Game.craftQuantityReader?.(dim);
-      for (const [key, value] of watch.accessible)
-        if (!Object.is(reader?.owned(key) ?? this.bridge.Game.count?.(key,dim),value)) return true;
-      for (const [key, value] of watch.total)
-        if (readLiveStock(this.bridge, dim, key, reader) !== value) return true;
-      return false;
-    };
+    const solve = () => this.readDemand().solved;
     const planId = this.activePlan.id;
     const snapshot = JSON.stringify(this.activePlan);
-    const entry = this.activePlan.targets.some(t=>t.itemId && t.qty>0) ? solve() : undefined;
+    const initial = this.readDemand();
+    const entry = initial.solved.targets.length ? initial.solved : undefined;
     const produced = new Set<string>();
     this.stars = openStarMap(this.bridge, id, trigger, {
-      plan: () => this.activePlan, dim: () => this.currentDim(), visiting: this.visiting, solve, produced, entry, owned, stockChanged,
+      ...this.actionHost, plan: () => initial.pinned ? initial.plan : this.activePlan,
+      bound: () => this.activePlan.id === planId && (initial.pinned ? this.pin === initial : !this.pin),
+      checked: rid => this.activePlan.checkedSteps.includes(rid),
+      transfer: action => this.atlas.transfer(action),
+      solve, produced, entry, pin:this.pin, stockChanged: () => this.stockChanged(),
     }, (lookup, locate, uses) => {
       this.stars = undefined;
       if (!this.open) return;
@@ -660,28 +709,26 @@ export class CraftingChecklistUI {
 
   refresh(force: boolean): void {
     if (this.resetOnImport()) force = true;
-    if (this.stars) { this.stars.tick(force); return; }
+    if (this.stars) {
+      if (this.pin) this.readDemand();
+      this.stars.tick(force);
+      return;
+    }
+    const previous = this.demand;
+    const demand = this.readDemand(!force && this.view === 'atlas');
+    if (previous && (previous.plan.id !== demand.plan.id || previous.pinned !== demand.pinned)) {
+      this.rowAction = undefined;
+      this.atlas.resetActions();
+    }
     const plan = this.activePlan;
     const pin = this.pin;
     this.rootEl.querySelector('#gt3d-target-count')!.textContent = String(pin?.solved.targets.length ?? plan.targets.length);
     if (this.view === 'atlas') { this.atlas.refresh(force); return; }
     const dim = this.currentDim();
-    const solved = pin?.solved ?? solveCraftingChecklist(this.bridge, plan, dim);
-    const route = pin?.route ?? planRoute(this.bridge, plan);
-    const actions = new Map<string, LocalAction>();
-    if (pin) {
-      pin.stale ||= routeChanged(this.bridge, plan, pin);
-      if (!pin.stale) {
-        const visiting = this.visiting();
-        for (const s of solved.steps) actions.set(s.recipeId, localAction(this.bridge, dim, s, visiting));
-      }
-    }
-    if (this.machinePreview && !this.previewValid(this.machinePreview)) {
-      this.closePicker(true);
-      this.feedback(pin?.stale ? STALE : '设备或世界已变化，请重新选择', false);
-    }
-    const sig = JSON.stringify([this.mini, dim, route, plan.checkedSteps, pin
-      ? [pin.stale, ...pin.receipts, ...actions]
+    const { solved, route } = demand;
+    this.rowAction?.update();
+    const sig = JSON.stringify([[...demand.receipts],this.mini, dim, route, plan.checkedSteps, pin
+      ? [pin.stale]
       : [solved.targets, solved.materials, solved.byproducts,
         solved.steps.map(s => [s.recipeId, s.batches, s.status, s.craftableBatches, s.ownedOutput, s.deployedMachineIds, s.inputs])]]);
     if (!force && (sig === this.lastRenderSig || this.bodyEl.matches(':active') ||
@@ -693,7 +740,7 @@ export class CraftingChecklistUI {
     this.lastRenderSig = sig;
     if (!pin) this.lastSolved = solved;
     this.renderedRoute = route;
-    this.renderedDim = dim;
+
     const then = pin ? '当时' : '';
     this.rootEl.querySelector<HTMLElement>('.ca-pin-warning')!.hidden = !pin?.stale;
     if (force) this.syncPlanSelector();
@@ -734,7 +781,7 @@ export class CraftingChecklistUI {
     const scope = step ? `[data-step-rid="${CSS.escape(step)}"]` :
       ['.gt3d-chk-mat', '.gt3d-chk-target', '.gt3d-chk-byp'].find(s => focused?.closest(s)) ?? '';
     const restore = focused?.getAttributeNames()
-      .filter(a => a.startsWith('data-') && !['data-craft-tip','data-craft-n','data-confirm'].includes(a))
+      .filter(a => a.startsWith('data-') && !['data-craft-tip'].includes(a))
       .map(a => `[${a}="${CSS.escape(focused.getAttribute(a)!)}"]`).join('');
     this.bodyEl.innerHTML = `
       <section class="gt3d-chk-sec">
@@ -768,7 +815,7 @@ export class CraftingChecklistUI {
           <span>工序　${pin ? '已标记 ' + steps.filter(s => plan.checkedSteps.includes(s.recipeId)).length : counts.doneSteps}/${steps.length}</span>
           ${!pin && counts.readyManualSteps ? `<button class="primary" data-craft-all-ready="1" ${hint('连续合成就绪的手工工序')}>合成就绪 · ${counts.readyManualSteps}</button>` : ''}
         </div>
-        <div class="gt3d-chk-steps">${steps.map(s => this.renderStepRow(s, actions.get(s.recipeId))).join('') ||
+        <div class="gt3d-chk-steps">${steps.map(s => this.renderStepRow(s)).join('') ||
           `<div class="gt3d-hint">${finished === targets.length ? then + '目标达成' : '直接备料'}</div>`}</div>
       </section>
       ${byproducts.length ? `<section class="gt3d-chk-sec">
@@ -777,6 +824,12 @@ export class CraftingChecklistUI {
           `<button data-lookup="${esc(b.itemId)}" data-gt3d-item="${esc(b.itemId)}" ${hint(this.itemLabel(b.itemId) + ' × ' + b.qty)}>${this.itemIcon(b.itemId)}${esc(this.itemLabel(b.itemId))} ×${formatCount(b.qty)}${b.isFluid ? ' mB' : ''}</button>`).join('')}</div>` : ''}
       </section>` : ''}`;
     if (pin && !pin.stale) this.updateLocalStock(dim);
+    if (this.rowAction && pin?.stale) this.rowAction = undefined;
+    if (this.rowAction) {
+      const slot = this.bodyEl.querySelector<HTMLElement>('[data-step-rid="'+CSS.escape(this.rowAction.recipe.id)+'"]')
+        ?? this.bodyEl.querySelector<HTMLElement>('.gt3d-chk-steps')!;
+      slot.append(this.rowAction.el);
+    }
     if (restore) (this.bodyEl.querySelector<HTMLElement>(scope + ' ' + restore) ??
       (step ? this.bodyEl.querySelector<HTMLElement>(scope + ' [data-toggle-feed]') : null))?.focus({ preventScroll: true });
   }
@@ -823,15 +876,15 @@ export class CraftingChecklistUI {
     </div>`;
   }
 
-  private renderStepRow(s: ChecklistStep, local?: LocalAction): string {
+  private renderStepRow(s: ChecklistStep): string {
     const pin = this.pin;
     const then = pin ? '当时' : '';
-    const receipt = pin?.receipts.get(s.recipeId);
+    const receipt = receiptText(this.demand.receipts.get(s.recipeId));
     const checked = pin ? this.activePlan.checkedSteps.includes(s.recipeId) : s.manualChecked;
     const unit = this.bridge.ITEMS[s.itemId]?.fluid ? ' mB' : '';
     const id = esc(s.itemId), rid = esc(s.recipeId), name = this.itemLabel(s.itemId);
     const feedOpen = this.expandedStepFeeds.has(s.recipeId);
-    const devices = pin ? local?.machines.length ?? 0 : s.deployedMachineIds.length;
+    const devices = s.deployedMachineIds.length;
     const machine = !pin && s.status === 'machine' && s.recipe.machine;
     const machineIcon = machine && this.bridge.ITEMS[machine] ? this.itemIcon(machine) : '';
     const state = pin ? `计划 ${formatCount(s.batches)}批` :
@@ -843,11 +896,8 @@ export class CraftingChecklistUI {
     }
     if (s.isManual) facts.push(`${then}可做 ${s.craftableBatches}/${s.batches} 批`);
     else if (!pin) facts.push(`${devices} 台设备`);
-    const n = pin ? local?.batches ?? 0 : s.isManual && s.canCraftNow ? Math.min(999, s.craftableBatches) : 0;
-    const order = pin ? !local?.issue : this.bridge.factoryRecipePicker || this.bridge.openCatalogOrder;
-    const orderBatches = pin ? Math.min(999, Math.max(1, Math.floor(s.batches))) : s.batches;
+    const expanded = this.rowAction?.recipe.id === s.recipeId;
     const repeat = receipt ? (s.isManual ? '再做前请核对库存' : '再下单前请核对设备') : '';
-    const live = local && (local.issue || (n ? `可手作 ${n} 批` : `${devices} 台设备`));
     return `<div class="gt3d-chk-step st-${pin ? 'pinned' : s.status}" data-step-rid="${rid}" data-gt3d-item="${id}" data-recipe-item="${id}">
       <div class="gt3d-chk-step-main">
         <input type="checkbox" data-step-check="${rid}" ${checked ? 'checked' : ''} ${pin?.stale ? 'disabled' : ''} ${hint((pin ? '手动记号（不代表交付）· ' : '标记完成（仅记录进度，不消耗材料）· ') + name)}>
@@ -855,9 +905,7 @@ export class CraftingChecklistUI {
           ${this.itemIcon(s.itemId)}<b>${esc(name)}</b><strong>×${formatCount(s.outputQty)}${unit}</strong>
           <span class="ca-badge">${machineIcon}${state}</span>${glyph('down')}
         </button>
-        ${n ? `<button class="primary" data-craft-step="${rid}" data-craft-n="${n}" ${hint(`${repeat}${pin ? '本地' : ''}合成 ${name} × ${n} 批`)}>${receipt ? '再做' : '合成'} ${n}批</button>` : ''}
-        ${devices ? `<button data-loc-step="${rid}" ${hint(`定位机器 · ${devices} 台`)}>${glyph('locate')}</button>` : ''}
-        ${devices && order ? `<button class="primary" data-order-rec="${rid}" data-order-batches="${orderBatches}" ${hint(`下单 ${name} · ${orderBatches} 批${pin && s.batches > 999 ? ' · 单次上限 999 批' : ''}`)}>下单</button>` : ''}
+        ${pin?.stale ? '' : `<button class="primary" ${s.isManual ? 'data-craft-step' : 'data-order-rec'}="${rid}" aria-expanded="${expanded}">${expanded?'收起':s.isManual?'合成':'选机'}</button>`}
       </div>
       ${receipt ? `<div class="ca-receipt" role="status">${esc(receipt)} · ${repeat}</div>` : ''}
       ${feedOpen ? `<div class="gt3d-chk-feed">
@@ -868,7 +916,7 @@ export class CraftingChecklistUI {
             ${this.itemIcon(inp.itemId)}${esc(this.itemLabel(inp.itemId))} ${formatCount(inp.owned)}/${formatCount(inp.needed)}${u}
           </button>`;
         }).join('')}
-        ${live ? `<div class="ca-pin-live"><span class="ca-pin-stock">本地</span> · ${esc(live)}</div>` : ''}
+        ${pin && !pin.stale ? `<div class="ca-pin-live"><span class="ca-pin-stock">本地</span></div>` : ''}
         <div class="ca-step-actions">
           <button data-sky="step" data-item="${id}" data-rid="${rid}" aria-haspopup="dialog">✧ 星图</button>
           ${s.altRecipeCount > 1 ? `<button data-pick-rec="${id}">${glyph('swap')}换配方 ${s.altRecipeCount}</button>` : ''}
@@ -927,7 +975,7 @@ export class CraftingChecklistUI {
     const item = (e.target as HTMLElement).closest<HTMLElement>('[data-lookup]')?.dataset.lookup;
     if (item) { this.lookup(item, false); return; }
     if ((e.target as HTMLElement).closest('[data-browse]')) { this.setView('atlas'); this.refresh(true); return; }
-    const el = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-trem],[data-pick-rec],[data-stop-item],[data-find-item],[data-craft-step],[data-craft-all-ready],[data-loc-step],[data-order-rec],[data-toggle-feed],[data-toggle-ok-mats]');
+    const el = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-trem],[data-pick-rec],[data-stop-item],[data-find-item],[data-craft-step],[data-craft-all-ready],[data-order-rec],[data-toggle-feed],[data-toggle-ok-mats]');
     if (!el) return;
 
     if (el.dataset.toggleOkMats) {
@@ -971,87 +1019,18 @@ export class CraftingChecklistUI {
         .find(button => button.dataset.toggleFeed === rid)?.focus({ preventScroll: true });
       return;
     }
-    if (this.pin) {
-      this.handlePinnedAction(this.pin, el);
-      return;
-    }
-    if (el.dataset.craftStep) {
-      const rid = el.dataset.craftStep;
-      const n = Math.max(1, Math.floor(Number(el.dataset.craftN) || 1));
-      this.executeCraftStep(rid, n);
-      return;
-    }
-    if (el.dataset.craftAllReady) {
-      this.executeAllReadyManualSteps();
-      return;
-    }
-    if (el.dataset.locStep) {
-      this.openMachineChooser(el.dataset.locStep, 'locate', 1);
-      return;
-    }
-    if (el.dataset.orderRec) {
-      const rid = el.dataset.orderRec;
-      const batches = Math.max(1, Math.floor(Number(el.dataset.orderBatches) || 1));
-      this.openMachineChooser(rid, 'order', batches);
-      return;
-    }
+    const rid = el.dataset.craftStep || el.dataset.orderRec;
+    if (rid) this.toggleAction(rid);
+    if (!this.pin && el.dataset.craftAllReady) this.executeAllReadyManualSteps();
   }
 
-  private handlePinnedAction(pin: ChecklistPin, el: HTMLElement) {
-    const rid = el.dataset.craftStep || el.dataset.locStep || el.dataset.orderRec;
-    const step = pin.solved.steps.find(s => s.recipeId === rid);
-    const dim = this.currentDim();
-    if (!step || dim !== this.renderedDim || routeChanged(this.bridge, this.activePlan, pin)) {
-      this.refresh(true);
-      this.feedback(pin.stale ? STALE : '世界已变化，请重新核对', false);
-      return;
-    }
-    const action = localAction(this.bridge, dim, step, this.visiting());
-    const n = Number(el.dataset.craftN);
-    if ((!el.dataset.locStep && action.issue) || (el.dataset.craftStep ? !n || n > action.batches : !action.machines.length)) {
-      this.refresh(true);
-      this.feedback(action.issue || '本地库存或设备已变化，请重新核对', false);
-      return;
-    }
-    if (!el.dataset.craftStep) {
-      const batches = Math.min(999, Math.max(1, Math.floor(step.batches)));
-      this.openMachineChooser(step.recipeId, el.dataset.locStep ? 'locate' : 'order', batches, el);
-      return;
-    }
-    if (pin.receipts.has(step.recipeId) && !el.dataset.confirm) {
-      const label = el.dataset.craftTip!;
-      el.addEventListener('blur', () => {
-        delete el.dataset.confirm;
-        el.textContent = `再做 ${n}批`;
-        setHint(el, label);
-      }, { once: true });
-      el.dataset.confirm = '1';
-      el.textContent = `确认 ${n}批`;
-      setHint(el, `此前已操作，请核对库存后确认再做 ${n} 批`);
-      this.feedback('此前已操作，请核对库存后再确认', false);
-      return;
-    }
-    const stats = () => (this.bridge.Game.state.stats as { crafted: number }).crafted;
-    const before = stats();
-    const result = makeManual(this.bridge, dim, this.bridge.RECIPE_BY_ID![step.recipeId], n, this.visiting());
-    const ok = result.ok && stats() === before + n;
-    const text = ok ? `刚手作 ${n} 批` : (!result.ok && result.msg) || '手作结果未确认，请核对库存';
-    pin.receipts.set(step.recipeId, text);
+  private toggleAction(rid: string) {
+    const step = this.demand.solved.steps.find(s => s.recipeId === rid);
+    this.rowAction = this.rowAction?.recipe.id === rid || !step ? undefined :
+      new RecipeAction(this.bridge,this.actionHost,step.itemId,step.recipe);
     this.refresh(true);
-    this.feedback(text, ok);
-  }
-
-  private executeCraftStep(rid: string, batches: number): void {
-    if (this.visiting()) return;
-    const r = this.bridge.RECIPE_BY_ID?.[rid];
-    if (!r || typeof this.bridge.Game.craft !== 'function') {
-      this.bridge.notify?.('当前版本未暴露 Game.craft 接口');
-      return;
-    }
-    const dim = this.currentDim();
-    const result = makeManual(this.bridge, dim, r, batches, this.visiting());
-    this.refresh(true);
-    this.feedback(result.ok ? `✓ ${this.itemLabel(r.out)} × ${batches * (recipeOutputsMap(r)[r.out] || r.n || 1)}` : result.msg || '合成失败', result.ok);
+    (this.rowAction?.el.querySelector<HTMLElement>('[data-batch]') ??
+      this.bodyEl.querySelector<HTMLElement>('[data-craft-step="'+CSS.escape(rid)+'"],[data-order-rec="'+CSS.escape(rid)+'"]'))?.focus();
   }
 
   /** 按自底向上拓扑顺序循环执行所有当前原料已齐的手工步骤（最多 16 轮，防死循环） */
@@ -1122,150 +1101,8 @@ export class CraftingChecklistUI {
   }
 
   /** 机器选择器（多台同类机器时，直观展示每台机器内的流体溶液、电路号、命名与运行状态，匹配所需流体的自动置顶标绿） */
-  private openMachineChooser(recipeId: string, action: 'locate' | 'order', batches: number, trigger?: HTMLElement): void {
-    if (this.visiting()) return;
-    const r = this.bridge.RECIPE_BY_ID?.[recipeId];
-    if (!r) return;
-    const dim = this.currentDim();
-    const ids = findDeployedMachinesForRecipe(this.bridge, dim, r);
-    if (!ids.length) {
-      this.bridge.notify?.('当前维度没有已部署且可运行此配方的机器');
-      return;
-    }
-    // 固定时即使只有一台也要先看设备与订单，再明确确认计划批数。
-    const pin = trigger && this.pin;
-    if (ids.length === 1 && (!pin || action === 'locate')) {
-      this.dispatchMachineAction(ids[0], recipeId, action, batches);
-      return;
-    }
-    if (pin && trigger) {
-      const choices = ids.map(id => inspectMachine(this.bridge, dim, id, r)).filter((d): d is MachineChoice => !!d);
-      this.machinePreview = { pin, dim, rid: recipeId, batches, choices, trigger };
-    }
-    const reqFluids = new Set(
-      Object.entries(recipeInputsMap(r, false))
-        .filter(([k, v]) => v > 0 && this.bridge.ITEMS[k]?.fluid)
-        .map(([k]) => k),
-    );
-    const rowsHtml = ids.map(id => {
-      const dev = this.bridge.Game.state.devices.find(d => d.id === id) as (
-        typeof this.bridge.Game.state.devices[number] & { config?: { circuit?: number | null }; queue?: unknown[]; order?: unknown }
-      ) | undefined;
-      if (!dev) return '';
-      const choice = this.machinePreview?.choices.find(d => d.id === id);
-      const base = this.itemLabel(dev.type);
-      const num = this.bridge.Game.containerNumber ? this.bridge.Game.containerNumber(dev) : id.slice(1);
-      const title = dev.label?.trim() ? `${dev.label.trim()} (${base} #${num})` : `${base} #${num}`;
-      const fluids = readDeviceFluids(this.bridge, dev);
-      const matchedFluid = fluids.some(f => reqFluids.has(f.fluidId));
-      const circuit = dev.config?.circuit;
-      const circuitMatch = r.circuit !== undefined && circuit === r.circuit;
-      const orderCnt = (dev.queue?.length ?? 0) + (dev.order ? 1 : 0);
-      const fluidChips = fluids.length
-        ? fluids.slice(0, 4).map(f => {
-            const hit = reqFluids.has(f.fluidId);
-            return `<span class="gt3d-mfluid-pill ${hit ? 'hit' : ''}" data-gt3d-item="${esc(f.fluidId)}" data-recipe-item="${esc(f.fluidId)}" ${hint(this.itemLabel(f.fluidId) + ' · R/U 查配方')}>${this.itemIcon(f.fluidId)}<span>${esc(this.itemLabel(f.fluidId))}</span><b>${formatCount(Math.round(f.n))} mB</b></span>`;
-          }).join('')
-        : '<span class="sub">内部无流体</span>';
-      return `<div class="gt3d-chk-pick-row ${matchedFluid ? 'active' : ''}" data-gt3d-item="${esc(dev.type)}" data-recipe-item="${esc(dev.type)}" data-mchoose-id="${esc(id)}" data-mchoose-rid="${esc(recipeId)}" data-mchoose-act="${action}" data-mchoose-n="${batches}">
-        <div class="meta">
-          ${this.itemIcon(dev.type)}
-          <b>${esc(title)}</b>
-          ${matchedFluid ? '<span class="gt3d-step-st ready">含所需流体</span>' : ''}
-          ${circuit !== undefined && circuit !== null ? `<span class="gt3d-recipe-pill" style="${circuitMatch ? 'border-color:var(--ca-accent);color:var(--ca-accent);background:var(--ca-well)' : ''}">电路 ${circuit}</span>` : ''}
-          <span class="sub" style="margin-left:auto">${esc(choice?.status ?? ((dev.paused ? '已暂停' : dev.status || '待机') + ' · 订单 ' + orderCnt))}</span>
-        </div>
-        <div class="flow">${fluidChips}</div>
-        <div class="ca-row">
-          ${pin && (!choice || choice.reason) ? `<span class="ca-lack">${esc(choice?.reason || '设备不可用')}</span>` :
-            `<button type="button" class="gt3d-mini-btn ${action === 'order' ? 'primary' : ''}" data-mbtn-act="order">${pin ? (choice?.list.length ? '排队' : '下单') + ' ' + batches + ' 批' : '下单'}</button>`}
-          <button type="button" class="gt3d-mini-btn ${action === 'locate' ? 'primary' : ''}" data-mbtn-act="locate">定位</button>
-        </div>
-      </div>`;
-    }).join('');
-
-    const receipt = pin?.receipts.get(recipeId);
-    const reqDesc = reqFluids.size
-      ? ` · 配方需要：${[...reqFluids].map(f => this.itemLabel(f)).join('、')}`
-      : '';
-    this.pickerOverlayEl.innerHTML = `
-      <div class="gt3d-chk-pick-box">
-        <div class="gt3d-chk-pick-head">
-          ${this.itemIcon(r.out)}
-          <strong>选择机器（${ids.length} 台${esc(reqDesc)}）${pin ? ' · 输出到机器' : ''}</strong>
-          <button type="button" class="gt3d-btn" data-pick-close="1" ${hint('关闭选择器')} style="margin-left:auto">×</button>
-        </div>
-        <div class="gt3d-chk-pick-list">${receipt ? `<b class="ca-lack">${esc(receipt)}，请先核对设备</b>` : ''}${rowsHtml}</div>
-      </div>
-    `;
-    this.pickerOverlayEl.classList.add('open');
-    if (pin) {
-      for (const el of this.rootEl.children) if (el !== this.pickerOverlayEl) (el as HTMLElement).inert = true;
-      this.pickerOverlayEl.querySelector<HTMLElement>('[data-pick-close]')?.focus();
-    }
-  }
-
-  private closePicker(restore = false) {
+  private closePicker() {
     this.pickerOverlayEl.classList.remove('open');
-    const preview = this.machinePreview;
-    if (!preview) return;
-    this.machinePreview = undefined;
-    this.pickerOverlayEl.replaceChildren();
-    for (const el of this.rootEl.children) (el as HTMLElement).inert = false;
-    if (restore) {
-      const button = preview.trigger.isConnected ? preview.trigger :
-        this.bodyEl.querySelector<HTMLElement>(`[data-toggle-feed="${CSS.escape(preview.rid)}"]`);
-      button?.focus({ preventScroll: true });
-    }
-  }
-
-  private previewValid(preview: NonNullable<CraftingChecklistUI['machinePreview']>) {
-    const { pin, rid, choices, dim } = preview;
-    const recipe = this.bridge.RECIPE_BY_ID?.[rid];
-    if (!recipe || pin !== this.pin || pin.stale || dim !== this.currentDim() || this.visiting()) return false;
-    const ids = findDeployedMachinesForRecipe(this.bridge, dim, recipe);
-    return ids.length === choices.length && choices.every(old => {
-      const now = inspectMachine(this.bridge, dim, old.id, recipe);
-      return ids.includes(old.id) && now && now.dev === old.dev && now.stamp === old.stamp && now.reason === old.reason &&
-        now.status === old.status && now.fluids.join() === old.fluids.join() &&
-        now.list.every((o, i) => old.list[i] === o);
-    });
-  }
-
-  private submitPinnedMachine(id: string, action: 'locate' | 'order') {
-    const preview = this.machinePreview!;
-    const { pin, rid, choices, dim, batches } = preview;
-    const choice = choices.find(d => d.id === id);
-    this.closePicker(true);
-    if (!choice || !this.previewValid(preview) || routeChanged(this.bridge, this.activePlan, pin)) {
-      this.refresh(true);
-      this.feedback(pin.stale ? STALE : '设备或世界已变化，请重新选择', false);
-      return;
-    }
-    if (action === 'locate') { focusBoard2D(this.bridge, id); return; }
-    const result = submitOrder(this.bridge, dim, this.bridge.RECIPE_BY_ID![rid], choice, batches);
-    const text = typeof result === 'string' ? result : result.text + '，未确认交付';
-    pin.receipts.set(rid, text);
-    this.refresh(true);
-    this.feedback(text, typeof result !== 'string');
-  }
-
-  private dispatchMachineAction(nodeId: string, recipeId: string, action: 'locate' | 'order', batches: number): void {
-    if (action === 'locate') {
-      focusBoard2D(this.bridge, nodeId);
-      return;
-    }
-    if (typeof this.bridge.factoryRecipePicker === 'function') {
-      this.bridge.factoryRecipePicker(nodeId, false, false, { recipe: recipeId, batches: Math.min(999, Math.max(1, batches)) });
-      const dlg = document.getElementById('dialog') as HTMLDialogElement | null;
-      if (dlg) {
-        dlg.addEventListener('close', () => {
-          this.refresh(true);
-        }, { once: true });
-      }
-    } else {
-      this.bridge.openCatalogOrder?.(recipeId);
-    }
   }
 
   private stopExpansion(id: string) {
@@ -1281,22 +1118,7 @@ export class CraftingChecklistUI {
     const t = e.target as HTMLElement | null;
     if (!t) return;
     if (t === this.pickerOverlayEl || t.closest('[data-pick-close]')) {
-      this.closePicker(true);
-      return;
-    }
-    const mRow = t.closest<HTMLElement>('[data-mchoose-id]');
-    if (mRow) {
-      const btnAct = t.closest<HTMLElement>('[data-mbtn-act]')?.dataset.mbtnAct as 'locate' | 'order' | undefined;
-      const act = btnAct || (mRow.dataset.mchooseAct as 'locate' | 'order') || 'order';
-      const id = mRow.dataset.mchooseId!;
-      if (this.machinePreview) {
-        if (btnAct) this.submitPinnedMachine(id, btnAct);
-        return;
-      }
-      const rid = mRow.dataset.mchooseRid!;
-      const n = Math.max(1, Math.floor(Number(mRow.dataset.mchooseN) || 1));
-      this.pickerOverlayEl.classList.remove('open');
-      this.dispatchMachineAction(id, rid, act, n);
+      this.closePicker();
       return;
     }
     const row = t.closest<HTMLElement>('[data-choose-item]');

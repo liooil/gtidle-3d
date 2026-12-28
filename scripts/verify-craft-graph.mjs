@@ -174,21 +174,27 @@ export async function checkGraph(page) {
     return missing;
   },graph),[]);
   await shot('assembler');
-  for(const [id,parents,total,reading] of [['copper',2,22,'2048'],['wire',5,16,'0/44'],['copperCable',6,8,'0/36']]) {
+  for(const [id,parents,total,reading] of [['copper',2,22,undefined],['wire',5,16,'44/44'],['copperCable',6,8,'0/36']]) {
     const i=graph.findIndex(s=>s.id===id);
     assert.equal(graph[i].parents.length,parents);
     assert.equal(graph[i].label,reading);
     const routes=paths(i);
     assert.equal(routes.length,total);
-    await star(id).locator('.cs-ratio').click();
+    if (reading) await star(id).locator('.cs-ratio').click();
+    else {
+      await star(id).click();
+      assert.equal(await page.evaluate(()=>Game.count('copper')),2048);
+    }
     await cleanNote();
     await checkRoute(page,i,routes[0]);
     console.log(id,parents,'parents',total,'paths, default',routes[0]);
     if(id==='copper') await shot('copper');
   }
   await star('aluminiumSmallGear').click();
-  await act('plus').click();
-  assert.match(await caption.innerText(),/2 批/);
+  await act('preview').click();
+  await $('.cs-face [data-batch]').fill('2');
+  assert.match(await $('.cs-face').innerText(),/2 批/);
+  await act('dismiss').click();
   await shot('gear');
   await star('wire').click();
   await act('preview').click();
@@ -214,7 +220,7 @@ export async function checkGraph(page) {
   await shot('drawer');
   for(const width of [1440,960,651,390]) {
     await size(width);
-    await star('log').locator('.cs-ratio').tap();
+    await star('log').tap();
     await cleanNote();
     await checkRoute(page,4,[2,4]);
     await shot('drawer-'+width);
@@ -288,9 +294,6 @@ export async function checkGraph(page) {
   assert.equal(await act('preview').count(),0);
   assert.equal(await $('.cs-items').count(),1);
   await shot('wire-direct');
-  await act('plus').click();
-  assert.deepEqual(await $('.cs-items').first().locator('span[aria-label]').evaluateAll(els=>
-    els.map(el=>[el.querySelector('[data-recipe-item]').dataset.recipeItem,el.textContent])),[['copper','2'],['wire','4']]);
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage['gtidle3d.checklists.v1']).plans[0].targets[0].recipeId),
     'lv_wireUnpack_Copper2');
   await star('copper').click();

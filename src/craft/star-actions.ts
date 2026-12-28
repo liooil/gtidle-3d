@@ -1,16 +1,21 @@
+import type { ChecklistPin } from './checklist-pin';
+import type { ActionHost, RecipeAction } from './recipe-action';
 import { liveCraftRecipe, type GtIdleLiveBridge, type GtIdleRecipe } from '../gtidle/bridge';
-import { getCandidateRecipes, isManualCraftRecipe, recipeInputsMap, recipeOutputsMap, recipeToolsMap,
+import { getCandidateRecipes, isManualCraftRecipe, recipeOutputsMap,
   type CraftingPlanSpec, type SolvedChecklist } from './checklist-engine';
 
 export type Origin = { kind: 'target' | 'step' | 'material'; id: string; recipe?: string };
-export interface StarHost {
+export interface StarHost extends ActionHost {
   entry?: SolvedChecklist;
+  pin?: ChecklistPin;
   produced: Set<string>;
   plan(): CraftingPlanSpec;
   dim(): string;
   visiting(): boolean;
   solve(): SolvedChecklist;
-  owned(id: string): number | undefined;
+  bound(): boolean;
+  checked(rid: string): boolean;
+  transfer(action: Pick<RecipeAction,'item'|'recipe'|'draft'>): void;
   stockChanged(): boolean;
 }
 
@@ -36,24 +41,6 @@ export function validRecipe(b: GtIdleLiveBridge, id: string, r: GtIdleRecipe) {
     getCandidateRecipes(b, id).some(c => c.id === r.id) && JSON.stringify(live) === JSON.stringify(r);
 }
 
-export function costs(b: GtIdleLiveBridge, r: GtIdleRecipe, manual: boolean) {
-  const label = (id: string) => b.ITEMS[id]?.name || id;
-  const rows = (map: Record<string, number>) => Object.entries(map).filter(([,n]) => n > 0)
-    .map(([id,n]) => label(id) + ' ×' + n + (b.ITEMS[id]?.fluid ? ' mB' : '')).join('、');
-  const wear = Object.entries(recipeToolsMap(r)).map(([id,n]) =>
-    (b.Catalog?.toolLabel?.(id) || label(id)) + ' 耐久 −' + n);
-  return [
-    '产出　' + rows(recipeOutputsMap(r)),
-    (manual && b.Game.state.mode === 'sandbox' ? '沙盒免材料　' : '用料　') + (rows(r.input ?? recipeInputsMap(r, manual)) || '无'),
-    ...wear, ...(r.catalysts ? ['保留　' + rows(r.catalysts)] : []),
-    ...(r.circuit != null ? ['电路配置 ' + r.circuit] : []),
-    ...(r.eut ? [r.eut + ' EU/t'] : []),
-    ...(r.steam ? ['蒸汽基准 ' + r.steam + ' mB'] : []),
-    ...(r.fuelTicks ? ['燃料 ' + r.fuelTicks + ' 刻'] : []),
-    ...(r.chanceOutputs ? ['另有概率产物'] : []),
-  ];
-}
-
 export function relation(plan: CraftingPlanSpec, solved: SolvedChecklist, id: string, r?: GtIdleRecipe, material = false): {
   text: string; row?: Origin; different?: boolean;
 } {
@@ -64,7 +51,7 @@ export function relation(plan: CraftingPlanSpec, solved: SolvedChecklist, id: st
     row:{kind:'material' as const,id},
   };
   if (material && raw) return raw;
-  const step = solved.steps.find(x => x.recipeId === r?.id && recipeOutputsMap(x.recipe)[id] > 0);
+  const step = solved.steps.find(x => x.itemId === id && x.recipeId === r?.id && recipeOutputsMap(x.recipe)[id] > 0);
   const t = solved.targets.find(x => x.itemId === id);
   if (t && t.recipeId !== r?.id) return { text:'也是目标 · 清单用方不同', row:{kind:'target',id}, different:true };
   if (step) return {

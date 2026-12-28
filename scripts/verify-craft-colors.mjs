@@ -61,7 +61,7 @@ export async function checkColors(page,size,solves) {
   await page.mouse.move(0,0);
   await checkRoute(page,0,[]);
   assert.deepEqual(await $('[data-star]').evaluateAll(bs=>bs.map(b=>b.querySelector('.cs-ratio')?.textContent??null)),
-    [null,'12/3','6/12','4']);
+    [null,'12/3','6/12',null]);
   assert.equal(await $('.cs-ratio b').count(),1);
   // Even if composited over pure white, the text backing keeps the ink legible.
   const lum=rgb=>rgb.reduce((sum,v,i)=>sum+[.2126,.7152,.0722][i]*
@@ -90,8 +90,10 @@ export async function checkColors(page,size,solves) {
   }
   const both=[['plank','true'],['plank','true']];
   assert.deepEqual(await pinsState(),both);
-  await $('[data-cs=plus]').click();
-  assert.match(await caption.innerText(),/2 批/);
+  await $('[data-cs=preview]').click();
+  await $('.cs-face [data-batch]').fill('2');
+  assert.match(await $('.cs-face').innerText(),/2 批/);
+  await $('[data-cs=dismiss]').click();
   await star(1).hover();
   await checkRoute(page,2,[1]);
   assert.match(await caption.innerText(),/原木.*12\/3/);
@@ -100,7 +102,10 @@ export async function checkColors(page,size,solves) {
   await $('.cs-portrait').hover();
   assert.ok(await pins.isVisible());
   assert.match(await caption.innerText(),/木板.*6\/12/);
-  assert.match(await $('.cs-trial').innerText(),/2 批/);
+  await $('[data-cs=preview]').click();
+  assert.equal(await $('.cs-face [data-batch]').inputValue(),'2');
+  await $('[data-cs=dismiss]').click();
+  await star(2).focus();
   assert.deepEqual(await pinsState(),both);
   await checkRoute(page,2,[2]);
   await star(3).hover();

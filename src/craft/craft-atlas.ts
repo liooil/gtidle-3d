@@ -1,27 +1,25 @@
 import type { GtIdleLiveBridge, GtIdleRecipe } from '../gtidle/bridge';
-import { getCandidateRecipes, isManualCraftRecipe, recipeInputsMap, recipeOutputsMap, recipeToolsMap, findDeployedMachinesForRecipe } from './checklist-engine';
+import { getCandidateRecipes, isManualCraftRecipe, recipeOutputsMap } from './checklist-engine';
 import { formatCount } from '../gtidle/format';
 import { CatalogQuery } from './catalog-query';
 import { CategoryPicker, itemCategories } from './category-picker';
 import { navigateCatalog, switchCatalogMode } from './catalog-navigation';
 import { favoriteFirst, orderRecipes, readBookmarks } from './bookmarks';
 import { itemCapacity, itemPage } from './atlas-layout';
-import { craftIcon, escapeHtml as esc, glyph, hint, issueLabel, recipeFacts, stockBar } from './presentation';
+import { craftIcon, escapeHtml as esc, glyph, hint } from './presentation';
 
-interface AtlasHost {
+import { STALE } from './checklist-pin';
+import { RecipeAction, type ActionHost } from './recipe-action';
+export { BATCH_PRESETS } from './recipe-action';
+
+interface AtlasHost extends ActionHost {
   starsOpen(): boolean;
   openStars(id: string, trigger: HTMLElement): void;
   dim(): string;
   add(id: string, count: number, recipe?: string): void;
-  make(recipe: string, batches: number): void;
-  machine(recipe: string, action: 'order' | 'locate', batches: number): void;
 }
 
 const CARDS = 4;
-/** 批次快捷值按常见组数递进；仍可直接输入 1–999 的其他批数。 */
-export const BATCH_PRESETS = [1, 8, 16, 32, 64] as const;
-const batches = (value: string) => Math.min(999, Math.max(1, Math.floor(Number(value)) || 1));
-
 /** 物品索引与配方独立翻页，沿材料回溯不会丢失搜索结果和批次。 */
 export class CraftAtlas {
   private query: HTMLInputElement;
@@ -39,7 +37,19 @@ export class CraftAtlas {
   private selected = { id: '', mode: '', flowRoot: '', back: 0, forward: 0 };
   private recipePage = 0;
   private expanded = new Set<string>();
-  private drafts = new Map<string, number>();
+  private actions = new Map<string, RecipeAction>();
+  private incoming?: Pick<RecipeAction,'item'|'recipe'|'draft'>;
+
+  transfer(action: Pick<RecipeAction,'item'|'recipe'|'draft'>) {
+    this.incoming = action;
+    this.actions.clear();
+  }
+
+  resetActions() {
+    this.actions.clear();
+    this.incoming = undefined;
+  }
+
   private manual = new Map<string, GtIdleRecipe[]>();
   private stock?: ReturnType<NonNullable<GtIdleLiveBridge['Game']['craftQuantityReader']>>;
   private saved = new Set<string>();
@@ -109,26 +119,6 @@ export class CraftAtlas {
       const id = (e.target as HTMLElement).closest<HTMLElement>('[data-gt3d-item]')?.dataset.gt3dItem;
       if (id) { e.preventDefault(); this.lookup(id, true); }
     });
-    this.detail.oninput = e => {
-      const input = e.target as HTMLInputElement;
-      const id = input.dataset.batch;
-      if (!id) return;
-      this.drafts.set(id, batches(input.value));
-      const card = input.closest<HTMLElement>('[data-rid]');
-      const recipe = this.bridge.RECIPE_BY_ID?.[id];
-      if (!card || !recipe) return;
-      const next = document.createElement('template');
-      this.rendered.delete(this.detail);
-      next.innerHTML = this.card(recipe);
-      for (const selector of ['.ca-meta', '.ca-facts', '.ca-flow', '.ca-presets', '.ca-actions']) {
-        const replacement = next.content.querySelector(selector);
-        if (replacement) card.querySelector(selector)?.replaceWith(replacement);
-      }
-    };
-    this.detail.onchange = e => {
-      const input = e.target as HTMLInputElement;
-      if (input.dataset.batch) input.value = String(batches(input.value));
-    };
   }
 
   private setPane(pane: 'index' | 'detail') {
@@ -199,6 +189,9 @@ export class CraftAtlas {
       this.detail.scrollTop = 0;
       this.setPane(this.selected.id ? 'detail' : 'index');
     }
+    const warning = this.detail.querySelector<HTMLElement>('.ca-atlas-lock');
+    if (warning && this.host.demand().stale && warning.textContent !== STALE) warning.textContent = STALE;
+    if (!navigate) this.actions.forEach(a => a.update());
     if (!force && (this.timer || this.root.matches(':active') || this.detail.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement)) return;
     this.initialize();
     const { Game, ITEMS, Catalog } = this.bridge;
@@ -276,8 +269,14 @@ export class CraftAtlas {
       this.detail.scrollTop = 0;
     }
     const pages = Math.max(1, Math.ceil(rows.length / CARDS));
+    const transfer = !uses && this.incoming?.item === id ? this.incoming : undefined;
+    if (transfer) {
+      this.incoming = undefined;
+      this.recipePage = Math.max(0,Math.floor(rows.findIndex(r=>r.id===transfer.recipe.id) / CARDS));
+    }
     const page = this.recipePage = Math.min(pages - 1, Math.max(0, this.recipePage));
-    const cards = rows.slice(page * CARDS, (page + 1) * CARDS).map(r => this.card(r)).join('');
+    const shown = rows.slice(page * CARDS, (page + 1) * CARDS);
+    const cards = shown.map(r => '<article class="ca-card" data-rid="'+esc(r.id)+'"></article>').join('');
     this.updateContent(this.detail, `
       <div class="ca-row ca-heading"><button data-back ${back ? '' : 'disabled'} ${hint('返回上一物品')}>←</button>
         <button data-forward ${forward ? '' : 'disabled'} ${hint('前进下一物品')}>→</button>
@@ -287,69 +286,24 @@ export class CraftAtlas {
       <div class="ca-row ca-pages"><button data-mode="makes" aria-pressed="${!uses}">配方</button><button data-mode="uses" aria-pressed="${uses}">用途</button>
         <button data-starmap aria-haspopup="dialog" ${hint('展开合成星图')}>✧ 星图</button>
         <span>${rows.length} 条</span>${pages > 1 ? this.pager('recipes', page, pages) : ''}</div>
+      ${this.host.demand().pinned ? '<div class="ca-atlas-lock" role="status">'+(this.host.demand().stale?STALE:'固定时的计划需求 · 解锁后可编辑和收藏')+'</div>' : ''}
       ${cards || `<div class="ca-empty">${uses ? '暂无用途' : '暂无配方'}<br><button data-raw>＋ 加入清单</button></div>`}`);
+    const previous = this.actions;
+    this.actions = new Map();
+    this.detail.querySelectorAll<HTMLElement>('article').forEach((slot,i) => {
+      const r = shown[i];
+      const card = {saved:this.saved.has(r.id),open:this.expanded.has(r.id),uses};
+      const old = previous.get(r.id);
+      const action = old && old.item === id && old.card?.uses === uses ? old :
+        new RecipeAction(this.bridge,this.host,id,r,card,transfer?.recipe.id === r.id ? transfer.draft : undefined);
+      Object.assign(action.card!,card);
+      this.actions.set(r.id,action);
+      if (slot.firstChild !== action.el) slot.replaceChildren(action.el);
+      action.update();
+    });
   }
 
   private unit(id: string) { return this.bridge.ITEMS[id]?.fluid ? ' mB' : ''; }
-
-  private slot(id: string, count: number, output: boolean) {
-    const have = this.owned(id), unit = this.unit(id), label = this.label(id);
-    const missing = !output && have < count && this.bridge.Game.state.mode !== 'sandbox';
-    const title = `${label} · ${output ? '产出' : '需要'} ${count}${unit} · 持有 ${have}${unit}`;
-    const repeat = output && this.selected.id === id;
-    return `<button class="ca-slot ${missing ? 'ca-lack' : ''}" data-gt3d-item="${esc(id)}" ${hint(title)}>
-      ${this.icon(id)}<span>${repeat ? '' : `<span class="ca-slot-name">${esc(label)}</span>`}
-      <b>×${formatCount(count)}${unit}</b>${output ? '' : stockBar(have, count)}</span></button>`;
-  }
-
-  private card(r: GtIdleRecipe) {
-    const { Game, Catalog, ITEMS } = this.bridge, dim = this.host.dim();
-    const rid = esc(r.id), n = this.drafts.get(r.id) ?? 1;
-    const manual = isManualCraftRecipe(this.bridge, r) && !r.castingOnly;
-    const max = manual ? this.max(r) : 0;
-    const machines = manual ? 0 : findDeployedMachinesForRecipe(this.bridge, dim, r).length;
-    const reason = manual ? Game.craftError?.(r, n, dim) || (max < n ? '当前材料或空间不足' : '') : '';
-    const status = manual ? (reason ? issueLabel(reason) : `可做 ${max}`) : machines ? `${machines} 台` : '无设备';
-    const machine = manual ? '手工' : Game.recipeMachineLabel?.(r) || r.machine || '机器';
-    const icon = manual ? 'bench' : r.machine;
-    const facts = recipeFacts(r);
-    const full = manual ? `可合成 ${max} 批` : machines ? `${machines} 台设备可用` : '暂无可用设备';
-    const tools = Object.entries(recipeToolsMap(r)).map(([id, wear]) => `${Catalog?.toolLabel?.(id) || id} · 耐久 ${wear * n}`);
-    const inputs = Object.entries(recipeInputsMap(r, manual));
-    const catalysts = Object.entries(r.catalysts ?? {});
-    const outputs = Object.entries(recipeOutputsMap(r));
-    const saved = this.saved.has(r.id), open = this.expanded.has(r.id);
-    const presets = BATCH_PRESETS.map(count => `<button data-n="${count}" aria-pressed="${n === count}" aria-label="${count} 批">${count}</button>`).join('');
-    const details = [machine, full, ...facts, ...tools, reason].filter(Boolean).join(' · ');
-    const amount = (id: string, count: number) => `${esc(this.label(id))} ${this.owned(id)}/${count}${this.unit(id)}`;
-    return `<article class="ca-card" data-rid="${rid}">
-      <div class="ca-row ca-meta">
-        <button data-facts aria-expanded="${open}" ${hint(open ? '收起配方详情' : '展开配方详情', '配方详情 · ' + details)}>
-          ${icon && ITEMS[icon] ? this.icon(icon) : glyph('machine')}<b>${esc(machine)}</b>
-          ${r.seconds ? `<span class="ca-time">${glyph('clock')}${r.seconds}s</span>` : ''}
-          ${tools.length ? glyph('tool') : ''}${catalysts.length ? '<span>催化</span>' : ''}
-          <span class="ca-badge ${reason || (!manual && !machines) ? 'ca-lack' : ''}">${status}</span>${glyph('down')}
-        </button>
-        <button data-bookmark-recipe="${rid}" ${hint(saved ? '取消配方收藏' : '收藏配方')} aria-pressed="${saved}">${saved ? '★' : '☆'}</button>
-      </div>
-      ${open ? `<div class="ca-facts">
-        ${reason ? `<strong class="ca-lack">${esc(reason)}</strong>` : ''}
-        <div>${esc([machine, full, ...facts].join(' · '))}</div>
-        ${inputs.length ? `<div>持有 / 需要　${inputs.map(([id, count]) => amount(id, count * n)).join(' · ')}</div>` : ''}
-        ${tools.length ? `<div>${esc(tools.join(' · '))}</div>` : ''}
-        ${catalysts.map(([id, count]) => `<button data-gt3d-item="${esc(id)}" ${hint(`催化剂 · ${this.label(id)} × ${count}`)}>${this.icon(id)}催化剂 · ${amount(id, count)}</button>`).join('')}
-      </div>` : ''}
-      <div class="ca-flow"><div>${inputs.map(([id, count]) => this.slot(id, count * n, false)).join('') || '免原料'}</div>
-        <strong>→</strong><div>${outputs.map(([id, count]) => this.slot(id, count * n, true)).join('')}</div></div>
-      <div class="ca-row ca-footer">
-        <div class="ca-row ca-controls"><label><input type="number" min="1" max="999" value="${n}" data-batch="${rid}" aria-label="批次"> 批</label>
-          <div class="ca-row ca-presets">${presets}${manual ? `<button data-n="${max}" ${max ? '' : 'disabled'}>最大</button>` : ''}</div>
-        </div>
-        <div class="ca-row ca-actions"><button data-plan ${hint('加入清单')}>${glyph('plan')}加清单</button>
-          ${manual ? `<button class="ca-primary" data-make aria-label="合成 ${n} 批" ${reason ? 'disabled' : ''}>合成</button>` : machines ? `<button data-machine="locate" ${hint('定位机器')}>${glyph('locate')}</button><button class="ca-primary" data-machine="order" aria-label="下单 ${n} 批">下单</button>` : ''}</div>
-      </div>
-    </article>`;
-  }
 
   private click(e: MouseEvent) {
     const button = (e.target as HTMLElement).closest('button');
@@ -394,24 +348,16 @@ export class CraftAtlas {
       const rid = button.closest<HTMLElement>('[data-rid]')?.dataset.rid;
       const r = rid && this.bridge.RECIPE_BY_ID?.[rid];
       if (!r) return;
-      const n = this.drafts.get(r.id) ?? 1;
+      const n = this.actions.get(r.id)?.count ?? 1;
       if ('facts' in d) {
         if (this.expanded.has(r.id)) this.expanded.delete(r.id);
         else this.expanded.add(r.id);
-        const card = button.closest('article')!;
-        const template = document.createElement('template');
-        template.innerHTML = this.card(r);
-        const toggle = template.content.querySelector<HTMLButtonElement>('[data-facts]')!;
-        this.rendered.delete(this.detail);
-        card.replaceWith(template.content);
-        toggle.focus({ preventScroll: true });
-        if (this.expanded.has(r.id)) toggle.closest('article')?.scrollIntoView({ block: 'nearest' });
-      } else if (d.n) { this.drafts.set(r.id, batches(d.n)); this.showRecipes(); }
-      else if ('make' in d) this.host.make(r.id, n);
-      else if ('plan' in d) {
+        this.showRecipes();
+        this.actions.get(r.id)?.el.querySelector<HTMLElement>('[data-facts]')?.focus({preventScroll:true});
+      } else if ('plan' in d) {
         const id = this.selected.mode === 'uses' ? r.out : this.selected.id;
         this.host.add(id, n * (recipeOutputsMap(r)[id] || r.n || 1), r.id);
-      } else if (d.machine === 'order' || d.machine === 'locate') this.host.machine(r.id, d.machine, n);
+      }
     }
   }
 }

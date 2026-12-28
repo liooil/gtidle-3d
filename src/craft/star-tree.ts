@@ -1,3 +1,4 @@
+import type { ChecklistPin } from './checklist-pin';
 import type { GtIdleLiveBridge, GtIdleRecipe } from '../gtidle/bridge';
 import { type CraftingPlanSpec, pickRecipeForItem, getCandidateRecipes, isManualCraftRecipe, recipeInputsMap, recipeOutputsMap } from './checklist-engine';
 import { orderRecipes } from './bookmarks';
@@ -48,7 +49,7 @@ export function upstream(s: Star, up: number) {
 }
 
 export function starTree(bridge: GtIdleLiveBridge, target: string, saved: ReadonlySet<string>,
-  route?: { plan: CraftingPlanSpec; rootRecipe?: string; need?: ReadonlyMap<string,number> }) {
+  route?: { plan: CraftingPlanSpec; pin?: ChecklistPin; rootRecipe?: string; need?: ReadonlyMap<string,number> }) {
   const strict = (bridge.Game.state.settings as { strict?: boolean } | undefined)?.strict;
   const manual = (r: GtIdleRecipe) => !r.castingOnly && isManualCraftRecipe(bridge, r);
   const norm = (id: string) => bridge.Catalog?.itemId?.(id) ?? id;
@@ -88,15 +89,18 @@ export function starTree(bridge: GtIdleLiveBridge, target: string, saved: Readon
     const explicit = root ? route?.rootRecipe : undefined;
     const choice = route && pickRecipeForItem(bridge,id,route.plan,savedIds,explicit);
     const forced = explicit || route?.plan.recipeOverrides[id];
-    const preferred = choice?.recipe;
+    const fixed = route?.pin ? (root
+      ? (explicit ? route.pin.solved.steps.find(t=>t.itemId===id && t.recipeId===explicit)?.recipe : undefined)
+      : route.pin.intermediate.get(id)) : undefined;
+    const preferred = fixed ?? choice?.recipe;
     const valid = (r: GtIdleRecipe) => (!strict || r.audited) && Number.isFinite(recipeOutputsMap(r)[id]);
     let result: Options;
-    if (forced && preferred?.id !== (bridge.Catalog?.recipeId?.(forced) ?? forced)) {
+    if (!fixed && forced && preferred?.id !== (bridge.Catalog?.recipeId?.(forced) ?? forced)) {
       result = { rows: [], boundary: '清单指定配方已不可用' };
-    } else if (route && choice && !preferred) {
+    } else if (!fixed && route && choice && !preferred) {
       result = { rows: [], material: true, boundary: route.plan.stopItems.includes(id) ? '清单到此为止' :
         choice.candidates.length ? '清单未选方' : '底层原料' };
-    } else if (preferred && !valid(preferred)) {
+    } else if (!fixed && preferred && !valid(preferred)) {
       result = { rows: [], boundary: '当前配方不可用' };
     } else {
       const rows = orderRecipes((choice?.candidates ?? getCandidateRecipes(bridge,id)).filter(valid),saved,false,manual);
