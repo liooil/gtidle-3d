@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.20.14
+// @version      0.20.15
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -6149,8 +6149,13 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.20.14";
+  const PLUGIN_VERSION = "0.20.15";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.20.15",
+      date: "2026-12-30",
+      highlights: ["手机端 3D 顶栏新增「搜机器」入口；背包与机器搜索支持中文输入法组合选词，不再在拼音组合期间打断输入，并继续与 2D 搜索及 3D 箱子高亮同步。"]
+    },
     {
       version: "0.20.14",
       date: "2026-12-26",
@@ -8393,6 +8398,7 @@ void main() {
 }
 .gt3d-shell.open { display: grid; }
 .gt3d-shell * { box-sizing: border-box; }
+.gt3d-shell input, .gt3d-shell textarea { -webkit-user-select: text; user-select: text; }
 
 .gt3d-top {
   grid-area: top;
@@ -8581,6 +8587,7 @@ void main() {
   gap: 5px;
   width: 220px;
 }
+.gt3d-top-search-close { display: none !important; }
 .gt3d-search-drop {
   position: absolute;
   left: 0;
@@ -10436,6 +10443,45 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
     border: none !important;
     z-index: 48 !important;
   }
+  /* 机器搜索：桌面在顶栏，手机改用「搜机器」按钮打开固定浮层。 */
+  .gt3d-top-search.gt3d-mobile-open {
+    display: flex !important;
+    position: fixed;
+    top: calc(46px + env(safe-area-inset-top, 0px));
+    left: 8px;
+    right: 8px;
+    width: auto;
+    z-index: 55;
+    gap: 6px;
+    padding: 6px;
+    background: rgba(13, 18, 24, 0.98);
+    border: 1px solid #3a4b60;
+    border-radius: 8px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  }
+  .gt3d-top-search.gt3d-mobile-open .gt3d-search {
+    min-height: 38px;
+    padding: 7px 10px;
+    font-size: 16px;
+  }
+  .gt3d-top-search.gt3d-mobile-open .gt3d-top-search-close {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    min-width: 38px;
+    min-height: 38px;
+    padding: 0 10px;
+    font-size: 18px;
+  }
+  .gt3d-top-search.gt3d-mobile-open .gt3d-search-drop {
+    left: 0;
+    right: 0;
+    width: auto;
+    top: calc(100% + 6px);
+    max-height: min(55dvh, 360px);
+    z-index: 56;
+  }
 }
 `;
   const MIN_ZOOM = 0.2;
@@ -10546,6 +10592,9 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
     bagSearchBadgeEl;
     machineSearchEl;
     machineSearchBadgeEl;
+    topSearchEl;
+    machineSearchBtnEl;
+    mobileSearchOpen = false;
     tipEl;
     dimsEl;
     zoomLabelEl;
@@ -10687,11 +10736,13 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       shell.innerHTML = `
       <header class="gt3d-top">
         <div class="gt3d-brand">GT<span>IDLE</span> 3D</div>
+        <button type="button" class="gt3d-btn gt3d-mob-only" id="gt3d-btn-machine-search" title="搜索机器 / 命名 / 编组（支持中文与拼音）" aria-label="搜索机器" aria-controls="gt3d-top-search" aria-expanded="false">搜机器</button>
         <button type="button" class="gt3d-ver-btn" id="gt3d-btn-ver" title="查看更新日志（Changelog）">v${PLUGIN_VERSION}</button>
         <div class="gt3d-stat" id="gt3d-stat-power"><b>加载中…</b><span></span></div>
         <div class="gt3d-top-search" id="gt3d-top-search">
-          <input type="search" class="gt3d-search" id="gt3d-machine-search" placeholder="搜机器 / 命名 / ID（与2D同步）" />
+          <input type="search" class="gt3d-search" id="gt3d-machine-search" placeholder="搜机器 / 命名 / ID（与2D同步）" aria-label="搜索机器" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
           <span class="gt3d-search-badge" id="gt3d-machine-search-cnt"></span>
+          <button type="button" class="gt3d-btn gt3d-top-search-close" id="gt3d-btn-machine-search-close" aria-label="关闭机器搜索">×</button>
           <div class="gt3d-search-drop" id="gt3d-search-drop"></div>
         </div>
         <div class="gt3d-spacer"></div>
@@ -10743,7 +10794,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
           </div>
           <div class="gt3d-bag-body">
             <div class="gt3d-search-wrap">
-              <input type="search" class="gt3d-search" id="gt3d-bag-search" placeholder="搜物品名 / 拼音（与 2D 库存搜索同步，同时高亮 3D 箱子）" />
+              <input type="search" class="gt3d-search" id="gt3d-bag-search" placeholder="搜物品名 / 拼音（与 2D 库存搜索同步，同时高亮 3D 箱子）" aria-label="搜索背包物品" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
               <span class="gt3d-search-badge" id="gt3d-bag-search-cnt"></span>
             </div>
             <div class="gt3d-cell-grid" id="gt3d-bag-grid" data-gt3d-drop-storage="inventory"></div>
@@ -10844,6 +10895,8 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       this.bagSearchBadgeEl = shell.querySelector("#gt3d-bag-search-cnt");
       this.machineSearchEl = shell.querySelector("#gt3d-machine-search");
       this.machineSearchBadgeEl = shell.querySelector("#gt3d-machine-search-cnt");
+      this.topSearchEl = shell.querySelector("#gt3d-top-search");
+      this.machineSearchBtnEl = shell.querySelector("#gt3d-btn-machine-search");
       this.tipEl = shell.querySelector("#gt3d-tip");
       this.holoBar.className = "gt3d-holo";
       this.holoBar.hidden = true;
@@ -10966,8 +11019,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
         if (pe.target.tagName === "BUTTON" || pe.button !== 0) return;
         this.startWindowDrag(this.bagEl, pe);
       });
-      this.bagSearchEl.addEventListener("input", () => {
-        const q = this.bagSearchEl.value;
+      this.bindSearchField(this.bagSearchEl, (q) => {
         this.bridge.ui.inventoryQuery = q;
         this.lastItemQuery = q;
         this.applySyncedSearches(true);
@@ -10991,8 +11043,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
           this.refreshDiagnostics(true);
         });
       });
-      this.machineSearchEl.addEventListener("input", () => {
-        const q = this.machineSearchEl.value;
+      this.bindSearchField(this.machineSearchEl, (q) => {
         this.bridge.ui.factoryQuery = q;
         this.lastMachineQuery = q;
         this.applySyncedSearches(true);
@@ -11001,9 +11052,19 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       this.machineSearchEl.addEventListener("focus", () => {
         if (this.machineSearchEl.value.trim()) this.renderSearchDropdown(true);
       });
+      this.machineSearchBtnEl.addEventListener("click", () => {
+        this.setMobileMachineSearchOpen(!this.mobileSearchOpen, true);
+      });
+      this.rootEl.querySelector("#gt3d-btn-machine-search-close").addEventListener("click", () => {
+        this.setMobileMachineSearchOpen(false);
+      });
       this.rootEl.addEventListener("pointerdown", (e) => {
-        if (!e.target?.closest("#gt3d-top-search")) {
+        const target = e.target;
+        if (!target?.closest("#gt3d-top-search")) {
           this.searchDropEl.classList.remove("open");
+        }
+        if (this.mobileSearchOpen && !target?.closest("#gt3d-top-search") && !target?.closest("#gt3d-btn-machine-search")) {
+          this.setMobileMachineSearchOpen(false);
         }
       });
       this.bindItemTransferEvents();
@@ -11166,7 +11227,10 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
           this.needsRebuild = true;
           this.toast(this.renderer.mezzanine ? "夹层透视：开（查看地下 3 层管网）" : "夹层透视：关", "info");
         } else if (e.key === "Escape") {
-          if (this.confirmOpen) {
+          if (this.mobileSearchOpen) {
+            e.preventDefault();
+            this.setMobileMachineSearchOpen(false);
+          } else if (this.confirmOpen) {
             this.closeConfirmDialog();
           } else if (this.changelogOpen) {
             this.toggleChangelog(false);
@@ -11192,6 +11256,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
         }
       });
       window.addEventListener("resize", () => {
+        if (this.mobileSearchOpen && window.innerWidth > 820) this.setMobileMachineSearchOpen(false);
         if (this.open && this.renderer) {
           this.renderer.resize();
           this.needsRebuild = true;
@@ -11299,6 +11364,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       this.startLoop();
     }
     close(preserveWindows = false) {
+      this.setMobileMachineSearchOpen(false);
       this.cancelGroundWarmup();
       this.album.close();
       if (this.changelogOpen) this.toggleChangelog(false);
@@ -12863,8 +12929,48 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       this.bagEl.classList.toggle("open", this.bagOpen);
       this.bagBtnEl.classList.toggle("active", this.bagOpen);
       if (this.bagOpen) {
+        this.setMobileMachineSearchOpen(false);
         this.bagEl.style.zIndex = String(++this.winZTop);
         this.refreshBagPanel(true);
+      }
+    }
+    /** Search fields sit inside a user-select:none shell; keep IME composition
+     *  untouched until the candidate is committed, then sync/search once. */
+    bindSearchField(el, commit) {
+      let composing = false;
+      const apply = () => commit(el.value);
+      el.addEventListener("compositionstart", () => {
+        composing = true;
+      });
+      el.addEventListener("compositionend", () => {
+        composing = false;
+        queueMicrotask(apply);
+      });
+      el.addEventListener("input", (e) => {
+        if (composing || e.isComposing || e.keyCode === 229) return;
+        apply();
+      });
+      el.addEventListener("blur", () => {
+        if (!composing) return;
+        composing = false;
+        apply();
+      });
+    }
+    /** Mobile top bar keeps the desktop search hidden; a button opens this fixed overlay. */
+    setMobileMachineSearchOpen(open, focus = false) {
+      const next = open && window.innerWidth <= 820;
+      this.mobileSearchOpen = next;
+      this.topSearchEl.classList.toggle("gt3d-mobile-open", next);
+      this.machineSearchBtnEl.classList.toggle("active", next);
+      this.machineSearchBtnEl.setAttribute("aria-expanded", String(next));
+      if (next) {
+        if (focus) {
+          this.machineSearchEl.focus();
+          if (this.machineSearchEl.value.trim()) this.renderSearchDropdown(true);
+        }
+      } else {
+        this.searchDropEl.classList.remove("open");
+        this.machineSearchEl.blur();
       }
     }
     /** 从原版 2D ui.inventoryQuery / ui.factoryQuery 同步最新搜索词到 3D 输入框 */
@@ -13949,12 +14055,14 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
         el.addEventListener("click", () => {
           this.flyToGroup(el.dataset.sgroup);
           this.searchDropEl.classList.remove("open");
+          if (this.mobileSearchOpen) this.setMobileMachineSearchOpen(false);
         });
       });
       this.searchDropEl.querySelectorAll("[data-sdrop]").forEach((el) => {
         el.addEventListener("click", () => {
           this.flyToNode(el.dataset.sdrop);
           this.searchDropEl.classList.remove("open");
+          if (this.mobileSearchOpen) this.setMobileMachineSearchOpen(false);
         });
       });
       this.searchDropEl.classList.add("open");

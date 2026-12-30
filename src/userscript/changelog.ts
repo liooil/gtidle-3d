@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.20.14';
+export const PLUGIN_VERSION = '0.20.15';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.20.15',
+    date: '2026-12-30',
+    highlights: ['手机端 3D 顶栏新增「搜机器」入口；背包与机器搜索支持中文输入法组合选词，不再在拼音组合期间打断输入，并继续与 2D 搜索及 3D 箱子高亮同步。'],
+  },
   {
     version: '0.20.14',
     date: '2026-12-26',

@@ -143,6 +143,9 @@ export class GtIdle3DWidget {
   private bagSearchBadgeEl!: HTMLElement;
   private machineSearchEl!: HTMLInputElement;
   private machineSearchBadgeEl!: HTMLElement;
+  private topSearchEl!: HTMLElement;
+  private machineSearchBtnEl!: HTMLButtonElement;
+  private mobileSearchOpen = false;
   private tipEl!: HTMLElement;
   private dimsEl!: HTMLElement;
   private zoomLabelEl!: HTMLElement;
@@ -357,11 +360,13 @@ export class GtIdle3DWidget {
     shell.innerHTML = `
       <header class="gt3d-top">
         <div class="gt3d-brand">GT<span>IDLE</span> 3D</div>
+        <button type="button" class="gt3d-btn gt3d-mob-only" id="gt3d-btn-machine-search" title="搜索机器 / 命名 / 编组（支持中文与拼音）" aria-label="搜索机器" aria-controls="gt3d-top-search" aria-expanded="false">搜机器</button>
         <button type="button" class="gt3d-ver-btn" id="gt3d-btn-ver" title="查看更新日志（Changelog）">v${PLUGIN_VERSION}</button>
         <div class="gt3d-stat" id="gt3d-stat-power"><b>加载中…</b><span></span></div>
         <div class="gt3d-top-search" id="gt3d-top-search">
-          <input type="search" class="gt3d-search" id="gt3d-machine-search" placeholder="搜机器 / 命名 / ID（与2D同步）" />
+          <input type="search" class="gt3d-search" id="gt3d-machine-search" placeholder="搜机器 / 命名 / ID（与2D同步）" aria-label="搜索机器" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
           <span class="gt3d-search-badge" id="gt3d-machine-search-cnt"></span>
+          <button type="button" class="gt3d-btn gt3d-top-search-close" id="gt3d-btn-machine-search-close" aria-label="关闭机器搜索">×</button>
           <div class="gt3d-search-drop" id="gt3d-search-drop"></div>
         </div>
         <div class="gt3d-spacer"></div>
@@ -413,7 +418,7 @@ export class GtIdle3DWidget {
           </div>
           <div class="gt3d-bag-body">
             <div class="gt3d-search-wrap">
-              <input type="search" class="gt3d-search" id="gt3d-bag-search" placeholder="搜物品名 / 拼音（与 2D 库存搜索同步，同时高亮 3D 箱子）" />
+              <input type="search" class="gt3d-search" id="gt3d-bag-search" placeholder="搜物品名 / 拼音（与 2D 库存搜索同步，同时高亮 3D 箱子）" aria-label="搜索背包物品" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
               <span class="gt3d-search-badge" id="gt3d-bag-search-cnt"></span>
             </div>
             <div class="gt3d-cell-grid" id="gt3d-bag-grid" data-gt3d-drop-storage="inventory"></div>
@@ -515,6 +520,8 @@ export class GtIdle3DWidget {
     this.bagSearchBadgeEl = shell.querySelector('#gt3d-bag-search-cnt')!;
     this.machineSearchEl = shell.querySelector('#gt3d-machine-search')!;
     this.machineSearchBadgeEl = shell.querySelector('#gt3d-machine-search-cnt')!;
+    this.topSearchEl = shell.querySelector('#gt3d-top-search')!;
+    this.machineSearchBtnEl = shell.querySelector('#gt3d-btn-machine-search')!;
     this.tipEl = shell.querySelector('#gt3d-tip')!;
     this.holoBar.className = 'gt3d-holo';
     this.holoBar.hidden = true;
@@ -618,8 +625,7 @@ export class GtIdle3DWidget {
       if ((pe.target as HTMLElement).tagName === 'BUTTON' || pe.button !== 0) return;
       this.startWindowDrag(this.bagEl, pe);
     });
-    this.bagSearchEl.addEventListener('input', () => {
-      const q = this.bagSearchEl.value;
+    this.bindSearchField(this.bagSearchEl, q => {
       this.bridge.ui.inventoryQuery = q;
       this.lastItemQuery = q;
       this.applySyncedSearches(true);
@@ -640,8 +646,7 @@ export class GtIdle3DWidget {
         this.refreshDiagnostics(true);
       });
     });
-    this.machineSearchEl.addEventListener('input', () => {
-      const q = this.machineSearchEl.value;
+    this.bindSearchField(this.machineSearchEl, q => {
       this.bridge.ui.factoryQuery = q;
       this.lastMachineQuery = q;
       this.applySyncedSearches(true);
@@ -650,9 +655,20 @@ export class GtIdle3DWidget {
     this.machineSearchEl.addEventListener('focus', () => {
       if (this.machineSearchEl.value.trim()) this.renderSearchDropdown(true);
     });
+    this.machineSearchBtnEl.addEventListener('click', () => {
+      this.setMobileMachineSearchOpen(!this.mobileSearchOpen, true);
+    });
+    this.rootEl.querySelector('#gt3d-btn-machine-search-close')!.addEventListener('click', () => {
+      this.setMobileMachineSearchOpen(false);
+    });
     this.rootEl.addEventListener('pointerdown', e => {
-      if (!(e.target as HTMLElement | null)?.closest('#gt3d-top-search')) {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest('#gt3d-top-search')) {
         this.searchDropEl.classList.remove('open');
+      }
+      if (this.mobileSearchOpen && !target?.closest('#gt3d-top-search') &&
+          !target?.closest('#gt3d-btn-machine-search')) {
+        this.setMobileMachineSearchOpen(false);
       }
     });
     this.bindItemTransferEvents();
@@ -794,7 +810,10 @@ export class GtIdle3DWidget {
         this.needsRebuild = true;
         this.toast(this.renderer.mezzanine ? '夹层透视：开（查看地下 3 层管网）' : '夹层透视：关', 'info');
       } else if (e.key === 'Escape') {
-        if (this.confirmOpen) {
+        if (this.mobileSearchOpen) {
+          e.preventDefault();
+          this.setMobileMachineSearchOpen(false);
+        } else if (this.confirmOpen) {
           this.closeConfirmDialog();
         } else if (this.changelogOpen) {
           this.toggleChangelog(false);
@@ -818,6 +837,7 @@ export class GtIdle3DWidget {
     });
 
     window.addEventListener('resize', () => {
+      if (this.mobileSearchOpen && window.innerWidth > 820) this.setMobileMachineSearchOpen(false);
       if (this.open && this.renderer) {
         this.renderer.resize();
         this.needsRebuild = true;
@@ -941,6 +961,7 @@ export class GtIdle3DWidget {
   }
 
   close(preserveWindows = false): void {
+    this.setMobileMachineSearchOpen(false);
     this.cancelGroundWarmup();
     this.album.close();
     if (this.changelogOpen) this.toggleChangelog(false);
@@ -2583,8 +2604,48 @@ export class GtIdle3DWidget {
     this.bagEl.classList.toggle('open', this.bagOpen);
     this.bagBtnEl.classList.toggle('active', this.bagOpen);
     if (this.bagOpen) {
+      this.setMobileMachineSearchOpen(false);
       this.bagEl.style.zIndex = String(++this.winZTop);
       this.refreshBagPanel(true);
+    }
+  }
+
+  /** Search fields sit inside a user-select:none shell; keep IME composition
+   *  untouched until the candidate is committed, then sync/search once. */
+  private bindSearchField(el: HTMLInputElement, commit: (value: string) => void): void {
+    let composing = false;
+    const apply = () => commit(el.value);
+    el.addEventListener('compositionstart', () => { composing = true; });
+    el.addEventListener('compositionend', () => {
+      composing = false;
+      queueMicrotask(apply);
+    });
+    el.addEventListener('input', (e) => {
+      if (composing || (e as InputEvent).isComposing || (e as KeyboardEvent).keyCode === 229) return;
+      apply();
+    });
+    el.addEventListener('blur', () => {
+      if (!composing) return;
+      composing = false;
+      apply();
+    });
+  }
+
+  /** Mobile top bar keeps the desktop search hidden; a button opens this fixed overlay. */
+  private setMobileMachineSearchOpen(open: boolean, focus = false): void {
+    const next = open && window.innerWidth <= 820;
+    this.mobileSearchOpen = next;
+    this.topSearchEl.classList.toggle('gt3d-mobile-open', next);
+    this.machineSearchBtnEl.classList.toggle('active', next);
+    this.machineSearchBtnEl.setAttribute('aria-expanded', String(next));
+    if (next) {
+      if (focus) {
+        this.machineSearchEl.focus();
+        if (this.machineSearchEl.value.trim()) this.renderSearchDropdown(true);
+      }
+    } else {
+      this.searchDropEl.classList.remove('open');
+      this.machineSearchEl.blur();
     }
   }
 
@@ -3711,12 +3772,14 @@ export class GtIdle3DWidget {
       el.addEventListener('click', () => {
         this.flyToGroup(el.dataset.sgroup!);
         this.searchDropEl.classList.remove('open');
+        if (this.mobileSearchOpen) this.setMobileMachineSearchOpen(false);
       });
     });
     this.searchDropEl.querySelectorAll<HTMLElement>('[data-sdrop]').forEach(el => {
       el.addEventListener('click', () => {
         this.flyToNode(el.dataset.sdrop!);
         this.searchDropEl.classList.remove('open');
+        if (this.mobileSearchOpen) this.setMobileMachineSearchOpen(false);
       });
     });
     this.searchDropEl.classList.add('open');

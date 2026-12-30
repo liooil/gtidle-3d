@@ -85,6 +85,7 @@ export const USERSCRIPT_CSS = `
 }
 .gt3d-shell.open { display: grid; }
 .gt3d-shell * { box-sizing: border-box; }
+.gt3d-shell input, .gt3d-shell textarea { -webkit-user-select: text; user-select: text; }
 
 .gt3d-top {
   grid-area: top;
@@ -273,6 +274,7 @@ export const USERSCRIPT_CSS = `
   gap: 5px;
   width: 220px;
 }
+.gt3d-top-search-close { display: none !important; }
 .gt3d-search-drop {
   position: absolute;
   left: 0;
@@ -2127,6 +2129,45 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
     border-radius: 0 !important;
     border: none !important;
     z-index: 48 !important;
+  }
+  /* 机器搜索：桌面在顶栏，手机改用「搜机器」按钮打开固定浮层。 */
+  .gt3d-top-search.gt3d-mobile-open {
+    display: flex !important;
+    position: fixed;
+    top: calc(46px + env(safe-area-inset-top, 0px));
+    left: 8px;
+    right: 8px;
+    width: auto;
+    z-index: 55;
+    gap: 6px;
+    padding: 6px;
+    background: rgba(13, 18, 24, 0.98);
+    border: 1px solid #3a4b60;
+    border-radius: 8px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  }
+  .gt3d-top-search.gt3d-mobile-open .gt3d-search {
+    min-height: 38px;
+    padding: 7px 10px;
+    font-size: 16px;
+  }
+  .gt3d-top-search.gt3d-mobile-open .gt3d-top-search-close {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    min-width: 38px;
+    min-height: 38px;
+    padding: 0 10px;
+    font-size: 18px;
+  }
+  .gt3d-top-search.gt3d-mobile-open .gt3d-search-drop {
+    left: 0;
+    right: 0;
+    width: auto;
+    top: calc(100% + 6px);
+    max-height: min(55dvh, 360px);
+    z-index: 56;
   }
 }
 `;
