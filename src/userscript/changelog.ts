@@ -5,9 +5,14 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.20.15';
+export const PLUGIN_VERSION = '0.20.16';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.20.16',
+    date: '2026-12-30',
+    highlights: ['修复透明、透空模型下方的黑色矩形。主视图和机器全家福的接触阴影沿桌腿、锅脚、储罐底框和机器底座柔和渐隐。'],
+  },
   {
     version: '0.20.15',
     date: '2026-12-30',

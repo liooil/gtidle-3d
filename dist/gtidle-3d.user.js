@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.20.15
+// @version      0.20.16
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -3104,6 +3104,7 @@
     return chests.has(key) || key === "mc_pattern_chest" ? 14 / 16 : void 0;
   }
   const tables = /* @__PURE__ */ new Set(["mc_stencil_table", "mc_part_builder", "mc_tool_station"]);
+  const feet = [[0, 0], [0, 12], [12, 0], [12, 12]];
   const supported = /* @__PURE__ */ new Set([
     ...chests,
     ...tables,
@@ -3114,6 +3115,25 @@
     "mc_glass_tank"
   ]);
   const cache = /* @__PURE__ */ new Map();
+  function workshopContacts(key, rot) {
+    if (tables.has(key) || key === "mc_cauldron") {
+      return feet.map(([x, y]) => ({ x: x / 16, y: y / 16, w: 4 / 16, d: 4 / 16 }));
+    }
+    if (key === "mc_glass_tank") {
+      return [{ x: 2 / 16, y: 2 / 16, w: 12 / 16, d: 12 / 16, rim: 1 / 16 }];
+    }
+    if (chests.has(key)) {
+      const wide = key === "largeChest";
+      const swap = rot === 1 || rot === 3;
+      return [{
+        x: 1 / 16,
+        y: 1 / 16,
+        w: wide && !swap ? 30 / 16 : 14 / 16,
+        d: wide && swap ? 30 / 16 : 14 / 16,
+        rim: key === "crystalChest" ? 1 / 16 : 0
+      }];
+    }
+  }
   function workshopFaces(key, rot) {
     if (!supported.has(key)) return;
     const id = key + rot;
@@ -3166,14 +3186,14 @@
     } else if (tables.has(key)) {
       top(0, 0, 16, 16, 16);
       walls(0, 0, 12, 16, 16, 16);
-      for (const x of [0, 12]) for (const y of [0, 12]) walls(x, y, 0, x + 4, y + 4, 12);
+      for (const [x, y] of feet) walls(x, y, 0, x + 4, y + 4, 12);
     } else if (key === "mc_pattern_chest") {
       top(0, 0, 16, 16, 14);
       walls(0, 0, 0, 16, 16, 14);
     } else if (key === "mc_cauldron") {
       top(0, 0, 16, 16, 16);
       walls(0, 0, 3, 16, 16, 16);
-      for (const x of [0, 12]) for (const y of [0, 12]) walls(x, y, 0, x + 4, y + 4, 3);
+      for (const [x, y] of feet) walls(x, y, 0, x + 4, y + 4, 3);
       top(2, 2, 14, 14, 4, "inner", [2, 2, 12, 12]);
       front(2, 14, 2, 4, 16, "side", [2, 0, 12, 12]);
       side(2, 14, 2, 4, 16, "side", [2, 0, 12, 12]);
@@ -3194,6 +3214,35 @@
   function cropWorkshopUV([u, v, U, V], [x, y, w, h]) {
     const du = (U - u) / 15, dv = (V - v) / 15;
     return [u + x * du, v + y * dv, u + (x + w - 1) * du, v + (y + h - 1) * dv];
+  }
+  const shadowTint = {
+    classic: [0.03, 0.035, 0.045, 0.42],
+    ae: [0.1, 0.11, 0.18, 0.32],
+    endfield: [0.14, 0.14, 0.12, 0.27],
+    portrait: [0.03, 0.06, 0.09, 0.48]
+  };
+  function groundContacts(def, rot) {
+    const { tileKey, w, d } = def;
+    const plan = def.multiblock ? modelFor(def) : void 0;
+    const base = plan && visibleBlocks(plan, rot, "layer", 0);
+    if (!base) return workshopContacts(tileKey, rot) ?? [{ x: 0, y: 0, w, d }];
+    if (base.length === w * d) return [{ x: 0, y: 0, w, d }];
+    const cells = new Set(base.map((p) => p.y * w + p.x));
+    const contacts = [];
+    for (let y = 0; y < d; y++) {
+      for (let x = 0; x < w; ) {
+        if (!cells.has(y * w + x)) {
+          x++;
+          continue;
+        }
+        const start = x;
+        while (x < w && cells.has(y * w + x)) x++;
+        const above = contacts.find((p) => p.x === start && p.w === x - start && p.y + p.d === y);
+        if (above) above.d++;
+        else contacts.push({ x: start, y, w: x - start, d: 1 });
+      }
+    }
+    return contacts;
   }
   const TILE = 16;
   const COLS = 32;
@@ -3496,8 +3545,19 @@ in vec3 vColor;
 in float vShade;
 uniform sampler2D uTex;
 uniform float uAlpha;
+uniform vec4 uShadow;
 out vec4 outColor;
 void main() {
+  if (uShadow.a > 0.0) {
+    // Signed distance to the contact box, in blocks. For open frames
+    // fade into the hole as well as outwards, with rounded outer corners.
+    vec2 q = abs(vUV) - vColor.xy;
+    float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+    if (vColor.z > 0.0) dist = max(dist, -dist - vColor.z);
+    float fade = 1.0 - smoothstep(-0.25 * vShade, vShade, dist);
+    outColor = vec4(uShadow.rgb, uShadow.a * fade);
+    return;
+  }
   vec4 t = texture(uTex, vUV);
   float a = t.a * uAlpha;
   if (a < 0.02) discard;
@@ -3506,6 +3566,19 @@ void main() {
   class MeshBuilder {
     data = [];
     count = 0;
+    contacts(def, rot, ox, oy, portrait = false) {
+      const pad = portrait ? portraitPadding(def) : 0.16;
+      const z = portrait ? 0 : 0.012;
+      for (const { x, y, w, d, rim = 0 } of groundContacts(def, rot)) {
+        const u = w / 2 + pad, v = d / 2 + pad;
+        this.quad(
+          ...shadowCorners(ox + x, oy + y, w, d, pad, z),
+          [-u, -v, u, v],
+          [w / 2, d / 2, rim],
+          pad
+        );
+      }
+    }
     tri(p0, p1, p2, uv, color, shade) {
       const [u0, v0, u1, v1] = uv;
       const verts = [
@@ -3632,10 +3705,11 @@ void main() {
     const view = mat4IsoView([w / 2 - offset, d / 2 - offset, 0]);
     return mat4Multiply(mat4Ortho(-halfW, halfW, halfH, -halfH, 0.1, 1e3), view);
   }
-  function portraitFootprint({ w, d }, layer) {
-    const outer = Math.min(0.16, (w + d) * 0.02);
-    const p = layer === "contact" ? outer * 0.6 : outer;
-    return [[-p, -p, 0], [w + p, -p, 0], [w + p, d + p, 0], [-p, d + p, 0]];
+  function shadowCorners(x, y, w, d, p, z) {
+    return [[x - p, y - p, z], [x + w + p, y - p, z], [x + w + p, y + d + p, z], [x - p, y + d + p, z]];
+  }
+  function portraitPadding({ w, d }) {
+    return Math.min(0.16, (w + d) * 0.02);
   }
   class Renderer {
     constructor(canvas, atlas) {
@@ -3649,6 +3723,7 @@ void main() {
       this.uVP = gl.getUniformLocation(this.prog, "uVP");
       this.uTex = gl.getUniformLocation(this.prog, "uTex");
       this.uAlpha = gl.getUniformLocation(this.prog, "uAlpha");
+      this.uShadow = gl.getUniformLocation(this.prog, "uShadow");
       this.tex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, this.tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.atlas.canvas);
@@ -3673,6 +3748,7 @@ void main() {
     uVP;
     uTex;
     uAlpha;
+    uShadow;
     ground = null;
     groundSig = "";
     groundQuads = 0;
@@ -3947,6 +4023,21 @@ void main() {
     defaultVisual(m) {
       return { w: 1, d: 1, h: 1, tier: 1, tileKey: m.type };
     }
+    syncShadows(nodes, visuals) {
+      const sig = nodes.length + "|" + nodes.map(({ x, y, rot }, i) => {
+        const def = visuals[i];
+        return def ? [x, y, rot, def.tileKey, def.w, def.d, def.h, def.multiblock].join(",") : "";
+      }).join(";");
+      if (this.shadows && sig === this.shadowSig) return;
+      const mesh = new MeshBuilder();
+      nodes.forEach(({ x, y, rot }, i) => {
+        const def = visuals[i];
+        if (def) mesh.contacts(def, rot, x, y);
+      });
+      this.shadows = this.upload(this.shadows, mesh.data, mesh.count);
+      this.shadowQuads = mesh.count / 6;
+      this.shadowSig = sig;
+    }
     buildScene(s, paths, ghostIds, resolveVisual) {
       this.quadCount = 0;
       if (this.dimBiome === "garden") {
@@ -4084,28 +4175,8 @@ void main() {
         this.fenceQuads = fb.count / 6;
       }
       this.quadCount += this.fenceQuads;
-      const shSig = this.theme + "|" + s.nodes.map((m) => `${m.id}:${m.x},${m.y}`).join(";");
-      if (shSig !== this.shadowSig || !this.shadows) {
-        this.shadowSig = shSig;
-        const shb = new MeshBuilder();
-        const shCol = this.theme === "endfield" ? [0.68, 0.68, 0.66] : this.theme === "ae" ? [0.42, 0.44, 0.52] : [0.03, 0.035, 0.045];
-        for (const m of s.nodes) {
-          const def = resolveVisual(m);
-          if (!def) continue;
-          const pad = 0.1;
-          shb.quad(
-            [m.x - pad, m.y - pad, 0.012],
-            [m.x + def.w + pad, m.y - pad, 0.012],
-            [m.x + def.w + pad, m.y + def.d + pad, 0.012],
-            [m.x - pad, m.y + def.d + pad, 0.012],
-            this.atlas.uvOf("__white"),
-            shCol,
-            1
-          );
-        }
-        this.shadows = this.upload(this.shadows, shb.data, shb.count);
-        this.shadowQuads = shb.count / 6;
-      }
+      const visuals = s.nodes.map((m) => resolveVisual(m));
+      this.syncShadows(s.nodes, visuals);
       this.quadCount += this.shadowQuads;
       const zfb = new MeshBuilder();
       const zbb = new MeshBuilder();
@@ -4154,8 +4225,8 @@ void main() {
       this.animatedTiles.clear();
       this.effectTick = -1;
       const db = new MeshBuilder();
-      for (const m of s.nodes) {
-        const def = resolveVisual(m);
+      for (const [i, m] of s.nodes.entries()) {
+        const def = visuals[i];
         if (!def) continue;
         const model = this.machineModel(def, m);
         const { tiles, isMulti, plan, rot } = model;
@@ -4730,11 +4801,7 @@ void main() {
         this.portraitTime = seconds ?? 0;
         for (const { def, running, surfaceColor, width: width2, height: height2, shadow, pixelsPerUnit, rise: reserved } of views) {
           const shadowStart = mesh.count;
-          if (shadow) {
-            const white = this.atlas.uvOf("__white");
-            mesh.quad(...portraitFootprint(def, "outer"), white, [0.03, 0.06, 0.09], 1);
-            mesh.quad(...portraitFootprint(def, "contact"), white, [0.03, 0.06, 0.09], 1);
-          }
+          if (shadow) mesh.contacts(def, 0, 0, 0, true);
           const first = mesh.count;
           const m = {
             id: "",
@@ -4789,11 +4856,9 @@ void main() {
           gl.uniformMatrix4fv(this.uVP, false, vp);
           if (shadowStart < first) {
             gl.depthMask(false);
-            gl.uniform1f(this.uAlpha, 0.23);
-            gl.drawArrays(gl.TRIANGLES, shadowStart, 6);
-            gl.uniform1f(this.uAlpha, 0.51);
-            gl.drawArrays(gl.TRIANGLES, shadowStart + 6, 6);
-            gl.uniform1f(this.uAlpha, 1);
+            gl.uniform4fv(this.uShadow, shadowTint.portrait);
+            gl.drawArrays(gl.TRIANGLES, shadowStart, first - shadowStart);
+            gl.uniform4f(this.uShadow, 0, 0, 0, 0);
             gl.depthMask(true);
           }
           gl.drawArrays(gl.TRIANGLES, first, count);
@@ -5280,7 +5345,15 @@ void main() {
           gl.uniform1f(this.uAlpha, 1);
           gl.depthMask(true);
         }
-        if (this.shadows) this.draw(this.shadows);
+        if (this.shadows?.count) {
+          gl.depthMask(false);
+          gl.colorMask(true, true, true, false);
+          gl.uniform4fv(this.uShadow, shadowTint[this.theme]);
+          this.draw(this.shadows);
+          gl.uniform4f(this.uShadow, 0, 0, 0, 0);
+          gl.colorMask(true, true, true, true);
+          gl.depthMask(true);
+        }
         if (this.fencesBuf && this.fencesBuf.count > 0) this.draw(this.fencesBuf);
         if (this.structures) this.draw(this.structures);
         if (this.effectBuf?.count) this.draw(this.effectBuf);
@@ -6149,8 +6222,13 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.20.15";
+  const PLUGIN_VERSION = "0.20.16";
   const PLUGIN_CHANGELOG = [
+    {
+      version: "0.20.16",
+      date: "2026-12-30",
+      highlights: ["修复透明、透空模型下方的黑色矩形。主视图和机器全家福的接触阴影沿桌腿、锅脚、储罐底框和机器底座柔和渐隐。"]
+    },
     {
       version: "0.20.15",
       date: "2026-12-30",

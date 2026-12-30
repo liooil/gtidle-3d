@@ -17,9 +17,28 @@ export function workshopLidHeight(key: string): number | undefined {
 }
 
 const tables = new Set(['mc_stencil_table', 'mc_part_builder', 'mc_tool_station']);
+const feet = [[0,0], [0,12], [12,0], [12,12]] as const;
 const supported = new Set([...chests, ...tables, 'mc_bench', 'mc_beehouse',
   'mc_pattern_chest', 'mc_cauldron', 'mc_glass_tank']);
 const cache = new Map<string, Face[]>();
+
+/** Local ground contacts in blocks. A positive rim leaves the centre clear. */
+export interface Contact { x: number; y: number; w: number; d: number; rim?: number }
+
+export function workshopContacts(key: string, rot: number): Contact[] | undefined {
+  if (tables.has(key) || key === 'mc_cauldron') {
+    return feet.map(([x,y]) => ({ x: x/16, y: y/16, w: 4/16, d: 4/16 }));
+  }
+  if (key === 'mc_glass_tank') {
+    return [{ x: 2/16, y: 2/16, w: 12/16, d: 12/16, rim: 1/16 }];
+  }
+  if (chests.has(key)) {
+    const wide = key === 'largeChest';
+    const swap = rot === 1 || rot === 3;
+    return [{ x: 1/16, y: 1/16, w: wide && !swap ? 30/16 : 14/16,
+      d: wide && swap ? 30/16 : 14/16, rim: key === 'crystalChest' ? 1/16 : 0 }];
+  }
+}
 
 /** Only the three camera-facing planes are needed, plus interiors of open/clear blocks. */
 export function workshopFaces(key: string, rot: number): Face[] | undefined {
@@ -79,14 +98,14 @@ export function workshopFaces(key: string, rot: number): Face[] | undefined {
     // TConstruct TableRender uses block-space UVs, including the inside of each leg.
     top(0, 0, 16, 16, 16);
     walls(0, 0, 12, 16, 16, 16);
-    for (const x of [0,12]) for (const y of [0,12]) walls(x, y, 0, x+4, y+4, 12);
+    for (const [x,y] of feet) walls(x, y, 0, x+4, y+4, 12);
   } else if (key === 'mc_pattern_chest') {
     top(0, 0, 16, 16, 14);
     walls(0, 0, 0, 16, 16, 14);
   } else if (key === 'mc_cauldron') {
     top(0, 0, 16, 16, 16);
     walls(0, 0, 3, 16, 16, 16);
-    for (const x of [0,12]) for (const y of [0,12]) walls(x, y, 0, x+4, y+4, 3);
+    for (const [x,y] of feet) walls(x, y, 0, x+4, y+4, 3);
     top(2, 2, 14, 14, 4, 'inner', [2,2,12,12]);
     front(2, 14, 2, 4, 16, 'side', [2,0,12,12]);
     side(2, 14, 2, 4, 16, 'side', [2,0,12,12]);

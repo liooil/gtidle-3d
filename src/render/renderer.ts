@@ -1,4 +1,5 @@
 import { bakeGroundPixels } from './ground';
+import { groundContacts, shadowTint } from './shadows';
 import { cropWorkshopUV, workshopFaces, workshopLidHeight } from './workshop';
 import { collectorRim, collectorSurface, rimWidth } from '../core/multiblock';
 import { hologramColors, type Hologram } from '../core/hologram';
@@ -44,8 +45,19 @@ in vec3 vColor;
 in float vShade;
 uniform sampler2D uTex;
 uniform float uAlpha;
+uniform vec4 uShadow;
 out vec4 outColor;
 void main() {
+  if (uShadow.a > 0.0) {
+    // Signed distance to the contact box, in blocks. For open frames
+    // fade into the hole as well as outwards, with rounded outer corners.
+    vec2 q = abs(vUV) - vColor.xy;
+    float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+    if (vColor.z > 0.0) dist = max(dist, -dist - vColor.z);
+    float fade = 1.0 - smoothstep(-0.25 * vShade, vShade, dist);
+    outColor = vec4(uShadow.rgb, uShadow.a * fade);
+    return;
+  }
   vec4 t = texture(uTex, vUV);
   float a = t.a * uAlpha;
   if (a < 0.02) discard;
@@ -55,6 +67,18 @@ void main() {
 class MeshBuilder {
   data: number[] = [];
   count = 0;
+
+  contacts(def: RenderVisual, rot: number, ox: number, oy: number, portrait = false): void {
+    const pad = portrait ? portraitPadding(def) : .16;
+    const z = portrait ? 0 : .012;
+    for (const { x, y, w, d, rim = 0 } of groundContacts(def, rot)) {
+      const u = w / 2 + pad, v = d / 2 + pad;
+      // Reuse the textured mesh layout for one batched shadow pass:
+      // centred local coordinates, half extents + rim width, fade radius.
+      this.quad(...shadowCorners(ox + x, oy + y, w, d, pad, z),
+        [-u, -v, u, v], [w / 2, d / 2, rim], pad);
+    }
+  }
 
   tri(
     p0: [number, number, number], p1: [number, number, number], p2: [number, number, number],
@@ -277,13 +301,20 @@ export function portraitProjection({ w, d, h }: Pick<RenderVisual, 'w' | 'd' | '
 
 type Point3 = [number, number, number];
 
-export function portraitFootprint({ w, d }: Pick<RenderVisual, 'w' | 'd'>,
-  layer: 'contact' | 'outer'): [Point3, Point3, Point3, Point3] {
+function shadowCorners(x: number, y: number, w: number, d: number, p: number, z: number): [Point3, Point3, Point3, Point3] {
+  return [[x-p, y-p, z], [x+w+p, y-p, z], [x+w+p, y+d+p, z], [x-p, y+d+p, z]];
+}
+
+function portraitPadding({ w, d }: Pick<RenderVisual, 'w' | 'd'>): number {
   // Expanding all four sides adds 4 * pad to the projected span (w + d).
   // Even a single block must fit the same 92% framing as its model.
-  const outer = Math.min(.16, (w + d) * .02);
-  const p = layer === 'contact' ? outer * .6 : outer;
-  return [[-p, -p, 0], [w + p, -p, 0], [w + p, d + p, 0], [-p, d + p, 0]];
+  return Math.min(.16, (w + d) * .02);
+}
+
+export function portraitFootprint(def: Pick<RenderVisual, 'w' | 'd'>,
+  layer: 'contact' | 'outer'): [Point3, Point3, Point3, Point3] {
+  const p = portraitPadding(def) * (layer === 'contact' ? .6 : 1);
+  return shadowCorners(0, 0, def.w, def.d, p, 0);
 }
 
 export class Renderer {
@@ -299,6 +330,7 @@ export class Renderer {
   private uVP: WebGLUniformLocation;
   private uTex: WebGLUniformLocation;
   private uAlpha: WebGLUniformLocation;
+  private uShadow: WebGLUniformLocation;
   private ground: GLBuf | null = null;
   private groundSig = '';
   private groundQuads = 0;
@@ -384,6 +416,7 @@ export class Renderer {
     this.uVP = gl.getUniformLocation(this.prog, 'uVP')!;
     this.uTex = gl.getUniformLocation(this.prog, 'uTex')!;
     this.uAlpha = gl.getUniformLocation(this.prog, 'uAlpha')!;
+    this.uShadow = gl.getUniformLocation(this.prog, 'uShadow')!;
 
     this.tex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
@@ -617,6 +650,22 @@ export class Renderer {
     return { w: 1, d: 1, h: 1, tier: 1, tileKey: m.type };
   }
 
+  private syncShadows(nodes: SceneNode[], visuals: (RenderVisual | null)[]): void {
+    const sig = nodes.length + '|' + nodes.map(({ x, y, rot }, i) => {
+      const def = visuals[i];
+      return def ? [x, y, rot, def.tileKey, def.w, def.d, def.h, def.multiblock].join(',') : '';
+    }).join(';');
+    if (this.shadows && sig === this.shadowSig) return;
+    const mesh = new MeshBuilder();
+    nodes.forEach(({ x, y, rot }, i) => {
+      const def = visuals[i];
+      if (def) mesh.contacts(def, rot, x, y);
+    });
+    this.shadows = this.upload(this.shadows, mesh.data, mesh.count);
+    this.shadowQuads = mesh.count / 6;
+    this.shadowSig = sig;
+  }
+
   buildScene(s: SceneData, paths: Record<string, Cell[]>, ghostIds: Set<string>, resolveVisual: VisualResolver): void {
     this.quadCount = 0;
 
@@ -784,27 +833,8 @@ export class Renderer {
     this.quadCount += this.fenceQuads;
 
     // ── 接触阴影（与地面解耦，移动机器不触发地面重建）──
-    const shSig = this.theme + '|' + s.nodes.map(m => `${m.id}:${m.x},${m.y}`).join(';');
-    if (shSig !== this.shadowSig || !this.shadows) {
-      this.shadowSig = shSig;
-      const shb = new MeshBuilder();
-      const shCol: [number, number, number] =
-        this.theme === 'endfield' ? [0.68, 0.68, 0.66]
-        : this.theme === 'ae' ? [0.42, 0.44, 0.52]
-        : [0.03, 0.035, 0.045];
-      for (const m of s.nodes) {
-        const def = resolveVisual(m);
-        if (!def) continue;
-        const pad = 0.1;
-        shb.quad(
-          [m.x - pad, m.y - pad, 0.012], [m.x + def.w + pad, m.y - pad, 0.012],
-          [m.x + def.w + pad, m.y + def.d + pad, 0.012], [m.x - pad, m.y + def.d + pad, 0.012],
-          this.atlas.uvOf('__white'), shCol, 1.0,
-        );
-      }
-      this.shadows = this.upload(this.shadows, shb.data, shb.count);
-      this.shadowQuads = shb.count / 6;
-    }
+    const visuals = s.nodes.map(m => resolveVisual(m));
+    this.syncShadows(s.nodes, visuals);
     this.quadCount += this.shadowQuads;
 
     // ── 3D 地板工业分区框（编组地坪填充 + 实线安全划线边框）──
@@ -863,8 +893,8 @@ export class Renderer {
     this.animatedTiles.clear();
     this.effectTick = -1;
     const db = new MeshBuilder(); // 抽屉正面物品与数量贴花层
-    for (const m of s.nodes) {
-      const def = resolveVisual(m);
+    for (const [i, m] of s.nodes.entries()) {
+      const def = visuals[i];
       if (!def) continue;
       const model = this.machineModel(def, m);
       const { tiles, isMulti, plan, rot } = model;
@@ -1490,11 +1520,7 @@ export class Renderer {
       this.portraitTime = seconds ?? 0;
       for (const { def, running, surfaceColor, width, height, shadow, pixelsPerUnit, rise: reserved } of views) {
         const shadowStart = mesh.count;
-        if (shadow) {
-          const white = this.atlas.uvOf('__white');
-          mesh.quad(...portraitFootprint(def, 'outer'), white, [.03, .06, .09], 1);
-          mesh.quad(...portraitFootprint(def, 'contact'), white, [.03, .06, .09], 1);
-        }
+        if (shadow) mesh.contacts(def, 0, 0, 0, true);
         const first = mesh.count;
         const m: SceneNode = { id: '', type: def.tileKey, x: 0, y: 0, rot: 0,
           status: running ? 'running' : 'idle', progress: 0 };
@@ -1545,14 +1571,11 @@ export class Renderer {
         gl.viewport(x, y, width, height);
         gl.uniformMatrix4fv(this.uVP, false, vp);
         if (shadowStart < first) {
-          // Straight RGBA: the tighter quad replaces the outer one. Leave depth
-          // untouched so neither shadow can paint over the machine's own base.
+          // Straight RGBA in the portrait FBO. Keep depth clear for the model.
           gl.depthMask(false);
-          gl.uniform1f(this.uAlpha, .23);
-          gl.drawArrays(gl.TRIANGLES, shadowStart, 6);
-          gl.uniform1f(this.uAlpha, .51);
-          gl.drawArrays(gl.TRIANGLES, shadowStart + 6, 6);
-          gl.uniform1f(this.uAlpha, 1);
+          gl.uniform4fv(this.uShadow, shadowTint.portrait);
+          gl.drawArrays(gl.TRIANGLES, shadowStart, first - shadowStart);
+          gl.uniform4f(this.uShadow, 0, 0, 0, 0);
           gl.depthMask(true);
         }
         gl.drawArrays(gl.TRIANGLES, first, count);
@@ -2031,7 +2054,17 @@ export class Renderer {
         gl.uniform1f(this.uAlpha, 1);
         gl.depthMask(true);
       }
-      if (this.shadows) this.draw(this.shadows);
+      if (this.shadows?.count) {
+        // Darken the floor without punching holes in its alpha or occluding
+        // coplanar tank bottoms and the lowest pixels of the feet.
+        gl.depthMask(false);
+        gl.colorMask(true, true, true, false);
+        gl.uniform4fv(this.uShadow, shadowTint[this.theme]);
+        this.draw(this.shadows);
+        gl.uniform4f(this.uShadow, 0, 0, 0, 0);
+        gl.colorMask(true, true, true, true);
+        gl.depthMask(true);
+      }
       if (this.fencesBuf && this.fencesBuf.count > 0) this.draw(this.fencesBuf);
       if (this.structures) this.draw(this.structures);
       if (this.effectBuf?.count) this.draw(this.effectBuf);
