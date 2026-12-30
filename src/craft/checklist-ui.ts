@@ -486,7 +486,10 @@ export class CraftingChecklistUI {
       e.stopImmediatePropagation();
       setHint(btn, UNPIN);
       const alert = document.querySelector('#craft-stars .cs-lock');
-      if (alert) alert.textContent = this.pin.stale ? STALE : UNPIN;
+      if (alert) {
+        alert.classList.add('notice');
+        alert.textContent = this.pin.stale ? STALE : UNPIN;
+      }
       else this.feedback(this.pin.stale ? STALE : UNPIN,false);
     },true);
     // 事件委托处理 Checklist 内部交互（防 500ms 刷新丢失监听）
@@ -635,7 +638,8 @@ export class CraftingChecklistUI {
   }
 
   private openStars(id: string, trigger: HTMLElement) {
-    if (this.stars) return;
+    id = this.bridge.Catalog?.itemId?.(id) || id;
+    if (this.stars || !this.bridge.ITEMS[id]) return;
     const body = this.bodyEl;
     const top = body.scrollTop;
     const rowKey = (b: HTMLElement) => b.dataset.sky + ':' + (b.dataset.rid || b.dataset.item);
@@ -674,7 +678,10 @@ export class CraftingChecklistUI {
         if (locate.kind === 'target') this.sections.set(this.mini + 'targets', true);
       }
       this.refresh(true);
-      if (this.view !== 'plan') return;
+      if (this.view !== 'plan') {
+        this.rootEl.querySelector<HTMLElement>('[data-starmap]')?.focus({preventScroll:true});
+        return;
+      }
       let focus: HTMLElement | undefined;
       if (locate) {
         focus = buttons().find(b => b.dataset.sky === locate.kind &&

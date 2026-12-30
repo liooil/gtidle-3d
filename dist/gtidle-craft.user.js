@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 合成中心
 // @namespace    https://github.com/liooil/gtidle-3d/gtidle-craft
-// @version      1.10.0
+// @version      1.11.0
 // @description  独立配方图鉴与合成清单，支持原版物品和配方收藏、同步搜索、批量合成与机器下单（Shift+C）。
 // @author       liooil
 // @license      MIT
@@ -1409,9 +1409,9 @@
       }
       return row;
     }
-    const cache = /* @__PURE__ */ new Map();
+    const cache2 = /* @__PURE__ */ new Map();
     function options(id, root2) {
-      const cached = cache.get(id);
+      const cached = cache2.get(id);
       if (cached) return cached;
       const explicit = root2 ? route?.rootRecipe : void 0;
       const choice = route && pickRecipeForItem(bridge, id, route.plan, savedIds, explicit);
@@ -1430,7 +1430,7 @@
         const rows = orderRecipes((choice?.candidates ?? getCandidateRecipes(bridge, id)).filter(valid), saved, false, manual);
         result = { rows: preferred ? [preferred, ...rows.filter((r) => r.id !== preferred.id)] : rows };
       }
-      cache.set(id, result);
+      cache2.set(id, result);
       return result;
     }
     const chain = [];
@@ -1642,22 +1642,22 @@
     }
     return stars;
   }
-  let sky;
+  let sky$1;
   let size = "";
   function paintSky(canvas) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     const scale = Math.min(devicePixelRatio, 2, 3200 / Math.max(w, h));
     const key = [w, h, scale].join("/");
-    if (!sky || size !== key) {
-      sky = document.createElement("canvas");
-      sky.width = w * scale;
-      sky.height = h * scale;
-      drawSky(sky.getContext("2d"), w, h, scale);
+    if (!sky$1 || size !== key) {
+      sky$1 = document.createElement("canvas");
+      sky$1.width = w * scale;
+      sky$1.height = h * scale;
+      drawSky(sky$1.getContext("2d"), w, h, scale);
       size = key;
     }
-    canvas.width = sky.width;
-    canvas.height = sky.height;
-    canvas.getContext("2d").drawImage(sky, 0, 0);
+    canvas.width = sky$1.width;
+    canvas.height = sky$1.height;
+    canvas.getContext("2d").drawImage(sky$1, 0, 0);
   }
   function drawSky(ctx, w, h, scale) {
     ctx.scale(scale, scale);
@@ -1668,9 +1668,9 @@
     cloud.height = Math.ceil(h / 3);
     const brush = cloud.getContext("2d");
     const pixels = brush.createImageData(cloud.width, cloud.height);
-    const field = new Float32Array(65536);
-    for (let i = 0; i < field.length; i++) field[i] = random();
-    const at = (x, y) => field[(x & 255) + ((y & 255) << 8)];
+    const field2 = new Float32Array(65536);
+    for (let i = 0; i < field2.length; i++) field2[i] = random();
+    const at = (x, y) => field2[(x & 255) + ((y & 255) << 8)];
     const mix = (a, b, f) => a + (b - a) * f * f * (3 - 2 * f);
     function noise(x, y) {
       const i = Math.floor(x), j = Math.floor(y);
@@ -1738,10 +1738,7 @@
     const [owned, need] = text.split("/");
     return "<b>" + owned + "</b>/" + need;
   }
-  const footprint = (text = "") => Math.max(1.18, Math.min(1.88, 0.52 + text.length * 0.19));
-  function arrangeStars(stars, readings = []) {
-    const rings2 = [];
-    for (const s of stars) (rings2[s.depth] ??= []).push(s);
+  function arrangeStars(stars) {
     const tau2 = Math.PI * 2;
     if (stars.length <= 10) {
       const n = stars[0].children.length;
@@ -1765,104 +1762,6 @@
       }
       return;
     }
-    for (const row of rings2.slice(1)) {
-      const n = row.length;
-      const central = row[0].depth === 1;
-      const radius = central ? Math.max(150, row[0].radius) : row[0].radius;
-      if (central) {
-        for (const s of row) s.angle = 0.7 + ((s.angle - 0.7) % tau2 + tau2) % tau2;
-        row.sort((a, b) => a.angle - b.angle);
-        const spacing = Math.min(0.62, 4.5 / Math.max(1, n - 1));
-        let next = 1.5;
-        for (const [i, s] of row.entries()) {
-          s.angle = Math.min(6 - (n - i - 1) * spacing, Math.max(next, s.angle));
-          next = s.angle + spacing;
-          s.radius = radius;
-          s.x = Math.cos(s.angle) * radius;
-          s.y = Math.sin(s.angle) * radius;
-        }
-        continue;
-      }
-      const gap = Math.min(tau2 / n, 2 * Math.asin(Math.min(1, 42 / radius)));
-      row.sort((a, b) => a.angle - b.angle);
-      const angles = row.map((s) => s.angle);
-      let last = -Infinity;
-      for (let i = -n; i < n; i++) {
-        const j = (i + n) % n;
-        last = Math.max(angles[j] + (i < 0 ? -tau2 : 0), last + gap);
-        if (i < 0) continue;
-        const s = row[j];
-        s.angle = last;
-        s.radius = radius;
-        s.x = Math.cos(s.angle) * radius;
-        s.y = Math.sin(s.angle) * radius;
-      }
-    }
-    const pitch = Math.min(102, 818 / Math.sqrt(stars.length));
-    const aspect = stars.map((_, i) => footprint(readings[i]));
-    for (let pass = 0; pass < 48; pass++) {
-      let moved = false;
-      for (let i = 1; i < stars.length; i++) {
-        const a = stars[i];
-        for (let j = 0; j < i; j++) {
-          const b = stars[j], dx = a.x - b.x, dy = a.y - b.y;
-          const distance = Math.max(Math.abs(dx) / aspect[dx > 0 ? j : i], Math.abs(dy), 0.01);
-          const gap = pitch * (j ? 1 : 1.85);
-          if (distance >= gap - 0.05) continue;
-          const push = (gap / distance - 1) * (j ? 0.51 : 1);
-          a.x += dx * push;
-          a.y += dy * push;
-          if (j) {
-            b.x -= dx * push;
-            b.y -= dy * push;
-          }
-          moved = true;
-        }
-        const radius = Math.sqrt(a.x * a.x + a.y * a.y);
-        if (radius > 516) {
-          a.x *= 516 / radius;
-          a.y *= 516 / radius;
-        }
-        a.x = Math.min(543 - pitch * (aspect[i] - 0.33), a.x);
-        a.y = Math.min(505, a.y);
-      }
-      if (!moved) break;
-    }
-    for (const s of stars.slice(1)) {
-      s.radius = Math.hypot(s.x, s.y);
-      s.angle = Math.atan2(s.y, s.x);
-    }
-  }
-  function starLayout(stars, readings = []) {
-    const small = stars.length <= 10;
-    const aspect = stars.map((_, i) => small ? 1.34 : footprint(readings[i]));
-    const slots = stars.map((s) => ({
-      icon: small ? s.depth ? 158 : 210 : Math.max(s.size, 35),
-      right: 548 - s.x,
-      bottom: 548 - s.y
-    }));
-    for (let i = 1; i < stars.length; i++) for (let j = 0; j < i; j++) {
-      const dx = stars[i].x - stars[j].x, dy = stars[i].y - stars[j].y;
-      const span = Math.max(Math.abs(dx) / aspect[dx > 0 ? j : i], Math.abs(dy));
-      for (const k of [i, j]) slots[k].icon = Math.min(slots[k].icon, span * (small ? 0.86 : 0.59));
-    }
-    for (let i = 1; i < stars.length; i++) for (let j = 0; j < i; j++) {
-      const dx = stars[i].x - stars[j].x, dy = stars[i].y - stars[j].y;
-      if (Math.abs(dx) > Math.abs(dy) * aspect[dx > 0 ? j : i]) {
-        const l = slots[dx > 0 ? j : i], r = slots[dx > 0 ? i : j];
-        l.right = Math.min(l.right, Math.abs(dx) - r.icon * 0.51);
-      } else {
-        const t = slots[dy > 0 ? j : i], b = slots[dy > 0 ? i : j];
-        t.bottom = Math.min(t.bottom, Math.abs(dy) - b.icon * 0.51);
-      }
-    }
-    return slots;
-  }
-  function starInk(slot, scale, cap, font, length) {
-    const size2 = Math.min(cap, slot.icon * scale);
-    const height = Math.min(font, (slot.bottom * scale - size2 * 0.2) * 0.97);
-    const width = (slot.right * scale - size2 * 0.1) * 0.94;
-    return { size: size2, height, stretch: Math.min(1, width / (Math.max(1, length) * height * 0.58)) };
   }
   function starCaption(b, host, dialog, icon, solved, unreadable, readingFor, locate) {
     const panel = dialog.querySelector(".cs-caption");
@@ -1874,7 +1773,13 @@
     };
     let selected, previewing, stale = false;
     let uses = false, previous = "";
-    const portrait = (s, reading) => '<div class="cs-portrait">' + icon(s.id) + "</div><strong>" + label(s.id) + (reading ? ' <span class="cs-reading">' + readingMarkup(reading) + "</span>" : "") + unit(s.id) + "</strong>";
+    const portrait = (s, value, pinned) => {
+      const stamp = pinned ? '<span class="cs-stamp"><svg viewBox="0 0 16 17" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M4 7V5a4 4 0 018 0v2"/><rect x="2" y="7" width="12" height="9" rx="2"/></svg>' + (value ? "固定时" : "已固定") + "</span>" : "";
+      const count = value ? ' <span class="cs-reading">' + readingMarkup(value) + "</span>" + unit(s.id) : unit(s.id);
+      const expanded = panel.parentElement.classList.contains("expanded");
+      const fold = previewing ? "" : '<button data-cs="fold" aria-label="' + label(s.id) + ' 详情" aria-expanded="' + expanded + '"></button>';
+      return '<div class="cs-portrait">' + icon(s.id) + "</div><strong" + (pinned ? ' class="snapshot"' : "") + '><span class="cs-name-line">' + label(s.id) + "</span>" + stamp + count + "</strong>" + fold;
+    };
     function update() {
       const s = previewing ?? selected;
       const plan = solved(), r = s.recipe, id = s.id;
@@ -1885,18 +1790,23 @@
       const target = plan?.targets.find((t) => t.itemId === id);
       const material = plan?.materials.find((m) => m.itemId === id && !m.isTool);
       const step = r && plan && demandStep(plan, id, r.id);
-      let html = portrait(s, readingFor(s));
+      const value = readingFor(s);
+      let html = portrait(s, value, demand.pinned);
       const context = !plan ? "" : stale ? "选方已变，请重开" : (demand.pinned ? "固定时 · " : "") + escapeHtml(host.plan().name);
       const missing = target?.remaining ?? material?.missing;
-      if (missing != null) html += "<div>" + (demand.pinned ? "固定时" : "清单") + "缺 " + missing + unit(id) + "</div>";
-      if (step) {
-        html += "<div>" + (host.plan().targets.length > 1 ? "整单" : "计划") + " " + step.batches + " 批</div>";
-        const result = receiptText(demand.receipts.get(step.recipeId));
-        if (result) html += "<div>" + escapeHtml(result) + "</div>";
+      if (missing != null) {
+        const [owned, need] = value.split("/").map(Number);
+        html += '<div class="' + (missing === Math.max(0, need - owned) ? "cs-extra" : "") + '">' + (demand.pinned ? "固定时" : "清单") + "缺 " + missing + unit(id) + "</div>";
       }
-      if (context) html += '<div class="cs-context">' + context + "</div>";
-      if (unreadable.has(id)) html += "<div>当前维度库存不可读</div>";
-      if (s.planRecipe && !stale && s.stop !== "cycle") html += "<div>与清单选方不同 · 仅试算</div>";
+      if (step) {
+        html += '<div class="cs-extra">' + (host.plan().targets.length > 1 ? "整单" : "计划") + " " + step.batches + " 批</div>";
+        const receipt = demand.receipts.get(step.recipeId);
+        const result = receiptText(receipt);
+        if (result) html += '<div class="' + (receipt?.failure || /未确认|未交付/.test(result) ? "cs-alert" : "") + '">' + escapeHtml(result) + "</div>";
+      }
+      if (context) html += '<div class="cs-context ' + (stale ? "cs-alert" : "cs-extra") + '">' + context + "</div>";
+      if (unreadable.has(id)) html += '<div class="cs-alert">当前维度库存不可读</div>';
+      if (s.planRecipe && !stale && s.stop !== "cycle") html += '<div class="cs-alert">与清单选方不同 · 仅试算</div>';
       if (s.stop === "cycle") {
         html += "<div>配方回环";
         s.backs?.forEach((back, i) => {
@@ -1908,12 +1818,12 @@
       if (r && s.stop !== "cycle") {
         const route = space ? "NASA 工作台 · 航天组装" : manual ? "手工" : escapeHtml(b.Game.recipeMachineLabel?.(r) || r.machine && b.ITEMS[r.machine]?.name || "加工");
         const output = recipeOutputsMap(r)[id];
-        html += "<div>" + (actionable ? button("preview", route + (manual ? "合成 ›" : " · 下单 ›")) : route) + "</div>";
+        html += '<div class="cs-method">' + (actionable ? button("preview", route + (manual ? "合成 ›" : " · 下单 ›")) : route) + "</div>";
         const max = manual && !stale && b.Game.craftMax ? b.Game.craftMax(r.id, host.dim()) : 0;
         const known = manual && !stale && b.Game.craftMax && Number.isSafeInteger(max) && max >= 0;
         if (known && !demand.pinned) html += '<div class="cs-direct">本地可做 ' + max + " 批 · 产出 " + max * output + unit(id) + "</div>";
         const entries = (map, multiplier = 1) => Object.entries(map).filter(([, q]) => q > 0).map(([k, q]) => '<span aria-label="' + label(k) + " " + q * multiplier + unit(k) + '">' + icon(k) + q * multiplier + unit(k) + "</span>").join("");
-        html += '<div class="cs-items">' + entries(recipeInputsMap(r, !!manual)) + " → " + entries(recipeOutputsMap(r)) + "</div>";
+        html += '<div class="cs-items cs-extra">' + entries(recipeInputsMap(r, !!manual)) + " → " + entries(recipeOutputsMap(r)) + "</div>";
         for (const [tool, wear] of Object.entries(recipeToolsMap(r)))
           html += "<div>" + escapeHtml(b.Catalog?.toolLabel?.(tool) || tool) + " 耐久 −" + wear + "</div>";
         const kept = r.catalysts && entries(r.catalysts, 1);
@@ -1930,7 +1840,7 @@
         else html += button("catalog-uses", "材料用途 ›") + " ";
       }
       if (!previewing && !plan) html += button("catalog-uses", "材料用途 ›") + " ";
-      if (!previewing) html += button("relation", "看清单 ›");
+      if (!previewing) html += button("relation", '<span class="cs-wide">看清单</span><span class="cs-plan">' + (plan ? escapeHtml(host.plan().name) : "看清单") + "</span> ›");
       if (html === previous) return;
       const focused = panel.contains(document.activeElement) ? document.activeElement.dataset.cs : "";
       panel.innerHTML = previous = html;
@@ -1967,48 +1877,569 @@
       }
     };
   }
-  const round = Math.round;
-  const turn = Math.PI * 2;
-  const point = (r, a) => round(Math.cos(a) * r) + " " + round(Math.sin(a) * r);
-  const edge = (p, s) => p.index + "/" + s.index;
-  function orbits(stars) {
-    let ticks = "";
-    for (let i = 0; i < 360; i++) {
-      const a = i * turn / 360;
-      ticks += "M" + point(i % 15 ? i % 5 ? 532 : 527 : 520, a) + "L" + point(535, a);
+  const cache = /* @__PURE__ */ new Map();
+  const length = (text, font) => font * (text.replace("/", "").length * 0.56 + (text.includes("/") ? 0.29 : 0)) + 0.45;
+  function field(stars, ratios, width, height, desk, inset = 0) {
+    const key = JSON.stringify([
+      width,
+      height,
+      desk,
+      inset,
+      stars.map((v, i) => [v.depth, v.parents.map((p) => p.index), ratios[i].length, ratios[i].includes("/")])
+    ]);
+    const hit = cache.get(key);
+    if (hit) {
+      cache.delete(key);
+      cache.set(key, hit);
+      return hit;
     }
-    const paths2 = stars.slice(1).flatMap((s) => s.parents.map((p) => {
-      const gap = s.radius - p.radius;
-      const d = p !== s.parents[0] ? "M" + point(p.radius, p.angle) + "Q" + point(
-        Math.max(p.radius, s.radius) * 0.82,
-        p.angle + Math.atan2(Math.sin(s.angle - p.angle), Math.cos(s.angle - p.angle)) / 2
-      ) + " " + point(s.radius, s.angle) : "M" + point(p.radius, p.angle) + "C" + point(p.radius + gap * 0.6, p.depth ? p.angle : s.angle - 0.48) + " " + point(s.radius - gap * 0.48, s.angle - 0.07) + " " + point(s.radius, s.angle);
-      return `<path data-ray="${s.index}" data-from="${p.index}" d="${d}" pathLength="1" stroke-width="${s.depth < 3 ? 2 : 1.5}" style="--delay:${delay(s) - 260}ms"/>`;
-    })).join("");
-    const rings2 = [...new Map(stars.map((s) => [s.depth, round(s.radius)])).values()].filter(Boolean);
+    arrangeStars(stars);
+    const result = distribute(stars, ratios, width, height, desk, inset);
+    if (cache.size >= 6) cache.delete(cache.keys().next().value);
+    cache.set(key, result);
+    return result;
+  }
+  function distribute(n, ratios, width, height, desk, inset) {
+    const N = n.length, E = n.flatMap((s) => s.parents.map((p) => ({ a: p.index, b: s.index })));
+    const D = desk ? Math.round(width * 0.78) : width;
+    const available = height - inset;
+    const narrow = available < width * 1.3;
+    const S = desk ? Math.min(2.04, height / 420) : Math.min(width / 386, 1.7, available / 430);
+    const cx = D / 2, cy = desk ? height * 0.5 : (available - 71) * 0.5;
+    const tau2 = Math.PI * 2, near = n.map(() => []);
+    for (const { a: a2, b } of E) {
+      near[a2].push(b);
+      near[b].push(a2);
+    }
+    const first = n.filter((u) => u.depth === 1).length;
+    const xlim = desk ? (D * 0.5 - 53) / S : narrow || width > 655 ? (D / 2 - 28) / S : N > 80 ? 167 : 169 * 386 / 390, ylim = desk ? (height * 0.5 - 88) / S : narrow || width > 655 ? Math.max(42, cy - 77) / S : N > 80 ? 309.5 : 309.5 * 386 / 390;
+    const pitch = Math.sqrt(xlim * 2 * (ylim * 2) / N);
+    const scale = N <= 10 ? Math.min(386, Math.max(90, (cy - 62) * 2.4 / S), D / S) / 1100 : 386 / 1100;
+    const base = n.map((t) => ({ x: t.x * scale, y: t.y * scale }));
+    const orig = base.map((v) => Math.hypot(v.x, v.y));
+    const xy = base.slice();
+    if (N > 10) {
+      const P = [{ x: 0, y: 0 }];
+      for (let i = 0; i < first; i++) {
+        const r = Math.min(81, Math.max(38, pitch * 1.18, first * pitch / 6.1)), t = tau2 * i / first - 0.23;
+        P.push({ x: Math.cos(t) * r, y: Math.sin(t) * r });
+      }
+      let seed = 109;
+      const rand = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296;
+      while (P.length < N) {
+        let high = -1, best = { x: 0, y: 0 };
+        for (let k = 0; k < (N < 80 ? 34 : 26); k++) {
+          const x = (rand() * 2 - 1) * xlim, y = (rand() * 2 - 1) * ylim;
+          if (k > 0 && (Math.abs(x) / xlim) ** 6 + (Math.abs(y) / ylim) ** 6 > 1.05) continue;
+          let d = (pitch * 1.15 + Math.min(xlim - Math.abs(x), ylim - Math.abs(y))) ** 2;
+          for (let l = 0; l < P.length; l++) {
+            const b = P[l];
+            d = Math.min(d, ((x - b.x) ** 2 + (y - b.y) ** 2) * (l ? 1 : 0.32));
+            if (d <= high) break;
+          }
+          if (d > high) {
+            best = { x, y };
+            high = d;
+          }
+        }
+        P.push(best);
+      }
+      for (let round = 0; round < 12; round++)
+        for (let i = first + 1; i < N; i++) {
+          const p = P[i];
+          for (let j = 0; j < i; j++) {
+            const q = P[j], dx = p.x - q.x, dy = p.y - q.y, d2 = dx * dx + dy * dy, min = pitch * (j === 0 ? 1.46 : 0.976);
+            if (d2 > 0 && d2 < min * min) {
+              const a2 = (min / Math.sqrt(d2) - 1) * (j <= first ? 0.83 : 0.43);
+              p.x += a2 * dx;
+              p.y += a2 * dy;
+              if (j > first) {
+                q.x -= a2 * dx;
+                q.y -= a2 * dy;
+              }
+            }
+          }
+          p.x = Math.max(-xlim, Math.min(xlim, p.x));
+          p.y = Math.max(-ylim, Math.min(ylim, p.y));
+        }
+      const pool = P.slice(first + 1);
+      for (let i = 0; i <= first; i++) xy[i] = P[i];
+      for (let i = first + 1; i < N; i++) {
+        const b = base[i], tx = b.x * xlim / 172, ty = b.y * ylim / 172;
+        let best = Infinity, chosen = 0;
+        for (let j = 0; j < pool.length; j++) {
+          const d = (tx - pool[j].x) ** 2 + (ty - pool[j].y) ** 2;
+          if (d < best) {
+            best = d;
+            chosen = j;
+          }
+        }
+        xy[i] = pool.splice(chosen, 1)[0];
+      }
+    }
+    const slot = xy.slice(), rad = slot.map((p) => Math.hypot(p.x, p.y)), T = N * N, dist = new Float64Array(T);
+    for (let i = 0; i < N; i++)
+      for (let j = 0; j < i; j++)
+        dist[i * N + j] = dist[j * N + i] = (slot[i].x - slot[j].x) ** 2 + (slot[i].y - slot[j].y) ** 2;
+    const a = Int16Array.from(n, (v) => v.index);
+    function delta(i, j) {
+      const b = a[i], c = a[j];
+      let s = 0;
+      for (const k of near[i]) if (k !== j) s += dist[c * N + a[k]] - dist[b * N + a[k]];
+      for (const k of near[j]) if (k !== i) s += dist[b * N + a[k]] - dist[c * N + a[k]];
+      if (N > 10) s += 0.6 * (rad[c] - rad[b]) * (orig[j] - orig[i]);
+      return s;
+    }
+    const swap = (i, j) => {
+      const v = a[i];
+      a[i] = a[j];
+      a[j] = v;
+    };
+    const passes = N > 120 ? 5 : N > 80 ? 7 : 10;
+    for (let h = 0; h < passes; h++) {
+      for (let q = 1; q < N; q++) {
+        const i = h % 2 ? N - q : q;
+        let best = -1, id = 0;
+        for (let j = 1; j < N; j++) {
+          if (i === j) continue;
+          if (N > 10) {
+            if (n[i].depth === 1 !== (n[j].depth === 1)) continue;
+            if (n[i].depth !== n[j].depth && (Math.abs(n[i].depth - n[j].depth) > 2 || dist[a[i] * N + a[j]] > 140 ** 2))
+              continue;
+          }
+          const cost = delta(i, j);
+          if (cost < best) {
+            id = j;
+            best = cost;
+          }
+        }
+        if (id) swap(i, id);
+      }
+    }
+    if (N > 10 && N < 80) {
+      let seed = 810, rand = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296;
+      let best = a.slice(), low = 0;
+      for (const e of E) low += dist[a[e.a] * N + a[e.b]];
+      for (let cycle = 0; cycle < 5; cycle++) {
+        const steps = N * 24;
+        for (let l = 0; l < steps; l++) {
+          const i = 1 + Math.floor(rand() * (N - 1)), j = i <= first ? 1 + Math.floor(first * rand()) : first + 1 + Math.floor((N - 1 - first) * rand());
+          if (i === j || Math.abs(n[i].depth - n[j].depth) > 2) continue;
+          const cost = delta(i, j);
+          if (cost < 0 || rand() < Math.exp(-cost / (0.1 + pitch * pitch * 3.4 * (1 - l / steps) ** 3))) swap(i, j);
+        }
+        let score = 0;
+        for (const e of E) score += dist[a[e.a] * N + a[e.b]];
+        if (score < low) {
+          best = a.slice();
+          low = score;
+        }
+        a.set(best);
+      }
+    }
+    if (N > 10 && N <= 120) {
+      const crossCost = (i, j) => {
+        let hits = 0;
+        for (const l of [i, j])
+          for (const v of near[l]) {
+            if (v === i || v === j) continue;
+            const p = slot[a[l]], q = slot[a[v]], x = q.x - p.x, y = q.y - p.y;
+            for (let k = 0; k < E.length; k++) {
+              const e = E[k];
+              if (e.a === i || e.b === i || e.a === j || e.b === j || e.a === v || e.b === v) continue;
+              const r = slot[a[e.a]], s = slot[a[e.b]];
+              if (((r.x - p.x) * y - (r.y - p.y) * x) * ((s.x - p.x) * y - (s.y - p.y) * x) >= 0) continue;
+              const h = s.x - r.x, g = s.y - r.y;
+              if (((p.x - r.x) * g - (p.y - r.y) * h) * ((q.x - r.x) * g - (q.y - r.y) * h) < 0) hits++;
+            }
+          }
+        return hits;
+      };
+      for (let h = 0; h < (N <= 80 ? 3 : 1); h++)
+        for (let i = 1; i < N; i++)
+          for (let j = 1; j < i; j++) {
+            if (n[i].depth === 1 !== (n[j].depth === 1) || dist[a[i] * N + a[j]] > (N <= 80 ? 114 : 50) ** 2) continue;
+            const d = delta(i, j);
+            if (d > 13e3) continue;
+            const c = crossCost(i, j);
+            swap(i, j);
+            if (d + 6400 * (crossCost(i, j) - c) >= 0) swap(i, j);
+          }
+    }
+    const pos = n.map((u, i) => {
+      const q = slot[a[i]], x = q.x * S, y = q.y * S * (desk || N <= 10 || narrow || width > 655 ? 1 : Math.max(40, cy - 77) / (ylim * S));
+      let size2 = Math.min(u.depth ? 96 : 124, u.size * S * scale);
+      if (N > 10) {
+        let gap = 1e9;
+        for (let j = 0; j < N; j++) if (j !== i) gap = Math.min(gap, dist[a[i] * N + a[j]]);
+        size2 = Math.min(
+          !i ? N > 150 ? 25 : 34 : u.depth === 1 ? 23 : N > 150 ? 14 : N > 80 ? 17 : 22,
+          Math.sqrt(gap) * (!i ? 0.78 : 0.53)
+        ) * S;
+      }
+      const font = desk ? 15 : N <= 10 ? 16 : N <= 80 ? 10.5 : 9;
+      const len = ratios[i] ? length(ratios[i], font) : 0;
+      return { x, y, size: size2, font, len, stretch: 1, box: null };
+    });
+    if (N > 10) reserveInk(pos, D, desk ? height / 2 - 65 : cy - 76);
+    const labels = pos.filter((p) => p.len);
+    labels.forEach((p) => fit(p, pos, D));
+    for (const p of labels)
+      if (labels.length < N && labels.length < 100 && p.stretch < 0.72) {
+        const i = pos.indexOf(p);
+        if (n[i].depth < 2) continue;
+        const swap2 = (q) => {
+          [p.x, q.x] = [q.x, p.x];
+          [p.y, q.y] = [q.y, p.y];
+        };
+        const candidates = pos.filter((q, j) => !q.len && q.size === p.size && n[j].depth >= 2 && Math.hypot(q.x - p.x, q.y - p.y) < 55 * S).sort((u, v) => Math.hypot(u.x - p.x, u.y - p.y) - Math.hypot(v.x - p.x, v.y - p.y));
+        const floor = labels.map((u) => Math.min(u.stretch, 0.72));
+        for (const q of candidates) {
+          swap2(q);
+          labels.forEach((p2) => fit(p2, pos, D));
+          if (labels.every((u, j) => u.stretch >= floor[j]) && p.stretch >= 0.74) break;
+          swap2(q);
+          labels.forEach((p2) => fit(p2, pos, D));
+        }
+      }
+    return { pos, D, cx, cy, edges: wire(pos, E, D, available, desk, cy, S) };
+  }
+  function wire(pos, E, D, available, desk, cy, S) {
+    const N = pos.length;
+    const f = 1100 / D, pt = (x, y) => (x * f).toFixed(1) + " " + (y * f).toFixed(1);
+    const offsets = [0, 6, -6, 13, -13, 23, -23, 36, -36, 53, -53, 74, -74];
+    const seen = /* @__PURE__ */ new Set(), edges = [];
+    const cell = Math.max(1, S), cols = Math.ceil(D / cell) + 2, rows = Math.ceil(available / cell) + 2;
+    const grid = new Int16Array(cols * rows);
+    const col = (x) => Math.floor((x + D / 2) / cell), row = (y) => Math.floor((y + cy) / cell);
+    for (let i = 0; i < N; i++) {
+      const p = pos[i], r = p.size * 0.5 + 2 * S, b = p.box;
+      const left = col(p.x - r), right = col(p.x + Math.max(r, b ? b.w + p.size * 0.1 + 2 * S : 0));
+      const last = row(p.y + Math.max(r, b ? p.font + p.size * 0.2 + 2 * S : 0));
+      for (let j = row(p.y - r); j <= last; j++)
+        for (let k = left; k <= right; k++) {
+          const x = (k + 0.5) * cell - D / 2 - p.x, y = (j + 0.5) * cell - cy - p.y;
+          if (x * x + y * y > r * r && (!b || x < p.size * 0.1 - 1.5 * S || x > p.size * 0.1 + b.w + 1.5 * S || y < p.size * 0.2 - 1.5 * S || y > p.size * 0.2 + p.font + 1.5 * S))
+            continue;
+          const at = j * cols + k;
+          grid[at] = grid[at] ? -1 : i + 1;
+        }
+    }
+    for (const e of E) {
+      const p = pos[e.a], q = pos[e.b], x = p.x, y = p.y, dx = q.x - x, dy = q.y - y, L = Math.sqrt(dx * dx + dy * dy) || 1;
+      let lo = 1e9, mx = 0, my = 0, bend = 0, swing = 0;
+      const steps = Math.ceil(L / (4 * S));
+      for (let trial = 0; trial < offsets.length * 3; trial++) {
+        const k = offsets[trial % offsets.length], skew = trial < 13 ? 0 : trial < 26 ? 1 : -1;
+        if (skew && lo < 10) break;
+        if (Math.abs(k) * S > L * 0.8) continue;
+        const h = k * S, X = x + dx / 2 - dy * h / L, Y = y + dy / 2 + dx * h / L;
+        let cost = Math.abs(k) * 0.055 + (skew ? 1 : 0);
+        for (let j = 1; j < steps && cost < lo; j++) {
+          const t = j / steps, g = 2 * t * (1 - t), bump = g * h * (1 + skew * 2.8 * (2 * t - 1)), u = x + t * dx - bump * dy / L, v = y + t * dy + bump * dx / L;
+          if (Math.abs(u) > D / 2 - 2 || v + cy < 8 || v + cy > available - (desk ? 30 : 124)) {
+            cost += 200;
+            break;
+          }
+          const owner = grid[row(v) * cols + col(u)];
+          if (owner && owner !== e.a + 1 && owner !== e.b + 1) cost += 18;
+        }
+        if (cost < lo) {
+          lo = cost;
+          mx = X;
+          my = Y;
+          bend = h;
+          swing = skew;
+        }
+        if (lo === 0) break;
+      }
+      const ctrl = (k, h) => pt(x + dx * k - dy * h / L, y + dy * k + dx * h / L);
+      let curve = swing ? "C" + ctrl(1 / 3, bend * 2 / 3 * (1 - 2.8 * swing)) + " " + ctrl(2 / 3, bend * 2 / 3 * (1 + 2.8 * swing)) : "Q" + pt(mx, my);
+      if (lo > 9 && L > 30 * S) {
+        const m = Math.ceil(L / (4 * S)), w = 17, ox = -dy * 3 * S / L, oy = dx * 3 * S / L;
+        const back = new Int8Array((m + 1) * w);
+        let prev = new Float64Array(w).fill(1e6), next = prev.slice();
+        prev[8] = 0;
+        for (let i = 1; i <= m; i++) {
+          next.fill(1e6);
+          for (let j = i === m ? 8 : 0; j < (i === m ? 9 : w); j++) {
+            const u = x + i * dx / m + ox * (j - 8), v = y + i * dy / m + oy * (j - 8);
+            if (Math.abs(u) > D / 2 - 2 || v + cy < 8 || v + cy > available - (desk ? 30 : 124)) continue;
+            const owner = grid[row(v) * cols + col(u)];
+            if (owner && owner !== e.a + 1 && owner !== e.b + 1) continue;
+            for (let r = Math.max(0, j - 2); r <= Math.min(w - 1, j + 2); r++) {
+              const value = prev[r] + Math.abs(j - 8) * 0.05 + (j - r) ** 2;
+              if (value < next[j]) {
+                next[j] = value;
+                back[i * w + j] = r;
+              }
+            }
+          }
+          const temp = prev;
+          prev = next;
+          next = temp;
+        }
+        if (prev[8] < 1e6) {
+          const lane = new Int8Array(m + 1);
+          lane[m] = 8;
+          for (let i = m; i > 0; i--) lane[i - 1] = back[i * w + lane[i]];
+          curve = "";
+          for (let i = 1; i < m; i++) {
+            if (lane[i - 1] + lane[i + 1] === lane[i] * 2) continue;
+            const a = x + i * dx / m + ox * (lane[i] - 8), b = y + i * dy / m + oy * (lane[i] - 8);
+            const rx = (dx / m + ox * (lane[i + 1] - lane[i])) * 0.45, ry = (dy / m + oy * (lane[i + 1] - lane[i])) * 0.45;
+            const tx = (dx / m + ox * (lane[i] - lane[i - 1])) * 0.45, ty = (dy / m + oy * (lane[i] - lane[i - 1])) * 0.45;
+            curve += "L" + pt(a - tx, b - ty) + "Q" + pt(a, b) + " " + pt(a + rx, b + ry);
+          }
+          curve += "L";
+        }
+      }
+      edges.push({ a: e.a, b: e.b, alt: seen.has(e.b), d: "M" + pt(x, y) + curve + " " + pt(q.x, q.y) });
+      seen.add(e.b);
+    }
+    return edges;
+  }
+  function fit(p, pos, D) {
+    const x = p.x + 0.1 * p.size, y = p.y + 0.2 * p.size;
+    let w = D / 2 - x - 3;
+    for (const q of pos)
+      if (q !== p) {
+        const r = q.size * 0.5 + 0.8;
+        if (q.x > x && q.y + r > y && q.y - r < y + p.font) w = Math.min(w, q.x - x - r);
+        if (q.x > x && q.len && Math.abs(y - q.y - q.size * 0.2) < p.font + 0.3) w = Math.min(w, q.x + q.size * 0.1 - x - 1);
+      }
+    p.stretch = Math.min(1, Math.max(0.01, w / p.len));
+    p.box = { x, y, w: p.len * p.stretch, h: p.font };
+  }
+  function refit(f, ratios) {
+    const pos = f.pos.map((p, i) => ({ ...p, len: ratios[i] ? length(ratios[i], p.font) : 0 }));
+    return pos.map((p) => {
+      if (p.len) fit(p, pos, f.D);
+      return p.stretch;
+    });
+  }
+  function reserveInk(pos, D, limit) {
+    const bottom = Math.max(40, limit);
+    const right = D / 2 - 5;
+    const widths = pos.map((p) => Math.min(p.len, Math.max(10, Math.min(18, p.len * 0.57))));
+    for (let pass = 0; pass < 16; pass++) {
+      let moved = false;
+      for (let i = 0; i < pos.length; i++) {
+        const p = pos[i], r = p.size * 0.5;
+        const x0 = p.x + 0.1 * p.size, y0 = p.y + 0.2 * p.size;
+        for (let j = 0; j < pos.length; j++) {
+          const q = pos[j], dx = q.x - p.x, dy = q.y - p.y;
+          if (i === j || Math.abs(dx) > r + q.size * 0.5 + 25 || Math.abs(dy) > r + q.size * 0.5 + 18) continue;
+          const push = (x2, y2) => {
+            const w = i ? j ? 0.5 : 1 : 0;
+            p.x -= w * x2;
+            p.y -= w * y2;
+            q.x += (1 - w) * x2;
+            q.y += (1 - w) * y2;
+            moved = true;
+          };
+          const min = r + q.size * 0.5 + 2, d2 = dx * dx + dy * dy;
+          if (d2 < min * min && d2 > 0) {
+            const a = min / Math.sqrt(d2) - 1;
+            push(a * dx, a * dy);
+            continue;
+          }
+          if (!p.len || q.x + q.size * 0.5 + 1 <= x0) continue;
+          const gap = q.size * 0.5 + 1;
+          const x = x0 + widths[i] + gap - q.x, y = y0 + p.font + gap - q.y, t = q.y + gap - y0;
+          if (x > 0 && y > 0 && t > 0) {
+            if (q.x + gap - x0 < Math.min(x, y, t)) push(x0 - gap - q.x, 0);
+            else if (x < Math.min(y, t) + 1) push(x, 0);
+            else push(0, y < t ? y : -t);
+          }
+        }
+        const lim = right - Math.max(r, p.size * 0.1 + widths[i]);
+        p.x = Math.max(-right + r, Math.min(lim, p.x));
+        p.y = Math.max(-bottom, Math.min(bottom, p.y));
+      }
+      if (!moved) break;
+    }
+  }
+  function switchCatalogMode(bridge, mode) {
+    const view2 = bridge.craftView;
+    if (!view2) return;
+    view2.mode = mode;
+    view2.recipePage = 0;
+    view2.flowPage = 0;
+    view2.flowStep = "";
+    bridge.render();
+  }
+  function navigateCatalog(bridge, target) {
+    const view2 = bridge.craftView;
+    if (!view2 || !bridge.selectCatalogItem) return;
+    if (typeof target !== "string") {
+      bridge.selectCatalogItem(target.id, target.mode);
+      return;
+    }
+    const { history, future, selected, mode, flowRoot } = view2;
+    const from = target === "back" ? history : future;
+    const to = target === "back" ? future : history;
+    const next = from.pop();
+    if (!next) return;
+    to.push({ id: selected, mode, flowRoot });
+    bridge.selectCatalogItem(next.id, next.mode, false, next.flowRoot);
+  }
+  function starGestures(dialog, stage, camera, start, paint, tap, home) {
+    const layer = stage.parentElement;
+    const reset = dialog.querySelector("[data-cs=reset]");
+    const points = /* @__PURE__ */ new Map();
+    const origin = { x: 0, y: 0 };
+    let mode = "idle";
+    let base = { x: 0, y: 0, dx: 0, dy: 0, d: 0, z: 1 };
+    let target = -1, frame = 0, mouse = false, block = false, scaling = false, aim;
+    const schedule = () => {
+      if (!frame)
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          paint();
+        });
+    };
+    const span = () => {
+      const [p, q] = points.values();
+      return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, d: Math.hypot(p.x - q.x, p.y - q.y) };
+    };
+    function pair() {
+      const { x, y, d } = span(), c = camera();
+      base = { x, y, d, z: c.zoom, dx: (x - c.x) / c.zoom, dy: (y - c.y) / c.zoom };
+      scaling = false;
+      mode = "pair";
+    }
+    function cancel() {
+      mode = "idle";
+      aim = void 0;
+      if (points.size) block = true;
+      points.clear();
+      cancelAnimationFrame(frame);
+      frame = 0;
+    }
+    window.addEventListener("blur", cancel);
+    dialog.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (!points.size) block = false;
+        else if (!layer.contains(e.target)) {
+          block = true;
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      true
+    );
+    layer.onpointerdown = (e) => {
+      if (e.button || points.size >= 2 || points.size && (e.pointerType !== "touch" || mouse)) return;
+      if (!points.size) {
+        if (!e.isPrimary) return;
+        start();
+        const r = stage.getBoundingClientRect();
+        origin.x = r.left + r.width / 2;
+        origin.y = r.top + r.height / 2;
+        mouse = e.pointerType !== "touch";
+      }
+      e.preventDefault();
+      const p = { x: e.clientX - origin.x, y: e.clientY - origin.y };
+      points.set(e.pointerId, p);
+      if (!mouse) layer.setPointerCapture(e.pointerId);
+      if (points.size === 2) {
+        block = true;
+        pair();
+        return;
+      }
+      const c = camera();
+      base = { ...p, dx: c.x, dy: c.y, z: c.zoom, d: 0 };
+      target = Number(e.target.closest("[data-star]")?.dataset.star ?? -1);
+      mode = "tap";
+    };
+    layer.onpointermove = (e) => {
+      if (!points.has(e.pointerId)) return;
+      const p = { x: e.clientX - origin.x, y: e.clientY - origin.y };
+      points.set(e.pointerId, p);
+      const c = camera();
+      if (points.size === 2) {
+        const { x, y, d } = span();
+        if (base.d < 20) {
+          if (d >= 20) pair();
+          return;
+        }
+        if (Math.abs(d - base.d) >= Math.max(4, base.d * 0.025)) scaling = true;
+        const jitter = !scaling;
+        if (jitter && Math.hypot(x - base.x, y - base.y) < 6) return;
+        mode = "zoom";
+        c.zoom = Math.min(Math.max(5, base.z), Math.max(1, base.z * (jitter ? 1 : d / base.d)));
+        c.x = x - base.dx * c.zoom;
+        c.y = y - base.dy * c.zoom;
+      } else {
+        const dx = p.x - base.x, dy = p.y - base.y;
+        if (mode !== "drag" && Math.hypot(dx, dy) < (mode === "resume" ? 3 : 6)) return;
+        if (mouse && mode !== "drag") layer.setPointerCapture(e.pointerId);
+        mode = "drag";
+        block = true;
+        c.x = base.dx + dx;
+        c.y = base.dy + dy;
+      }
+      schedule();
+    };
+    function release(e) {
+      if (!points.delete(e.pointerId)) return;
+      const c = camera();
+      if (e.type !== "pointerup") block = true;
+      if (points.size) {
+        const p = points.values().next().value;
+        base = { ...p, dx: c.x, dy: c.y, z: c.zoom, d: 0 };
+        mode = "resume";
+        return;
+      }
+      if (!mouse) {
+        block = true;
+        if (mode === "tap" && e.type === "pointerup" && Math.hypot(e.clientX - origin.x - base.x, e.clientY - origin.y - base.y) < 6)
+          tap(target);
+        if ((mode === "zoom" || mode === "resume") && c.zoom === 1) home();
+      }
+      mode = "idle";
+    }
+    layer.onpointerup = layer.onpointercancel = layer.onlostpointercapture = release;
+    layer.onpointerleave = (e) => {
+      if (mouse && mode === "tap") release(e);
+    };
+    reset.onpointerdown = (e) => {
+      aim = e.pointerType === "touch" && e.isPrimary ? e : void 0;
+    };
+    reset.onpointercancel = () => {
+      aim = void 0;
+    };
+    reset.onpointerup = (e) => {
+      if (aim?.pointerId === e.pointerId && Math.hypot(e.clientX - aim.clientX, e.clientY - aim.clientY) < 6) home();
+      aim = void 0;
+    };
+    dialog.addEventListener(
+      "click",
+      (e) => {
+        if (block && e.detail) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        }
+      },
+      true
+    );
+    return {
+      cancel,
+      busy: () => points.size > 0,
+      destroy() {
+        cancel();
+        window.removeEventListener("blur", cancel);
+      }
+    };
+  }
+  const edge = (p, s) => p.index + "/" + s.index;
+  function sky(stars, layout) {
+    const rays = layout.edges.map((e) => `<path data-ray="${e.b}" data-from="${e.a}" class="${e.alt ? "other" : ""}" d="${e.d}" pathLength="1" style="--delay:${delay(stars[e.b]) - 260}ms"/>`).join("");
     return `<svg class="cs-sky" viewBox="-550 -550 1100 1100" aria-hidden="true" fill="none">
-    <g class="cs-orbits" stroke="#a9c1df">
-      <circle r="94" opacity=".42" stroke-dasharray="1 5"/>
-      <circle r="74" stroke="#d1e3ff" stroke-width="2" stroke-dasharray="41 8 4 8 8 86" opacity=".8"/>
-      <circle r="80" stroke="#d1e3ff" stroke-dasharray="2 3 16 65"/>
-      <path d="${ticks}" opacity=".49"/><circle r="518" opacity=".23"/>
-      <circle r="540" opacity=".14"/><circle r="513" stroke-dasharray="2 10" opacity=".5"/>
-      ${[.../* @__PURE__ */ new Set([...rings2, 86, 222, 371])].map((r) => `<circle r="${r}" opacity=".15"/>`).join("")}
-      ${Array.from({ length: 8 }, (_, i) => `<g transform="rotate(${45 * i})">
-        <path d="M-7 -517L0 -528L7 -517L0 -506Z" fill="#0a2034" stroke="#9acbd7"/>
-        <path d="M0 -521V-513 M-3 -517H3" stroke="#fff"/>
-        <path d="M0 -495V-65" opacity=".12" stroke-dasharray="2 9"/>
-      </g>`).join("")}
-      ${stars[0].children.map((s) => `<g stroke="#9fbde7" opacity=".62" transform="rotate(${s.angle * 360 / turn})">
-        <circle r="518" stroke-width="3" stroke-dasharray="104 4000" stroke-dashoffset="52"/>
-        <circle cx="518" r="4" fill="white"/>
-      </g>`).join("")}
-    </g><g class="cs-rays">${paths2}</g>
-    <g class="cs-dust">${stars.slice(1).map((s) => {
-      const r = s.radius + s.size / 2 + 6;
-      return `<path stroke-width="2" stroke-linecap="round" stroke-dasharray="0.5 5 0.1 7" d="M${point(r, s.angle)}L${point(r + 15, s.angle + 0.012)}"/>`;
-    }).join("")}</g>
-  </svg>`;
+ <g class="cs-dust"><circle r="88" stroke-dasharray="45 9 1 6 15 85"/><circle r="97" stroke-dasharray="1 9"/></g>
+ <g class="cs-rays">${rays}</g></svg>`;
   }
   const delay = (s) => s.depth ? 225 + s.depth * 242 + s.index % 8 * 17 : 0;
   const view = (id) => ({ id, selected: 0, zoom: 1, x: 0, y: 0 });
@@ -2018,12 +2449,13 @@
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-modal", "true");
     dialog.setAttribute("aria-labelledby", "cs-title");
-    dialog.setAttribute("aria-description", "左右逐星选择，上下沿枝移动，回车换中心，退格返回。WASD 平移，滚轮缩放，0 复位。");
+    dialog.setAttribute("aria-description", "左右逐星选择，上下沿枝移动，回车换中心，退格后退，Shift 加退格前进，Home 选星心。单指或 WASD 平移，双指捏合或滚轮缩放，0 复位。");
     const action = (key, label2, text = label2) => `<button type="button" data-cs="${key}" ${text === label2 ? "" : hint(label2)}>${text}</button>`;
     dialog.innerHTML = `<canvas aria-hidden="true"></canvas>
-    <div class="cs-window"><div class="cs-stage"><div class="cs-world"></div></div></div>
+    <div class="cs-window"><svg class="cs-vault" viewBox="0 0 400 700" preserveAspectRatio="none" aria-hidden="true" fill="none" stroke="#88bce5" stroke-width=".62" opacity=".28">
+      <path d="M-60 495Q12 173 430 6 M-88 510Q105 653 455 244" stroke-dasharray="1 6"/>
+      <path d="M-33 440Q44 171 412 21 M-60 516Q122 640 445 262" opacity=".48"/></svg><div class="cs-stage"><div class="cs-world"></div></div></div>
     <div class="cs-title" id="cs-title">✧ 合成星图</div>
-    <div class="cs-trail">${action("back", "上一颗", "← 上一颗")}${action("home", "回到原目标", "起点")}</div>
     <div class="cs-exit">${action("skip", "跳过展开")}${action("close", "关闭星图", glyph("remove"))}</div>
 
     <div class="cs-note"><div class="cs-lock" role="status"></div><div class="cs-caption" aria-live="polite"></div>
@@ -2033,7 +2465,8 @@
       </div>
       <div class="cs-actions">${action("root", "以此为中心")}${action("lookup", "查看配方")}</div>
     </div>
-    <div class="cs-nav">${action("prev", "上一星", "‹")}${action("next", "下一星", "›")}</div>
+    <nav class="cs-nav" aria-label="物品浏览">${action("back", "返回上一物品", "←")}${action("forward", "前进下一物品", "→")}</nav>
+    <div class="cs-mode" role="status"></div>
     ${action("reset", "重置视角", glyph("locate"))}
 `;
     const el = (selector) => dialog.querySelector(selector);
@@ -2046,11 +2479,48 @@
     };
     const unit = (id) => bridge.ITEMS[id]?.fluid ? " mB" : "";
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
-    const trail = [];
+    const phone = matchMedia("(max-width:890px), (max-aspect-ratio:6/5)");
+    const modeName = { makes: "配方", uses: "用途", runs: "可运行", mineral: "矿物" };
+    let changing = false, modeTimer = 0;
+    function historyButtons() {
+      const v = bridge.craftView;
+      for (const key of ["back", "forward"]) {
+        const b = el("[data-cs=" + key + "]");
+        const next = (key === "back" ? v?.history : v?.future)?.at(-1);
+        const canonical = next && (bridge.Catalog?.itemId?.(next.id) || next.id);
+        b.disabled = !canonical || !bridge.selectCatalogItem || !bridge.ITEMS[canonical];
+        const title = (key === "back" ? "返回上一物品" : "前进下一物品") + (next ? " · " + label(next.id) + " · " + modeName[next.mode] : "");
+        b.setAttribute("aria-label", title);
+        b.dataset.craftTip = title;
+      }
+    }
+    function navigate(to) {
+      const v = bridge.craftView;
+      if (!v || !bridge.selectCatalogItem || changing) return;
+      const next = typeof to === "string" ? (to === "back" ? v.history : v.future).at(-1) : void 0;
+      const raw = typeof to === "string" ? next?.id : to.id;
+      if (!raw) return;
+      const id = bridge.Catalog?.itemId?.(raw) || raw;
+      if (!bridge.ITEMS[id]) return;
+      if (typeof to !== "string" && v.selected === id) return id;
+      const saved = { ...v, history: v.history.slice(), future: v.future.slice() };
+      changing = true;
+      try {
+        navigateCatalog(bridge, typeof to === "string" ? to : { id, mode: "makes" });
+        if (v.selected === id && v.mode === (next?.mode ?? "makes")) return id;
+      } catch {
+      } finally {
+        changing = false;
+      }
+      v.history.splice(0, v.history.length, ...saved.history);
+      v.future.splice(0, v.future.length, ...saved.future);
+      Object.assign(v, { ...saved, history: v.history, future: v.future });
+    }
     let marks = readBookmarks(bridge);
-    let state = view(target);
+    let state = view(navigate({ id: target }) ?? target);
     state.recipe = trigger.dataset.rid;
     const pin = host.pin;
+    if (pin?.stale) dialog.classList.add("stale");
     if (pin) el(".cs-lock").textContent = pin.stale ? STALE : "已固定 · 解锁后可修改计划";
     let stars = [], buttons;
     const initialDim = host.dim(), gameState = bridge.Game.state;
@@ -2110,13 +2580,13 @@
       stale = !pin && planned && !sameRoute();
       const need = quantities(planned && !stale ? latest : void 0);
       const reader = planned ? void 0 : bridge.Game.craftQuantityReader?.(host.dim());
-      const cache = /* @__PURE__ */ new Map();
+      const cache2 = /* @__PURE__ */ new Map();
       const previousUnreadable = new Set(unreadable);
       unreadable.clear();
       let resize2 = false;
       for (const s of stars) {
-        if (!cache.has(s.id)) cache.set(s.id, planned ? demandOwned(latest, s.id) : reader?.owned(s.id) ?? bridge.Game.count?.(s.id, host.dim()));
-        const value = cache.get(s.id);
+        if (!cache2.has(s.id)) cache2.set(s.id, planned ? demandOwned(latest, s.id) : reader?.owned(s.id) ?? bridge.Game.count?.(s.id, host.dim()));
+        const value = cache2.get(s.id);
         const unknown = (!planned || need.has(s.id)) && (value == null || !Number.isFinite(value) || value < 0);
         const changed = unknown !== previousUnreadable.has(s.id);
         if (unknown) unreadable.add(s.id);
@@ -2127,16 +2597,10 @@
         if (!initial) {
           writeReading(s, ratio);
           markStar(s);
-          resize2 ||= old.length !== ratio.length;
+          resize2 ||= old.length !== ratio.length || old.includes("/") !== ratio.includes("/");
         }
       }
-      if (resize2) {
-        const previous = diameter;
-        layout();
-        state.x *= diameter / previous;
-        state.y *= diameter / previous;
-        move();
-      }
+      if (resize2) refit(scene, ratios).forEach((value, i) => buttons[i].style.setProperty("--stretch", String(value)));
       if (!initial) updateCaption();
     }
     function solve() {
@@ -2219,6 +2683,7 @@
       growthFrame = requestAnimationFrame(advance);
     }
     function visibility() {
+      gestures.cancel();
       preview();
       settle();
       if (face.active()) face.reset(true);
@@ -2231,6 +2696,10 @@
     function close(id, locate, uses) {
       if (!dialog.isConnected) return;
       settle();
+      sheetObserver.disconnect();
+      gestures.destroy();
+      clearTimeout(modeTimer);
+      cancelAnimationFrame(resizeFrame);
       cancelAnimationFrame(skyFrame);
       window.clearTimeout(skyTimer);
       window.removeEventListener("resize", resize);
@@ -2242,40 +2711,43 @@
       face.reset();
       leave(id, locate, uses);
     }
-    let disc = 0, diameter = 0, slots;
+    let disc = 0, scene, resizeFrame = 0;
     function layout() {
-      const small = stars.length <= 10;
-      diameter = disc * state.zoom;
-      const font = small ? disc >= 600 ? 19 : 16 : Math.min(15, Math.max(9, diameter * 0.018));
-      world.style.width = world.style.height = diameter + "px";
+      const mobile = phone.matches;
+      const nav = el(".cs-nav");
+      if (mobile) el(".cs-note").append(nav);
+      else dialog.append(nav);
+      const safe = mobile ? parseFloat(getComputedStyle(dialog).paddingBottom) || 0 : 0;
+      scene = field(stars, ratios, dialog.clientWidth, dialog.clientHeight, !mobile, safe);
+      disc = scene.D;
+      Object.assign(stage.style, { width: disc + "px", height: disc + "px", left: scene.cx + "px", top: scene.cy + "px" });
+      world.style.width = world.style.height = disc + "px";
       buttons.forEach((b, i) => {
-        const s = stars[i];
-        const cap = small ? s.depth ? 96 : 124 : Math.max(38, Math.min(90, s.size));
-        const { size: size2, height, stretch } = starInk(slots[i], diameter / 1100, cap, font, ratios[i].length);
-        const px = size2 + "px";
-        if (b.style.width !== px) b.style.width = b.style.height = px;
-        if (ratios[i]) {
-          b.style.fontSize = height + "px";
-          b.style.setProperty("--stretch", String(stretch));
-        }
+        const p = scene.pos[i];
+        Object.assign(b.style, { left: 50 + p.x * 100 / disc + "%", top: 50 + p.y * 100 / disc + "%", width: p.size + "px", height: p.size + "px", fontSize: p.font + "px" });
+        b.style.setProperty("--stretch", String(p.stretch));
       });
-      dialog.classList.toggle("dense", diameter > 1100);
+      world.querySelector("svg.cs-sky")?.remove();
+      world.insertAdjacentHTML("afterbegin", sky(stars, scene));
+      rays.clear();
+      lit.clear();
+      for (const ray of world.querySelectorAll("[data-ray]")) rays.set(ray.dataset.from + "/" + ray.dataset.ray, ray);
     }
     function move() {
       const away = !!state.x || !!state.y || state.zoom > 1;
       dialog.classList.toggle("panned", away);
-      world.style.transform = `translate(-50%,-50%) translate(${state.x}px,${state.y}px)`;
+      el("[data-cs=reset]").hidden = !away;
+      world.style.transform = `translate(-50%,-50%) translate(${state.x}px,${state.y}px) scale(${state.zoom})`;
     }
     function resetView() {
       preview();
       settle();
+      lifted = 0;
       Object.assign(state, { x: 0, y: 0, zoom: 1 });
-      layout();
       move();
       updateCaption();
     }
     function scheduleSky() {
-      disc = stage.clientWidth;
       cancelAnimationFrame(skyFrame);
       window.clearTimeout(skyTimer);
       skyFrame = requestAnimationFrame(() => {
@@ -2283,15 +2755,21 @@
       });
     }
     function resize() {
+      gestures.cancel();
+      settle();
       preview();
-      stopZoom();
-      const previous = diameter;
-      scheduleSky();
-      layout();
-      state.x *= diameter / previous;
-      state.y *= diameter / previous;
-      move();
-      updateCaption();
+      cancelAnimationFrame(resizeFrame);
+      resizeFrame = requestAnimationFrame(() => {
+        releaseSheet();
+        const before = disc;
+        scheduleSky();
+        layout();
+        state.x *= disc / before;
+        state.y *= disc / before;
+        trace(stars[state.selected]);
+        move();
+        updateCaption();
+      });
     }
     let wheelFrame = 0;
     let goal = { zoom: 1, x: 0, y: 0 };
@@ -2303,7 +2781,6 @@
       const done = motion.matches || Math.abs(goal.zoom - state.zoom) * disc < 1 && Math.abs(goal.x - state.x) < 1 && Math.abs(goal.y - state.y) < 1;
       for (const k of ["zoom", "x", "y"])
         state[k] = done ? goal[k] : state[k] + (goal[k] - state[k]) * 0.3;
-      layout();
       move();
       wheelFrame = done ? 0 : requestAnimationFrame(advanceZoom);
     }
@@ -2394,6 +2871,9 @@
     function select(s) {
       extinguish();
       face.reset();
+      releaseSheet();
+      el(".cs-note").classList.remove("expanded");
+      el(".cs-lock").classList.remove("notice");
       const prev = buttons[state.selected];
       prev.tabIndex = -1;
       prev.setAttribute("aria-pressed", "false");
@@ -2411,9 +2891,10 @@
     }
     let automatic = false;
     function center(s) {
-      const width = ratios[s.index].length * (stars.length <= 10 ? 13 : 10);
-      state.x = -s.x * diameter / 1100 - Math.max(0, width + 16 - disc * 0.43);
-      state.y = -s.y * diameter / 1100;
+      const p = scene.pos[s.index];
+      lifted = 0;
+      state.x = -p.x * state.zoom - Math.min(disc * 0.3, (p.box?.w ?? 0) * state.zoom / 2);
+      state.y = -p.y * state.zoom;
     }
     function focusStar(s, silent = false) {
       automatic = silent;
@@ -2424,75 +2905,112 @@
       buttons[s.index].focus({ preventScroll: true });
       automatic = false;
     }
-    function draw(grow, previous) {
+    function draw(grow) {
       settle();
-      if (planned && (!latest || solvedRoute !== recipeStamp() || (previous || trail.length) && host.stockChanged())) {
+      if (planned && (!latest || solvedRoute !== recipeStamp() || stars.length && host.stockChanged())) {
         latest = host.solve();
         solvedRoute = recipeStamp();
       }
-      stars = previous ?? starTree(bridge, state.id, pin ? new Set(pin.saved) : marks.savedRecipes, planned ? {
+      stars = starTree(bridge, state.id, pin ? new Set(pin.saved) : marks.savedRecipes, planned ? {
         plan: host.plan(),
         pin,
         rootRecipe: rootRecipe(),
         need: quantities(latest)
       } : void 0);
-      for (const k of ["prev", "next"]) el("[data-cs=" + k + "]").hidden = stars.length <= 1;
-      if (planned && !previous) routes.set(stars, recipeStamp());
+      historyButtons();
+      if (planned) routes.set(stars, recipeStamp());
       ratios = [];
       refreshRatios(true);
-      if (!previous) arrangeStars(stars, ratios);
-      slots = starLayout(stars, ratios);
-      el(".cs-trail").hidden = !trail.length;
-      world.innerHTML = orbits(stars) + stars.map((s) => `<button type="button" data-star="${s.index}" data-depth="${s.depth}" tabindex="-1"
-      style="--delay:${delay(s)}ms;left:${50 + s.x / 11}%;top:${50 + s.y / 11}%">${icon(s.id)}${ratios[s.index] ? '<span class="cs-ratio" aria-hidden="true">' + readingMarkup(ratios[s.index]) + "</span>" : ""}</button>`).join("");
+      world.innerHTML = stars.map((s) => `<button type="button" data-star="${s.index}" data-depth="${s.depth}" tabindex="-1"
+      style="--delay:${delay(s)}ms">${icon(s.id)}${ratios[s.index] ? '<span class="cs-ratio" aria-hidden="true">' + readingMarkup(ratios[s.index]) + "</span>" : ""}</button>`).join("");
       buttons = [...world.querySelectorAll("button")];
-      rays.clear();
-      lit.clear();
-      for (const ray of world.querySelectorAll("[data-ray]"))
-        rays.set(ray.dataset.from + "/" + ray.dataset.ray, ray);
       traced.clear();
       layout();
       stars.forEach(markStar);
       select(stars[state.selected]);
       move();
-      if (grow && !motion.matches && !document.hidden) growStars();
+      if (!motion.matches && !document.hidden) growStars();
     }
     function travel(s, destination) {
       if (!destination && stars[0].id === s.id) return;
-      trail.push({ view: state, stars });
-      state = view(destination?.id ?? s.id);
-      if (!destination) state.recipe = s.recipe?.id;
-      draw(true);
-      focusStar(stars[0], true);
+      changeRoot({ id: destination?.id ?? s.id }, destination ? void 0 : s.recipe?.id);
     }
-    function back(home = false) {
-      if (!trail.length) return;
-      const previous = home ? trail[0] : trail[trail.length - 1];
-      state = previous.view;
-      trail.length = home ? 0 : trail.length - 1;
-      draw(false, previous.stars);
-      focusStar(stars[state.selected], true);
+    const note = el(".cs-note");
+    let lifted = 0;
+    function releaseSheet() {
+      if (!lifted) return;
+      state.y += lifted;
+      lifted = 0;
+      move();
+    }
+    const sheetObserver = new ResizeObserver(() => {
+      if (!dialog.isConnected || !scene) return;
+      if (!phone.matches || !note.matches(".expanded,.flipped")) {
+        releaseSheet();
+        return;
+      }
+      const star = buttons[state.selected].getBoundingClientRect();
+      const ink = buttons[state.selected].querySelector(".cs-ratio")?.getBoundingClientRect();
+      const shift = Math.max(0, Math.max(star.bottom, ink?.bottom ?? 0) + lifted + 10 - note.getBoundingClientRect().top);
+      if (Math.abs(shift - lifted) < 0.5) return;
+      state.y += lifted - shift;
+      lifted = shift;
+      move();
+    });
+    sheetObserver.observe(note);
+    function toggleSheet(expanded) {
+      note.classList.toggle("expanded", expanded);
+      note.scrollTop = 0;
+      el("[data-cs=fold]")?.setAttribute("aria-expanded", String(expanded));
+    }
+    function changeRoot(to, recipe) {
+      if (typeof to === "string" && face.active()) return;
+      const id = navigate(to);
+      if (!id) return;
+      gestures.cancel();
+      clearTimeout(modeTimer);
+      el(".cs-mode").textContent = "";
+      if (id !== state.id) {
+        lifted = 0;
+        state = { ...view(id), recipe };
+        note.classList.remove("expanded");
+        draw();
+        focusStar(stars[0], true);
+      } else {
+        el(".cs-mode").textContent = modeName[bridge.craftView.mode];
+        modeTimer = window.setTimeout(() => el(".cs-mode").textContent = "", 1700);
+        historyButtons();
+        focusStar(stars[state.selected], true);
+      }
+    }
+    function escape() {
+      if (face.active()) face.reset(true);
+      else if (phone.matches && note.classList.contains("expanded")) {
+        toggleSheet(false);
+        el("[data-cs=fold]").focus();
+      } else close();
     }
     dialog.oncancel = (e) => {
       e.preventDefault();
-      if (face.active()) face.reset(true);
-      else close();
+      escape();
     };
     dialog.onclose = () => close();
     dialog.onkeydown = (e) => {
       e.stopPropagation();
-      if (e.ctrlKey || e.altKey || e.metaKey || e.target instanceof HTMLInputElement && e.key !== "Escape") return;
+      if (e.ctrlKey || e.altKey || e.metaKey || e.target.closest("input,textarea,select,[contenteditable=true]") && !["Escape", "Tab"].includes(e.key)) return;
       preview();
       const key = e.key.toLowerCase(), s = stars[state.selected];
       if (e.repeat && (key === "enter" || key === " ")) {
         e.preventDefault();
         return;
       }
-      if (key === "escape") {
-        if (face.active()) face.reset(true);
-        else close();
-      } else if (key === "backspace") back();
-      else if (key === "0") resetView();
+      if (key === "escape") escape();
+      else if (face.active() && key !== "tab") return;
+      else if (key === "backspace") {
+        if (!e.repeat) changeRoot(e.shiftKey ? "forward" : "back");
+      } else if (key === "home") {
+        focusStar(stars[0]);
+      } else if (key === "0") resetView();
       else if (["w", "a", "s", "d"].includes(key)) {
         state.x += (Number(key === "a") - Number(key === "d")) * 60;
         state.y += (Number(key === "w") - Number(key === "s")) * 60;
@@ -2511,12 +3029,12 @@
       } else if (key !== "tab") return;
       else {
         settle();
-        const all = [...dialog.querySelectorAll("button:not(:disabled),.cs-lines[tabindex]")].filter((b) => b.tabIndex >= 0 && b.getClientRects().length);
+        const all = [...dialog.querySelectorAll("button:not(:disabled),input:not(:disabled),.cs-lines[tabindex]")].filter((b) => b.tabIndex >= 0 && b.getClientRects().length);
         const i = all.indexOf(document.activeElement);
         all[(i + (e.shiftKey ? -1 : 1) + all.length) % all.length].focus();
       }
       e.preventDefault();
-      if (key !== "enter") settle();
+      if (key !== "enter" && key !== "backspace") settle();
     };
     const starAt = (t) => t instanceof Element ? stars[Number(t.closest("[data-star]")?.dataset.star)] : void 0;
     world.addEventListener("focusin", (e) => {
@@ -2539,41 +3057,34 @@
       if (s) travel(s);
     };
     dialog.onwheel = (e) => {
-      if (!e.deltaY || e.target.closest(".cs-note")) return;
+      if (gestures.busy() || !e.deltaY || e.target.closest(".cs-note")) return;
       e.preventDefault();
       e.stopPropagation();
       preview();
+      lifted = 0;
       const r = stage.getBoundingClientRect();
       zoom(Math.exp(-Math.sign(e.deltaY) * Math.min(1, Math.abs(e.deltaY) / (e.deltaMode ? 3 : 100)) * 0.168), e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
     };
-    let drag;
-    let moved = false;
-    dialog.onpointerdown = (e) => {
-      moved = false;
-      if (e.button || !e.isPrimary || e.target.closest("button:not([data-star]),.cs-note")) return;
+    function pick(index) {
+      if (index < 0) {
+        if (face.active()) face.reset(true);
+        return;
+      }
+      const star = stars[index];
+      if (face.active() || index !== state.selected) select(star);
+      focusStar(star, true);
+    }
+    const gestures = starGestures(dialog, stage, () => state, () => {
       settle();
-      if (starAt(e.target)) e.preventDefault();
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: state.x, oy: state.y };
-    };
-    dialog.onpointermove = (e) => {
-      if (drag?.id !== e.pointerId) return;
-      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-      if (!moved && Math.hypot(dx, dy) < 5) return;
       preview();
-      moved = true;
-      dialog.setPointerCapture(e.pointerId);
-      state.x = drag.ox + dx;
-      state.y = drag.oy + dy;
+    }, () => {
+      lifted = 0;
       move();
-    };
-    dialog.onpointerup = dialog.onpointercancel = () => {
-      drag = void 0;
-    };
+    }, pick, resetView);
     dialog.onclick = (e) => {
       const b = e.target.closest("button");
       if (b?.matches("[data-bookmark-item],[data-bookmark-recipe]")) return;
       e.stopPropagation();
-      if (moved && e.detail) return;
       if (!b) {
         if (face.active() && !e.target.closest(".cs-note")) face.reset(true);
         return;
@@ -2582,16 +3093,14 @@
       if (face.handle(b.dataset.cs || "")) return;
       if (caption.handle(b.dataset.cs || "")) return;
       const s = stars[state.selected];
-      if (b.dataset.star) {
-        const target2 = stars[Number(b.dataset.star)];
-        if (face.active() || target2 !== s) select(target2);
-        focusStar(target2, true);
-      }
+      if (b.dataset.star) pick(Number(b.dataset.star));
       switch (b.dataset.cs) {
-        case "prev":
-        case "next":
-          settle();
-          focusStar(stars[(state.selected + (b.dataset.cs === "next" ? 1 : -1) + stars.length) % stars.length]);
+        case "fold":
+          toggleSheet(!note.classList.contains("expanded"));
+          break;
+        case "forward":
+        case "back":
+          changeRoot(b.dataset.cs);
           break;
         case "close":
           close();
@@ -2599,12 +3108,6 @@
         case "skip":
           settle();
           focusStar(s);
-          break;
-        case "back":
-          back();
-          break;
-        case "home":
-          back(true);
           break;
         case "root":
           travel(s);
@@ -2623,14 +3126,17 @@
     document.body.append(dialog);
     dialog.showModal();
     scheduleSky();
-    draw(true);
+    draw();
     focusStar(stars[0], true);
     window.addEventListener("resize", resize);
     document.addEventListener("visibilitychange", visibility);
     motion.addEventListener("change", settle);
     return { close, tick(force) {
       if (!pin && initialDim !== host.dim() || gameState !== bridge.Game.state || !host.bound() || planId !== host.plan().id) return close();
-      if (pin?.stale && el(".cs-lock").textContent !== STALE) el(".cs-lock").textContent = STALE;
+      if (pin?.stale) {
+        dialog.classList.add("stale");
+        if (el(".cs-lock").textContent !== STALE) el(".cs-lock").textContent = STALE;
+      }
       if (force && !pin) refreshBookmarks();
       face.tick();
       if (document.hidden || dialog.classList.contains("growing") || performance.now() < nextPoll) return;
@@ -2850,9 +3356,9 @@
     }
   }
   class CatalogQuery {
-    constructor(bridge, field, catalog) {
+    constructor(bridge, field2, catalog) {
       this.bridge = bridge;
-      this.field = field;
+      this.field = field2;
       this.catalog = catalog;
     }
     value = "";
@@ -3006,30 +3512,6 @@
       if (restoreFocus) this.trigger.focus();
       return true;
     }
-  }
-  function switchCatalogMode(bridge, mode) {
-    const view2 = bridge.craftView;
-    if (!view2) return;
-    view2.mode = mode;
-    view2.recipePage = 0;
-    view2.flowPage = 0;
-    view2.flowStep = "";
-    bridge.render();
-  }
-  function navigateCatalog(bridge, target) {
-    const view2 = bridge.craftView;
-    if (!view2 || !bridge.selectCatalogItem) return;
-    if (typeof target !== "string") {
-      bridge.selectCatalogItem(target.id, target.mode);
-      return;
-    }
-    const { history, future, selected, mode, flowRoot } = view2;
-    const from = target === "back" ? history : future;
-    const to = target === "back" ? future : history;
-    const next = from.pop();
-    if (!next) return;
-    to.push({ id: selected, mode, flowRoot });
-    bridge.selectCatalogItem(next.id, next.mode, false, next.flowRoot);
   }
   const natural = (n) => Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
   function itemCapacity(height, columns, rowHeight, gap) {
@@ -3835,8 +4317,10 @@
         e.stopImmediatePropagation();
         setHint(btn, UNPIN);
         const alert = document.querySelector("#craft-stars .cs-lock");
-        if (alert) alert.textContent = this.pin.stale ? STALE : UNPIN;
-        else this.feedback(this.pin.stale ? STALE : UNPIN, false);
+        if (alert) {
+          alert.classList.add("notice");
+          alert.textContent = this.pin.stale ? STALE : UNPIN;
+        } else this.feedback(this.pin.stale ? STALE : UNPIN, false);
       }, true);
       window.addEventListener("click", (e) => {
         if (this.open && e.target instanceof Element && e.target.closest("[data-bookmark-item],[data-bookmark-recipe]")) {
@@ -3974,7 +4458,8 @@
       obs.observe(dlg, { childList: true, subtree: true });
     }
     openStars(id, trigger) {
-      if (this.stars) return;
+      id = this.bridge.Catalog?.itemId?.(id) || id;
+      if (this.stars || !this.bridge.ITEMS[id]) return;
       const body = this.bodyEl;
       const top = body.scrollTop;
       const rowKey = (b) => b.dataset.sky + ":" + (b.dataset.rid || b.dataset.item);
@@ -4017,7 +4502,10 @@
           if (locate.kind === "target") this.sections.set(this.mini + "targets", true);
         }
         this.refresh(true);
-        if (this.view !== "plan") return;
+        if (this.view !== "plan") {
+          this.rootEl.querySelector("[data-starmap]")?.focus({ preventScroll: true });
+          return;
+        }
         let focus;
         if (locate) {
           focus = buttons().find((b) => b.dataset.sky === locate.kind && (locate.kind === "step" ? b.dataset.rid === locate.recipe : b.dataset.item === locate.id));
@@ -4378,7 +4866,7 @@
       if (typeof this.bridge.Game.craft !== "function") return;
       const dim = this.currentDim();
       let totalOps = 0;
-      for (let round2 = 0; round2 < 16; round2++) {
+      for (let round = 0; round < 16; round++) {
         const solved = solveCraftingChecklist(this.bridge, this.activePlan, dim);
         const next = solved.steps.find((s) => s.isManual && s.canCraftNow && s.craftableBatches > 0 && s.status !== "done");
         if (!next) break;
@@ -5263,7 +5751,7 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 #craft-stars {
   --light:#9ddfff; --ink:#e4efff; --less:#ffa160; --trace:#53efff; --pad:3.3vw; --disc:min(95vh,62vw);
   position:fixed; inset:0; width:100%; height:100%; padding:0; margin:0; max-width:none; max-height:none;
-  border:0; border-radius:0; box-shadow:none; overflow:clip; overscroll-behavior:none; touch-action:none;
+  border:0; border-radius:0; box-shadow:none; overflow:clip; overscroll-behavior:none; touch-action:auto;
   color:#e6f6ff; color-scheme:dark; font:14px/1.6 "Microsoft YaHei",system-ui,sans-serif;
   background:radial-gradient(ellipse at 50% 46%,#10344b 0,#0a1f36 32%,#060f21 65%,#020916);
   user-select:none; isolation:isolate;
@@ -5280,7 +5768,7 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 #craft-stars button::before, #craft-stars button::after { content:none; }
 #craft-stars :is(svg,img) { display:block; object-fit:contain; pointer-events:none; image-rendering:pixelated; }
 #craft-stars :is(img,svg):not(.cs-sky) { width:100%; height:100%; max-width:none; max-height:none; margin:0; }
-#craft-stars .cs-window { position:absolute; inset:0; overflow:clip; }
+#craft-stars .cs-window { touch-action:none; position:absolute; inset:0; overflow:clip; }
 #craft-stars .cs-stage {
   position:absolute; left:50%; top:49%; width:var(--disc); height:var(--disc);
   transform:translate(-50%,-50%); cursor:grab;
@@ -5289,10 +5777,10 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 #craft-stars .cs-world { width:1100px; height:1100px; position:absolute; left:50%; top:50%; }
 #craft-stars .cs-sky { width:100%; height:100%; overflow:visible; }
 #craft-stars .cs-dust { opacity:.6; stroke:#97afd5; }
-#craft-stars .cs-rays [data-ray] { stroke:#96b4de; opacity:.76; }
-#craft-stars .cs-rays:has(.lit) [data-ray]:not(.lit) { opacity:.56; }
+#craft-stars .cs-rays [data-ray] { stroke:#96b4de; opacity:.72; stroke-width:.96px; vector-effect:non-scaling-stroke; }
+#craft-stars .cs-rays:has(.lit) [data-ray]:not(.lit) { opacity:.44; }
 #craft-stars .cs-rays [data-ray].lit {
-  stroke:var(--trace); opacity:1; stroke-width:2.35px;
+  stroke:var(--trace); opacity:1; stroke-width:1.95px;
   vector-effect:non-scaling-stroke; filter:drop-shadow(0 0 1.8px #45d8ff9c);
 }
 #craft-stars [data-star], #craft-stars .cs-portrait {
@@ -5364,15 +5852,14 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 #craft-stars .cs-pins button[aria-pressed=false]::before { filter:grayscale(1); opacity:.65; }
 #craft-stars .cs-pins button[aria-pressed=true] { color:color-mix(in srgb,var(--glint) 72%,white); }
 #craft-stars .cs-pins button:is(:hover,:focus-visible) { background:#194560; color:white; }
-#craft-stars .cs-title, #craft-stars .cs-trail, #craft-stars .cs-exit, #craft-stars [data-cs=reset],
+#craft-stars .cs-title, #craft-stars .cs-exit, #craft-stars [data-cs=reset],
 #craft-stars .cs-note {
   position:absolute; text-shadow:0 2px 6px #020920;
 }
 #craft-stars .cs-title { left:var(--pad); top:5%; pointer-events:none; max-width:37%; }
-#craft-stars .cs-trail, #craft-stars .cs-exit, #craft-stars .cs-actions {
+#craft-stars .cs-exit, #craft-stars .cs-actions {
   display:flex; align-items:center; gap:10px;
 }
-#craft-stars .cs-trail { top:17%; left:var(--pad); }
 #craft-stars .cs-exit { right:var(--pad); top:5%; }
 #craft-stars [data-cs] {
   border:1px solid #89d9ed63; background:#0c2038aa; border-radius:20px; padding:7px 15px;
@@ -5394,7 +5881,6 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 #craft-stars .gtidle-craft-tip { color:#eaffff; background:#071627ed; border-color:#80d2e483; text-wrap:balance; }
 @media (prefers-reduced-motion:no-preference) {
   #craft-stars.growing [data-star] { animation:cs-bloom .42s var(--delay) backwards; }
-  #craft-stars.growing .cs-orbits { animation:cs-orbit 1.55s ease-out backwards; transform-origin:center; }
   #craft-stars.growing .cs-rays path { stroke-dasharray:1; animation:cs-beam .52s var(--delay) ease-out backwards; }
   #craft-stars.growing :is(.cs-note) { animation:cs-arrive .85s .65s backwards; }
   #craft-stars.growing .cs-dust { animation:cs-arrive .52s 1.62s backwards; }
@@ -5405,7 +5891,6 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   from { opacity:0; transform:translate(-50%,-50%) scale(.18); }
   70% { opacity:1; transform:translate(-50%,-50%) scale(1.1); }
 }
-@keyframes cs-orbit { from { opacity:0; transform:rotate(-18deg) scale(.55); } }
 @keyframes cs-beam { from { stroke-dashoffset:1; opacity:0; } 60% { opacity:1; } to { stroke-dashoffset:0; } }
 @keyframes cs-arrive { from { opacity:0; } }
 @media (max-width:1160px) {
@@ -5424,7 +5909,6 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   #craft-stars .cs-title { top:20px; max-width:calc(90% - 52px); }
   #craft-stars .cs-exit { top:22px; }
   #craft-stars [data-cs=skip] { position:absolute; top:46px; right:0; }
-  #craft-stars .cs-trail { top:16px; left:36%; gap:3px; }
   #craft-stars [data-cs=reset] { bottom:14px; right:3%; }
   #craft-stars .cs-note {
     width:min(92%,450px); right:50%; transform:translateX(50%); top:auto; bottom:65px;
@@ -5440,7 +5924,6 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   #craft-stars { --disc:min(88vh,49vw); --pad:2vw; }
   #craft-stars .cs-stage { top:50%; }
   #craft-stars .cs-title { top:4%; max-width:38%; }
-  #craft-stars .cs-trail { top:20%; left:var(--pad); display:grid; }
   #craft-stars .cs-pins { flex-wrap:wrap; gap:0; margin-top:3px; }
   #craft-stars .cs-exit { top:3%; }
   #craft-stars .cs-note { right:1%; width:22%; transform:translateY(-50%); top:50%; bottom:auto; line-height:1.5; }
@@ -5502,7 +5985,7 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 #craft-stars.panned :is(.cs-title,.cs-note) {
   background:#041020eb; border-radius:14px; box-shadow:0 0 12px 5px #041020eb;
 }
-#craft-stars.panned [data-cs]:not(.cs-inline) { background-color:#08182e; }
+#craft-stars.panned [data-cs]:not(.cs-inline,[data-cs=fold],[data-cs=back],[data-cs=forward]) { background-color:#08182e; }
 #craft-stars .cs-ratio {
   position:absolute; left:60%; top:70%; z-index:2; width:max-content;
   font:500 1em/1 Arial,sans-serif; font-variant-numeric:tabular-nums;
@@ -5513,7 +5996,6 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 }
 #craft-stars .cs-ratio b, #craft-stars .cs-reading b { color:var(--less); font-weight:700; pointer-events:none; }
 #craft-stars .cs-world [data-star] :is(img,svg) { width:68%; height:68%; }
-#craft-stars.dense .cs-sky :is(path,circle) { vector-effect:non-scaling-stroke; }
 #craft-stars .cs-note { max-height:76dvh; overflow:auto; touch-action:pan-y; scrollbar-width:thin; }
 #craft-stars .cs-portrait { width:74px; margin:22px auto; }
 #craft-stars .cs-reading { color:var(--ink); font:500 16px/1.3 "Segoe UI",sans-serif; }
@@ -5525,7 +6007,7 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 @media (max-width:890px), (max-aspect-ratio:6/5) {
   #craft-stars .cs-title { letter-spacing:2px; font-size:17px; }
   #craft-stars .cs-nav { bottom:14px; left:3%; gap:1px; }
-  #craft-stars .cs-nav button, #craft-stars .cs-trail button { padding:4px 8px; }
+  #craft-stars .cs-nav button { padding:4px 8px; }
   #craft-stars .cs-nav button { min-width:30px; font-size:17px; }
   #craft-stars .cs-note { max-height:280px; }
   #craft-stars .cs-portrait { margin:0; width:58px; }
@@ -5571,6 +6053,88 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   #craft-stars .flipped:has(.ca-operation) .cs-actions { margin-top:0; }
   #craft-stars .flipped:has(.ca-operation) .cs-actions button { padding:2px 7px; height:27px; min-height:27px; }
 }
+
+#craft-stars .cs-rays [data-ray].other:not(.lit) {stroke-width:.82px;opacity:.58}
+#craft-stars .cs-rays:has(.lit) [data-ray]:not(.lit){opacity:.44}
+#craft-stars .cs-vault{position:absolute;inset:0}
+#craft-stars :is([data-star],.cs-portrait){grid-template:100%/100%}
+#craft-stars :is([data-star],.cs-portrait,.cs-items,.ca-slot) img {object-fit:cover;object-position:center top}
+#craft-stars :is(.cs-items,.ca-slot) :is(img,svg):not(.cs-sky){width:21px;height:21px;flex:none}
+#craft-stars :is(.cs-plan,.cs-stamp,[data-cs=fold]),#craft-stars:has(.flipped) .cs-nav{display:none}
+#craft-stars .cs-nav button{border:0;padding:0;background:none;color:#c1def3;width:44px;height:46px;font:22px system-ui}
+#craft-stars .cs-nav button:disabled{color:#68849d;opacity:.62;cursor:default;background:none}
+#craft-stars .cs-mode{position:absolute;top:12px;left:30%;width:40%;text-align:center;pointer-events:none;text-shadow:0 1px 5px black}
+#craft-stars [data-cs=reset],#craft-stars [data-cs=close]{width:44px;height:44px}
+#craft-stars [data-cs=reset]{left:12px;top:12px;bottom:auto;right:auto}
+#craft-stars.panned .cs-title{visibility:hidden}
+#craft-stars .cs-face {overflow-wrap:anywhere}
+@media (max-width:890px), (max-aspect-ratio:6/5) {
+ #craft-stars{padding-bottom:env(safe-area-inset-bottom);--foot:max(18px,env(safe-area-inset-bottom));--summary:109px}
+ #craft-stars .cs-title,#craft-stars .cs-extra,#craft-stars .cs-direct,#craft-stars .cs-wide,#craft-stars:not(.stale) .cs-lock{display:none}
+ #craft-stars .cs-exit{right:12px;top:max(12px,env(safe-area-inset-top))}
+ #craft-stars [data-cs=close],#craft-stars [data-cs=reset]{border:none;background:#04142788}
+ #craft-stars .cs-note,#craft-stars .cs-note:has(.ca-operation){
+   top:auto;bottom:0;right:auto;left:0;transform:none;width:100%;max-height:76dvh;overflow:auto;
+   padding:0 12px var(--foot);border:0;border-radius:0;overscroll-behavior:contain;
+   background:linear-gradient(0deg,#051123 5%,#051123f7 42%,#051123db 76%,transparent);
+   color:#c4d9ef;text-align:center;font-size:14px;line-height:1.45;touch-action:pan-y;
+ }
+ #craft-stars .cs-note:is(.expanded,.flipped){background:linear-gradient(120deg,#102139fa,#071426fa);border-radius:22px 22px 0 0}
+ #craft-stars .cs-note.flipped{padding-top:14px}
+ #craft-stars .cs-note.flipped .cs-caption{display:none}
+ #craft-stars .cs-face :is(strong,.cs-lines,.cs-machine){margin:0;text-align:center}
+ #craft-stars .cs-face .cs-machine{justify-content:center}
+ #craft-stars .cs-note .cs-caption{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;position:relative;min-height:0;padding:0;text-align:center}
+ #craft-stars .cs-caption strong{width:100%;min-height:var(--summary);display:flex;align-items:center;justify-content:center;flex-wrap:wrap;align-content:center;column-gap:7px;overflow-wrap:anywhere;font-size:16px;margin:0;padding:20px 4px 8px 148px}
+ #craft-stars .cs-caption strong.snapshot{display:block;padding-top:34px;text-align:left}
+ #craft-stars .cs-caption strong.snapshot:has(.cs-stamp) {padding-bottom:12px}
+ #craft-stars .cs-portrait{display:grid;position:absolute;top:calc(var(--summary)/2 - 14px);width:40px;left:97px;margin:0}
+ #craft-stars .cs-portrait::before,#craft-stars .cs-portrait::after{display:none}
+ #craft-stars .cs-stamp{display:inline-block;font-weight:400;font-size:12px;color:#bad0e6;margin-right:5px}
+ #craft-stars .cs-caption .snapshot .cs-name-line{display:block}
+ #craft-stars .snapshot .cs-stamp svg:not(.cs-sky){display:inline;width:11px;height:12px;vertical-align:-2px;margin-right:4px}
+ #craft-stars .cs-plan{display:inline}
+ #craft-stars .cs-note .cs-nav{left:10px;top:calc(var(--summary)/2 - 18px);bottom:auto;gap:1px}
+ #craft-stars .cs-nav button{min-width:44px}
+
+ #craft-stars .cs-caption button[data-cs=fold]{display:block;position:absolute;inset:0 0 auto 0;height:var(--summary);border:0;border-radius:0;background:none;padding:0}
+ #craft-stars .cs-caption button[data-cs=fold]::before{content:'';position:absolute;top:12px;left:63%;width:9px;height:9px;border:solid #96b4ce;border-width:1px 1px 0 0;transform:rotate(-45deg)}
+ #craft-stars .expanded button[data-cs=fold]::before{transform:rotate(135deg)}
+ #craft-stars .cs-note:not(.expanded):not(.flipped) :is(.cs-pins,.cs-actions),
+ #craft-stars .cs-note:not(.expanded) .cs-caption>:not(.cs-portrait,strong,.cs-alert,[data-cs=fold]){display:none}
+
+ #craft-stars .cs-caption>div:not(.cs-portrait){width:100%}
+ #craft-stars .cs-caption .cs-alert{font-size:12px;color:#deedff}
+ #craft-stars .cs-note .cs-inline{white-space:normal;overflow-wrap:anywhere;max-width:100%;min-height:40px;padding:5px 12px}
+ #craft-stars .expanded{--summary:92px}
+ #craft-stars .cs-note .cs-caption .cs-method:has(button){order:3;width:auto}
+ #craft-stars .cs-method .cs-inline{color:#c1f2ff}
+ #craft-stars .cs-note .cs-caption button[data-cs=fold]:is(:hover,:focus-visible){background:none}
+ #craft-stars .cs-note .cs-actions button{flex:1;max-width:220px}
+ #craft-stars .cs-note .cs-caption .cs-method button{padding-inline:7px}
+ #craft-stars .cs-portrait{box-shadow:none}
+ #craft-stars .cs-caption .snapshot .cs-name-line{line-height:1.2}
+ #craft-stars .cs-note.expanded .cs-lock.notice{display:block}
+ #craft-stars .cs-note .cs-lock{position:relative;order:3;padding-inline:12px}
+ #craft-stars .cs-note .cs-caption strong{overflow-wrap:anywhere}
+ /* Reserve the last line inside the tag for a warning without covering the lowest row of stars. */
+ #craft-stars.stale .cs-note:not(.expanded,.flipped){display:flex;flex-direction:column}
+ #craft-stars.stale .cs-note:not(.expanded,.flipped) .cs-lock{font-size:12px;line-height:18px}
+ #craft-stars.stale .cs-note:not(.expanded,.flipped) strong,
+ #craft-stars .cs-note:not(.expanded,.flipped) .cs-caption:has(.cs-alert) strong{
+   min-height:calc(var(--summary) - 18px);padding-block:24px 3px;
+ }
+ #craft-stars .cs-note .cs-pins{gap:14px;margin:0;flex-wrap:wrap}
+ #craft-stars .cs-note .cs-pins button{min-height:42px}
+ #craft-stars .cs-note .cs-actions{gap:8px;margin-top:4px}
+ #craft-stars .cs-note .cs-actions button{min-height:42px;padding:6px 14px}
+ #craft-stars .cs-note .ca-operation button{min-height:36px}
+}
+@media(max-height:570px) and (orientation:landscape){
+ #craft-stars .cs-note.flipped:has(.ca-operation){max-height:96dvh;padding:5px 12px}
+ #craft-stars .cs-note .ca-operation button{min-height:26px}
+}
+@media(max-height:710px){#craft-stars{--summary:98px}}
 `;
   function mountLauncher(ui) {
     const button = document.createElement("button");

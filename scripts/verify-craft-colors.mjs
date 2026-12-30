@@ -21,13 +21,13 @@ export async function checkRoute(page, selected, chain) {
     }
     for(const ray of rays) {
       const i=+ray.dataset.ray, active=links.includes(ray.dataset.from+'/'+i), style=getComputedStyle(ray);
-      const emphasis=innerWidth>890?2.35:1.85;
+      const emphasis=innerWidth>890?1.95:1.85;
       if(ray.classList.contains('lit')!==active||style.stroke!==(active?ice:'rgb(150, 180, 222)')||
-         +style.opacity!==(active?1:chain.length ? .56 : .76)||
+         +style.opacity!==(active?1:chain.length ? .44 : ray.classList.contains("other")?.58:.72)||
          (active ? parseFloat(style.strokeWidth)!==emphasis : parseFloat(style.strokeWidth)>=emphasis))
         errors.push(['edge',i,style.stroke,style.opacity,style.strokeWidth]);
     }
-    for(const d of all('.cs-dust path')) if(getComputedStyle(d).stroke!=='rgb(151, 175, 213)')errors.push('dust');
+    for(const d of all('.cs-dust circle')) if(getComputedStyle(d).stroke!=='rgb(151, 175, 213)')errors.push('dust');
     for(const g of all('.cs-orbits > g[stroke]')) if(getComputedStyle(g).stroke!=='rgb(159, 189, 231)')errors.push('rim');
     return errors;
   },{selected,chain});

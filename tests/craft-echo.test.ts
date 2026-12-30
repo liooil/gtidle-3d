@@ -3,8 +3,9 @@ import type { GtIdleLiveBridge, GtIdleRecipe } from '../src/gtidle/bridge';
 import { solveCraftingChecklist, type CraftingPlanSpec } from '../src/craft/checklist-engine';
 import { batches } from '../src/craft/recipe-action';
 import { demandStep, demandOwned, pinChecklist, planRoute } from '../src/craft/checklist-pin';
-import { starTree } from '../src/craft/star-tree';
-import { quantities, starReading, arrangeStars, starLayout, starInk, readingMarkup, shortReading } from '../src/craft/star-quantity';
+import { starTree, type Star } from '../src/craft/star-tree';
+import { field,refit } from '../src/craft/star-field';
+import { quantities, starReading, arrangeStars, readingMarkup, shortReading } from '../src/craft/star-quantity';
 import { newOpportunities, relation } from '../src/craft/star-actions';
 import { inspectMachine, submitOrder } from '../src/craft/star-order';
 
@@ -89,13 +90,15 @@ it('distinguishes zero, unknown, tool wear and cycles; keeps the full graph inta
   expect(quantities(undefined).get(stars[2].id)).toBeUndefined();
   arrangeStars(stars);
   expect(stars[1].children).toHaveLength(1);
-  const slots=starLayout(stars);
-  for (const slot of slots) for (const diameter of [386,566,855,3300]) {
-    const {height,stretch,size}=starInk(slot,diameter/1100,96,16,7);
-    expect(height).toBeGreaterThan(0);
-    expect(stretch).toBeGreaterThan(0);
-    expect(size*.2+height).toBeLessThanOrEqual(slot.bottom*diameter/1100);
-    expect(size*.1+height*stretch*7*.58).toBeLessThanOrEqual(slot.right*diameter/1100);
+  for(const w of [360,390,651,960,1440]){
+    const labels=stars.map(()=>'128/234')
+    const f=field(stars,labels,w,844,w>890)
+    expect(f.edges.length).toBe(stars.reduce((n,s)=>n+s.parents.length,0))
+    for(const p of f.pos){
+      expect(p.box!.x+p.box!.w).toBeLessThan(f.D/2)
+      expect(p.stretch).toBeGreaterThan(0)
+    }
+    expect(refit(f,stars.map(()=>'12345678/12345678')).every(r=>r>0)).toBe(true)
   }
   plan.stopItems=[];
   const cycled=tree();
@@ -242,4 +245,34 @@ it('rejects byproducts, chance-only outputs, stopped branches and missing owners
   plan.stopItems.push('plank');
   expect(demandStep(solve(),'plank','plank')).toBeUndefined();
   expect([0,1,36,999,1200].map(batches)).toEqual([1,1,36,999,999]);
+});
+
+it('keeps 216 long numeric strings, real edges and positive label clearance on short and wide screens',()=>{
+  const stars:Star[]=[];
+  for(let index=0;index<216;index++){
+    const parent=index?stars[Math.floor((index-1)/5)]:undefined;
+    const depth=parent?parent.depth+1:0;
+    const a=index*2.4, radius=110*depth;
+    const node:Star={id:'i'+index,index,depth,parent,parents:parent?[parent]:[],children:[],
+      count:1,alternatives:0,x:Math.cos(a)*radius,y:Math.sin(a)*radius,angle:a,radius,size:42,weight:1};
+    stars.push(node);
+    parent?.children.push(node);
+  }
+  const labels=stars.map(()=>'12345678/12345678');
+  for(const [width,height] of [[360,800],[390,667],[651,844],[1440,900]]){
+    const graph=field(stars,labels,width,height,width>890);
+    expect(graph.edges.length).toBe(215);
+    expect(field(stars,labels,width,height,width>890)).toBe(graph);
+    for(const p of graph.pos){
+      const b=p.box!;
+      expect(b.w).toBeGreaterThan(0);
+      expect(b.x+b.w).toBeLessThan(graph.D/2);
+      expect(graph.cy+b.y+b.h).toBeLessThan(height-(width>890?0:height<711?116:127));
+      expect(graph.pos.some(q=>{
+        const r=q.box!;
+        return p!==q && ((b.x<r.x+r.w&&b.x+b.w>r.x&&b.y<r.y+r.h&&b.y+b.h>r.y)||
+          (b.x<q.x+q.size/2&&b.x+b.w>q.x-q.size/2&&b.y<q.y+q.size/2&&b.y+b.h>q.y-q.size/2));
+      }),JSON.stringify([width,p, graph.pos.filter(q=>q!==p&&Math.hypot(p.x-q.x,p.y-q.y)<22)])).toBe(false);
+    }
+  }
 });

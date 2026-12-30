@@ -1,0 +1,453 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { writeFileSync } from 'node:fs';
+async function open(page, depth = 4, mode = 'fixed') {
+  const plan = await page.evaluate(
+    ({ depth, mode }) => {
+      const root = mode === 'wood' ? 'oakDrawer' : 'hvCircuitAssembler',
+        id = mode === 'wood' ? 'oakDrawer' : 'hv_lv_craft_MTERecipeLoader_467',
+        books = [],
+        seen = new Set();
+      let level = [root];
+      for (let i = 0; i <= depth; i++) {
+        const next = [];
+        for (const k of level) {
+          if (seen.has(k)) continue;
+          seen.add(k);
+          const r = Catalog.recipes(k, 'makes').find((r) => r.audited && !Object.keys(r.input || {}).includes(k));
+          if (!r) continue;
+          if (k !== root) books.push(r.id);
+          next.push(...Object.keys(r.input || {}));
+        }
+        level = next;
+      }
+      const inventory = {
+        copper: 2048,
+        gold: 50,
+        aluminium: 416,
+        steelRod: 18,
+        diode: 2,
+        coalDust: 675,
+        resistor: 164,
+        redAlloyWire1: 28,
+        vacuumTube: 86,
+      };
+      if (depth === 2)
+        Object.assign(inventory, {
+          robotArmHV: 1,
+          circuitEV: 1,
+          emitterHV: 1,
+          conveyorModuleHV: 2,
+          hullHV: 1,
+          goldCable1: 1,
+          goldWire1: 44,
+          aluminium: 112,
+        });
+      const plan = {
+        id: 'a',
+        name: '默认清单',
+        targets: mode === 'free' ? [] : [{ itemId: root, qty: 1, recipeId: id }],
+        recipeOverrides: {},
+        stopItems: [],
+        checkedSteps: [],
+        deductStock: true,
+      };
+      localStorage.setItem('gtidle3d.checklists.v1', JSON.stringify({ activeId: 'a', plans: [plan] }));
+      return {
+        root,
+        inventory,
+        books: mode === 'wood' ? ['oakDrawer', 'woodSlab', 'chest', 'plank', 'flint'] : mode === 'free' ? [] : books,
+      };
+    },
+    { depth, mode },
+  );
+  await page.reload();
+  await page.locator('#gtidle-craft-launch').waitFor();
+  await page.evaluate(({ root, books, inventory }) => {
+    Game.sandbox({ powerGrid: false });
+    const s = Game.state;
+    Object.assign(s, {
+      mode: 'normal',
+      inventory,
+      containers: [],
+      devices: s.devices.filter((d) => d.type === 'bench'),
+      edges: [],
+      groups: [],
+      bookmarks: { items: [root, 'diode', 'glassDust'], recipes: books },
+    });
+    s.settings.strict = true;
+    render();
+    selectCatalogItem('log', 'uses', false);
+    craftView.history.length = craftView.future.length = 0;
+    if (!books.length) selectCatalogItem(root);
+  }, plan);
+  const tap = (sel) => page.locator(sel).first().tap();
+  await tap('#gtidle-craft-launch');
+  if (mode === 'free') {
+    await tap('button[data-view=atlas]');
+    await tap('[data-starmap]');
+  } else {
+    await tap('button[data-view=plan]');
+    if (mode === 'fixed') await tap('#gt3d-chk-pin');
+    await tap('[data-sky=target]');
+  }
+  await page.locator('#craft-stars:not(.growing)').waitFor();
+  await page.waitForTimeout(530);
+  return plan;
+}
+
+async function geometry(p) {
+  const data = await p.evaluate(() => {
+    const root = document.querySelector('#craft-stars'),
+      q = (s) => root.querySelector(s),
+      all = (s) => [...root.querySelectorAll(s)];
+    const world = q('.cs-world').getBoundingClientRect(),
+      ox = world.left + world.width / 2,
+      oy = world.top + world.height / 2;
+    const scale = world.width / 1100;
+    const v = all('[data-star]').map((e, i) => {
+      const r = e.getBoundingClientRect(),
+        u = e.querySelector('.cs-ratio'),
+        t = u?.getBoundingClientRect();
+      const hit = (b) => document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('[data-star]') === e;
+      return {
+        i,
+        id: e.querySelector('[data-recipe-item]')?.dataset.recipeItem,
+        diameter: world.width,
+        depth: +e.dataset.depth,
+        x: r.left + r.width / 2 - ox,
+        y: r.top + r.height / 2 - oy,
+        size: r.width,
+        hit: hit(r),
+        stretch: +e.style.getPropertyValue('--stretch') || 1,
+        textHit: t && hit(t),
+        box: t && { x: t.left - ox, y: t.top - oy, w: t.width, h: t.height },
+      };
+    });
+    const seen = new Set();
+    const edges = all('[data-ray]').map((e) => {
+      const a = +e.dataset.from,
+        b = +e.dataset.ray,
+        length = e.getTotalLength(),
+        ps = [],
+        steps = Math.ceil((length * scale) / 2);
+      for (let j = 0; j <= steps; j++) {
+        const p = e.getPointAtLength((length * j) / steps);
+        ps.push({ x: p.x * scale, y: p.y * scale });
+      }
+      const alt = seen.has(b);
+      seen.add(b);
+      return { a, b, alt, length: length * scale, ps };
+    });
+    return { v, edges };
+  });
+
+  const { v, edges } = data;
+  const endpoints = edges.every(({ a, b, ps }) =>
+    [a, b].every((i, j) => Math.hypot(ps.at(-j).x - v[i].x, ps.at(-j).y - v[i].y) < 1),
+  );
+  // Each curve is sampled at most 2 CSS px apart. Its endpoints are the only permitted stars.
+  for (const { a, b, ps } of edges) {
+    for (const p of v) {
+      if (p.i === a || p.i === b) continue;
+      const r = p.box;
+      const crossed = ps.some(({ x, y }) =>
+        (x - p.x) ** 2 + (y - p.y) ** 2 < (p.size / 2) ** 2 ||
+        (r && x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h));
+      assert.ok(!crossed, `wire ${a}→${b} obscured by star ${p.i}`);
+    }
+  }
+  const labels = v.filter((i) => i.box),
+    overlaps = [];
+  for (const p of labels)
+    for (const q of v)
+      if (p !== q) {
+        const l = p.box;
+        for (const r of [q.box, { x: q.x - q.size / 2, y: q.y - q.size / 2, w: q.size, h: q.size }])
+          if (r && l.x < r.x + r.w && l.x + l.w > r.x && l.y < r.y + r.h && l.y + l.h > r.y) overlaps.push([p.i, q.i]);
+      }
+  return {
+    ...data,
+    info: {
+      endpoints,
+      overlaps,
+      hit: v.filter((i) => i.hit).length,
+      nums: labels.length,
+      digits: v.filter((i) => i.textHit).length,
+    },
+  };
+}
+export async function checkStarfield(page) {
+  const out = process.env.CRAFT_FIELD_SHOTS;
+  const $ = (s) => page.locator('#craft-stars ' + s);
+  const act = (key) => $('[data-cs="' + key + '"]');
+  const snap = async (name) => {
+    if (out) await page.screenshot({ path: join(out, name + '.png'), scale: 'css' });
+  };
+  const move = async (w, h) => {
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForTimeout(260);
+  };
+  const stack = () =>
+    page.evaluate(() => ({
+      id: craftView.selected,
+      mode: craftView.mode,
+      h: craftView.history.map((e) => e.id + ':' + e.mode),
+      f: craftView.future.map((e) => e.id + ':' + e.mode),
+    }));
+  const shot = async (name) => {
+    await page.waitForTimeout(120);
+    await snap(name);
+  };
+  await page.addInitScript(() => localStorage.removeItem('idle-greg-save-v081-moon'));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await move(390, 844);
+  const cases = [];
+  for (const [mode, depth, n, m, l] of [
+    ['fixed', 2, 56, 72, 35],
+    ['fixed', 3, 110, 146, 104],
+    ['free', 0, 216, 245, 9],
+    ['wood', 1, 7, 8, 7],
+  ]) {
+    await open(page, depth, mode);
+    for (const [w, h] of [
+      [390, 844],
+      [376, 794],
+      [390, 667],
+      [360, 800],
+      [1440, 900],
+    ]) {
+      await move(w, h);
+      const k = n + '-' + w + 'x' + h;
+      await snap(k);
+      const g = await geometry(page),
+        notice = await $('.cs-note').boundingBox();
+      console.log(k, g.v.length, g.edges.length, g.info, notice.height);
+      if (out) writeFileSync(join(out, k + '.json'), JSON.stringify(g));
+      assert.equal(g.v.length, n);
+      assert.equal(g.edges.length, m);
+      assert.deepEqual(g.info, { hit: n, digits: l, nums: l, endpoints: true, overlaps: [] });
+      assert.equal(await $('.cs-title').isVisible(), w > 890);
+      assert.equal(await act('reset').isVisible(), false);
+      assert.equal(await $('.cs-pins').isVisible(), w > 890);
+      assert.equal(await act('fold').isVisible(), w <= 890);
+      if (w <= 890) {
+        assert.equal(await $('.cs-note .cs-items:visible').count(), 0);
+        assert.equal(await act('lookup').isVisible(), false);
+        assert.equal(await $('.cs-note .cs-stamp:visible').count(), +(mode === 'fixed'));
+        assert.ok(Math.abs(notice.height - (h < 711 ? 116 : 127)) <= 2);
+      }
+      const bounds = await page.evaluate(() => {
+        const note = document.querySelector('.cs-note').getBoundingClientRect();
+        const bad = [...document.querySelectorAll('[data-star],.cs-ratio')].filter((e) => {
+          const b = e.getBoundingClientRect();
+          return (
+            b.x < 0 ||
+            b.y < 0 ||
+            b.right > innerWidth ||
+            b.bottom > innerHeight ||
+            (b.right > note.left && b.bottom > note.top && b.left < note.right && b.top < note.bottom)
+          );
+        });
+        return bad.map((e) => e.outerHTML.slice(0, 90));
+      });
+      assert.deepEqual(bounds, []);
+      const tall = await $('[data-star] img').evaluateAll((images) =>
+        images
+          .filter((i) => i.naturalHeight > i.naturalWidth * 2)
+          .map((i) => {
+            const box = i.getBoundingClientRect(),
+              outer = i.closest('[data-star]').getBoundingClientRect();
+            return [i.naturalWidth, i.naturalHeight, box.width, box.height, outer.height, getComputedStyle(i).objectFit];
+          }),
+      );
+      for (const [, , w, h, outer, fit] of tall) {
+        assert.ok(Math.abs(w - h) < 0.1 && h < outer);
+        assert.equal(fit, 'cover');
+      }
+      if (tall.length && w === 390 && h === 844) console.log('cropped', tall);
+      cases.push(k);
+    }
+    await move(390, 844);
+    if (n === 56) {
+      const first = await stack();
+      assert.deepEqual(first, { id: 'hvCircuitAssembler', mode: 'makes', h: ['log:uses'], f: [] });
+      assert.equal(await act('fold').getAttribute('aria-expanded'), 'false');
+      assert.match(await act('back').getAttribute('aria-label'), /返回上一物品.*用途/);
+      await act('fold').tap();
+      await shot('details');
+      assert.equal(await act('fold').getAttribute('aria-expanded'), 'true');
+      const expanded = await $('.cs-note').boundingBox();
+      console.log('expanded', expanded.height);
+      assert.ok(expanded.height < 286);
+      assert.ok(await act('preview').isVisible());
+      await act('preview').tap();
+      await shot('action');
+      assert.equal(await act('back').isVisible(), false);
+      assert.equal(await $('.ca-operation [data-batch]').inputValue(), '1');
+      assert.deepEqual(
+        await $('.ca-operation .ca-slot :is(img,svg)').evaluateAll((list) =>
+          list.filter((e) => e.getBoundingClientRect().width > 23).map((e) => e.outerHTML.slice(0, 50)),
+        ),
+        [],
+      );
+      await gestures(page, snap, true);
+      await act('dismiss').tap();
+      await act('fold').tap();
+      await $('[data-star="1"]').tap();
+      await act('fold').tap();
+      assert.deepEqual(await stack(), first);
+      await act('root').tap();
+      await shot('arm');
+      assert.equal((await stack()).id, 'robotArmHV');
+      assert.equal((await stack()).h.length, 2);
+      await act('back').tap();
+      assert.equal((await stack()).id, first.id);
+      await page.keyboard.press('ArrowRight');
+      assert.equal((await stack()).f.length, 1);
+      await page.keyboard.press('Home');
+      assert.equal(await $('[data-star="0"]').getAttribute('aria-pressed'), 'true');
+      await page.keyboard.press('Shift+Backspace');
+      assert.equal((await stack()).id, 'robotArmHV');
+      await page.keyboard.press('Backspace');
+      await act('back').tap();
+      assert.equal((await stack()).mode, 'uses');
+      assert.equal(await act('back').isDisabled(), true);
+      await act('forward').tap();
+      await $('[data-star="2"]').tap();
+      await page.keyboard.press('Enter');
+      assert.equal((await stack()).f.length, 0);
+      assert.ok(await act('forward').isDisabled());
+      const last = await stack();
+      await act('close').tap();
+      assert.deepEqual(await stack(), last);
+      await page.evaluate(() => {
+        selectCatalogItem('log', 'makes');
+        selectCatalogItem('log', 'uses');
+      });
+      await page.locator('button[data-view=atlas]').click();
+      await page.locator('[data-starmap]').click();
+      assert.equal((await stack()).mode, 'uses');
+      await act('back').tap();
+      assert.equal((await stack()).mode, 'makes');
+      await act('forward').tap();
+      assert.equal((await stack()).mode, 'uses');
+      await act('close').tap();
+      assert.equal(await page.locator('.ca-pages [data-mode=uses]').getAttribute('aria-pressed'), 'true');
+    } else {
+      if (n === 7) {
+        await page.evaluate(() => {
+          ITEMS.plank.name = '加长的木板 · Long Plank for a Workshop with a Very Long Name';
+        });
+        await $('[data-star]:has([data-recipe-item=plank])').tap();
+        await shot('long-name');
+        assert.match(await $('.cs-name-line').innerText(), /Long Plank/);
+        assert.ok(await $('.cs-note').evaluate((e) => e.scrollWidth <= e.clientWidth));
+        await act('fold').tap();
+        await page.keyboard.press('Escape');
+        assert.equal(await act('fold').getAttribute('aria-expanded'), 'false');
+      }
+      if (n === 216 || n === 110) await gestures(page, snap, false);
+      if (n === 110) {
+        await page.evaluate(() => Game.state.bookmarks.recipes.push('plank'));
+        await $('.cs-lock').filter({ hasText: '计划已变' }).waitFor({ timeout: 4500 });
+        assert.equal(await act('fold').getAttribute('aria-expanded'), 'false');
+        await shot('stale');
+        assert.ok((await $('.cs-note').boundingBox()).height <= 127);
+        assert.equal((await geometry(page)).info.digits, l);
+        console.log('OK stale snapshot visible on folded tag');
+      }
+      await act('close').tap();
+    }
+  }
+  console.log('OK geometry, tap, history, two fingers', cases.length);
+}
+async function gestures(p, snap, isolated) {
+  const c = await p.context().newCDPSession(p);
+  const send = async (type, ...points) => {
+    await c.send('Input.dispatchTouchEvent', {
+      type: 'touch' + type,
+      touchPoints: points.map(([x, y], i) => ({ id: i + 1, x, y })),
+    });
+    await p.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  };
+  const pair = (x, y, d) => [
+    [x - d / 2, y],
+    [x + d / 2, y],
+  ];
+  const sample = () =>
+    p.evaluate(() => {
+      const b = document.querySelector('.cs-world').getBoundingClientRect();
+      return {
+        x: b.left,
+        y: b.top,
+        z: b.width / 390,
+        i: document.querySelector('[data-star][aria-pressed=true]').dataset.star,
+        l: document.querySelectorAll('.cs-ratio').length,
+      };
+    });
+  const before = await sample();
+  if (isolated) {
+    await send('Start', ...pair(180, 641, 70));
+    await send('Move', ...pair(180, 644, 140));
+    await send('End');
+    assert.deepEqual(await sample(), before);
+    await c.detach();
+    return;
+  }
+  await send('Start', ...pair(186, 371, 80));
+  await send('Move', ...pair(187, 372, 81));
+  assert.deepEqual(await sample(), before);
+  for (let i = 1; i <= 12; i++) {
+    const x = 186 + i,
+      y = 371 + 2 * i;
+    await send('Move', ...pair(x, y, 80 + i * 14));
+    const v = await sample();
+    assert.equal(v.l, before.l);
+    assert.equal(v.i, before.i);
+    assert.ok(Math.abs(v.z - 1 - (i * 14) / 80) < 0.001);
+    assert.ok(Math.hypot(v.x + v.z * (186 - before.x) - x, v.y + v.z * (371 - before.y) - y) < 1);
+  }
+  await send('End');
+  const pinch = await sample();
+  assert.ok(Math.abs(pinch.z - 3.1) < 0.001);
+  await snap('pinch-' + before.l);
+  assert.equal(await p.locator('.cs-caption strong').isVisible(), true);
+  assert.equal(await p.locator('[data-cs=fold]').evaluate((b) => getComputedStyle(b).backgroundColor), 'rgba(0, 0, 0, 0)');
+  await send('Start', [195, 381]);
+  await send('Move', [245, 401]);
+  await send('End');
+  const pan = await sample();
+  assert.ok(Math.abs(pan.x - pinch.x - 50) < 1);
+  await p.locator('[data-cs=reset]').tap();
+  await p.waitForTimeout(130);
+  assert.deepEqual(await sample(), before);
+  await send('Start', ...pair(195, 370, 48));
+  await send('Move', ...pair(195, 370, 300));
+  await send('End');
+  assert.equal((await sample()).z, 5);
+  await send('Start', ...pair(195, 370, 300));
+  await send('Move', ...pair(195, 370, 35));
+  await send('End');
+  assert.deepEqual(await sample(), before);
+  await send('Start', ...pair(180, 360, 72));
+  await send('Move', ...pair(180, 360, 130));
+  await send('Cancel');
+  assert.equal((await sample()).i, before.i);
+  await p.keyboard.press('0');
+  assert.deepEqual(await sample(), before);
+  // A second finger landing almost on the first must not amplify sensor noise.
+  await send('Start', ...pair(150, 320, 8));
+  await send('Move', ...pair(150, 320, 14));
+  await send('End');
+  assert.deepEqual(await sample(), before);
+  const touch = await p.evaluate(() => {
+    const e = [...document.querySelectorAll('.cs-ratio')].find((e) => e.closest('[data-star]').dataset.star !== '0');
+    const t = e.getBoundingClientRect();
+    return [t.x + t.width / 2, t.y + t.height / 2, e.closest('[data-star]').dataset.star];
+  });
+  await p.touchscreen.tap(touch[0], touch[1]);
+  assert.equal((await sample()).i, touch[2]);
+  console.log('OK pinch', before, pinch, pan);
+  await c.detach();
+}

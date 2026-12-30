@@ -203,6 +203,8 @@ export async function checkGraph(page) {
   await act('dismiss').click();
   await act('root').click();
   await act('back').click();
+  await checkRoute(page,0,[]);
+  await star('wire').click();
   const wireIndex=graph.findIndex(s=>s.id==='wire');
   await checkRoute(page,wireIndex,paths(wireIndex)[0]);
   await act('preview').click();

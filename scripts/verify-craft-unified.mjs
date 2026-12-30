@@ -261,6 +261,7 @@ export async function checkUnifiedManual(page) {
   await page.evaluate(()=>selectCatalogItem('plank'));
   await click('button[data-view=atlas]');
   await click('[data-starmap]');
+  await click('[data-cs=fold]');
   await click('[data-cs=preview]');
   assert.match(await face.innerText(),/自由制作/);
   assert.equal(await batch.inputValue(),'1');
