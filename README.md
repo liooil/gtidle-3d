@@ -5,7 +5,7 @@
 | 点击安装 | 入口和用途 | 单独构建 |
 | --- | --- | --- |
 | [3D 工厂视图 0.20.14](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js) | `F9` 打开等距工厂，布线、编辑、查看机器全家福 | `npm run build:3d` |
-| [合成中心 1.10.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-craft.user.js) | `Shift+C` 查配方、管理合成清单。清单、星图和配方页共用固定需求和批数控件，换世界后按本地条件手作或选机下单。星图全窗平移，滚轮平滑缩放，准星或 0 复位。等价配方子图共享星体并保留全部连线。星注移除路径列表，星图优先选无环配方，不改清单。冰青线沿最短路径回到星心，同长按配方顺序取第一条 | `npm run build:craft` |
+| [合成中心 1.11.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-craft.user.js) | `Shift+C` 查配方、管理合成清单。清单、星图和配方页共用固定需求和批数控件，换世界后按本地条件手作或选机下单。星群随屏幕横竖铺开。手机点底签展开操作，双指缩放，桌面滚轮缩放。准星或 0 复位。左下前进后退与图鉴共用物品历史。等价配方子图共享星体并保留全部连线。星注移除路径列表，星图优先选无环配方，不改清单。冰青线沿最短路径回到星心，同长按配方顺序取第一条 | `npm run build:craft` |
 | [AI 助手 0.2.11](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-agent.user.js) | `F8` 打开工程助手，本地检索或使用自己的 DeepSeek API Key | `npm run build:agent` |
 | [GTOS+ 1.1.1](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtos-plus.user.js) | 原版 **GTOS** 按钮或 `~`，增加 59 条命令，查询进度、采集、生产和登月 | `npm run build:gtos` |
 

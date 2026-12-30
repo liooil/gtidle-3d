@@ -18,9 +18,15 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
   };
   let selected: Star, previewing: Star | undefined, stale = false;
   let uses = false, previous = '';
-  const portrait = (s: Star, reading: string) =>
-    '<div class="cs-portrait">'+icon(s.id)+'</div><strong>'+label(s.id)+
-    (reading ? ' <span class="cs-reading">'+readingMarkup(reading)+'</span>' : '')+unit(s.id)+'</strong>';
+  const portrait = (s:Star,value:string,pinned:boolean) => {
+    const stamp = pinned ? '<span class="cs-stamp"><svg viewBox="0 0 16 17" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M4 7V5a4 4 0 018 0v2"/><rect x="2" y="7" width="12" height="9" rx="2"/></svg>'+
+      (value?'固定时':'已固定')+'</span>' : '';
+    const count=value?' <span class="cs-reading">'+readingMarkup(value)+'</span>'+unit(s.id):unit(s.id);
+    const expanded=panel.parentElement!.classList.contains('expanded');
+    const fold=previewing?'':'<button data-cs="fold" aria-label="'+label(s.id)+' 详情" aria-expanded="'+expanded+'"></button>';
+    return '<div class="cs-portrait">'+icon(s.id)+'</div><strong'+(pinned?' class="snapshot"':'')+'><span class="cs-name-line">'+
+      label(s.id)+'</span>'+stamp+count+'</strong>'+fold;
+  };
   function update() {
     const s = previewing ?? selected;
     const plan = solved(), r = s.recipe, id = s.id;
@@ -32,19 +38,24 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
     const target = plan?.targets.find(t=>t.itemId===id);
     const material = plan?.materials.find(m=>m.itemId===id && !m.isTool);
     const step = r && plan && demandStep(plan,id,r.id);
-    let html = portrait(s,readingFor(s));
+    const value=readingFor(s);
+    let html = portrait(s,value,demand.pinned);
     const context = !plan ? '' : stale ? '选方已变，请重开' :
       (demand.pinned?'固定时 · ':'') + esc(host.plan().name);
     const missing = target?.remaining ?? material?.missing;
-    if (missing != null) html += '<div>'+(demand.pinned?'固定时':'清单')+'缺 '+missing+unit(id)+'</div>';
-    if (step) {
-      html += '<div>'+(host.plan().targets.length>1?'整单':'计划')+' '+step.batches+' 批</div>';
-      const result = receiptText(demand.receipts.get(step.recipeId));
-      if (result) html += '<div>'+esc(result)+'</div>';
+    if (missing != null) {
+      const [owned,need]=value.split('/').map(Number);
+      html += '<div class="'+(missing===Math.max(0,need-owned)?'cs-extra':'')+'">'+(demand.pinned?'固定时':'清单')+'缺 '+missing+unit(id)+'</div>';
     }
-    if (context) html += '<div class="cs-context">'+context+'</div>';
-    if (unreadable.has(id)) html += '<div>当前维度库存不可读</div>';
-    if (s.planRecipe && !stale && s.stop !== 'cycle') html += '<div>与清单选方不同 · 仅试算</div>';
+    if (step) {
+      html += '<div class="cs-extra">'+(host.plan().targets.length>1?'整单':'计划')+' '+step.batches+' 批</div>';
+      const receipt=demand.receipts.get(step.recipeId);
+      const result = receiptText(receipt);
+      if (result) html += '<div class="'+(receipt?.failure||/未确认|未交付/.test(result)?'cs-alert':'')+'">'+esc(result)+'</div>';
+    }
+    if (context) html += '<div class="cs-context ' + (stale?'cs-alert':'cs-extra') + '">'+context+'</div>';
+    if (unreadable.has(id)) html += '<div class="cs-alert">当前维度库存不可读</div>';
+    if (s.planRecipe && !stale && s.stop !== 'cycle') html += '<div class="cs-alert">与清单选方不同 · 仅试算</div>';
     if (s.stop === 'cycle') {
       html += '<div>配方回环';
       s.backs?.forEach((back,i) => {
@@ -57,13 +68,13 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
       const route = space ? 'NASA 工作台 · 航天组装' : manual ? '手工' :
         esc(b.Game.recipeMachineLabel?.(r) || (r.machine && b.ITEMS[r.machine]?.name) || '加工');
       const output = recipeOutputsMap(r)[id];
-      html += '<div>'+(actionable ? button('preview',route+(manual?'合成 ›':' · 下单 ›')) : route)+'</div>';
+      html += '<div class="cs-method">'+(actionable ? button('preview',route+(manual?'合成 ›':' · 下单 ›')) : route)+'</div>';
       const max = manual && !stale && b.Game.craftMax ? b.Game.craftMax(r.id,host.dim()) : 0;
       const known = manual && !stale && b.Game.craftMax && Number.isSafeInteger(max) && max>=0;
       if (known && !demand.pinned) html += '<div class="cs-direct">本地可做 '+max+' 批 · 产出 '+(max*output)+unit(id)+'</div>';
       const entries = (map:Record<string,number>, multiplier = 1) => Object.entries(map).filter(([,q])=>q>0)
         .map(([k,q])=>'<span aria-label="'+label(k)+' '+(q*multiplier)+unit(k)+'">'+icon(k)+(q*multiplier)+unit(k)+'</span>').join('');
-      html += '<div class="cs-items">'+entries(recipeInputsMap(r,!!manual))+' → '+entries(recipeOutputsMap(r))+'</div>';
+      html += '<div class="cs-items cs-extra">'+entries(recipeInputsMap(r,!!manual))+' → '+entries(recipeOutputsMap(r))+'</div>';
       for (const [tool,wear] of Object.entries(recipeToolsMap(r)))
         html += '<div>'+esc(b.Catalog?.toolLabel?.(tool) || tool)+' 耐久 −'+wear+'</div>';
       const kept = r.catalysts && entries(r.catalysts,1);
@@ -82,7 +93,7 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
       else html += button('catalog-uses','材料用途 ›')+' ';
     }
     if (!previewing && !plan) html += button('catalog-uses','材料用途 ›')+' ';
-    if (!previewing) html += button('relation','看清单 ›');
+    if (!previewing) html += button('relation','<span class="cs-wide">看清单</span><span class="cs-plan">'+(plan?esc(host.plan().name):'看清单')+'</span> ›');
     if (html === previous) return;
     const focused = panel.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.cs : '';
     panel.innerHTML = previous = html;

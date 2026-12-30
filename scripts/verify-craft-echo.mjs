@@ -45,6 +45,7 @@ export async function checkEcho(page) {
   await shot('02-map');
   const make = async (first=false) => {
     await star('plank').click();
+    if(await act('fold').isVisible())await act('fold').click();
     await act('preview').click();
     assert.match(await face.innerText(),/原木/);
     await face.locator('[data-n="1"]').first().click();
@@ -79,6 +80,8 @@ export async function checkEcho(page) {
   await act('jump').click();
   assert.match(await $('.cs-caption strong').innerText(),/木杆/);
   await act('back').click();
+  assert.equal(await page.evaluate(()=>craftView.selected),'chest');
+  await star('plank').click();
   assert.match(await $('.cs-caption').innerText(),/木板/);
   await make();
   assert.match(await face.innerText(),/木箱现在/);
@@ -111,6 +114,7 @@ export async function checkEcho(page) {
   const openPreview=async()=>{
     await target.click();
     await star('plank').click();
+    if(await act('fold').isVisible())await act('fold').click();
     await act('preview').click();
   };
   await page.emulateMedia({reducedMotion:'reduce'});
@@ -126,6 +130,7 @@ export async function checkEcho(page) {
       if(theme==='classic'||width===390) await shot(theme+'-'+width+'-face');
       await key('Escape');
       await fit('.cs-note button');
+      if(await act('fold').isVisible())await key('Escape');
       await key('Escape');
       assert.ok(await target.evaluate(b=>b===document.activeElement));
     }
@@ -137,6 +142,7 @@ export async function checkEcho(page) {
   await shot('mini-390');
   await target.click();
   await key('Enter');
+  await act('fold').click();
   await act('preview').click();
   assert.ok(await act('make').isDisabled());
   await act('close').click();
@@ -198,6 +204,7 @@ export async function checkEcho(page) {
   const openOrder=async()=>{
     await $('[data-starmap]').click();
     await key('Space');
+    if(await act('fold').isVisible())await act('fold').click();
     await act('preview').click();
   };
   await openOrder();

@@ -1,3 +1,4 @@
+import {checkStarfield} from './verify-craft-starfield.mjs';
 import { checkUnified, checkUnifiedManual } from './verify-craft-unified.mjs';
 import { checkEcho, seedEcho } from './verify-craft-echo.mjs';
 import { checkQuantities } from './verify-craft-quantities.mjs';
@@ -13,7 +14,7 @@ import assert from 'node:assert/strict';
 const verifyQuantities = process.argv.includes('--colors') || process.argv.includes('--quantities') || process.argv.includes('--names');
 const assets = process.argv.slice(2).find(arg => !arg.startsWith('--')) || '../gtidle-multiplayer/public';
 const template = readFileSync(join(assets, 'index.html'), 'utf8')
-  .replace(/<script src="(?:mp-client|gtidle-craft)\.js"><\/script>/g, '');
+  .replace(/<script src="(?:mp-client|gtidle-craft|gtos-plus|gtidle-agent)\.js"><\/script>/g, '');
 const launchOptions = {
   headless: true, args: ['--enable-unsafe-swiftshader'],
   executablePath: process.env.CHROME_PATH || ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/chromium'].find(existsSync),
@@ -741,13 +742,17 @@ async function checkScrollingSteps(page) {
   // 每次求解构造一个实时库存读取器。打开计划星心只应读一份快照。
   const reads = await panel.evaluate(panel => {
     const button = panel.querySelector('[data-sky=target][data-item=rocket]');
-    let calls = 0;
+    let calls = 0, native = 0;
     const reader = Game.craftQuantityReader;
-    Game.craftQuantityReader = function(...args) { calls++; return reader.apply(this,args); };
+    Game.craftQuantityReader = function(...args) { // A new 2D history entry can also render the native catalog behind the dialog.
+      if (new Error().stack.includes('at craftingRecipeMarkup ')) native++;
+      else calls++; return reader.apply(this,args); };
     try { button.click(); } finally { Game.craftQuantityReader = reader; }
-    return calls;
+    return {calls,native};
   });
-  assert.equal(reads, 1);
+  assert.equal(reads.calls, 1);
+  assert.ok(reads.native<=1);
+  assert.equal(await page.evaluate(()=>craftView.selected),'rocket');
   assert.match(await page.locator('[data-star="0"] .cs-ratio').innerText(), /\/64$/);
   await page.locator('[data-cs=skip]').click();
   assert.equal(await page.locator('#craft-stars.growing').count(),0);
@@ -1476,7 +1481,7 @@ async function checkStarMap(page) {
     const box=await map.locator('.cs-stage').boundingBox();
     await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
     for(let i=0;i<Math.abs(ticks);i++) await page.mouse.wheel(0,-Math.sign(ticks)*100);
-    await page.waitForFunction(w=>Math.abs(parseFloat(document.querySelector('.cs-world').style.width)-w)<.01,await disc()*scale);
+    await page.waitForFunction(w=>Math.abs(document.querySelector('.cs-world').getBoundingClientRect().width-w)<.1,await disc()*scale);
   };
   const itemPin = map.locator('[data-bookmark-item]');
   const recipePin = map.locator('[data-bookmark-recipe]');
@@ -1569,7 +1574,7 @@ async function checkStarMap(page) {
   assert.equal(await map.locator('[data-star]').count(), 216);
   assert.equal(await map.locator('[data-ray]').count(), 255);
   assert.match(await map.locator('.cs-caption strong').innerText(), /火箭/);
-  assert.equal(await action('back').isVisible(), false);
+  assert.equal(await action('back').isEnabled(),await page.evaluate(()=>!!craftView.history.length));
   assert.ok(await action('skip').isVisible());
   const input = await page.evaluate(() => Object.keys(Catalog.recipes('rocket','makes')[0].input));
   assert.deepEqual(await map.locator('[data-depth="1"] [data-recipe-item]').evaluateAll(els => els.map(e => e.dataset.recipeItem)), input);
@@ -1587,13 +1592,13 @@ async function checkStarMap(page) {
   assert.deepEqual(growth.blooms.sort((a,b) => a-b), Array.from({length:216}, (_,i) => i));
   assert.equal(growth.beams, 255);
   assert.equal(growth.canceled, 0);
-  assert.deepEqual(growth.other.sort(), ['cs-dust','cs-note','cs-orbits']);
+  assert.deepEqual(growth.other.sort(), ['cs-dust','cs-note']);
   const frames = growth.frames;
   assert.ok(frames.some(([,outer,,center]) => outer === 0 && center > 0 && center < 1));
   assert.ok(frames.filter(([,opacity]) => opacity > 0 && opacity < 1).length >= 4);
   assert.ok(frames.some(([,opacity,scale]) => opacity === 1 && scale > 1.05));
   assert.ok(Math.abs(frames.at(-1)[2] - 1) < .01);
-  console.log('OK 216 blooms, 255 beams, orbit and dust', frames.length, 'frames, first/last ms',
+  console.log('OK 216 blooms, 255 beams, dust', frames.length, 'frames, first/last ms',
     Math.round(frames[0][0]), Math.round(frames.at(-1)[0]));
   assert.equal(await map.evaluate(el => el.getAnimations({ subtree:true }).length), 0);
   await checkNote(0, false, true);
@@ -1608,7 +1613,7 @@ async function checkStarMap(page) {
   assert.deepEqual(await map.evaluate(el=>{
     const missed=[];
     for(let i=1;i<=216;i++) {
-      el.querySelector('[data-cs=next]').click();
+      el.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));
       const b=el.querySelector('[data-star][aria-pressed=true]');
       for (const t of [b,...b.querySelectorAll('.cs-ratio')]) {
         const r=t.getBoundingClientRect();
@@ -1712,16 +1717,21 @@ async function checkStarMap(page) {
   await node(1).dblclick();
   await action('back').click();
   assert.match(await node(0).getAttribute('aria-label'), /火箭控制电脑/);
-  await focused(node(1));
+  await focused(node(0));
   await key('Backspace');
-  await focused(node(2));
+  await focused(node(0));
+  await key('Shift+Backspace');
+  assert.equal(await page.evaluate(()=>craftView.selected),'rocketControlComputerT1');
+  await key('Backspace');
+  await key('ArrowRight');
+  await key('ArrowRight');
   await page.mouse.move(2, 2);
   await snap('05-return');
   await key('Enter');
   await key('Tab');
   assert.ok(await map.evaluate(el => el.contains(document.activeElement)));
-  await action('home').click();
-  await focused(node(2));
+  await action('back').click();
+  await focused(node(0));
   await pointAt(0);
   await page.mouse.move(4, 4);
   await snap('toggle-before');
@@ -1783,6 +1793,7 @@ async function checkStarMap(page) {
   await checkNote(0, true, true);
   await key('ArrowRight');
   await focused(node(1));
+  if(await action('fold').isVisible())await action('fold').click();
   await action('lookup').click();
   assert.equal(await map.count(), 0);
   assert.equal(await page.evaluate(() => craftView.selected), input[0]);
@@ -1814,7 +1825,7 @@ async function checkStarMap(page) {
   assert.equal(await detail.evaluate(el => el.scrollTop), scroll);
   await focused(launch);
   // The atlas can promote a different recipe. Toggling it in the map changes only
-  // the decoration until the next new center, even across back navigation.
+  // the decoration until the next new center. History reopens the current recipe.
   await page.evaluate(() => selectCatalogItem('plank'));
   const saw = panel.locator('[data-bookmark-recipe=sawPlank]');
   await saw.click();
@@ -1826,9 +1837,9 @@ async function checkStarMap(page) {
   await checkNote(0, false, false);
   await node(1).dblclick();
   await action('back').click();
-  await focused(node(1));
+  await focused(node(0));
   await node(0).click();
-  assert.equal(await recipePin.getAttribute('data-bookmark-recipe'), 'sawPlank');
+  assert.equal(await recipePin.getAttribute('data-bookmark-recipe'), 'plank');
   await key('Escape');
   assert.equal(await saw.getAttribute('aria-pressed'), 'false');
   assert.equal(await panel.locator('[data-rid]').first().getAttribute('data-rid'), 'plank');
@@ -1855,7 +1866,7 @@ async function checkStarMap(page) {
 }
 
 async function check(plugins, planTest, engine = browser) {
-  const page = await engine.newPage({ hasTouch: planTest === checkGraph, viewport: { width: 1440, height: 900 } });
+  const page = await engine.newPage({ hasTouch: planTest === checkGraph||planTest===checkStarfield,...(planTest===checkStarfield?{isMobile:true,deviceScaleFactor:3}:{}), viewport: { width: 1440, height: 900 } });
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', error => { errors.push(error.message); console.error(error); });
@@ -2111,7 +2122,8 @@ async function check(plugins, planTest, engine = browser) {
 }
 
 try {
-  if (process.argv.includes('--unified')) {
+  if(process.argv.includes('--starfield')) await check(['craft'],checkStarfield);
+  else if (process.argv.includes('--unified')) {
     await check(['craft'],checkUnifiedManual);
     await check(['craft'],checkUnified);
   }
@@ -2128,7 +2140,7 @@ try {
     await check(['craft'], checkPlanLayout);
   }
   else if (!process.argv.includes('--tooltip')) await check(['craft'], checkPlanControls);
-  if (!process.argv.includes('--unified') && !process.argv.includes('--graph') && !process.argv.includes('--pin') && !process.argv.includes('--echo') && !process.argv.includes('--starmap') && !verifyQuantities) {
+  if (!process.argv.includes('--starfield') && !process.argv.includes('--unified') && !process.argv.includes('--graph') && !process.argv.includes('--pin') && !process.argv.includes('--echo') && !process.argv.includes('--starmap') && !verifyQuantities) {
     const solo = process.argv.includes('--craft-only') || process.argv.includes('--layout');
     for (const plugins of solo ? [['craft']] : [['craft'], ['craft', '3d'], ['3d', 'craft']]) await check(plugins);
   }

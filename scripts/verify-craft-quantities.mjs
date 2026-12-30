@@ -12,7 +12,8 @@ export async function checkQuantities(page) {
   const caption = $('.cs-caption');
   const solves = ()=>page.evaluate(()=>window.quantitySolves);
   const shot = async name=>{
-    await page.mouse.move(0,0);
+    // At high zoom even (0,0) may land on a star. Park over a real control.
+    await act('close').hover();
     await page.waitForTimeout(160);
     if (dir) await page.screenshot({path:dir+'/'+name+'.png'});
   };
@@ -84,7 +85,8 @@ export async function checkQuantities(page) {
     assert.doesNotMatch(await $('#craft-stars').innerText(),/拥有数量|可自动合成|看工序/);
   }
   const inspect=async (kind,detail=false)=>{
-    await page.mouse.move(0,0);
+    // At high zoom even (0,0) may land on a star. Park over a real control.
+    await act('close').hover();
     const result=await page.evaluate(detail=>{
       const stars=[...document.querySelectorAll('[data-star]')];
       const ratios=stars.map(b=>b.querySelector('.cs-ratio'));
@@ -106,7 +108,7 @@ export async function checkQuantities(page) {
         const r=rects[i],box=boxes[i];
         const hit=t=>b.contains(document.elementFromPoint(t.x+t.width/2,t.y+t.height/2));
         const inside=t=>t.left>=Math.max(0,stage.left)-1 && t.right<=Math.min(innerWidth,stage.right)+1 &&
-          t.top>=Math.max(0,stage.top)-1 && t.bottom<=Math.min(innerHeight,stage.bottom)+1 &&
+          t.top>=-1 && t.bottom<=innerHeight+1 &&
           !ui.some(u=>t.left<u.right && t.right>u.left && t.top<u.bottom && t.bottom>u.top);
         if(box.width>0 && box.height>0 && getComputedStyle(b).opacity==='1' && inside(box) && hit(box)) visible++;
         else if(!detail) failures.push(['icon',i,box.toJSON()]);
@@ -213,6 +215,7 @@ export async function checkQuantities(page) {
     await star('chest').click();
     assert.match(await caption.innerText(),/木箱/);
     await read('plank').click();
+    if(width===390)await act('fold').click();
     await act('relation').click();
     assert.match(await $('.cs-face').innerText(),/林间小屋/);
     assert.match(await $('.cs-face').innerText(),/需求 12/);
@@ -232,6 +235,7 @@ export async function checkQuantities(page) {
     await atlas('plank');
     assert.deepEqual(await signature(),plank);
     await shot('atlas-plank-'+width);
+    if(width===390)await act('fold').click();
     await act('catalog-uses').click();
     assert.equal(await $('.ca-pages [data-mode=uses]').getAttribute('aria-pressed'),'true');
     await atlas('chest');
@@ -246,6 +250,7 @@ export async function checkQuantities(page) {
   await page.evaluate(()=>{Game.state.inventory.chest=2;});
   await page.waitForTimeout(1700);
   assert.equal(await read('chest').count(),0);
+  if(await act('fold').isVisible()&&!await act('preview').isVisible())await act('fold').click();
   await act('preview').click();
   assert.match(await $('.ca-available:visible').innerText(),/木箱 2/);
   await act('dismiss').click();
@@ -296,6 +301,7 @@ export async function checkQuantities(page) {
   assert.match(await caption.innerText(),/本地可做 12 批 · 产出 24/);
   const node=await star('plank').elementHandle();
   const before=await solves();
+  if(await act('fold').isVisible()&&!await act('preview').isVisible())await act('fold').click();
   await act('preview').click();
   await $('.cs-face [data-batch]').fill('2');
   await $('.cs-face .ca-presets button').last().click();
@@ -316,6 +322,7 @@ export async function checkQuantities(page) {
   await size(390);
   await inspect('stock');
   await star('log').click();
+  await act('fold').click();
   await page.evaluate(()=>{const d=Game.state.devices.find(d=>d.deployed);d.itemBuffer??={in:{},out:{}};d.itemBuffer.out.log=3;});
   await page.waitForFunction(()=>document.querySelector('.cs-caption').innerText.includes('机器内 3'));
   assert.equal(await read('log').innerText(),'15/12');
@@ -327,8 +334,10 @@ export async function checkQuantities(page) {
   await page.waitForFunction(()=>document.querySelector('.cs-world').innerText.includes('3/3'));
   assert.equal(await read('flint').count(),0);
   await star('plank').click();
+  await act('fold').click();
   await act('root').click();
   assert.equal(await read('plank').count(),0);
+  if(await act('fold').isVisible()&&!await act('preview').isVisible())await act('fold').click();
   await act('preview').click();
   assert.match(await $('.cs-face .ca-available').innerText(),/木板 30/);
   await page.evaluate(()=>{Game.state.inventory.plank=12345678;});
@@ -384,10 +393,10 @@ export async function checkQuantities(page) {
     await shot('selected-'+width);
     const stage=await $('.cs-stage').boundingBox();
     const wheel=async direction=>{
-      const before=await $('.cs-world').evaluate(el=>el.offsetWidth);
+      const before=await $('.cs-world').evaluate(el=>Math.round(el.getBoundingClientRect().width));
       await page.mouse.move(stage.x+stage.width/2,stage.y+stage.height/2);
       await page.mouse.wheel(0,direction*100);
-      await page.waitForFunction(before=>document.querySelector('.cs-world').offsetWidth!==before,before);
+      await page.waitForFunction(before=>Math.round(document.querySelector('.cs-world').getBoundingClientRect().width)!==before,before);
     };
     const verify=async name=>{
       const stats=await inspect(name,true);
@@ -476,20 +485,20 @@ export async function checkQuantities(page) {
         console.log('OK edge pan',width,edge);
       }
     }
-    assert.equal(await $('.cs-world').evaluate(el=>el.offsetWidth),Math.max(3300,overview.disc*4));
+    assert.equal(await $('.cs-world').evaluate(el=>Math.round(el.getBoundingClientRect().width)),Math.max(3300,overview.disc*4));
     assert.equal(await leaf.getAttribute('aria-pressed'),'true');
     await verify('max');
     await checkRoute(page,215,[2,14,47,99,168,215]);
-    await act('prev').click();
-    await act('next').click();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowRight');
     await verify('detail');
     await leaf.locator('.cs-ratio').click();
-    await act('next').click();
+    await page.keyboard.press('ArrowRight');
     const report=await page.evaluate(()=>{
-      const next=document.querySelector('[data-cs=next]'),errors=[];
+      const map=document.querySelector('#craft-stars'),errors=[];
       const start=performance.now();
       for(let i=1;i<=216;i++){
-        next.click();
+        map.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));
         const b=document.querySelector('[data-star][aria-pressed=true]');
         const r=(b.querySelector('.cs-ratio')??b).getBoundingClientRect();
         if(Number(b.dataset.star)!==i%216||!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
@@ -499,7 +508,7 @@ export async function checkQuantities(page) {
     });
     console.log('cycle',width,report);
     assert.deepEqual(report.errors,[]);
-    await act('prev').click();
+    await page.keyboard.press('ArrowLeft');
     await shot('outer-'+width);
     await $('[data-star="215"] .cs-ratio').click();
     assert.equal(await $('[data-star="215"]').getAttribute('aria-pressed'),'true');
@@ -512,6 +521,7 @@ export async function checkQuantities(page) {
     assert.deepEqual(await inspect('full'),overview);
     if(width===390) {
       await star('heavyDutyPlateT1').click();
+      await act('fold').click();
       await act('uses').click();
       assert.match(await caption.innerText(),/用 8/);
       assert.match(await caption.innerText(),/用 4/);
