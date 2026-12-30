@@ -13,6 +13,8 @@ const paths = {
   done: 'M4 12l5 5L20 6',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2',
   tool: 'M20 5l-4 4-2-2 4-4a6 6 0 0 0-8 7l-7 7a3 3 0 0 0 4 4l7-7a6 6 0 0 0 6-9z',
+  lock: 'M8 11V7a4 4 0 0 1 8 0v4M6 11h12v9H6z M12 15v2',
+  unlock: 'M8 11V7a4 4 0 0 1 7.5-2M6 11h12v9H6z M12 15v2',
 };
 
 export function glyph(name: keyof typeof paths) {

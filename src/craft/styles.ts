@@ -200,6 +200,12 @@ html[data-ui-theme="endfield"] .gt3d-chk .gt3d-recipe-arrow { color: #161616; }
 }
 .gt3d-chk-search-box { position: relative; flex: 1; min-width: 0; }
 .gt3d-chk-search-box .gt3d-search { width: 100%; }
+.gt3d-chk .ca-pin-live { flex-basis: 100%; color: var(--ca-machine); }
+.gt3d-chk .ca-receipt { color: var(--ca-accent); font-size: 12px; margin: 3px 2px 0; }
+.gt3d-chk .ca-pin-warning { text-align: center; }
+.gt3d-chk[data-view=atlas] .ca-pin-warning { display: none; }
+.gt3d-chk .st-pinned .ca-badge { font-size: 11px; }
+.gt3d-chk .st-pinned .gt3d-chk-step-main > button:not([data-toggle-feed]) { padding-inline: 4px; }
 .gt3d-chk-drop {
   position: absolute;
   left: 0;
@@ -334,19 +340,6 @@ html[data-ui-theme="endfield"] .gt3d-chk .gt3d-recipe-arrow { color: #161616; }
 .gt3d-chk-pick-row .p-chip { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px; border-radius: 3px; background: #18222e; font: 10.5px ui-monospace, Consolas, monospace; }
 .gt3d-chk-pick-row .p-chip img { width: 16px; height: 16px; image-rendering: pixelated; }
 .gt3d-chk-pick-row .meta > img { width: 18px; height: 18px; image-rendering: pixelated; flex: none; }
-.gt3d-mfluid-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: #172230;
-  border: 1px solid #304258;
-  font: 11px/1.25 ui-monospace, Consolas, monospace;
-  color: #cfe0f2;
-}
-.gt3d-mfluid-pill img { width: 14px; height: 14px; image-rendering: pixelated; }
-.gt3d-mfluid-pill.hit { background: rgba(79, 201, 138, 0.2); border-color: #4fc98a; color: #b8fbd4; font-weight: 600; }
 .gt3d-mach-fluids {
   display: block;
   margin-top: 3px;
@@ -437,10 +430,10 @@ html[data-ui-theme="endfield"] .gt3d-chk { --ca-text: #161616; --ca-machine: #12
 .gt3d-chk .gt3d-hint, .gt3d-chk .gt3d-chk-empty, .gt3d-chk .gt3d-chk-drop-row .sub { color: inherit; }
 .gt3d-chk .gt3d-chk-pick-row { flex: none; }
 .gt3d-chk .gt3d-chk-pick-box { overflow-wrap: anywhere; }
-.gt3d-chk .gt3d-chk-pick-head, .gt3d-chk .gt3d-chk-pick-row .p-chip, .gt3d-chk .gt3d-mfluid-pill { background: var(--ca-well); color: inherit; border-color: var(--ca-edge); }
+.gt3d-chk .gt3d-chk-pick-head, .gt3d-chk .gt3d-chk-pick-row .p-chip { background: var(--ca-well); color: inherit; border-color: var(--ca-edge); }
 .gt3d-chk .gt3d-chk-pick-row .sub { color: inherit; }
 .gt3d-chk .gt3d-chk-pick-row.active, .gt3d-chk .gt3d-chk-pick-row:hover { border-color: var(--ca-accent); }
-.gt3d-chk .gt3d-step-st.ready, .gt3d-chk .gt3d-mfluid-pill.hit { color: var(--ca-accent); }
+.gt3d-chk .gt3d-step-st.ready { color: var(--ca-accent); }
 .gt3d-chk .ca-row button:is([data-bookmark-item],[data-bookmark-recipe]) { font-size: 18px; line-height: 1; padding: 5px; }
 .gt3d-chk .ca-row button:is([data-bookmark-item],[data-bookmark-recipe])[aria-pressed=true] { color: #f9bd42; background: #42331b; border-color: #ba8531; }
 .gt3d-chk[data-view="atlas"] :is(.gt3d-plan-bar,.gt3d-chk-add,.gt3d-chk-body), .gt3d-chk[data-view="plan"] .gt3d-atlas { display: none; }
@@ -449,31 +442,50 @@ html[data-ui-theme="endfield"] .gt3d-chk { --ca-text: #161616; --ca-machine: #12
 .gt3d-chk-head strong { margin-right: 6px; font-size: 14px; }
 .gt3d-feedback { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gt3d-plan-bar {
-  flex: none; display: grid; grid-template-columns: minmax(0,1fr) auto auto auto;
-  padding: 10px; gap: 8px; align-items: center;
+  --plan-size: 40px;
+  flex: none; display: grid; grid-template-columns: minmax(0,1fr) 44px;
+  padding: 9px 8px; gap: 6px 8px; align-items: center;
 }
-/* 原生选择器覆盖整个名称区，长名称换行时计数仍独立可见。 */
-.gt3d-chk-sel strong { overflow-wrap: anywhere; margin-right: auto; }
-.gt3d-chk-sel span { white-space: nowrap; font-size: 12px; opacity: .85; }
-.gt3d-chk-sel select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.gt3d-plan-bar .gt3d-btn, #gt3d-plan-dialog .gt3d-btn {
-  height: 38px; font-size: 13px; padding: 0 11px;
+.gt3d-plan-bar > button { height: var(--plan-size); cursor: pointer; }
+.gt3d-plan-bar .gt3d-chk-sel { text-align: left; box-shadow: none; text-shadow: none; }
+.gt3d-chk-sel > svg:first-child { width: 18px; height: 18px; }
+.gt3d-chk-sel:hover, .gt3d-chk .gt3d-chk-sel[aria-expanded=true] { border-color: var(--ca-accent); }
+.gt3d-chk-sel strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.gt3d-plan-bar span { margin-left: auto; white-space: nowrap; font-size: 12px; font-weight: 400; opacity: .85; }
+.gt3d-plan-bar button:focus-visible, #gt3d-plan-dialog :focus-visible {
+  outline: 2px solid var(--ca-accent); outline-offset: -2px;
 }
-.gt3d-chk-sel:focus-within, .gt3d-plan-bar button:focus-visible, #gt3d-plan-dialog :focus-visible {
-  outline: 2px solid var(--ca-accent); outline-offset: 2px;
-}
-.gt3d-plan-manage { position: relative; }
 #gt3d-plan-actions {
-  position: absolute; top: calc(100% + 5px); right: 0; z-index: 25;
-  width: 134px; padding: 6px; gap: 6px; max-height: none; box-shadow: 0 6px 18px #0004;
+  grid-column: 1 / -1; min-width: 0; padding: 4px; border: 1px solid var(--ca-edge);
+  border-radius: 5px; background: var(--ca-well); color: var(--ca-text);
 }
-#gt3d-plan-actions[hidden], #gt3d-plan-dialog:not([open]), #gt3d-plan-dialog input[hidden] { display: none; }
-#gt3d-chk-new, #gt3d-plan-dialog [data-accept]:not(.danger) {
+.gt3d-plan-list { overflow-y: auto; max-height: clamp(48px, 100dvh - 320px, 200px); overscroll-behavior: contain; scrollbar-width: thin; }
+#gt3d-plan-actions button {
+  display: flex; align-items: center; gap: 6px; padding: 5px 9px; min-height: var(--plan-size) !important;
+  text-shadow: none; box-shadow: none; background: transparent; border: 1px solid transparent; border-radius: 4px;
+  cursor: pointer; font: inherit; font-size: 13px; color: inherit;
+}
+#gt3d-plan-actions button:hover { background: var(--ca-well); border-color: var(--ca-edge); }
+#gt3d-plan-actions [role=menuitemradio] { width: 100%; text-align: left; }
+.gt3d-plan-list strong { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+.gt3d-plan-list [aria-checked=false] svg { visibility: hidden; }
+.gt3d-plan-list [aria-checked=false] strong { font-weight: 400; }
+#gt3d-plan-actions [aria-checked=true] { color: var(--ca-accent); background: color-mix(in srgb,currentColor 10%,transparent); }
+.gt3d-plan-commands {
+  display: flex; align-items: center; border-top: 1px solid var(--ca-edge); padding-top: 4px; margin-top: 4px;
+}
+#gt3d-plan-actions #gt3d-chk-new { color: var(--ca-accent); font-weight: 700; margin-right: auto; }
+#gt3d-chk-new b { font-size: 17px; }
+#gt3d-plan-actions #gt3d-chk-del { color: var(--ca-low); }
+#gt3d-plan-dialog:not([open]), #gt3d-plan-dialog input[hidden] { display: none; }
+#gt3d-plan-dialog .gt3d-btn { height: 40px; font-size: 13px; padding: 0 11px; }
+#gt3d-plan-dialog [data-accept]:not(.danger) {
   background: var(--ca-accent); color: var(--ca-ink); border-color: var(--ca-accent); font-weight: 700;
 }
-#gt3d-chk-new b { font-size: 16px; vertical-align: middle; }
-#gt3d-chk-new:hover, #gt3d-plan-dialog [data-accept]:enabled:hover { filter: brightness(1.12); }
-#gt3d-chk-deduct { margin-left: 6px; min-width: 82px; }
+#gt3d-plan-dialog [data-accept]:enabled:hover { filter: brightness(1.12); }
+#gt3d-chk-pin { padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+#gt3d-chk-pin .ca-glyph { width: 21px; height: 21px; }
+#gt3d-chk-pin[aria-disabled=true] { opacity: .55; cursor: help; }
 .gt3d-chk { anchor-name: --gt3d-panel; }
 #gt3d-plan-dialog {
   position: fixed; margin: auto; padding: 18px; gap: 10px; color: inherit; font: inherit;
@@ -482,8 +494,8 @@ html[data-ui-theme="endfield"] .gt3d-chk { --ca-text: #161616; --ca-machine: #12
 }
 @supports (top: anchor(center)) {
   #gt3d-plan-dialog {
-    position-anchor: --gt3d-panel; inset: anchor(center) auto auto anchor(center);
-    transform: translate(-50%, -50%); margin: 0;
+    position-anchor: --gt3d-panel; inset: clamp(8px, anchor(top) + 166px, 100dvh - 260px) auto auto anchor(center);
+    transform: translateX(-50%); margin: 0;
   }
 }
 #gt3d-plan-dialog::backdrop { background: rgba(6,9,14,.68); }
@@ -499,14 +511,8 @@ html[data-ui-theme="endfield"] .gt3d-chk { --ca-text: #161616; --ca-machine: #12
 #gt3d-plan-dialog button { min-width: 78px; }
 #gt3d-plan-dialog button:disabled { opacity: .5; cursor: default; }
 @media (max-width: 500px) {
-  .gt3d-plan-bar { position: relative; grid-template-columns: minmax(0,1fr) auto; }
-  .gt3d-plan-manage { position: static; }
-  #gt3d-plan-actions { top: calc(100% - 4px); right: 10px; width: calc(100% - 20px); flex-direction: row; }
-  #gt3d-plan-actions button { flex: 1; }
-  .gt3d-plan-bar .gt3d-btn, #gt3d-plan-dialog .gt3d-btn { height: 44px; }
-  .gt3d-chk-sel { min-height: 44px; }
-  #gt3d-chk-manage { width: 100%; }
-  #gt3d-chk-deduct { margin: 0; }
+  .gt3d-plan-bar { --plan-size: 44px; }
+  #gt3d-plan-dialog .gt3d-btn { height: 44px; }
 }
 .gt3d-chk-body { min-height: 0; overscroll-behavior: contain; }
 .gt3d-chk-body > * { flex: none; }
@@ -519,7 +525,7 @@ html[data-ui-theme="endfield"] .gt3d-chk { --ca-text: #161616; --ca-machine: #12
 .gt3d-atlas button { cursor: pointer; line-height: 1.25; }
 .gt3d-atlas button:is(:hover,:focus-visible):enabled { border-color: var(--ca-accent); }
 .gt3d-atlas button[aria-pressed=true] { border-color: var(--ca-accent); color: var(--ca-accent); background: color-mix(in srgb,var(--ca-accent) 12%,transparent); }
-.gt3d-atlas button.ca-primary { background: var(--ca-accent); color: var(--ca-ink); font-weight: 700; min-width: 74px; }
+.gt3d-chk .ca-operation button.ca-primary { background: var(--ca-accent); color: var(--ca-ink); font-weight: 700; min-width: 74px; }
 .gt3d-atlas button.ca-primary:hover:enabled { filter: brightness(1.12); }
 .gt3d-atlas button:disabled { opacity: .46; cursor: default; }
 .gt3d-atlas img { object-fit: contain; width: 28px; height: 28px; flex: none; image-rendering: pixelated; }
@@ -563,7 +569,7 @@ html[data-ui-theme="endfield"] .gt3d-chk { --ca-text: #161616; --ca-machine: #12
 .ca-flow { display: grid; grid-template-columns: minmax(0,1.65fr) 22px minmax(0,1fr); gap: 8px; align-items: center; }
 .ca-flow strong { color: var(--ca-accent); font-size: 19px; }
 .ca-flow > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,115px),1fr)); gap: 5px; }
-.gt3d-atlas .ca-slot { display: flex; gap: 8px; align-items: center; text-align: left; padding: 6px 9px; }
+.ca-operation .ca-slot { display: flex; gap: 8px; align-items: center; text-align: left; padding: 6px 9px; }
 .ca-slot > span { flex: 1; }
 .ca-slot-name { margin-right: 6px; }
 .ca-slot b { font-size: 14px; display: inline-block; }
@@ -673,4 +679,15 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   .ca-detail .ca-pages { gap: 4px; }
   .ca-detail .ca-pages button { padding-inline: 6px; }
 }
+.ca-operation { display:grid; grid-template-columns:minmax(0,1fr); gap:7px; min-width:0; overflow-wrap:anywhere; }
+.gt3d-chk-step .ca-operation { margin:6px 0; padding:8px; border-top:1px solid var(--ca-edge); }
+.ca-operation span.ca-slot { border:1px solid var(--ca-edge); border-radius:5px; }
+.ca-operation .ca-slot { min-width:0; white-space:normal; }
+.ca-operation .ca-slot img { max-width:26px; max-height:26px; }
+.ca-context, .ca-result { color:var(--ca-accent); font-size:13px; }
+.ca-result:empty, .gt3d-chk-step:has(.ca-receipt) .ca-recent { display:none; }
+.ca-atlas-lock { font-size:13px; color:var(--ca-accent); }
+.ca-device { display:grid; gap:4px; }
+.ca-operation .cs-machine { display:flex; align-items:center; gap:6px; justify-content:center; }
+.ca-operation .cs-machine span { min-width:0; }
 `;

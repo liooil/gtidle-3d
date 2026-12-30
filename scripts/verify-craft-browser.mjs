@@ -1,14 +1,20 @@
+import {checkStarfield} from './verify-craft-starfield.mjs';
+import { checkUnified, checkUnifiedManual } from './verify-craft-unified.mjs';
 import { checkEcho, seedEcho } from './verify-craft-echo.mjs';
-import { checkNames } from './verify-craft-names.mjs';
+import { checkQuantities } from './verify-craft-quantities.mjs';
+import { checkGraph } from './verify-craft-graph.mjs';
+import { checkPin } from './verify-craft-pin.mjs';
 // Only local fixtures, disposable browser contexts and in-memory game profiles.
 import { chromium } from 'playwright-core';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
+// Keep old automation from silently running only the default suite.
+const verifyQuantities = process.argv.includes('--colors') || process.argv.includes('--quantities') || process.argv.includes('--names');
 const assets = process.argv.slice(2).find(arg => !arg.startsWith('--')) || '../gtidle-multiplayer/public';
 const template = readFileSync(join(assets, 'index.html'), 'utf8')
-  .replace(/<script src="(?:mp-client|gtidle-craft)\.js"><\/script>/g, '');
+  .replace(/<script src="(?:mp-client|gtidle-craft|gtos-plus|gtidle-agent)\.js"><\/script>/g, '');
 const launchOptions = {
   headless: true, args: ['--enable-unsafe-swiftshader'],
   executablePath: process.env.CHROME_PATH || ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/chromium'].find(existsSync),
@@ -194,11 +200,13 @@ async function checkTooltips(page) {
         await probe('[data-rid=iron] [data-machine=locate]', /^定位机器$/);
         await click('button[data-view=plan]');
         if (!mini) {
-          await probe('#gt3d-chk-plan-sel', /切换合成计划/);
-          await probe('#gt3d-chk-new', /新建计划/);
-          await probe('#gt3d-chk-manage', /管理当前计划/);
-          await probe('#gt3d-chk-deduct', /扣除当前维度库存/);
-          await click('#gt3d-chk-manage');
+          await probe('#gt3d-chk-plan-sel', /切换或管理计划/);
+          await probe('#gt3d-chk-pin', /固定此刻的清单需求/);
+          await click('#gt3d-chk-plan-sel');
+          await first('#gt3d-chk-new').hover();
+          await verify(first('#gt3d-chk-new'), /新建计划/);
+          await first('#gt3d-chk-ren').focus();
+          await verify(first('#gt3d-chk-ren'), /重命名当前计划/);
           await first('#gt3d-chk-del').hover();
           await verify(first('#gt3d-chk-del'), /清空清单/);
           await click('#gt3d-chk-ren');
@@ -270,8 +278,14 @@ async function checkPlanControls(page) {
   const find = selector => panel.locator(selector);
   const select = find('#gt3d-chk-plan-sel');
   const create = find('#gt3d-chk-new');
-  const manage = find('#gt3d-chk-manage');
-  const deduct = find('#gt3d-chk-deduct');
+  const choices = find('[role=menuitemradio]');
+  const currentId = () => select.evaluate(el => el.value);
+  const switchPlan = async id => {
+    await select.click();
+    await find('[role=menuitemradio][value="' + id + '"]').click();
+    assert.equal(await currentId(), id);
+    await focused(select);
+  };
   const dialog = find('#gt3d-plan-dialog');
   const input = dialog.locator('input');
   const accept = dialog.locator('[data-accept]');
@@ -280,14 +294,14 @@ async function checkPlanControls(page) {
   const focused = async el => assert.ok(await el.evaluate(node => node === document.activeElement), String(el));
   const key = k => page.keyboard.press(k);
   const action = async id => {
-    await manage.click();
-    assert.equal(await manage.getAttribute('aria-expanded'), 'true');
+    await select.click();
+    assert.equal(await select.getAttribute('aria-expanded'), 'true');
     await find('#gt3d-chk-' + id).click();
-    assert.equal(await manage.getAttribute('aria-expanded'), 'false');
+    assert.equal(await select.getAttribute('aria-expanded'), 'false');
     assert.ok(await dialog.isVisible());
   };
   const selected = async (name, count) => {
-    assert.equal(await select.locator('option:checked').textContent(), name + ' (' + count + ')');
+    assert.equal(await find('[role=menuitemradio][aria-checked=true]').locator('strong').textContent(), name);
     assert.equal(await find('.gt3d-chk-sel strong').textContent(), name);
     assert.equal(await find('.gt3d-chk-sel span').textContent(), count + ' 项');
     assert.equal(await find('#gt3d-target-count').textContent(), String(count));
@@ -311,21 +325,30 @@ async function checkPlanControls(page) {
     }
   });
   await selected('默认清单', 0);
-  const oldId = await select.inputValue();
-  await manage.click();
+  const oldId = await currentId();
+  await select.click();
   await key('Escape');
-  await focused(manage);
-  assert.equal(await manage.getAttribute('aria-expanded'), 'false');
-  await manage.click();
+  await focused(select);
+  assert.equal(await select.getAttribute('aria-expanded'), 'false');
+  await select.click();
   await find('#gt3d-chk-search').click();
-  assert.equal(await manage.getAttribute('aria-expanded'), 'false');
-  await manage.click();
-  await key('Tab');
+  assert.equal(await select.getAttribute('aria-expanded'), 'false');
+  await focused(find('#gt3d-chk-search'));
+  await select.press('ArrowDown');
+  await focused(choices.first());
+  await key('End');
   await focused(find('#gt3d-chk-del'));
+  await key('ArrowLeft');
+  await focused(find('#gt3d-chk-ren'));
   await key('Tab');
+  await focused(find('#gt3d-chk-pin'));
+  assert.equal(await select.getAttribute('aria-expanded'), 'false');
+  await key('Shift+Tab');
+  await focused(select);
+  await key('Space');
+  await key('Home');
+  await key('ArrowDown');
   await focused(create);
-  assert.equal(await manage.getAttribute('aria-expanded'), 'false');
-
   await key('Enter');
   await assertSelectedText('计划 2');
   await key('Shift+Tab');
@@ -337,14 +360,14 @@ async function checkPlanControls(page) {
   await focused(input);
   assert.equal(await input.inputValue(), '草稿');
   await key('Escape');
-  await focused(create);
+  await focused(select);
   assert.ok(await panel.isVisible());
-  await create.click();
+  await action('new');
   await page.mouse.click(5, 5);
-  await focused(create);
+  await focused(select);
   assert.ok(await dialog.isHidden());
-  assert.equal(await select.locator('option').count(), 1);
-  await create.click();
+  assert.equal(await choices.count(), 1);
+  await action('new');
   await assertSelectedText('计划 2');
   for (const [name, message] of [['   ', /请输入/], [' 默认清单 ', /同名/], ['名'.repeat(33), /32/]]) {
     await input.fill(name);
@@ -356,7 +379,7 @@ async function checkPlanControls(page) {
   await input.fill('名'.repeat(32));
   assert.ok(await accept.isEnabled());
   await cancel.click();
-  await create.click();
+  await action('new');
   await input.dispatchEvent('compositionstart');
   await key('Enter');
   assert.ok(await dialog.isVisible());
@@ -364,31 +387,30 @@ async function checkPlanControls(page) {
   await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
   assert.ok(await dialog.isVisible());
   await key('Enter');
-  await focused(create);
+  await focused(select);
   await selected('计划 2', 0);
-  const newId = await select.inputValue();
+  const newId = await currentId();
   assert.notEqual(newId, oldId);
   assert.equal((await store()).activeId, newId);
   await addTarget();
-  await deduct.click();
   await selected('计划 2', 1);
-  await select.selectOption(oldId);
+  await switchPlan(oldId);
   await selected('默认清单', 0);
-  assert.equal(await deduct.getAttribute('aria-pressed'), 'true');
-  await select.selectOption(newId);
-  assert.equal(await deduct.getAttribute('aria-pressed'), 'false');
+  assert.ok((await store()).plans.every(p => p.deductStock));
+  await switchPlan(newId);
+  assert.equal(await find('#gt3d-chk-deduct').count(), 0);
   const before = await store();
   await action('ren');
   await assertSelectedText('计划 2');
   await input.fill('不保存');
   await key('Escape');
-  await focused(manage);
+  await focused(select);
   assert.deepEqual(await store(), before);
   await action('ren');
   const name = '木板'.repeat(16);
   await input.fill('  ' + name + '  ');
   await accept.click();
-  await focused(manage);
+  await focused(select);
   await selected(name, 1);
   for (const [width, height] of [[390,844],[960,670],[651,1167]]) {
     await page.setViewportSize({ width, height });
@@ -410,15 +432,14 @@ async function checkPlanControls(page) {
   assert.deepEqual(await store(), before);
   await action('del');
   await accept.click();
-  await focused(manage);
+  await focused(select);
   await selected('默认清单', 0);
   const remaining = { activeId: oldId, plans: [before.plans[0]] };
   assert.deepEqual(await store(), remaining);
   await reopen();
-  assert.equal(await select.inputValue(), oldId);
-  assert.equal(await select.locator('option').count(), 1);
+  assert.equal(await currentId(), oldId);
+  assert.equal(await choices.count(), 1);
   await addTarget();
-  await deduct.click();
   await find('[data-step-check=plank]').check();
   const populated = await store();
   assert.ok(populated.plans[0].checkedSteps.length);
@@ -429,41 +450,83 @@ async function checkPlanControls(page) {
   assert.deepEqual(await store(), populated);
   await action('del');
   await accept.click();
-  remaining.plans[0].deductStock = false;
   assert.deepEqual(await store(), remaining);
   await reopen();
   await selected('默认清单', 0);
-  assert.equal(await select.inputValue(), oldId);
-  assert.equal(await deduct.getAttribute('aria-pressed'), 'false');
-  await create.click();
+  assert.equal(await currentId(), oldId);
+  assert.equal(await find('#gt3d-chk-deduct').count(), 0);
+  await action('new');
   await input.fill('  临时计划  ');
   await key('Enter');
   await selected('临时计划', 0);
   await action('ren');
   await input.fill('计划 3');
   await key('Enter');
-  const middle = await select.inputValue();
-  await create.click();
+  const middle = await currentId();
+  await action('new');
   await assertSelectedText('计划 4');
   await key('Enter');
-  const third = await select.inputValue();
-  await select.selectOption(middle);
+  const third = await currentId();
+  await switchPlan(middle);
   await action('del');
   await accept.click();
-  assert.equal(await select.inputValue(), oldId);
+  assert.equal(await currentId(), oldId);
   assert.deepEqual((await store()).plans.map(p => p.id), [oldId, third]);
   await action('del');
   await accept.click();
-  assert.equal(await select.inputValue(), third);
+  assert.equal(await currentId(), third);
   await selected('计划 4', 0);
-  await create.click();
+  await action('new');
   await key('Enter');
   await action('ren');
-  await select.evaluate((el, id) => { el.value = id; el.dispatchEvent(new Event('change')); }, third);
+  // Another tab removes the plan while its rename dialog is open.
+  await page.evaluate(id => {
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    const key = 'gtidle3d.checklists.v1';
+    const data = JSON.parse(localStorage[key]);
+    data.plans = data.plans.filter(p => p.id === id);
+    data.activeId = id;
+    frame.contentWindow.localStorage.setItem(key, JSON.stringify(data));
+    frame.remove();
+  }, third);
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(await currentId(), third);
   assert.ok(await dialog.isHidden());
-  await create.click();
+  await action('new');
   await find('button[data-view=atlas]').evaluate(el => el.click());
   assert.ok(await dialog.isHidden());
+  // Scroll only the plan list. The active name, commands and search remain accessible.
+  await page.evaluate(() => {
+    const plans = Array.from({length:18}, (_,i) => ({
+      id:'long' + i, name:'月球基地'.repeat(7) + (i + 1), deductStock:false,
+      targets:[], recipeOverrides:{}, stopItems:[], checkedSteps:[],
+    }));
+    localStorage.setItem('gtidle3d.checklists.v1', JSON.stringify({activeId:'long17',plans}));
+  });
+  await page.setViewportSize({width:390,height:844});
+  await reopen();
+  await select.press('Enter');
+  await focused(choices.last());
+  assert.ok(await find('.gt3d-plan-list').evaluate(list => {
+    const row = list.lastElementChild.getBoundingClientRect(), box = list.getBoundingClientRect();
+    return list.scrollTop > 0 && list.scrollWidth <= list.clientWidth && row.top >= box.top - 1 && row.bottom <= box.bottom + 1;
+  }));
+  for (const el of [select,create,find('#gt3d-chk-ren'),find('#gt3d-chk-del'),find('#gt3d-chk-search')]) {
+    assert.ok(await el.evaluate(b => {
+      const r = b.getBoundingClientRect();
+      return b.scrollWidth <= b.clientWidth && b.contains(document.elementFromPoint(r.left + r.width/2,r.top + r.height/2));
+    }));
+  }
+  if (process.env.CRAFT_PLAN_SHOTS) await page.screenshot({path:join(process.env.CRAFT_PLAN_SHOTS,'many-390.png')});
+  await key('Home');
+  await focused(choices.first());
+  await key('Space');
+  await focused(select);
+  assert.equal(await currentId(),'long0');
+  assert.ok((await store()).plans.every(p => p.deductStock === true));
+  await reopen();
+  assert.equal(await currentId(),'long0');
   console.log('OK plan controls, blocked native dialogs, focus, IME, validation, switch, persistence, delete and clear');
 }
 
@@ -508,30 +571,75 @@ async function checkPlanLayout(page) {
       await shot('after-' + name);
       await auditPanel(panel);
       assert.ok(await panel.evaluate(el => [el, el.querySelector('.gt3d-plan-bar')].every(n => n.scrollWidth <= n.clientWidth)));
-      const boxes = await measure('#gt3d-chk-plan-sel,#gt3d-chk-manage,#gt3d-chk-new,#gt3d-chk-deduct');
-      assert.equal(boxes.length, 4);
-      const primary = boxes[2];
-      assert.ok(primary.width >= 90 && (width > 500 || primary.height >= 44));
+      const boxes = await measure('.gt3d-plan-bar button:visible');
+      assert.deepEqual(boxes.map(b => b.id), ['gt3d-chk-plan-sel','gt3d-chk-pin']);
+      const [primary, lock] = boxes;
+      assert.ok(primary.width >= lock.width * 5 && primary.top === lock.top && primary.right < lock.left);
+      assert.ok(width > 500 || (primary.height >= 44 && lock.height >= 44));
+      assert.equal(await find('#gt3d-chk-manage,#gt3d-chk-deduct').count(), 0);
+      assert.equal(await find('#gt3d-chk-pin').innerText(), '');
+      assert.equal(await find('#gt3d-chk-pin svg').count(), 1);
+      await click('#gt3d-chk-pin');
+      assert.equal(await find('#gt3d-chk-pin').getAttribute('aria-pressed'), 'true');
+      await shot('locked-' + name);
+      await click('#gt3d-chk-pin');
+      const menu = async () => {
+        await click('#gt3d-chk-plan-sel');
+        const controls = await measure('.gt3d-plan-bar button');
+        assert.equal(controls.length, 5 + await find('[role=menuitemradio]').count());
+        assert.equal(await find('#gt3d-plan-actions [role=menuitem]').count(), 3);
+        const [search, qty] = await find('#gt3d-chk-search,#gt3d-chk-qty').evaluateAll(nodes => nodes.map(el => {
+          const r = el.getBoundingClientRect();
+          return { top:r.top, hit:document.elementFromPoint(r.left + r.width/2, r.top + r.height/2) === el };
+        }));
+        assert.ok(search.hit && qty.hit && controls.every(c => c.bottom <= search.top));
+      };
+      await menu();
+      await click('#gt3d-chk-search');
+      assert.ok(await find('#gt3d-chk-search').evaluate(el => el === document.activeElement));
+      assert.ok(await find('#gt3d-plan-actions').isHidden());
+      await menu();
       assert.match(await find('#gt3d-chk-new').innerText(), /新建计划/);
       await click('#gt3d-chk-new');
       assert.equal(await page.locator('.gtidle-craft-tip').count(), 0);
       await measure('#gt3d-plan-dialog input,#gt3d-plan-dialog button');
+      assert.ok(await find('#gt3d-plan-dialog').evaluate(d =>
+        d.getBoundingClientRect().top >= document.querySelector('#gt3d-chk-search').getBoundingClientRect().bottom));
       await shot('dialog-' + name);
       await page.keyboard.press('Escape');
-      await click('#gt3d-chk-manage');
-      await measure('.gt3d-plan-bar button, #gt3d-chk-plan-sel');
-      await shot('manage-' + name);
+      await menu();
       await click('#gt3d-chk-del');
       await measure('#gt3d-plan-dialog button');
       await shot('clear-' + name);
       await click('#gt3d-plan-dialog [data-cancel]');
+      await menu();
+      await click('#gt3d-chk-new');
+      const field = find('#gt3d-plan-dialog input');
+      await field.fill('火箭备料');
+      await field.press('Enter');
+      await menu();
+      await click('#gt3d-chk-ren');
+      await field.fill('月球基地');
+      await field.press('Enter');
+      await menu();
+      await shot('menu-' + name);
+      await find('[role=menuitemradio]').first().click();
+      assert.equal(await find('#gt3d-chk-plan-sel strong').innerText(), '默认清单');
+      await menu();
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      assert.equal(await find('#gt3d-chk-plan-sel strong').innerText(), '月球基地');
+      await menu();
+      await click('#gt3d-chk-del');
+      await click('#gt3d-plan-dialog [data-accept]');
+      assert.equal(await find('#gt3d-chk-plan-sel strong').innerText(), '默认清单');
       await click('#gt3d-chk-mini');
       assert.ok(await find('.gt3d-plan-bar').isHidden());
       await auditPanel(panel);
       await shot('mini-' + name);
       await click('#gt3d-chk-mini');
       assert.ok(await find('.gt3d-plan-bar').isVisible());
-      console.log('OK plan layout', name, 'new', Math.round(primary.width), 'x', primary.height);
+      console.log('OK plan layout', name, 'selector', Math.round(primary.width), 'x', primary.height);
     }
   }
   // 状态徽标同时包含 img 和 SVG 机器图标，二者都必须限制为 18px，不能把徽标撑高。
@@ -589,7 +697,7 @@ async function checkScrollingSteps(page) {
   const toggle = panel.locator('#gt3d-chk-mini');
   const feed = panel.locator('.gt3d-chk-step[data-gt3d-item=siliconSGHotIngot] [data-toggle-feed]');
   const name = '太阳能级硅（多晶硅）热锭';
-  for (const attr of ['aria-label','data-craft-tip']) assert.ok((await feed.getAttribute(attr)).includes(name));
+  for (const attr of ['aria-label']) assert.ok((await feed.getAttribute(attr)).includes(name));
   assert.equal(await feed.locator('strong').innerText(), '×4');
   assert.equal(await feed.locator('.ca-badge').innerText(), '无设备');
   assert.equal(await feed.evaluate(b => !!(b.title || b.querySelector('[title],svg title'))), false);
@@ -634,14 +742,18 @@ async function checkScrollingSteps(page) {
   // 每次求解构造一个实时库存读取器。打开计划星心只应读一份快照。
   const reads = await panel.evaluate(panel => {
     const button = panel.querySelector('[data-sky=target][data-item=rocket]');
-    let calls = 0;
+    let calls = 0, native = 0;
     const reader = Game.craftQuantityReader;
-    Game.craftQuantityReader = function(...args) { calls++; return reader.apply(this,args); };
+    Game.craftQuantityReader = function(...args) { // A new 2D history entry can also render the native catalog behind the dialog.
+      if (new Error().stack.includes('at craftingRecipeMarkup ')) native++;
+      else calls++; return reader.apply(this,args); };
     try { button.click(); } finally { Game.craftQuantityReader = reader; }
-    return calls;
+    return {calls,native};
   });
-  assert.equal(reads, 1);
-  assert.match(await page.locator('.cs-usage').innerText(), /目标 64/);
+  assert.equal(reads.calls, 1);
+  assert.ok(reads.native<=1);
+  assert.equal(await page.evaluate(()=>craftView.selected),'rocket');
+  assert.match(await page.locator('[data-star="0"] .cs-ratio').innerText(), /\/64$/);
   await page.locator('[data-cs=skip]').click();
   assert.equal(await page.locator('#craft-stars.growing').count(),0);
   await page.keyboard.press('Escape');
@@ -689,18 +801,20 @@ async function checkPlan(page, panel) {
   await click('[data-choose-rid=plank]');
   const before = await page.evaluate(() => Game.count('plank'));
   await click('[data-craft-step=plank]');
+  await click('[data-step-rid=plank] [data-n="1"]');
+  await click('[data-step-rid=plank] [data-make]');
   assert.ok(await page.evaluate(() => Game.count('plank')) > before);
   await search.fill('铁锭');
   await click('[data-add-item=iron]');
   await click('[data-order-rec=iron]');
-  const chooser = find('[data-mchoose-rid=iron]');
-  if (await chooser.count()) await chooser.first().locator('[data-mbtn-act=order]').click();
+  assert.equal(await find('[data-step-rid=iron] [data-batch]').inputValue(),'64');
+  await click('[data-step-rid=iron] [data-cs=native]');
   await page.locator('#dialog[open]').waitFor();
   assert.equal(await page.locator('#factory-order-n').inputValue(), '64');
   await page.keyboard.press('Escape');
   await page.locator('#dialog[open]').waitFor({ state: 'detached' });
-  await click('[data-loc-step=iron]');
-  if (await chooser.count() && await chooser.first().isVisible()) await chooser.first().locator('[data-mbtn-act=locate]').click();
+  await click('[data-step-rid=iron] [data-machine=locate]');
+  await click('[data-step-rid=iron] [data-cs=locate]');
   assert.equal(await page.evaluate(() => ui.factorySub), '连接');
   await click('[data-trem=iron]');
   assert.equal(await find('[data-tqty=iron]').count(), 0);
@@ -1354,14 +1468,21 @@ async function checkStarMap(page) {
   const action = name => map.locator('[data-cs=' + name + ']');
   const key = k => page.keyboard.press(k);
   const focused = async locator => assert.ok(await locator.evaluate(el => el === document.activeElement), String(locator));
-  const snap = async (name, closeUp = false) => {
+  const snap = async (name, cropNote = false) => {
     if (!process.env.CRAFT_STAR_SHOTS) return;
     // 让浏览器释放开场与视口切换的临时合成层，再截取像素图标。
     if (!name.includes('growth')) await page.waitForTimeout(280);
-    const clip = closeUp ? { x: 1120, y: 156, width: 320, height: 560 } : undefined;
+    const clip = cropNote ? { x: 1120, y: 156, width: 320, height: 560 } : undefined;
     await page.screenshot({ path: join(process.env.CRAFT_STAR_SHOTS, name + '.png'), clip });
   };
   const center = async () => node(0).boundingBox();
+  const disc = () => map.locator('.cs-stage').evaluate(el=>el.clientWidth);
+  const wheel = async (ticks,scale) => {
+    const box=await map.locator('.cs-stage').boundingBox();
+    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+    for(let i=0;i<Math.abs(ticks);i++) await page.mouse.wheel(0,-Math.sign(ticks)*100);
+    await page.waitForFunction(w=>Math.abs(document.querySelector('.cs-world').getBoundingClientRect().width-w)<.1,await disc()*scale);
+  };
   const itemPin = map.locator('[data-bookmark-item]');
   const recipePin = map.locator('[data-bookmark-recipe]');
   const marks = () => page.evaluate(() => Game.state.bookmarks);
@@ -1369,9 +1490,7 @@ async function checkStarMap(page) {
     const b = node(i);
     for (const [kind, label, active, part] of [['item', '物品', item, 'before'], ['recipe', '配方', recipe, 'after']]) {
       assert.equal(await b.getAttribute('data-favorite-' + kind) !== null, active);
-      for (const attr of ['aria-label','data-craft-tip']) {
-        assert.equal((await b.getAttribute(attr)).includes('已收藏' + label), active);
-      }
+      assert.equal((await b.getAttribute('aria-label')).includes('已收藏' + label), active);
       if (active) assert.ok(await b.evaluate((el, pseudo) => {
         const style = getComputedStyle(el, '::' + pseudo);
         return style.content !== 'none' && style.backgroundImage !== 'none' && style.pointerEvents === 'none' &&
@@ -1389,20 +1508,20 @@ async function checkStarMap(page) {
     }
   };
   const fit = async () => {
-    assert.deepEqual(await map.locator('.cs-legend span').allInnerTexts(), ['收藏物品','收藏配方']);
+    assert.equal(await map.locator('.cs-legend,.cs-name,[data-star][data-craft-tip],.cs-tools,[data-cs=view],[data-cs=in],[data-cs=out]').count(),0);
+    assert.doesNotMatch(await map.evaluate(el=>[el.ariaDescription,...[...el.querySelectorAll('button:not(.cs-inline)')].flatMap(b=>[b.innerText,b.ariaLabel,b.dataset.craftTip])].join('|')),/近看|全图|加减缩放|放大|缩小|[＋−]/);
+    assert.match(await map.getAttribute('aria-description'),/滚轮缩放/);
     assert.deepEqual(await map.evaluate(el => {
       const report = [];
       if (!el.matches(':modal') || el.clientWidth !== innerWidth || el.clientHeight !== innerHeight ||
           !el.contains(document.elementFromPoint(2, 2))) report.push('viewport');
       if (document.querySelector('#item-tooltip') || el.querySelector('[title],svg title,[data-tooltip]')) report.push('host tooltip');
-      const legend = el.querySelector('.cs-legend').getBoundingClientRect();
-      const icons = [...el.querySelectorAll('.cs-legend span')].map(s => getComputedStyle(s, '::before').backgroundImage);
-      if (!legend.width || icons.includes('none') || icons[0] === icons[1]) report.push('legend');
-      for (const b of el.querySelectorAll('button,.cs-title,.cs-caption,.cs-poem,.cs-legend')) {
+      const icons = [...el.querySelectorAll('.cs-pins button')].map(s => getComputedStyle(s, '::before').backgroundImage);
+      if (icons.includes('none') || icons[0] === icons[1]) report.push('pins');
+      for (const b of el.querySelectorAll('button,.cs-title,.cs-caption')) {
         const r = b.getBoundingClientRect();
-        if (!r.width || !r.height || b.closest('.cs-branches')) continue;
-        if (!b.matches('.cs-legend') && r.left < legend.right && r.right > legend.left &&
-            r.top < legend.bottom && r.bottom > legend.top) report.push(['legend overlap', b.className]);
+        if (!r.width || !r.height) continue;
+        if (el.matches('.panned')) report.push('not in overview');
         if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight ||
             b.matches('button') && !b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
           report.push([b.outerHTML.slice(0, 80), r.x, r.y]);
@@ -1453,12 +1572,12 @@ async function checkStarMap(page) {
   assert.equal(await map.getAttribute('aria-modal'), 'true');
   await focused(node(0));
   assert.equal(await map.locator('[data-star]').count(), 216);
-  assert.equal(await map.locator('[data-ray]').count(), 215);
-  assert.match(await map.locator('#cs-title').innerText(), /火箭/);
-  assert.equal(await action('back').isVisible(), false);
+  assert.equal(await map.locator('[data-ray]').count(), 255);
+  assert.match(await map.locator('.cs-caption strong').innerText(), /火箭/);
+  assert.equal(await action('back').isEnabled(),await page.evaluate(()=>!!craftView.history.length));
   assert.ok(await action('skip').isVisible());
   const input = await page.evaluate(() => Object.keys(Catalog.recipes('rocket','makes')[0].input));
-  assert.deepEqual(await map.locator('[data-branch] [data-recipe-item]').evaluateAll(els => els.map(e => e.dataset.recipeItem)), input);
+  assert.deepEqual(await map.locator('[data-depth="1"] [data-recipe-item]').evaluateAll(els => els.map(e => e.dataset.recipeItem)), input);
   await page.waitForFunction(() => {
     const visible = n => Number(getComputedStyle(document.querySelector('[data-star="' + n + '"]')).opacity);
     return visible(45) > .5 && visible(215) < .9;
@@ -1471,60 +1590,83 @@ async function checkStarMap(page) {
     return report;
   });
   assert.deepEqual(growth.blooms.sort((a,b) => a-b), Array.from({length:216}, (_,i) => i));
-  assert.equal(growth.beams, 215);
+  assert.equal(growth.beams, 255);
   assert.equal(growth.canceled, 0);
-  assert.deepEqual(growth.other.sort(), ['cs-branches','cs-dust','cs-note','cs-orbits']);
+  assert.deepEqual(growth.other.sort(), ['cs-dust','cs-note']);
   const frames = growth.frames;
   assert.ok(frames.some(([,outer,,center]) => outer === 0 && center > 0 && center < 1));
   assert.ok(frames.filter(([,opacity]) => opacity > 0 && opacity < 1).length >= 4);
   assert.ok(frames.some(([,opacity,scale]) => opacity === 1 && scale > 1.05));
   assert.ok(Math.abs(frames.at(-1)[2] - 1) < .01);
-  console.log('OK 216 blooms, 215 beams, orbit and dust', frames.length, 'frames, first/last ms',
+  console.log('OK 216 blooms, 255 beams, dust', frames.length, 'frames, first/last ms',
     Math.round(frames[0][0]), Math.round(frames.at(-1)[0]));
   assert.equal(await map.evaluate(el => el.getAnimations({ subtree:true }).length), 0);
   await checkNote(0, false, true);
   await checkStar(1, false, false);
   await checkStar(2, true, true);
-  await checkStar(10, true, false);
-  await checkStar(214, true, false);
+  await checkStar(20, true, false);
+  await checkStar(68, true, false);
   await fit();
   await snap('02-classic-1440');
   await snap('note-recipe', true);
-  await node(10).click();
-  await checkNote(10, true, false);
+  await wheel(9,4);
+  assert.deepEqual(await map.evaluate(el=>{
+    const missed=[];
+    for(let i=1;i<=216;i++) {
+      el.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));
+      const b=el.querySelector('[data-star][aria-pressed=true]');
+      for (const t of [b,...b.querySelectorAll('.cs-ratio')]) {
+        const r=t.getBoundingClientRect();
+        if(Number(b.dataset.star)!==i%216 || !b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
+          missed.push(i);
+      }
+    }
+    return missed;
+  }),[]);
+  await key('0');
+  await fit();
+  const pointAt = async i => {
+    await node(i).evaluate(b=>b.focus({preventScroll:true}));
+    await key('ArrowLeft');
+    await key('ArrowRight');
+    await node(i).click();
+  };
+  await pointAt(20);
+  await checkNote(20, true, false);
   await page.mouse.move(4, 4);
   await snap('note-item', true);
-  // Each instance follows the same ID independently of its branch and depth.
+  // Screws share a continuation. Heavy plates at different depth boundaries still sync.
+  assert.equal(await map.locator('[data-ray="20"]').count(),2);
   const copies = async (id, kind) => map.locator('[data-star]:has([data-recipe-item="' + id + '"])')
     .evaluateAll((nodes, kind) => nodes.map(b => b.hasAttribute('data-favorite-' + kind)), kind);
   await itemPin.click();
   assert.equal((await marks()).items.includes('stainlessSteelScrew'), false);
-  await checkNote(10, false, false);
-  assert.deepEqual(await copies('stainlessSteelScrew', 'item'), [false,false,false]);
+  await checkNote(20, false, false);
+  assert.deepEqual(await copies('stainlessSteelScrew', 'item'), [false]);
   await key('Space');
   await focused(itemPin);
-  await checkNote(10, true, false);
-  assert.deepEqual(await copies('stainlessSteelScrew', 'item'), [true,true,true]);
-  await node(5).click();
+  await checkNote(20, true, false);
+  assert.deepEqual(await copies('stainlessSteelScrew', 'item'), [true]);
+  await pointAt(5);
   await checkNote(5, true, true);
   const plate = await recipePin.getAttribute('data-bookmark-recipe');
   await recipePin.click();
   assert.equal((await marks()).recipes.includes(plate), false);
-  assert.deepEqual(await copies('heavyDutyPlateT1', 'recipe'), [false,false,false,false]);
+  assert.deepEqual(await copies('heavyDutyPlateT1', 'recipe'), [false,false]);
   await checkNote(5, true, false);
   await key('Enter');
   await focused(recipePin);
-  assert.deepEqual(await copies('heavyDutyPlateT1', 'recipe'), [true,true,true,true]);
+  assert.deepEqual(await copies('heavyDutyPlateT1', 'recipe'), [true,true]);
   await checkNote(5, true, true);
   await checkStar(1, false, false);
-  await node(2).click();
+  await pointAt(2);
   await node(2).hover();
   await focused(node(2));
   assert.match(await map.locator('.cs-caption').innerText(), /火箭控制电脑/);
   assert.equal(await map.locator('.lit').count(), 1);
   assert.equal(await page.locator('#item-tooltip').count(), 0);
   await checkNote(2, true, true);
-  assert.match(await map.locator('[role=tooltip]').innerText(), /已收藏物品，已收藏配方/);
+  assert.match(await node(2).getAttribute('aria-label'), /已收藏物品，已收藏配方/);
   await page.mouse.move(4, 4);
   await snap('note-both', true);
   await snap('03-annotation');
@@ -1536,16 +1678,22 @@ async function checkStarMap(page) {
   assert.ok(await map.evaluate(el => el.contains(document.activeElement)));
   await key('Shift+Tab');
   await focused(node(2));
-  await page.mouse.move(720, 440);
-  await page.mouse.wheel(0, -140);
-  await page.waitForFunction(() => document.querySelector('.cs-tools span').textContent === '120%');
+  await wheel(1,Math.exp(.168));
+  const world=map.locator('.cs-world');
+  const snapshot=await world.boundingBox();
+  for(const k of ['+','=','-','NumpadAdd','NumpadSubtract']) {
+    await key(k);
+    await page.waitForTimeout(45);
+    assert.deepEqual(await world.boundingBox(),snapshot);
+  }
+  console.log('OK wheel only, no zoom controls or keyboard zoom');
   const before = await center();
   await page.mouse.move(330, 275);
   await page.mouse.down();
   await page.mouse.move(400, 305, { steps: 5 });
   await page.mouse.up();
   assert.ok(Math.abs((await center()).x - before.x - 70) < 1);
-  await key('+');
+  await checkNote(2, true, true);
   const zoomed = await center();
   const original = await node(2).elementHandle();
   await recipePin.click();
@@ -1559,26 +1707,32 @@ async function checkStarMap(page) {
   await key('a');
   assert.ok((await center()).x > before.x + 100);
   await action('reset').click();
-  assert.equal(await map.locator('.cs-tools span').innerText(), '100%');
+  await fit();
   await action('root').click();
   await action('skip').click();
-  assert.match(await map.locator('#cs-title').innerText(), /火箭控制电脑/);
+  assert.match(await map.locator('.cs-caption strong').innerText(), /火箭控制电脑/);
   await page.mouse.move(2, 2);
   await fit();
   await snap('04-new-center');
   await node(1).dblclick();
   await action('back').click();
-  assert.match(await map.locator('#cs-title').innerText(), /火箭控制电脑/);
+  assert.match(await node(0).getAttribute('aria-label'), /火箭控制电脑/);
+  await focused(node(0));
   await key('Backspace');
-  await focused(node(2));
+  await focused(node(0));
+  await key('Shift+Backspace');
+  assert.equal(await page.evaluate(()=>craftView.selected),'rocketControlComputerT1');
+  await key('Backspace');
+  await key('ArrowRight');
+  await key('ArrowRight');
   await page.mouse.move(2, 2);
   await snap('05-return');
   await key('Enter');
   await key('Tab');
   assert.ok(await map.evaluate(el => el.contains(document.activeElement)));
-  await action('home').click();
-  await focused(node(2));
-  await node(0).click();
+  await action('back').click();
+  await focused(node(0));
+  await pointAt(0);
   await page.mouse.move(4, 4);
   await snap('toggle-before');
   await itemPin.click();
@@ -1627,9 +1781,9 @@ async function checkStarMap(page) {
       await page.mouse.move(3, 3);
       await fit();
       await snap(theme + '-' + width);
-      await action('in').click();
-      assert.equal(await map.locator('.cs-tools span').innerText(), '125%');
-      await action('out').click();
+      await wheel(1,Math.exp(.168));
+      await wheel(-1,1);
+      await fit();
       await action('close').click();
       await focused(launch);
     }
@@ -1639,6 +1793,7 @@ async function checkStarMap(page) {
   await checkNote(0, true, true);
   await key('ArrowRight');
   await focused(node(1));
+  if(await action('fold').isVisible())await action('fold').click();
   await action('lookup').click();
   assert.equal(await map.count(), 0);
   assert.equal(await page.evaluate(() => craftView.selected), input[0]);
@@ -1656,7 +1811,7 @@ async function checkStarMap(page) {
   await page.evaluate(() => selectCatalogItem('moltenSolderingAlloy'));
   await panel.locator('[data-bookmark-item=moltenSolderingAlloy]').waitFor();
   await launch.click();
-  assert.match(await map.locator('#cs-title').innerText(), /1 mB/);
+  assert.match(await map.locator('.cs-caption strong').innerText(), /mB/);
   await fit();
   await snap('fluid');
   await key('Escape');
@@ -1670,7 +1825,7 @@ async function checkStarMap(page) {
   assert.equal(await detail.evaluate(el => el.scrollTop), scroll);
   await focused(launch);
   // The atlas can promote a different recipe. Toggling it in the map changes only
-  // the decoration until the next new center, even across back navigation.
+  // the decoration until the next new center. History reopens the current recipe.
   await page.evaluate(() => selectCatalogItem('plank'));
   const saw = panel.locator('[data-bookmark-recipe=sawPlank]');
   await saw.click();
@@ -1682,9 +1837,9 @@ async function checkStarMap(page) {
   await checkNote(0, false, false);
   await node(1).dblclick();
   await action('back').click();
-  await focused(node(1));
+  await focused(node(0));
   await node(0).click();
-  assert.equal(await recipePin.getAttribute('data-bookmark-recipe'), 'sawPlank');
+  assert.equal(await recipePin.getAttribute('data-bookmark-recipe'), 'plank');
   await key('Escape');
   assert.equal(await saw.getAttribute('aria-pressed'), 'false');
   assert.equal(await panel.locator('[data-rid]').first().getAttribute('data-rid'), 'plank');
@@ -1711,7 +1866,7 @@ async function checkStarMap(page) {
 }
 
 async function check(plugins, planTest, engine = browser) {
-  const page = await engine.newPage({ viewport: { width: 1440, height: 900 } });
+  const page = await engine.newPage({ hasTouch: planTest === checkGraph||planTest===checkStarfield,...(planTest===checkStarfield?{isMobile:true,deviceScaleFactor:3}:{}), viewport: { width: 1440, height: 900 } });
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', error => { errors.push(error.message); console.error(error); });
@@ -1723,9 +1878,9 @@ async function check(plugins, planTest, engine = browser) {
     if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: html });
     if (!/^\/(images\/)?[\w.-]+$/.test(pathname)) return route.abort();
     const path = join(pathname.endsWith('.user.js') ? 'dist' : assets, pathname);
-    if (planTest === checkNames && pathname === '/gtidle-craft.user.js') {
+    if ((planTest === checkQuantities || planTest === checkUnified || planTest === checkPin) && pathname === '/gtidle-craft.user.js') {
       const body = readFileSync(path,'utf8').replace(/function solveCraftingChecklist\([^)]*\) \{/,
-        '$& window.nameSolves = (window.nameSolves || 0) + 1;');
+        '$& window.quantitySolves = (window.quantitySolves || 0) + 1;');
       return route.fulfill({contentType:'application/javascript',body});
     }
     return existsSync(path) ? route.fulfill({ path }) : route.abort();
@@ -1850,8 +2005,7 @@ async function check(plugins, planTest, engine = browser) {
     await panel.locator('.ca-grid [data-gt3d-item=iron]').click();
     const iron = panel.locator('[data-rid="iron"]');
     await iron.locator('[data-machine=order]').click();
-    const choose = panel.locator('[data-mchoose-rid=iron]');
-    if (await choose.count()) await choose.first().locator('[data-mbtn-act=order]').click();
+    await iron.locator('[data-cs=native]').click();
     await page.locator('#dialog[open]').waitFor();
     assert.match(await page.locator('#dialog h2').innerText(), /添加订单/);
     assert.equal(await page.locator('#factory-order-n').inputValue(), '1');
@@ -1860,7 +2014,7 @@ async function check(plugins, planTest, engine = browser) {
     assert.ok(await page.evaluate(() => Game.state.devices.some(d =>
       [d.order, ...(d.queue || [])].some(order => order?.recipe === 'iron'))));
     await iron.locator('[data-machine=locate]').click();
-    if (await choose.count() && await choose.first().isVisible()) await choose.first().locator('[data-mbtn-act=locate]').click();
+    await iron.locator('[data-cs=locate]').click();
     assert.deepEqual(await page.evaluate(() => [ui.tab, ui.factorySub, ui.boardExpanded]), ['factory', '连接', true]);
     await page.evaluate(() => selectCatalogItem('plank'));
     await original.fill('木板');
@@ -1968,7 +2122,14 @@ async function check(plugins, planTest, engine = browser) {
 }
 
 try {
-  if (process.argv.includes('--names')) await check(['craft'], checkNames);
+  if(process.argv.includes('--starfield')) await check(['craft'],checkStarfield);
+  else if (process.argv.includes('--unified')) {
+    await check(['craft'],checkUnifiedManual);
+    await check(['craft'],checkUnified);
+  }
+  else if (process.argv.includes('--graph')) await check(['craft'],checkGraph);
+  else if (process.argv.includes('--pin')) await check(['craft'], checkPin);
+  else if (verifyQuantities) await check(['craft'], checkQuantities);
   else if (process.argv.includes('--echo')) await check(['craft'], checkEcho);
   else if (process.argv.includes('--starmap')) await check(['craft'], checkStarMap);
   else if (process.argv.includes('--layout')) {
@@ -1979,7 +2140,7 @@ try {
     await check(['craft'], checkPlanLayout);
   }
   else if (!process.argv.includes('--tooltip')) await check(['craft'], checkPlanControls);
-  if (!process.argv.includes('--echo') && !process.argv.includes('--starmap') && !process.argv.includes('--names')) {
+  if (!process.argv.includes('--starfield') && !process.argv.includes('--unified') && !process.argv.includes('--graph') && !process.argv.includes('--pin') && !process.argv.includes('--echo') && !process.argv.includes('--starmap') && !verifyQuantities) {
     const solo = process.argv.includes('--craft-only') || process.argv.includes('--layout');
     for (const plugins of solo ? [['craft']] : [['craft'], ['craft', '3d'], ['3d', 'craft']]) await check(plugins);
   }

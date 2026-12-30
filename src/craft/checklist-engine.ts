@@ -18,7 +18,7 @@ export interface CraftingPlanSpec {
   stopItems: string[];
   /** 手动勾选完成的步骤（按 recipeId 记录，辅助追踪非库存型工序） */
   checkedSteps: string[];
-  /** 是否扣除当前维度已有库存（默认 true） */
+  /** 旧计划兼容字段。清单始终扣除当前维度已有库存。 */
   deductStock: boolean;
 }
 
@@ -325,18 +325,19 @@ export function solveCraftingChecklist(
   bridge: Pick<GtIdleLiveBridge, 'Game' | 'ITEMS' | 'RECIPE_BY_ID' | 'RECIPES' | 'Catalog'>,
   plan: CraftingPlanSpec,
   dim: string,
-  watch?: { total: Map<string, number>; accessible: Map<string, number> },
+  watch?: { reader?: {owned(id: string): number}; total: Map<string, number>; accessible: Map<string, number> },
 ): SolvedChecklist {
   watch?.total.clear();
   watch?.accessible.clear();
   const qtyReader = typeof bridge.Game.craftQuantityReader === 'function'
     ? bridge.Game.craftQuantityReader(dim)
     : null;
+  if (watch) watch.reader = qtyReader ?? undefined;
   const bookmarkIds = getBookmarkedRecipeIds(bridge);
   const stopSet = new Set(plan.stopItems);
   const checkedSet = new Set(plan.checkedSteps);
 
-  // 虚拟账本：用于按需扣除已有库存与复用副产物（仅在 deductStock=true 时初始化为当前真实库存）
+  // 虚拟账本：用于按需扣除已有库存与复用副产物
   const realStockCache = new Map<string, number>();
   const realStockOf = (id: string): number => {
     let v = realStockCache.get(id);
@@ -352,7 +353,7 @@ export function solveCraftingChecklist(
   const getVirtual = (id: string): number => {
     let v = virtualStock.get(id);
     if (v === undefined) {
-      v = plan.deductStock ? realStockOf(id) : 0;
+      v = realStockOf(id);
       virtualStock.set(id, v);
     }
     return v;
@@ -477,7 +478,7 @@ export function solveCraftingChecklist(
     if (!t.itemId || !(t.qty > 0)) continue;
     const owned = realStockOf(t.itemId);
     const beforeVirtual = getVirtual(t.itemId);
-    const remaining = plan.deductStock ? Math.max(0, t.qty - beforeVirtual) : t.qty;
+    const remaining = Math.max(0, t.qty - beforeVirtual);
     const chosen = pickRecipeForItem(bridge, t.itemId, plan, bookmarkIds, t.recipeId ?? '');
     targetRows.push({
       itemId: t.itemId,
@@ -516,10 +517,10 @@ export function solveCraftingChecklist(
       const def = bridge.ITEMS[key];
       const owned = realStockOf(key);
       const machineOwned = Math.floor(readMachineBufferStock(bridge, dim, key));
-      // 在 deductStock=true 时，info.needed 已经是扣完虚拟库存后的缺口；为了给玩家同时展示“总需 / 已有 / 缺少”，反推总需
-      const consumedFromStock = plan.deductStock ? Math.max(0, owned - getVirtual(key)) : 0;
-      const totalNeeded = plan.deductStock ? info.needed + consumedFromStock : info.needed;
-      const missing = plan.deductStock ? info.needed : Math.max(0, info.needed - owned);
+      // info.needed 已经是扣完虚拟库存后的缺口；为了给玩家同时展示“总需 / 已有 / 缺少”，反推总需
+      const consumedFromStock = Math.max(0, owned - getVirtual(key));
+      const totalNeeded = info.needed + consumedFromStock;
+      const missing = info.needed;
       materials.push({
         itemId: key,
         isFluid: !!def?.fluid,
@@ -538,28 +539,26 @@ export function solveCraftingChecklist(
   // 同时把计划中直接从库存扣掉、没有产生缺口的底层被消耗物品也展示出来（仅限未被作为目标或工序产物的叶子）
   const producedOrTarget = new Set<string>([...stepAcc.values()].map(s => s.itemId));
   for (const t of plan.targets) producedOrTarget.add(t.itemId);
-  if (plan.deductStock) {
-    for (const [id, vLeft] of virtualStock.entries()) {
-      if (rawNeeded.has(id) || producedOrTarget.has(id)) continue;
-      const real = realStockOf(id);
-      const used = real - vLeft;
-      if (used <= 1e-6) continue;
-      const def = bridge.ITEMS[id];
-      const cands = getCandidateRecipes(bridge, id).length;
-      materials.push({
-        itemId: id,
-        isFluid: !!def?.fluid,
-        isTool: false,
-        needed: Math.ceil(used),
-        owned: Math.floor(real),
-        machineOwned: Math.floor(readMachineBufferStock(bridge, dim, id)),
-        missing: 0,
-        expandable: cands > 0,
-        recipeCount: cands,
-        stopped: stopSet.has(id),
-        stockNodeIds: findStockNodeIds(bridge, dim, id),
-      });
-    }
+  for (const [id, vLeft] of virtualStock.entries()) {
+    if (rawNeeded.has(id) || producedOrTarget.has(id)) continue;
+    const real = realStockOf(id);
+    const used = real - vLeft;
+    if (used <= 1e-6) continue;
+    const def = bridge.ITEMS[id];
+    const cands = getCandidateRecipes(bridge, id).length;
+    materials.push({
+      itemId: id,
+      isFluid: !!def?.fluid,
+      isTool: false,
+      needed: Math.ceil(used),
+      owned: Math.floor(real),
+      machineOwned: Math.floor(readMachineBufferStock(bridge, dim, id)),
+      missing: 0,
+      expandable: cands > 0,
+      recipeCount: cands,
+      stopped: stopSet.has(id),
+      stockNodeIds: findStockNodeIds(bridge, dim, id),
+    });
   }
   materials.sort((a, b) => {
     if ((a.missing > 0) !== (b.missing > 0)) return a.missing > 0 ? -1 : 1;
@@ -672,7 +671,7 @@ export function solveCraftingChecklist(
 
   return {
     dim,
-    deductStock: plan.deductStock,
+    deductStock: true,
     targets: targetRows,
     materials,
     steps,

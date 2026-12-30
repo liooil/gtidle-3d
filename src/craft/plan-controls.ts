@@ -3,20 +3,19 @@ import { glyph, hint, setHint } from './presentation';
 
 export const planControlsHtml = `
   <div class="gt3d-plan-bar gt3d-chk-hide-mini">
-    <div class="gt3d-chk-sel">
-      <strong aria-hidden="true"></strong><span aria-hidden="true"></span>${glyph('down')}
-      <select id="gt3d-chk-plan-sel" ${hint('切换合成计划')}></select>
-    </div>
-    <div class="gt3d-plan-manage">
-      <button type="button" class="gt3d-btn" id="gt3d-chk-manage" aria-expanded="false"
-        aria-controls="gt3d-plan-actions" ${hint('管理当前计划')}>管理 ${glyph('down')}</button>
-      <div class="gt3d-chk-pick-box" id="gt3d-plan-actions" role="group" aria-label="管理当前计划" hidden>
-        <button type="button" class="gt3d-btn" id="gt3d-chk-ren" aria-haspopup="dialog" ${hint('重命名当前计划')}>重命名</button>
-        <button type="button" class="gt3d-btn danger" id="gt3d-chk-del" aria-haspopup="dialog"></button>
+    <button type="button" class="gt3d-chk-sel" id="gt3d-chk-plan-sel" aria-haspopup="menu"
+      aria-expanded="false" aria-controls="gt3d-plan-actions">
+      ${glyph('plan')}<strong></strong><span></span>${glyph('down')}
+    </button>
+    <button type="button" class="gt3d-btn" id="gt3d-chk-pin" aria-pressed="false" ${hint('固定此刻的清单需求')}>${glyph('unlock')}</button>
+    <div id="gt3d-plan-actions" role="menu" aria-label="切换与管理计划" hidden>
+      <div class="gt3d-plan-list" role="group" aria-label="合成计划"></div>
+      <div class="gt3d-plan-commands" role="group" aria-label="计划操作">
+        <button type="button" role="menuitem" tabindex="-1" id="gt3d-chk-new" aria-haspopup="dialog" ${hint('新建计划')}><b aria-hidden="true">＋</b>新建计划</button>
+        <button type="button" role="menuitem" tabindex="-1" id="gt3d-chk-ren" aria-haspopup="dialog" ${hint('重命名当前计划')}>重命名</button>
+        <button type="button" role="menuitem" tabindex="-1" id="gt3d-chk-del" aria-haspopup="dialog"></button>
       </div>
     </div>
-    <button type="button" class="gt3d-btn" id="gt3d-chk-new" aria-haspopup="dialog" ${hint('新建计划')}><b aria-hidden="true">＋</b> 新建计划</button>
-    <button type="button" class="gt3d-btn" id="gt3d-chk-deduct" ${hint('切换是否扣除当前维度库存', '扣库存')}>扣库存</button>
   </div>
   <dialog id="gt3d-plan-dialog" class="gt3d-chk-pick-box" aria-modal="true"
     aria-labelledby="gt3d-plan-title" aria-describedby="gt3d-plan-description">
@@ -33,8 +32,8 @@ export const planControlsHtml = `
 export type PlanAction = 'new' | 'rename' | 'delete' | 'clear';
 
 export class PlanControls {
-  private select: HTMLSelectElement;
-  private manage: HTMLButtonElement;
+  private trigger: HTMLButtonElement;
+  private list: HTMLElement;
   private actions: HTMLElement;
   private dialog: HTMLDialogElement;
   private remove: HTMLButtonElement;
@@ -44,53 +43,92 @@ export class PlanControls {
 
   constructor(root: HTMLElement, switchPlan: (id: string) => void,
     private apply: (action: PlanAction, name: string) => void) {
-    this.select = root.querySelector('#gt3d-chk-plan-sel')!;
-    this.manage = root.querySelector('#gt3d-chk-manage')!;
+    this.trigger = root.querySelector('#gt3d-chk-plan-sel')!;
+    this.list = root.querySelector('.gt3d-plan-list')!;
     this.actions = root.querySelector('#gt3d-plan-actions')!;
     this.dialog = root.querySelector('#gt3d-plan-dialog')!;
     this.remove = root.querySelector('#gt3d-chk-del')!;
-    this.select.onchange = () => {
-      this.close();
-      switchPlan(this.select.value);
-    };
-    const group = this.manage.parentElement!;
-    const rename = root.querySelector<HTMLButtonElement>('#gt3d-chk-ren')!;
-    this.manage.onclick = () => {
-      if (this.closeMenu()) return;
-      this.actions.hidden = false;
-      this.manage.setAttribute('aria-expanded', 'true');
-      rename.focus();
-    };
     this.dialog.addEventListener('compositionstart', () => { this.composing = true; });
     this.dialog.addEventListener('compositionend', () => { this.composing = false; });
-    group.addEventListener('focusout', e => {
-      if (!group.contains(e.relatedTarget as Node | null)) this.closeMenu();
-    });
-    document.addEventListener('pointerdown', e => {
-      if (!this.actions.hidden && !group.contains(e.target as Node)) this.closeMenu();
+    this.trigger.onclick = () => {
+      if (!this.closeMenu(true)) this.openMenu();
+    };
+    this.trigger.onkeydown = e => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.openMenu(e.key === 'ArrowUp');
+    };
+    this.list.onclick = e => {
+      const item = (e.target as Element).closest<HTMLButtonElement>('[role=menuitemradio]');
+      if (!item) return;
+      this.closeMenu(true);
+      if (item.value !== this.current.id) switchPlan(item.value);
+    };
+    this.actions.onkeydown = e => {
+      if (e.key === 'Tab') {
+        // 从触发器继续正常的 Tab 顺序，不让隐藏的菜单项截留焦点。
+        this.closeMenu(true);
+        return;
+      }
+      const buttons = [...this.actions.querySelectorAll('button')];
+      const i = buttons.indexOf(e.target as HTMLButtonElement);
+      let next: number;
+      switch (e.key) {
+        case 'Home': next = 0; break;
+        case 'End': next = buttons.length - 1; break;
+        case 'ArrowDown': case 'ArrowRight': next = (i + 1) % buttons.length; break;
+        case 'ArrowUp': case 'ArrowLeft': next = (i + buttons.length - 1) % buttons.length; break;
+        default: return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      buttons[next].focus();
+    };
+    // 菜单在文档流中展开。等点击目标确定后再收起，避免按下时移走搜索框。
+    window.addEventListener('click', e => {
+      const target = e.target as Node;
+      if (!this.actions.hidden && !this.trigger.contains(target) && !this.actions.contains(target)) this.closeMenu();
     }, true);
-    const create = root.querySelector<HTMLButtonElement>('#gt3d-chk-new')!;
-    create.onclick = () => this.edit('new', create);
-    rename.onclick = () => this.edit('rename', this.manage);
-    this.remove.onclick = () => this.edit(this.plans.length === 1 ? 'clear' : 'delete', this.manage);
+    root.querySelector<HTMLButtonElement>('#gt3d-chk-new')!.onclick = () => this.edit('new');
+    root.querySelector<HTMLButtonElement>('#gt3d-chk-ren')!.onclick = () => this.edit('rename');
+    this.remove.onclick = () => this.edit(this.plans.length === 1 ? 'clear' : 'delete');
   }
 
   sync(plans: readonly CraftingPlanSpec[], active: CraftingPlanSpec) {
     this.current = active;
     this.plans = plans;
-    this.select.replaceChildren(...plans.map(p => new Option(`${p.name} (${p.targets.length})`, p.id, p === active, p === active)));
-    const box = this.select.parentElement!;
-    box.querySelector('strong')!.textContent = active.name;
-    box.querySelector('span')!.textContent = `${active.targets.length} 项`;
+    this.trigger.value = active.id;
+    this.trigger.querySelector('strong')!.textContent = active.name;
+    this.trigger.querySelector('span')!.textContent = `${active.targets.length} 项`;
+    setHint(this.trigger, `${active.name} · ${active.targets.length} 项 · 切换或管理计划`);
+    this.list.replaceChildren(...plans.map(p => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.tabIndex = -1;
+      button.value = p.id;
+      button.setAttribute('role', 'menuitemradio');
+      button.setAttribute('aria-checked', String(p === active));
+      button.innerHTML = glyph('done') + '<strong></strong><span>' + p.targets.length + ' 项</span>';
+      button.querySelector('strong')!.textContent = p.name;
+      return button;
+    }));
     this.remove.textContent = plans.length === 1 ? '清空清单' : '删除计划';
     setHint(this.remove, plans.length === 1 ? '清空清单，保留计划' : '删除当前计划');
+  }
+
+  private openMenu(last = false) {
+    this.actions.hidden = false;
+    this.trigger.setAttribute('aria-expanded', 'true');
+    const current = this.list.querySelector<HTMLButtonElement>('[aria-checked=true]')!;
+    (last ? this.remove : current).focus();
   }
 
   closeMenu(restore = false) {
     if (this.actions.hidden) return false;
     this.actions.hidden = true;
-    this.manage.setAttribute('aria-expanded', 'false');
-    if (restore) this.manage.focus();
+    this.trigger.setAttribute('aria-expanded', 'false');
+    if (restore) this.trigger.focus();
     return true;
   }
 
@@ -99,10 +137,8 @@ export class PlanControls {
     this.dialog.close();
   }
 
-  private edit(action: PlanAction, trigger: HTMLButtonElement) {
-    this.closeMenu();
-    // 菜单项关闭后不可见，改由「管理」接收对话框归还的焦点。
-    trigger.focus();
+  private edit(action: PlanAction) {
+    this.closeMenu(true);
     const dialog = this.dialog;
     const input = dialog.querySelector('input')!;
     const error = dialog.querySelector<HTMLElement>('[role=alert]')!;
@@ -114,7 +150,7 @@ export class PlanControls {
     dialog.querySelector('h2')!.textContent = title;
     dialog.querySelector('p')!.textContent = destructive
       ? `「${plan.name}」含 ${plan.targets.length} 个目标。` + (action === 'clear'
-        ? '将清空目标、配方设置和工序记录，保留计划名称和库存开关。此操作无法撤销。'
+        ? '将清空目标、配方设置和工序记录，保留计划名称。此操作无法撤销。'
         : '将删除整个计划及其工序记录。此操作无法撤销。')
       : '请输入 1–32 个字符，名称不能与其他计划重复。';
     accept.textContent = destructive ? title : action === 'new' ? '创建' : '保存';
