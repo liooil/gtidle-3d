@@ -2522,7 +2522,7 @@ export class GtIdle3DWidget {
     }
     if (this.bridge.Game.dimensions?.().some(d => d.id === dim)) {
       try { this.bridge.Game.setDimension?.(dim); }
-      catch { if (!locating) message('目标维度不可达');return false; }
+      catch { if (!locating) message('目标维度不可达'); return false; }
       this.bridge.ui.dim = dim;
     }
     this.clearHologram();

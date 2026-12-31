@@ -1071,12 +1071,13 @@
   const BATCH_PRESETS = [1, 8, 16, 32, 64];
   const batches = (n) => Math.min(999, Math.max(1, Math.floor(n) || 1));
   class RecipeAction {
-    constructor(bridge, host, item, recipe, card, draft) {
+    constructor(bridge, host, item, recipe, card, draft, explore = false) {
       this.bridge = bridge;
       this.host = host;
       this.item = item;
       this.recipe = recipe;
       this.card = card;
+      this.explore = explore;
       this.binding = host.demand();
       this.state = bridge.Game.state;
       this.fingerprint = JSON.stringify(recipe);
@@ -1363,7 +1364,7 @@
         ${c.reason ? "" : `<button class="ca-primary" data-cs="order" ${reason ? "disabled" : ""}>${this.confirm ? "确认" : ""}${c.list.length ? "排队" : "下单"} ${n} 批</button>`}</div>`;
       }
       const buffered = readMachineBufferStock(this.bridge, dim, this.item);
-      const context = this.step ? (this.binding.pinned ? "固定时 · " : "") + (this.binding.plan.targets.length > 1 ? "整单" : "计划") + " " + this.step + " 批 · 本次 " + n + " 批" : "自由制作";
+      const context = this.explore ? (this.step ? "" : "自由制作 · ") + "本次 " + n + " 批" + (this.step && !this.edited ? this.binding.pinned ? " · 固定清单预填" : " · 清单预填" : "") : this.step ? (this.binding.pinned ? "固定时 · " : "") + (this.binding.plan.targets.length > 1 ? "整单" : "计划") + " " + this.step + " 批 · 本次 " + n + " 批" : "自由制作";
       const receipt = receiptText(this.record);
       const detail = [...!this.card ? facts : [], ...tools, ...catalysts.map(([id, q]) => "保留 " + this.label(id) + " ×" + q)];
       return `${meta}
@@ -1432,7 +1433,6 @@
       game.state.settings?.strict,
       current().recipe
     ]);
-    let informed = false;
     let jump;
     let action;
     const drafts = /* @__PURE__ */ new WeakMap();
@@ -1477,7 +1477,8 @@
       note.classList.add("flipped");
       face.hidden = false;
       face.innerHTML = title() + '<div class="cs-actions">' + btn("dismiss", "返回") + btn("lookup", "查看配方") + '</div><div class="cs-outcome"></div>';
-      action = new RecipeAction(b, host, s.id, r, void 0, drafts.get(source()));
+      const explore = dialog.dataset.display === "all";
+      action = new RecipeAction(b, host, s.id, r, void 0, drafts.get(source()), explore);
       face.querySelector(".cs-actions").before(action.el);
       action.update();
       note.scrollTop = 0;
@@ -1497,7 +1498,7 @@
         const lines = [];
         const outputs = new Set(Object.keys(recipeOutputsMap(r)).filter((k) => recipeOutputsMap(r)[k] > 0));
         outputs.forEach((id) => host.produced.add(id));
-        if (!host.entry && !informed || signature() !== saved) {
+        if (explore || signature() !== saved) {
           if (reaches) lines.push(label(s.parent.id) + "现在可以做了");
           return outcome(lines);
         }
@@ -1538,7 +1539,6 @@
       else if (key2 === "relation") {
         opener = key2;
         const s = current();
-        informed = true;
         const plan = host.plan();
         const fact = relation(plan, host.solve(), s.id, s.recipe, s.material);
         if (host.demand().pinned) {
@@ -1940,16 +1940,17 @@
     };
     let selected, previewing, stale = false;
     let uses = false, previous = "";
-    const portrait = (s, value, pinned) => {
+    const portrait = (s, value, pinned, explore) => {
       const stamp = pinned ? '<span class="cs-stamp"><svg viewBox="0 0 16 17" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M4 7V5a4 4 0 018 0v2"/><rect x="2" y="7" width="12" height="9" rx="2"/></svg>' + (value ? "固定时" : "已固定") + "</span>" : "";
-      const count = value ? ' <span class="cs-reading">' + readingMarkup(value) + "</span>" + unit(s.id) : unit(s.id);
+      const count = explore ? unreadable.has(s.id) ? "" : ' <span class="cs-reading"><small>持有 </small>' + (value || "0") + unit(s.id) + "</span>" : value ? ' <span class="cs-reading">' + readingMarkup(value) + "</span>" + unit(s.id) : unit(s.id);
       const expanded = panel.parentElement.classList.contains("expanded");
       const fold = previewing ? "" : '<button data-cs="fold" aria-label="' + label(s.id) + ' 详情" aria-expanded="' + expanded + '"></button>';
       return '<div class="cs-portrait">' + icon(s.id) + "</div><strong" + (pinned ? ' class="snapshot"' : "") + '><span class="cs-name-line">' + label(s.id) + "</span>" + stamp + count + "</strong>" + fold;
     };
     function update() {
       const s = previewing ?? selected;
-      const plan = solved(), r = s.recipe, id = s.id;
+      const explore = dialog.dataset.display === "all";
+      const plan = explore ? void 0 : solved(), r = s.recipe, id = s.id;
       const space = r && ["rocket", "launchPad"].includes(r.out);
       const manual = r && !space && !r.structure && !r.castingOnly && isManualCraftRecipe(b, r);
       const actionable = !previewing && r && !space && (manual || r.machine) && !host.visiting() && !stale && !s.planRecipe && s.stop !== "cycle" && !r.structure && !r.castingOnly;
@@ -1958,8 +1959,8 @@
       const material = plan?.materials.find((m) => m.itemId === id && !m.isTool);
       const step = r && plan && demandStep(plan, id, r.id);
       const value = readingFor(s);
-      let html = portrait(s, value, demand.pinned);
-      const context = !plan ? "" : stale ? "选方已变，请重开" : (demand.pinned ? "固定时 · " : "") + escapeHtml(host.plan().name);
+      let html = portrait(s, value, !explore && demand.pinned, explore);
+      const context = stale ? "选方已变，请重开" : !plan ? "" : (demand.pinned ? "固定时 · " : "") + escapeHtml(host.plan().name);
       const missing = target?.remaining ?? material?.missing;
       if (missing != null) {
         const [owned, need] = value.split("/").map(Number);
@@ -1967,7 +1968,9 @@
       }
       if (step) {
         html += '<div class="cs-extra">' + (host.plan().targets.length > 1 ? "整单" : "计划") + " " + step.batches + " 批</div>";
-        const receipt = demand.receipts.get(step.recipeId);
+      }
+      if (r && (step || explore)) {
+        const receipt = demand.receipts.get(r.id);
         const result = receiptText(receipt);
         if (result) html += '<div class="' + (receipt?.failure || /未确认|未交付/.test(result) ? "cs-alert" : "") + '">' + escapeHtml(result) + "</div>";
       }
@@ -1988,7 +1991,7 @@
         html += '<div class="cs-method">' + (actionable ? button("preview", route + (manual ? "合成 ›" : " · 下单 ›")) : route) + "</div>";
         const max = manual && !stale && b.Game.craftMax ? b.Game.craftMax(r.id, host.dim()) : 0;
         const known = manual && !stale && b.Game.craftMax && Number.isSafeInteger(max) && max >= 0;
-        if (known && !demand.pinned) html += '<div class="cs-direct">本地可做 ' + max + " 批 · 产出 " + max * output + unit(id) + "</div>";
+        if (known && (explore || !demand.pinned)) html += '<div class="cs-direct">本地可做 ' + max + " 批 · 产出 " + max * output + unit(id) + "</div>";
         const entries = (map, multiplier = 1) => Object.entries(map).filter(([, q]) => q > 0).map(([k, q]) => '<span aria-label="' + label(k) + " " + q * multiplier + unit(k) + '">' + icon(k) + q * multiplier + unit(k) + "</span>").join("");
         html += '<div class="cs-items cs-extra">' + entries(recipeInputsMap(r, !!manual)) + " → " + entries(recipeOutputsMap(r)) + "</div>";
         for (const [tool, wear] of Object.entries(recipeToolsMap(r)))
@@ -1999,8 +2002,8 @@
       }
       if (s.boundary) html += "<div>" + escapeHtml(s.boundary) + "</div>";
       if (s.omitted) html += "<div>" + (s.depthLimit ? "六层边界" : "星图容量边界") + " · 未展开 " + s.omitted.map(label).join("、") + "</div>";
-      const machine = material?.machineOwned ?? (demand.pinned ? 0 : readMachineBufferStock(b, host.dim(), id));
-      if (machine) html += "<div>" + (demand.pinned ? "固定时" : "") + "机器内 " + machine + unit(id) + "</div>";
+      const machine = material?.machineOwned ?? (!explore && demand.pinned ? 0 : readMachineBufferStock(b, host.dim(), id));
+      if (machine) html += "<div>" + (!explore && demand.pinned ? "固定时" : "") + "机器内 " + machine + unit(id) + "</div>";
       if (!previewing && plan && !stale) {
         const rows = plan.steps.flatMap((t) => t.inputs.filter((i) => i.itemId === id).map((i) => "<div>" + label(t.itemId) + "用 " + i.needed + unit(id) + "</div>"));
         if (rows.length) html += button("uses", "材料用途 " + (uses ? "⌃" : "›")) + (uses ? rows.join("") : "") + " ";
@@ -2874,8 +2877,10 @@
     let state = view(navigate({ id: target }) ?? target);
     state.recipe = trigger.dataset.rid;
     const pin = host.pin;
-    if (pin?.stale) dialog.classList.add("stale");
-    if (pin) el(".cs-lock").textContent = pin.stale ? STALE : "已固定 · 解锁后可修改计划";
+    if (pin?.stale) {
+      dialog.classList.add("stale");
+      el(".cs-lock").textContent = STALE;
+    }
     let stars = [], buttons;
     let full = [], source = [], readings = [];
     let preference, filtered = false, pending = false;
@@ -2938,25 +2943,41 @@
     function refreshRatios(initial = false) {
       stale = !pin && planned && !sameRoute();
       const need = quantities(planned && !stale ? latest : void 0);
-      const reader = planned ? void 0 : bridge.Game.craftQuantityReader?.(host.dim());
-      const cache2 = /* @__PURE__ */ new Map();
-      const previousUnreadable = new Set(unreadable);
-      unreadable.clear();
-      let resize2 = false;
-      const next = [];
-      for (const s of full) {
-        if (!cache2.has(s.id)) cache2.set(s.id, planned ? demandOwned(latest, s.id) : reader?.owned(s.id) ?? bridge.Game.count?.(s.id, host.dim()));
-        const value = cache2.get(s.id);
-        const unknown = (!planned || need.has(s.id)) && (value == null || !Number.isFinite(value) || value < 0);
-        if (unknown) unreadable.add(s.id);
-        const ratio = planned && !need.has(s.id) ? "" : starReading(value, need.get(s.id));
-        next.push(ratio);
-      }
-      readings = next;
+      const byItem = /* @__PURE__ */ new Map();
+      readings = full.map(({ id }) => {
+        if (!latest || !need.has(id)) return "";
+        if (!byItem.has(id)) byItem.set(id, starReading(demandOwned(latest, id), need.get(id)));
+        return byItem.get(id);
+      });
       if (initial) return;
       pending = true;
+      refreshVisible();
+    }
+    function visibleReadings() {
+      unreadable.clear();
+      if (filtered) return source.map((s) => {
+        const ratio = readings[s.index];
+        if (ratio.startsWith("?")) unreadable.add(s.id);
+        return ratio;
+      });
+      const dim = host.dim();
+      const reader = bridge.Game.craftQuantityReader?.(dim);
+      const stock = /* @__PURE__ */ new Map();
+      return source.map(({ id }) => {
+        if (!stock.has(id)) {
+          const n = reader?.owned(id) ?? bridge.Game.count?.(id, dim);
+          if (n == null || !Number.isFinite(n) || n < 0) unreadable.add(id);
+          stock.set(id, starReading(n, void 0));
+        }
+        return stock.get(id);
+      });
+    }
+    function refreshVisible() {
+      const previousUnreadable = new Set(unreadable);
+      const next = visibleReadings();
+      let resize2 = false;
       for (const s of stars) {
-        const ratio = readings[source[s.index].index];
+        const ratio = next[s.index];
         const changed = unreadable.has(s.id) !== previousUnreadable.has(s.id);
         const old = ratios[s.index];
         if (old === ratio && !changed) continue;
@@ -3000,10 +3021,8 @@
         if (fresh) solve();
         return host.demand();
       }, refresh: () => {
-        if (!pin) {
-          if (planned) solve();
-          else refreshRatios();
-        }
+        if (!pin && planned) solve();
+        else if (!filtered) refreshVisible();
       } },
       dialog,
       () => stars[state.selected],
@@ -3087,7 +3106,7 @@
       if (mobile) el(".cs-note").append(nav);
       else dialog.append(nav);
       const safe = mobile ? parseFloat(getComputedStyle(dialog).paddingBottom) || 0 : 0;
-      const mask = readings.map((t) => t ? 1 : 0).join("");
+      const mask = filtered ? readings.map((t) => t ? 1 : 0).join("") : "";
       const cached = layouts.get(filtered);
       if (cached?.mask === mask) scene = cached.scene;
       else {
@@ -3217,7 +3236,7 @@
       const short = shortReading(ratios[s.index]);
       b.toggleAttribute("data-short", short);
       const status = (short ? "，低于需求" : "") + (item ? "，已收藏物品" : "") + (recipe ? "，已收藏配方" : "");
-      const inventory = planned && !need ? "计划外" : (pin ? "固定时" : "") + (unreadable.has(s.id) ? "库存不可读" : "拥有 " + (owned || "0") + unit(s.id));
+      const inventory = filtered && !need ? "计划外" : (filtered && pin ? "固定时" : "") + (unreadable.has(s.id) ? "库存不可读" : "拥有 " + (owned || "0") + unit(s.id));
       b.setAttribute("aria-label", label(s.id) + "，" + inventory + (need == null ? "" : "，需求 " + need + unit(s.id)) + status);
     }
     function showPins(s) {
@@ -3254,6 +3273,7 @@
       releaseSheet();
       el(".cs-note").classList.remove("expanded");
       el(".cs-lock").classList.remove("notice");
+      if (pin && !pin.stale) el(".cs-lock").textContent = filtered ? "已固定 · 解锁后可修改计划" : "";
       const prev = buttons[state.selected];
       prev.tabIndex = -1;
       prev.setAttribute("aria-pressed", "false");
@@ -3329,7 +3349,7 @@
       filtered = demand;
       ({ stars, source } = starView(full, readings, demand));
       state.selected = Math.max(0, source.indexOf(selectedSource));
-      ratios = source.map((s) => readings[s.index]);
+      ratios = visibleReadings();
       dialog.dataset.display = demand ? "demand" : "all";
       world.innerHTML = stars.map((s) => `<button type="button" data-star="${s.index}" data-depth="${s.depth}" tabindex="-1"
       style="--delay:${delay(s)}ms">${icon(s.id)}${ratios[s.index] ? '<span class="cs-ratio" aria-hidden="true">' + readingMarkup(ratios[s.index]) + "</span>" : ""}</button>`).join("");
@@ -3610,8 +3630,8 @@
         nextPoll = performance.now() + 1400;
         if (!pin && JSON.stringify(host.plan()) !== planStamp) return close();
         if (!pin) refreshBookmarks();
-        if (!planned) refreshRatios();
-        else if (!pin && (solvedRoute !== recipeStamp() || host.stockChanged())) solve();
+        if (planned && !pin && (solvedRoute !== recipeStamp() || host.stockChanged())) solve();
+        else if (!filtered) refreshVisible();
         else if (!face.active()) caption.update();
       }
     };
@@ -6496,6 +6516,7 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 #craft-stars .cs-world [data-star] :is(img,svg) { width:68%; height:68%; }
 #craft-stars .cs-note { max-height:76dvh; overflow:auto; touch-action:pan-y; scrollbar-width:thin; }
 #craft-stars .cs-portrait { width:74px; margin:22px auto; }
+#craft-stars .cs-reading small{font-size:12px;color:var(--light)}
 #craft-stars .cs-reading { color:var(--ink); font:500 16px/1.3 "Segoe UI",sans-serif; }
 #craft-stars .cs-direct { color:#effaff; }
 #craft-stars button.cs-inline { min-height:30px; padding-inline:4px; }

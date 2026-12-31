@@ -104,8 +104,10 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   let state = view(navigate({id:target})??target);
   state.recipe = trigger.dataset.rid;
   const pin = host.pin;
-  if(pin?.stale)dialog.classList.add("stale");
-  if (pin) el('.cs-lock').textContent = pin.stale ? STALE : '已固定 · 解锁后可修改计划';
+  if (pin?.stale) {
+    dialog.classList.add('stale');
+    el('.cs-lock').textContent = STALE;
+  }
   let stars: Star[] = [], buttons: HTMLButtonElement[];
   let full: Star[] = [], source: Star[] = [], readings: string[] = [];
   let preference: boolean | undefined, filtered = false, pending = false;
@@ -159,30 +161,43 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   function refreshRatios(initial = false) {
     stale = !pin && planned && !sameRoute();
     const need = quantities(planned && !stale ? latest : undefined);
-    const reader = planned ? undefined : bridge.Game.craftQuantityReader?.(host.dim());
-    const cache = new Map<string,number | undefined>();
-    // A missing reading and zero without demand both render nothing, but every
-    // occurrence still needs an updated accessible name when stock recovers.
-    const previousUnreadable = new Set(unreadable);
-    unreadable.clear();
-    let resize = false;
-    const next: string[] = [];
-    for (const s of full) {
-      if (!cache.has(s.id)) cache.set(s.id,planned ? demandOwned(latest!,s.id) :
-        reader?.owned(s.id) ?? bridge.Game.count?.(s.id,host.dim()));
-      const value = cache.get(s.id);
-      const unknown = (!planned || need.has(s.id)) && (value == null || !Number.isFinite(value) || value < 0);
-
-      if (unknown) unreadable.add(s.id);
-      const ratio = planned && !need.has(s.id) ? '' : starReading(value,need.get(s.id));
-      next.push(ratio);
-    }
-    readings = next;
+    // Only this demand snapshot controls membership. Inventory in exploration
+    // can change independently, even while the checklist is pinned.
+    const byItem = new Map<string,string>();
+    readings = full.map(({id}) => {
+      if (!latest || !need.has(id)) return '';
+      if (!byItem.has(id)) byItem.set(id,starReading(demandOwned(latest,id),need.get(id)));
+      return byItem.get(id)!;
+    });
     if (initial) return;
     pending = true;
-    // Defer rebuilding until outside any action/receipt callback.
+    refreshVisible();
+  }
+  function visibleReadings() {
+    unreadable.clear();
+    if (filtered) return source.map(s => {
+      const ratio = readings[s.index];
+      if (ratio.startsWith('?')) unreadable.add(s.id);
+      return ratio;
+    });
+    const dim = host.dim();
+    const reader = bridge.Game.craftQuantityReader?.(dim);
+    const stock = new Map<string,string>();
+    return source.map(({id}) => {
+      if (!stock.has(id)) {
+        const n = reader?.owned(id) ?? bridge.Game.count?.(id,dim);
+        if (n == null || !Number.isFinite(n) || n < 0) unreadable.add(id);
+        stock.set(id,starReading(n,undefined));
+      }
+      return stock.get(id)!;
+    });
+  }
+  function refreshVisible() {
+    const previousUnreadable = new Set(unreadable);
+    const next = visibleReadings();
+    let resize = false;
     for (const s of stars) {
-      const ratio = readings[source[s.index].index];
+      const ratio = next[s.index];
       const changed = unreadable.has(s.id) !== previousUnreadable.has(s.id);
       const old = ratios[s.index];
       if (old === ratio && !changed) continue;
@@ -224,10 +239,8 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     if (fresh) solve();
     return host.demand();
   },refresh:() => {
-    if (!pin) {
-      if (planned) solve();
-      else refreshRatios();
-    }
+    if (!pin && planned) solve();
+    else if (!filtered) refreshVisible();
   }},dialog,() => stars[state.selected],() => source[state.selected],() => state.id,shine,
     o => travel(stars[state.selected],o), o => close(undefined,o), updateCaption);
   function settle() {
@@ -303,7 +316,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     const nav=el('.cs-nav');
     if(mobile) el('.cs-note').append(nav);else dialog.append(nav);
     const safe=mobile?parseFloat(getComputedStyle(dialog).paddingBottom)||0:0;
-    const mask=readings.map(t=>t?1:0).join('');
+    const mask=filtered ? readings.map(t=>t?1:0).join('') : '';
     const cached=layouts.get(filtered);
     if(cached?.mask===mask)scene=cached.scene;
     else {
@@ -429,7 +442,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     const short = shortReading(ratios[s.index]);
     b.toggleAttribute('data-short',short);
     const status = (short ? '，低于需求' : '') + (item ? '，已收藏物品' : '') + (recipe ? '，已收藏配方' : '');
-    const inventory = planned && !need ? '计划外' : (pin?'固定时':'') + (unreadable.has(s.id) ? '库存不可读' : '拥有 ' + (owned || '0') + unit(s.id));
+    const inventory = filtered && !need ? '计划外' : (filtered && pin?'固定时':'') + (unreadable.has(s.id) ? '库存不可读' : '拥有 ' + (owned || '0') + unit(s.id));
     b.setAttribute('aria-label', label(s.id) + '，' + inventory +
       (need == null ? '' : '，需求 ' + need + unit(s.id)) + status);
   }
@@ -467,6 +480,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     releaseSheet();
     el('.cs-note').classList.remove('expanded');
     el('.cs-lock').classList.remove('notice');
+    if (pin && !pin.stale) el('.cs-lock').textContent = filtered ? '已固定 · 解锁后可修改计划' : '';
     const prev = buttons[state.selected];
     prev.tabIndex = -1;
     prev.setAttribute('aria-pressed', 'false');
@@ -542,7 +556,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     filtered=demand;
     ({stars,source}=starView(full,readings,demand));
     state.selected=Math.max(0,source.indexOf(selectedSource));
-    ratios=source.map(s=>readings[s.index]);
+    ratios=visibleReadings();
     dialog.dataset.display=demand?'demand':'all';
 
     world.innerHTML = stars.map(s => `<button type="button" data-star="${s.index}" data-depth="${s.depth}" tabindex="-1"
@@ -761,8 +775,8 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     nextPoll = performance.now() + 1400;
     if (!pin && JSON.stringify(host.plan()) !== planStamp) return close();
     if (!pin) refreshBookmarks();
-    if (!planned) refreshRatios();
-    else if (!pin && (solvedRoute !== recipeStamp() || host.stockChanged())) solve();
+    if (planned && !pin && (solvedRoute !== recipeStamp() || host.stockChanged())) solve();
+    else if (!filtered) refreshVisible();
     else if (!face.active()) caption.update();
   } };
 }

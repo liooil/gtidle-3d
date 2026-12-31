@@ -55,7 +55,7 @@ export class RecipeAction {
   private match(d: PlanDemand) { return demandStep(d.solved,this.item,this.recipe.id,this.card?.uses)?.batches; }
 
   constructor(private bridge: GtIdleLiveBridge, private host: ActionHost, readonly item: string,
-    readonly recipe: GtIdleRecipe, readonly card?: Card, draft?: string) {
+    readonly recipe: GtIdleRecipe, readonly card?: Card, draft?: string, private explore = false) {
     this.binding = host.demand();
     this.state = bridge.Game.state;
     this.fingerprint = JSON.stringify(recipe);
@@ -298,7 +298,8 @@ export class RecipeAction {
         ${c.reason?'':`<button class="ca-primary" data-cs="order" ${reason?'disabled':''}>${this.confirm?'确认':''}${c.list.length?'排队':'下单'} ${n} 批</button>`}</div>`;
     }
     const buffered = readMachineBufferStock(this.bridge,dim,this.item);
-    const context = this.step ? (this.binding.pinned?'固定时 · ':'') +
+    const context = this.explore ? (this.step ? '' : '自由制作 · ')+'本次 '+n+' 批'+(this.step && !this.edited ?
+      (this.binding.pinned ? ' · 固定清单预填' : ' · 清单预填') : '') : this.step ? (this.binding.pinned?'固定时 · ':'') +
       (this.binding.plan.targets.length>1?'整单':'计划')+' '+this.step+' 批 · 本次 '+n+' 批' : '自由制作';
     const receipt = receiptText(this.record);
     const detail = [...(!this.card ? facts : []),...tools,...catalysts.map(([id,q])=>'保留 '+this.label(id)+' ×'+q)];
