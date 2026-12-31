@@ -10,7 +10,7 @@ const HEADER = `// ==UserScript==
 // @name         放置格雷 GTIdle AI 助手 (DeepSeek)${isLocal ? ' [本地测试版]' : ''}
 // @namespace    https://github.com/liooil/gtidle-3d
 // @version      ${agentVersion}${isLocal ? '-local' : ''}
-// @description  为《放置格雷 GTIdle》提供内置 DeepSeek (deepseek-flash) 工程助手：支持读取同源逻辑源码、分析实时存档与拓扑、审批执行 GTOS 命令并自动快照回滚、图像输入与 IndexedDB 持久会话导出（BYOK）
+// @description  为《放置格雷 GTIdle》提供内置 DeepSeek (deepseek-flash) 工程助手：支持读取同源逻辑源码、分析实时存档与拓扑、按权限执行 GTOS 命令与写入前快照回滚、图像输入与 IndexedDB 持久会话导出（BYOK）
 // @author       liooil
 // @license      MIT
 // @homepageURL  https://github.com/liooil/gtidle-3d

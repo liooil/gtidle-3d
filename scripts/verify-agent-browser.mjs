@@ -1,3 +1,4 @@
+import { checkAgentModes } from './verify-agent-modes.mjs';
 import { chromium } from 'playwright-core';
 import { readFileSync, existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -671,6 +672,8 @@ try {
     await role('textarea').fill('超频'); await action('lookup').click();
     await panel.locator('.gtag-notice .gtag-disc-head').first().waitFor({timeout:5000}); assert.equal(requests.length,0);
     await action('open-settings').click(); await role('notes').fill('*花园只发电'); await role('recall').check();
+    assert.equal(await role('thinking-select').inputValue(), 'high');
+    await checkAgentModes(page, role, mp);
     await action('save-notes').click();
     await role('notes-state').filter({hasText:'已保存'}).waitFor();
     await role('api-key').fill('test-only');await action('save-key').click();
@@ -693,6 +696,8 @@ try {
     await panel.locator('.gtag-turn').getByText('测试回答', { exact: true }).waitFor();
     await expectCost('0.0568');
     assert.doesNotMatch(JSON.stringify(requests), /requestedAt|prompt_cache_hit_tokens/);
+    assert.deepEqual(requests[0].thinking, { type: 'enabled' });
+    assert.equal(requests[0].reasoning_effort, 'max');
     assert.equal(requests.length,3); assert.match(requests[0].messages.at(-1).content,/花园只发电/);
     assert.equal(requests[1].messages.at(-1).role,'tool'); assert.doesNotMatch(JSON.stringify(requests),/test-only/);
     await checkLayout(page, 420);
@@ -774,31 +779,62 @@ try {
     assert.equal(requests.length, 1);
     assert.equal(await page.evaluate(() => window.executions), 0);
 
-    await action('open-settings').click();
-    await role('auto-ro').uncheck();
-    await page.keyboard.press('F8');
-    // No reasoning in this step. The first visible row must be commentary,
-    // followed by the pending batch and its approval, even when stopped.
-    const beforeApproval = '先确认一下要执行的查询。';
-    await send('审批中停止', () => sse({ content: beforeApproval, tool_calls: [find, { ...find, id: 'find2', index: 1 }] }));
-    await panel.locator('.gtag-approval-card').waitFor();
-    const interruptedOrder = [beforeApproval, 'gtos_execute', 'gtos_execute'];
-    assert.deepEqual(await readTimeline(live), interruptedOrder);
-    assert.ok(await live.locator('.gtag-answer + .gtag-turn-process-wrap + .gtag-approval-card').isVisible());
-    await action('stop').click();
-    await panel.getByText('已停止本次生成。', { exact: true }).waitFor();
-    const interrupted = panel.locator('.gtag-turn').last();
-    assert.deepEqual(await readTimeline(interrupted), interruptedOrder);
-    assert.ok(await interrupted.getByText(beforeApproval, { exact: true }).isVisible());
-    assert.match(await interrupted.locator('.gtag-turn-head').textContent(), /已中断/);
-    assert.equal(requests.length, 1);
-    assert.equal(await page.evaluate(() => window.executions), 0);
+    const write = call('pause1', 'gtos_execute', { commands: ['pause d1'] });
+    const selectMode = async mode => {
+      await action('open-settings').click();
+      if (mode === 'full') page.once('dialog', dialog => dialog.accept());
+      await role('permission-select').selectOption(mode);
+      assert.equal(await role('permission-select').inputValue(), mode);
+      await page.keyboard.press('F8');
+    };
+    const attemptWrite = async mode => {
+      await selectMode(mode);
+      const done = mode + ' 命令完成';
+      await send(mode + ' 暂停', i => i === 1 ? sse({ tool_calls: [write] }) : sse({ content: done }));
+      await panel.locator('.gtag-turn').getByText(done, { exact: true }).waitFor();
+      assert.equal(requests.length, 2);
+      assert.equal(await panel.locator('.gtag-approval-card').count(), 0);
+      return JSON.parse(requests[1].messages.at(-1).content);
+    };
+    if (mp) {
+      assert.match((await attemptWrite('full')).error, /联机版 GTOS 仅允许只读/);
+      assert.equal(await page.evaluate(() => window.executions), 0);
+      await send('联机只读', i => i === 1 ? sse({ tool_calls: [find] }) : sse({ content: '联机查询完成' }));
+      await panel.locator('.gtag-turn').getByText('联机查询完成', { exact: true }).waitFor();
+      assert.equal(JSON.parse(requests[1].messages.at(-1).content).autoApprovedReadOnly, true);
+      assert.equal(await page.evaluate(() => window.executions), 1);
+    } else {
+      assert.equal((await attemptWrite('readonly')).blocked, true);
+      assert.equal(await page.evaluate(() => window.executions), 0);
+      const result = await attemptWrite('full');
+      assert.equal(result.autoApproved, true);
+      assert.ok(result.snapshotId);
+      assert.equal(await page.evaluate(() => window.executions), 1);
+      await selectMode('workspace');
+      // No reasoning in this step. The first visible row must be commentary,
+      // followed by the pending batch and its approval, even when stopped.
+      const beforeApproval = '先确认一下要执行的修改。';
+      await send('审批中停止', () => sse({ content: beforeApproval, tool_calls: [write, { ...find, id: 'find2', index: 1 }] }));
+      await panel.locator('.gtag-approval-card').waitFor();
+      const interruptedOrder = [beforeApproval, 'gtos_execute', 'gtos_execute'];
+      assert.deepEqual(await readTimeline(live), interruptedOrder);
+      assert.ok(await live.locator('.gtag-answer + .gtag-turn-process-wrap + .gtag-approval-card').isVisible());
+      await action('stop').click();
+      await panel.getByText('已停止本次生成。', { exact: true }).waitFor();
+      const interrupted = panel.locator('.gtag-turn').last();
+      assert.deepEqual(await readTimeline(interrupted), interruptedOrder);
+      assert.ok(await interrupted.getByText(beforeApproval, { exact: true }).isVisible());
+      assert.match(await interrupted.locator('.gtag-turn-head').textContent(), /已中断/);
+      assert.equal(requests.length, 1);
+      assert.equal(await page.evaluate(() => window.executions), 1);
+    }
+    console.log('Settings, thinking and GTOS permission checks OK');
 
     const delayed = Promise.withResolvers();
     const started = page.waitForRequest('https://api.deepseek.com/chat/completions');
     await send('等待响应', () => delayed.promise);
     const resumed = (await started).postDataJSON().messages;
-    assert.ok(resumed.some(m => m.tool_call_id === 'find2' && m.content.includes('执行状态未知')));
+    if (!mp) assert.ok(resumed.some(m => m.tool_call_id === 'find2' && m.content.includes('执行状态未知')));
     if (mp) {
       await page.evaluate(()=>window.setScope(null)); assert.equal(await panel.count(),0);
       await page.evaluate(()=>window.setScope('demo:B')); await open(); await action('open-settings').click(); await page.waitForSelector('[data-role=notes]:enabled'); assert.equal(await role('notes').inputValue(),'');

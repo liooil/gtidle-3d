@@ -1,10 +1,11 @@
-export type ThinkingMode = 'high' | 'low' | 'off';
+export type ThinkingMode = 'low' | 'high' | 'max';
+export type PermissionMode = 'readonly' | 'workspace' | 'full';
 
 export interface AgentSettings {
   apiKey: string;
   model: 'deepseek-flash';
   thinkingMode: ThinkingMode;
-  autoApproveReadOnlyGtos: boolean;
+  permissionMode: PermissionMode;
   panelDocked: boolean;
   panelWidth: number;
 }

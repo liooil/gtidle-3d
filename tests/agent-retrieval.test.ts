@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { searchSource } from '../src/agent/retrieval';
 import { parseGtIdleBundleSource } from '../src/agent/source-index';
 
@@ -47,38 +47,21 @@ describe('searchSource', () => {
     expect(await searchSource(index, 'needle', 1)).toEqual([]);
   });
 
-  it('skips embedding for empty results, invalid limits and single hits', async () => {
-    const embed = vi.fn(async () => []);
+  it('handles empty results, invalid limits and single hits', async () => {
     for (const query of ['', '   ', '([.*', 'nonsense']) {
-      expect(await searchSource(index, query, 8, embed)).toEqual([]);
+      expect(await searchSource(index, query, 8)).toEqual([]);
     }
-    expect(await searchSource(index, 'device', -1, embed)).toEqual([]);
-    expect(await searchSource(index, 'device', 1, embed)).toHaveLength(1);
-    expect(embed).not.toHaveBeenCalled();
+    expect(await searchSource(index, 'device', -1)).toEqual([]);
+    expect(await searchSource(index, 'device', 1)).toHaveLength(1);
   });
 
   const many = parseGtIdleBundleSource(Array.from({ length: 15 }, (_, i) =>
     `function candidate${i}() { return amber; }`).join('\n'));
 
-  it('reranks only the first eight candidates in one vector call, even for a one-hit request', async () => {
-    const base = await searchSource(many, 'amber', 12);
-    const embed = vi.fn(async (texts: string[]) => texts.map((_, i) =>
-      i === 0 || i === 3 ? [1, 0] : [0, 1]));
-    expect(await searchSource(many, 'amber', 1, embed)).toEqual([base[2]]);
-    expect(embed).toHaveBeenCalledTimes(1);
-    expect(embed).toHaveBeenCalledWith(['amber', ...base.slice(0, 8).map(h => h.text)]);
-    expect((await searchSource(many, 'amber', 12, embed)).slice(8)).toEqual(base.slice(8));
-  });
-
-  it('preserves BM25 order on a rejected, short, invalid or inconsistent batch', async () => {
-    const base = await searchSource(many, 'amber', 5);
-    for (const embed of [
-      async () => { throw new Error('offline'); },
-      async () => [[1], [0]],
-      ...[[0, 0], [NaN, 1], [1]].map(bad => async (texts: string[]) =>
-        texts.map((_, i) => i === 8 ? bad : [1, 0])),
-    ]) {
-      expect(await searchSource(many, 'amber', 5, embed)).toEqual(base);
-    }
+  it('keeps BM25 order when limiting the result count', async () => {
+    const hits = await searchSource(many, 'amber', 12);
+    expect(hits).toHaveLength(12);
+    expect(await searchSource(many, 'amber', 1)).toEqual(hits.slice(0, 1));
+    expect(await searchSource(many, 'amber', 5)).toEqual(hits.slice(0, 5));
   });
 });

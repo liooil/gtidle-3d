@@ -56,7 +56,7 @@ describe('context pressure', () => {
     const expected = 101 + 12 + 32 + estimateMessage(tail[0]) + estimateMessage(tail[1]);
     expect(measureContext(history, env).pressure).toBe(expected);
     for (const other of [{ ...env, systemPrompt: 'changed' }, { ...env, tools: [{ name: 'help' }] },
-      { ...env, thinkingMode: 'off' as const }]) {
+      { ...env, thinkingMode: 'max' as const }]) {
       expect(measureContext(history, other).pressure).toBeGreaterThan(1500);
     }
     expect(measureContext([msg(1, 'user', '长'.repeat(999)), reply], env).pressure).toBeGreaterThan(1500);
@@ -74,7 +74,8 @@ describe('context pressure', () => {
     const input = [user, call, result(3, 'check', summary)];
     const cost = measureContext(input, env).pressure;
     expect(cost).toBeGreaterThan(4096 + 4500);
-    expect(measureContext(input, { ...env, thinkingMode: 'off' }).pressure).toBeLessThan(cost - 1400);
+    expect(measureContext(input, { ...env, thinkingMode: 'low' }).pressure).toBeGreaterThan(4096 + 4500);
+    expect(measureContext([user, { ...call, reasoning_content: '' }, input[2]], env).pressure).toBeLessThan(cost - 1400);
     expect(measureContext(input, { ...env, tools: [{ description: '说'.repeat(500) }] }).pressure).toBeGreaterThan(cost + 700);
     expect(measureContext(input, { ...env, systemPrompt: '说'.repeat(500) }).pressure).toBeGreaterThan(cost + 700);
   });
@@ -168,7 +169,7 @@ describe('compactHistory', () => {
     const wire = await buildDeepSeekMessages('system', compactHistory(history), async id => {
       ids.push(id);
       return `data:${id}`;
-    }, true);
+    });
     expect(ids).toEqual(['2', '3', '4', '5']);
     expect(wire[1].content).toContain('省略');
     expect(JSON.stringify(wire[3])).toContain('current');

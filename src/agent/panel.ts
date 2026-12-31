@@ -5,7 +5,6 @@ import { openPluginSettings } from '../gtidle/settings';
 import { installAgentSettings } from './settings';
 import { ChatScroll } from './chat-scroll';
 import { formatCostCny, requestCostCny, sessionCostCny } from './cost';
-import { LocalEmbeddings } from './embeddings';
 import { recall } from './memory';
 import { searchSource } from './retrieval';
 import { formatSessionUpdatedAt } from './session-format';
@@ -156,12 +155,10 @@ export class GtIdleAgentWidget {
   private olderTurns: TurnView[] = [];
 
   private readonly lifetime = new AbortController();
-  private readonly model = new LocalEmbeddings();
   private preparing = false;
   private observer?: ResizeObserver;
   private launcher?: HTMLElement;
   private get active(): boolean { return !this.lifetime.signal.aborted && (!this.mp || this.mp.isActive()) && !racing(this.bridge.Game); }
-  private get embed() { return this.model.enabled ? (texts: string[]) => this.model.embed(texts) : undefined; }
 
   private siteWriteFailed = false;
 
@@ -193,7 +190,6 @@ export class GtIdleAgentWidget {
     this.sessionManager.reset();
     this.lifetime.abort();
     this.abortController?.abort();
-    this.model.dispose();
     this.topbarObserver?.disconnect();
     this.observer?.disconnect();
     this.storage.close();
@@ -217,7 +213,7 @@ export class GtIdleAgentWidget {
     );
     this.injectStyles();
     this.buildPanel();
-    this.preferences = installAgentSettings(bridge, !!mp, this.storage, this.model,
+    this.preferences = installAgentSettings(bridge, !!mp, this.storage,
       () => this.settings, patch => this.configure(patch), this.lifetime.signal);
     if (!mp) {
       const reload = () => {
@@ -1327,7 +1323,7 @@ export class GtIdleAgentWidget {
       empty.className = 'gtag-empty';
       empty.innerHTML = `
         <h4>有什么可以帮你？</h4>
-        <div class="gtag-empty-hint">已连接当前存档与同源逻辑源码，可查配方、算产线、诊断基地，或审批执行 GTOS 命令。</div>
+        <div class="gtag-empty-hint">已连接当前存档与同源逻辑源码，可查配方、算产线、诊断基地，或按权限执行 GTOS 命令。</div>
         <div class="gtag-quick-prompts">
           ${QUICK_PROMPTS.map(q => `<button type="button" class="gtag-btn" data-quick-prompt="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join('')}
         </div>
@@ -1385,7 +1381,7 @@ export class GtIdleAgentWidget {
 
       const title = document.createElement('div');
       title.className = 'gtag-approval-title';
-      title.textContent = '⚠ GTOS 命令执行审批（批准前将自动备份存档快照）';
+      title.textContent = '⚠ GTOS 命令执行审批（写入前将自动备份存档快照）';
       const reason = document.createElement('div');
       reason.className = 'gtag-approval-reason';
       reason.textContent = `操作说明：${req.reason}`;
@@ -1460,7 +1456,7 @@ export class GtIdleAgentWidget {
       b.dataset.gtagItem = id; b.textContent = it.name || id; box.appendChild(b);
     }
     try {
-      const hits = await searchSource(await this.sourceLoader.ensureLoaded(), query, 5, this.embed);
+      const hits = await searchSource(await this.sourceLoader.ensureLoaded(), query, 5);
       for (const h of hits) {
         const pre = document.createElement('pre'); pre.className = 'gtag-tool-pre'; pre.textContent = h.text;
         box.appendChild(this.buildDisclosure({ title: `${h.module}:${h.line}`, body: pre }));
@@ -1496,7 +1492,7 @@ export class GtIdleAgentWidget {
     }
 
     // Persist pending attachments first
-    const notes = await recall(await this.storage.readNotes(), text, this.embed);
+    const notes = await recall(await this.storage.readNotes(), text);
     if (!this.active) return;
     const attIds: string[] = [];
     for (const att of this.pendingAttachments) {
@@ -1548,8 +1544,8 @@ export class GtIdleAgentWidget {
     if (!this.currentSession || !this.active) return;
     const hasGtos = typeof this.bridge.runGTOS === 'function';
     const tools = getAgentToolDefinitions(hasGtos, !!this.mp);
-    const systemPrompt = buildStaticSystemPrompt(this.bridge.EDITION?.version, hasGtos, !!this.mp);
-    const thinkingMode = this.settings.thinkingMode;
+    const { thinkingMode, permissionMode } = this.settings;
+    const systemPrompt = buildStaticSystemPrompt(this.bridge.EDITION?.version, hasGtos, !!this.mp, permissionMode);
     let notice: { text: string; isError: boolean } | null = null;
 
     this.abortController = new AbortController();
@@ -1648,13 +1644,12 @@ export class GtIdleAgentWidget {
           this.setRunningStatus(`执行工具：${tc.function.name}…`);
           const resultStr = await executeAgentTool(tc.function.name, tc.function.arguments, {
             bridge: this.bridge,
-            embed: this.embed,
             multiplayer: !!this.mp,
             active: () => this.active && !signal.aborted,
             signal,
             sourceLoader: this.sourceLoader,
             snapshots: this.snapshots,
-            autoApproveReadOnlyGtos: this.settings.autoApproveReadOnlyGtos,
+            permissionMode,
             requestGtosApproval: req => this.requestGtosApprovalUI(req),
           });
           if (!this.active) return;

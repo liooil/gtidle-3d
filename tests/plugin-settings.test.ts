@@ -31,13 +31,29 @@ describe('AI storage boundaries', () => {
     vi.stubGlobal('ncMatches',vi.fn());
     return store;
   }
+  it('defaults to workspace and high without settings', async () => {
+    const config = await import('../src/agent/config');
+    expect(config.loadSettings()).toMatchObject({permissionMode:'workspace', thinkingMode:'high'});
+  });
+  it.each([
+    ['readonly', 'low', 'readonly', 'low'],
+    ['workspace', 'high', 'workspace', 'high'],
+    ['full', 'max', 'full', 'max'],
+    ['invalid', 'invalid', 'workspace', 'high'],
+    [true, 42, 'workspace', 'high'],
+    [undefined, 'off', 'workspace', 'low'],
+  ])('parses permission %s and thinking %s', async (permissionMode, thinkingMode, permission, thinking) => {
+    vi.stubGlobal('GM_getValue', () => JSON.stringify({permissionMode, thinkingMode}));
+    const config = await import('../src/agent/config');
+    expect(config.loadSettings()).toMatchObject({permissionMode:permission, thinkingMode:thinking});
+  });
   it('keeps GM data private even with a web catalog and a failed GM write', async () => {
     const store = site();
     vi.stubGlobal('GM_info',{});
-    vi.stubGlobal('GM_getValue',()=>JSON.stringify({thinkingMode:'off',autoApproveReadOnlyGtos:false}));
+    vi.stubGlobal('GM_getValue',()=>JSON.stringify({thinkingMode:'off',panelWidth:500}));
     vi.stubGlobal('GM_setValue',()=>{throw Error();});
     const config = await import('../src/agent/config');
-    expect(config.loadSettings()).toMatchObject({thinkingMode:'off',autoApproveReadOnlyGtos:false});
+    expect(config.loadSettings()).toEqual({...config.DEFAULT_SETTINGS,thinkingMode:'low',panelWidth:500});
     expect(()=>config.saveSettings({panelDocked:false})).toThrow();
     expect(store.size).toBe(0);
   });
@@ -50,7 +66,8 @@ describe('AI storage boundaries', () => {
     expect(saved).toMatchObject({panelWidth:510,thinkingMode:'low'});
     expect(config.maskApiKey(saved.apiKey)).toBe('••••••');
     expect(JSON.parse(store.get(legacy)!)).not.toHaveProperty('apiKey');
-    config.saveSettings({apiKey:''});
+    config.saveSettings({apiKey:'',permissionMode:'full',thinkingMode:'max'});
+    expect(JSON.parse(store.get(key)!)).toMatchObject({permissionMode:'full',thinkingMode:'max'});
     store.set(legacy,JSON.stringify({apiKey:'old'}));
     expect(config.loadSettings().apiKey).toBe('');
   });

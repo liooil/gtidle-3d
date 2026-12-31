@@ -13,21 +13,28 @@ import {
   readSourceModule,
   type LiveSourceIndexLoader,
 } from './source-index';
-import type { GtosApprovalDecision, GtosApprovalRequest } from './types';
+import type { GtosApprovalDecision, GtosApprovalRequest, PermissionMode } from './types';
 
 export interface AgentToolContext {
-  embed?: (texts: string[]) => Promise<number[][]>;
   multiplayer?: boolean;
   active?: () => boolean;
   signal?: AbortSignal;
   bridge: GtIdleLiveBridge;
   sourceLoader: LiveSourceIndexLoader;
   snapshots: GtosSnapshotManager;
-  autoApproveReadOnlyGtos: boolean;
+  permissionMode: PermissionMode;
   requestGtosApproval: (req: GtosApprovalRequest) => Promise<GtosApprovalDecision>;
 }
 
-export function buildStaticSystemPrompt(gameVersion?: string, hasGtos = true, multiplayer = false): string {
+const gtosInstructions: Record<PermissionMode, string> = {
+  readonly: '当前仅可查看。只用 `gtos_execute` 提交只读查询，不要尝试修改。写入会被拒绝，需要修改时请玩家在设置中切换权限。',
+  workspace: '当前为工作区内修改。用 `gtos_execute` 批量提交 GTOS 命令。只读查询直接执行，含写操作的批次会弹出审批卡片，由玩家勾选确认。写入前保留可回滚快照。',
+  full: '当前为完全权限。用 `gtos_execute` 批量提交 GTOS 命令。写入会直接执行，不弹审批，提交前先确认风险。写入前仍保留可回滚快照。',
+};
+
+export function buildStaticSystemPrompt(
+  gameVersion?: string, hasGtos = true, multiplayer = false, permissionMode: PermissionMode = 'workspace',
+): string {
   return [
     '你是《放置格雷 GTIdle》的内置工程助手（AI 副官），直接运行在游戏浏览器页面内。',
     `当前运行版本：${gameVersion || '未知'}。`,
@@ -44,7 +51,7 @@ export function buildStaticSystemPrompt(gameVersion?: string, hasGtos = true, mu
     '   - 查隐藏机制、公式、超频规则、维度限制、更新日志、具体代码行为 → 用 `source_list_modules` / `source_grep` / `source_read` 读当前版本实时源码。',
     '   - 做任何产线配比、EU/t 与 EU/s（1秒=20tick）换算、批次向上取整计算 → 优先用 `calc_math` 验证，避免心算失误。',
     multiplayer ? '联机模式：只能读取本人的本地工厂和查询 GTOS；禁止写入或回滚，跨区数据不完整，操作请引导玩家使用联机界面。' : hasGtos
-      ? '   - 玩家需要操作基地（部署、建造、改配置、连线、断线、下单、暂停/启动）→ 用 `gtos_execute` 批量提交 GTOS 命令，写操作会自动弹出审批卡片由玩家确认，并在执行前保留自动回滚快照。'
+      ? gtosInstructions[permissionMode]
       : '   - 当前版本未检测到 runGTOS，仅提供只读分析与建议。',
     '3. **引用实体时附带精确固定 ID**（如 `d1257`、`c745`），前端会自动将 ID 渲染成可点击定位按钮。',
     '4. **高效查询**：可一次请求多个独立的只读工具。查多个节点时用 `save_inspect_node` 的 `nodeIds` 数组批量查询。证据充分后直接回答。若重复查询没有新信息，请说明缺口，不要反复调用或重试写操作。',
@@ -275,7 +282,7 @@ export function getAgentToolDefinitions(hasGtos: boolean, multiplayer = false): 
       function: {
         name: 'gtos_execute',
         description: multiplayer ? '联机版仅限只读查询：旧 GTOS 查询及 GTOS+ 的只读扩展命令（由当前命令策略判定）。'
-          : '执行 GTOS 或 GTOS+ 命令。只读查询（含 GTOS+ 的 status/progress/goal/inventory/recipe/jobs 等）在只读自动审批开启时自动放行；写入、耗材、界面操作或未知命令需要玩家审批。',
+          : '执行 GTOS 或 GTOS+ 命令。只读查询（含 GTOS+ 的 status/progress/goal/inventory/recipe/jobs 等）直接执行。写入、耗材、界面操作或未知命令按当前权限模式处理。',
         parameters: {
           type: 'object',
           properties: {
@@ -481,7 +488,7 @@ export async function executeAgentTool(
         if (!query) throw Error('请提供查询内容');
         const index = await ctx.sourceLoader.ensureLoaded(ctx.signal);
         const limit = Math.min(12, Math.max(1, Math.floor(Number(args.limit) || 8)));
-        return JSON.stringify({ hits: await searchSource(index, query, limit, ctx.embed) });
+        return JSON.stringify({ hits: await searchSource(index, query, limit) });
       }
       case 'game_search_items': {
         const q = norm(args.query).trim();
@@ -905,16 +912,25 @@ export async function executeAgentTool(
         const reason = String(args.reason ?? '执行 GTOS 命令').trim();
         if (!cmds.length) return JSON.stringify({ error: 'commands 不能为空' });
         const classified = cmds.map(c => classifyGtosCommand(c, ctx.bridge.Game));
-        if (ctx.multiplayer && !isAllReadOnlyGtos(classified)) throw Error('联机版 GTOS 仅允许只读查询，请在原版界面操作');
+        const readOnly = isAllReadOnlyGtos(classified);
+        if (ctx.multiplayer && !readOnly) throw Error('联机版 GTOS 仅允许只读查询，请在原版界面操作');
+        const { permissionMode } = ctx;
+        if (permissionMode === 'readonly' && !readOnly) {
+          return JSON.stringify({
+            permissionMode, blocked: true, approved: false, anyChanged: false, executed: [],
+            message: '当前权限为「仅可查看」，不能执行修改类 GTOS 命令。整批未执行，请单独提交只读查询。',
+            blockedCommands: classified.filter(c => c.category !== 'read').map(c => c.raw),
+          });
+        }
         const { dim } = bridge.ui;
         const state = bridge.Game.state;
-        const canAuto = ctx.autoApproveReadOnlyGtos && isAllReadOnlyGtos(classified);
+        const autoApproved = readOnly || permissionMode === 'full';
 
         let toRun = cmds;
         let rejected: string[] = [];
         let userNote: string | undefined;
 
-        if (!canAuto) {
+        if (!autoApproved) {
           const decision = await ctx.requestGtosApproval({ reason, commands: classified });
           toRun = decision.approvedCommands;
           rejected = decision.rejectedCommands;
@@ -923,7 +939,7 @@ export async function executeAgentTool(
 
         if (!toRun.length) {
           return JSON.stringify({
-            approved: false,
+            permissionMode, autoApproved, approved: false, anyChanged: false, executed: [],
             rejectedCommands: rejected,
             userNote: userNote || '玩家拒绝执行这些 GTOS 命令',
           });
@@ -933,8 +949,8 @@ export async function executeAgentTool(
         if (toRun.some(cmd => !cmds.includes(cmd)) || (ctx.multiplayer && !isAllReadOnlyGtos(toRun.map(c => classifyGtosCommand(c, ctx.bridge.Game))))) throw Error('命令未获授权');
         const exec = executeGtosBatch(bridge, toRun, ctx.snapshots, reason);
         return JSON.stringify({
-          approved: true,
-          autoApprovedReadOnly: canAuto,
+          permissionMode, autoApproved, approved: true,
+          autoApprovedReadOnly: readOnly,
           snapshotId: exec.snapshotId,
           anyChanged: exec.anyChanged,
           executed: exec.results,

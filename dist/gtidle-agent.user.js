@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle AI 助手 (DeepSeek)
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.4.1
-// @description  为《放置格雷 GTIdle》提供内置 DeepSeek (deepseek-flash) 工程助手：支持读取同源逻辑源码、分析实时存档与拓扑、审批执行 GTOS 命令并自动快照回滚、图像输入与 IndexedDB 持久会话导出（BYOK）
+// @version      0.5.0
+// @description  为《放置格雷 GTIdle》提供内置 DeepSeek (deepseek-flash) 工程助手：支持读取同源逻辑源码、分析实时存档与拓扑、按权限执行 GTOS 命令与写入前快照回滚、图像输入与 IndexedDB 持久会话导出（BYOK）
 // @author       liooil
 // @license      MIT
 // @homepageURL  https://github.com/liooil/gtidle-3d
@@ -585,13 +585,13 @@
   }
   const DEEPSEEK_API_BASE = "https://api.deepseek.com";
   const DEEPSEEK_DEFAULT_MODEL = "deepseek-flash";
-  const AGENT_VERSION = "0.4.1";
+  const AGENT_VERSION = "0.5.0";
   const SETTINGS_KEY = "gtidle_agent_settings_v1";
   const DEFAULT_SETTINGS = {
     apiKey: "",
     model: DEEPSEEK_DEFAULT_MODEL,
     thinkingMode: "high",
-    autoApproveReadOnlyGtos: true,
+    permissionMode: "workspace",
     panelDocked: true,
     panelWidth: 440
   };
@@ -626,8 +626,8 @@
       return {};
     }
   }
-  function writeSiteSettings({ apiKey, thinkingMode, autoApproveReadOnlyGtos, panelDocked, panelWidth }) {
-    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ apiKey, thinkingMode, autoApproveReadOnlyGtos, panelDocked, panelWidth }));
+  function writeSiteSettings({ apiKey, thinkingMode, permissionMode, panelDocked, panelWidth }) {
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ apiKey, thinkingMode, permissionMode, panelDocked, panelWidth }));
     const legacy = readSettingsRecord(legacyKey);
     if (legacy.apiKey) {
       delete legacy.apiKey;
@@ -655,8 +655,8 @@
       return {
         apiKey: typeof parsed.apiKey === "string" ? parsed.apiKey.trim() : "",
         model: DEEPSEEK_DEFAULT_MODEL,
-        thinkingMode: parsed.thinkingMode === "low" || parsed.thinkingMode === "off" ? parsed.thinkingMode : "high",
-        autoApproveReadOnlyGtos: typeof parsed.autoApproveReadOnlyGtos === "boolean" ? parsed.autoApproveReadOnlyGtos : true,
+        thinkingMode: parsed.thinkingMode === "low" || parsed.thinkingMode === "off" ? "low" : parsed.thinkingMode === "max" ? "max" : "high",
+        permissionMode: parsed.permissionMode === "readonly" || parsed.permissionMode === "full" ? parsed.permissionMode : "workspace",
         panelDocked: typeof parsed.panelDocked === "boolean" ? parsed.panelDocked : true,
         panelWidth: typeof parsed.panelWidth === "number" && parsed.panelWidth >= 340 && parsed.panelWidth <= 860 ? Math.round(parsed.panelWidth) : 440
       };
@@ -983,13 +983,13 @@
   function estimateText(text) {
     return Math.ceil(encoder$1.encode(text).length / 2);
   }
-  function fields(m, thinking) {
+  function fields(m) {
     return JSON.stringify([
       m.role,
       m.content,
       m.injectedContext,
       m.attachmentIds,
-      thinking ? m.reasoning_content : void 0,
+      m.reasoning_content,
       m.tool_calls,
       m.tool_call_id
     ]);
@@ -997,8 +997,8 @@
   function messageTokens(m, serialized) {
     return 32 + estimateText(serialized) + 4096 * (m.attachmentIds?.length ?? 0);
   }
-  function estimateMessage(m, thinking = true) {
-    return messageTokens(m, fields(m, thinking));
+  function estimateMessage(m) {
+    return messageTokens(m, fields(m));
   }
   function fingerprint(hash, text) {
     for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
@@ -1011,7 +1011,7 @@
     let pressure = estimate;
     let anchored = false;
     for (const m of messages) {
-      const serialized = fields(m, envelope.thinkingMode !== "off");
+      const serialized = fields(m);
       const size = messageTokens(m, serialized);
       const prompt = m.usage?.prompt_tokens;
       const completion = m.usage?.completion_tokens;
@@ -1117,7 +1117,7 @@
     if (!overflow) {
       while (cut > 0) {
         const unit = units[cut - 1];
-        const size = unit.messages.reduce((sum, m) => sum + estimateMessage(m, envelope.thinkingMode !== "off"), 0);
+        const size = unit.messages.reduce((sum, m) => sum + estimateMessage(m), 0);
         if (tail + size > RETAIN_TOKENS) break;
         tail += size;
         cut--;
@@ -1347,7 +1347,7 @@
     }
     return context;
   }
-  async function wireMessages(projection, { systemPrompt, thinkingMode }, resolveAttachmentDataUrl) {
+  async function wireMessages(projection, { systemPrompt }, resolveAttachmentDataUrl) {
     const { messages: projected, pressure } = projection;
     const out = [{ role: "system", content: systemPrompt }];
     const latest = projected.filter((m) => m.role === "user").at(-1);
@@ -1377,11 +1377,9 @@ ${m.content}` : m.content;
       } else if (m.role === "assistant") {
         const wire = {
           role: "assistant",
-          content: m.content ?? ""
+          content: m.content ?? "",
+          reasoning_content: m.reasoning_content ?? ""
         };
-        if (thinkingMode !== "off") {
-          wire.reasoning_content = m.reasoning_content ?? "";
-        }
         if (m.tool_calls && m.tool_calls.length > 0) {
           wire.tool_calls = m.tool_calls;
         }
@@ -1400,17 +1398,13 @@ ${m.content}` : m.content;
     const body = {
       model: DEEPSEEK_DEFAULT_MODEL,
       messages,
+      thinking: { type: "enabled" },
+      reasoning_effort: thinkingMode,
       stream: true,
       stream_options: { include_usage: true }
     };
     if (tools.length > 0) {
       body.tools = tools;
-    }
-    if (thinkingMode === "off") {
-      body.thinking = { type: "disabled" };
-    } else {
-      body.thinking = { type: "enabled" };
-      body.reasoning_effort = thinkingMode;
     }
     return body;
   }
@@ -1706,7 +1700,12 @@ ${m.content}` : m.content;
       return { ok: false, msg: `连接失败：${e instanceof Error ? e.message : String(e)}` };
     }
   }
-  function installAgentSettings(bridge, mp, storage, model, current, change, signal) {
+  const permissionHelp = {
+    readonly: "仅可查看：只读查询直接执行，任何会修改游戏状态的 GTOS 命令都会被拒绝。",
+    workspace: "工作区内修改：只读查询直接执行，修改类 GTOS 命令先弹出审批卡片。",
+    full: "完全权限：所有 GTOS 命令直接执行，不再弹出审批；写入前仍会保留可回滚快照。"
+  };
+  function installAgentSettings(bridge, mp, storage, current, change, signal) {
     const section = document.createElement("section");
     const location = mp ? "Key 仅在当前连接内存中保留，断线或切换账号后请重新输入。" : siteStore ? "Key 明文保存在此浏览器的本地存储（localStorage），同源脚本可读取。共用设备请勿输入，可随时点「清除 Key」。" : "保存在油猴隔离存储中。";
     section.innerHTML = `
@@ -1726,14 +1725,20 @@ ${m.content}` : m.content;
       <div class="gt-fields">
         <label>思考模式
           <select data-role="thinking-select">
-            <option value="high">深度思考</option>
-            <option value="low">轻思考</option>
-            <option value="off">关闭思考</option>
+            <option value="low">Low</option>
+            <option value="high">High</option>
+            <option value="max">Max</option>
           </select>
         </label>
-        <label><input type="checkbox" data-role="auto-ro">只读 GTOS 命令自动执行</label>
+        <label>权限模式
+          <select data-role="permission-select" aria-label="权限模式">
+            <option value="readonly">仅可查看</option>
+            <option value="workspace">工作区内修改</option>
+            <option value="full">完全权限</option>
+          </select>
+        </label>
       </div>
-      <p>${mp ? "联机仅支持只读命令。" : typeof bridge.runGTOS === "function" ? "写入命令仍需审批。" : "当前游戏未提供 GTOS。"}更改在下一次请求时生效。</p>
+      <p><span data-role="permission-help"></span>更改在下一次请求时生效。</p>
     </div>
     <div class="gt-part">
       <h3>偏好与工程计划</h3>
@@ -1742,16 +1747,6 @@ ${m.content}` : m.content;
       <p>笔记保存在本机 IndexedDB${mp ? "，按世界与玩家分开" : ""}。每次最多引用 4 条。清空后保存可删除，已发送的引用仍在原会话中。</p>
       <div class="gt-actions"><button type="button" data-act="save-notes" disabled>保存笔记和引用偏好</button>
         <span role="status" data-role="notes-state"></span></div>
-    </div>
-    <div class="gt-part">
-      <h3>本地语义增强</h3>
-      <p>选择 BGE 中文离线包的全部 7 个文件（约 47 MB），校验后仅本页有效。</p>
-      <input type="file" multiple accept=".js,.mjs,.wasm,.json,.onnx" data-role="model-files" hidden>
-      <div class="gt-actions">
-        <button type="button" data-act="model-on">载入离线包</button>
-        <button type="button" data-act="model-off">卸载</button>
-        <span role="status" data-role="model-state">关键词检索</span>
-      </div>
     </div>
     <div class="gt-part">
       <h3>桌面窗口</h3>
@@ -1766,15 +1761,16 @@ ${m.content}` : m.content;
     const action = (id) => section.querySelector("[data-act=" + id + "]");
     const password = field("api-key");
     const result = field("test-result");
-    const thinking = section.querySelector("select");
-    const auto = field("auto-ro");
+    const thinking = section.querySelector("[data-role=thinking-select]");
+    const permission = section.querySelector("[data-role=permission-select]");
     const docked = field("docked");
     const width = field("width");
     let testId = 0;
     function refresh() {
       const settings = current();
       thinking.value = settings.thinkingMode;
-      auto.checked = settings.autoApproveReadOnlyGtos;
+      permission.value = settings.permissionMode;
+      field("permission-help").textContent = mp ? "联机仅支持只读命令。" : typeof bridge.runGTOS === "function" ? permissionHelp[settings.permissionMode] : "当前游戏未提供 GTOS。";
       docked.checked = settings.panelDocked;
       width.value = String(settings.panelWidth);
       field("key-mask").textContent = maskApiKey(settings.apiKey);
@@ -1793,7 +1789,14 @@ ${m.content}` : m.content;
       }
     }
     thinking.onchange = () => save({ thinkingMode: thinking.value });
-    auto.onchange = () => save({ autoApproveReadOnlyGtos: auto.checked });
+    permission.onchange = () => {
+      const permissionMode = permission.value;
+      if (permissionMode === "full" && current().permissionMode !== "full" && !window.confirm("确认启用完全权限？\n\n开启完全权限后，模型发出的所有命令都会直接执行，包括危险操作，不会向你请求确认。请谨慎开启。")) {
+        refresh();
+        return;
+      }
+      save({ permissionMode });
+    };
     docked.onchange = () => save({ panelDocked: docked.checked });
     width.onchange = () => {
       if (width.value && width.validity.valid) save({ panelWidth: width.valueAsNumber });
@@ -1870,27 +1873,6 @@ ${m.content}` : m.content;
         feedback.textContent = "保存失败，请检查本地存储。";
       } finally {
         saveNotes.disabled = false;
-      }
-    };
-    const files = field("model-files"), info = field("model-state");
-    action("model-on").onclick = () => files.click();
-    let generation = 0;
-    action("model-off").onclick = () => {
-      ++generation;
-      model.dispose();
-      info.textContent = "关键词检索";
-    };
-    files.onchange = async () => {
-      const selected = Array.from(files.files ?? []);
-      files.value = "";
-      if (!selected.length || signal.aborted) return;
-      const id = ++generation;
-      info.textContent = "校验与加载中…";
-      try {
-        await model.enable(selected);
-        if (id === generation) info.textContent = "BGE 中文 · WASM q8 已启用";
-      } catch {
-        if (id === generation) info.textContent = model.enabled ? "加载失败，仍使用原离线包" : "请核对全部 7 个文件，已回退到关键词检索。";
       }
     };
     refresh();
@@ -2007,189 +1989,17 @@ ${m.content}` : m.content;
     const precision = amount > 0 && amount < 1e-4 ? 8 : 4;
     return `¥${amount.toFixed(precision)}`;
   }
-  const ASSETS = [
-    ["transformers.min.js", 871803, "489ae9fa3deae4eed28f83b9f94a32342c63cffdabd56ad990f76d28c858a1c2"],
-    ["ort-wasm-simd-threaded.jsep.mjs", 44484, "08fb86ec433c78bfb032c5d84a68b8e8e5a8d81268fa39e24314179a5767a5b9"],
-    ["ort-wasm-simd-threaded.jsep.wasm", 21596019, "c46655e8a94afc45338d4cb2b840475f88e5012d524509916e505079c00bfa39"],
-    ["config.json", 716, "d4193ead3a810fd694fa8a31d7fc72fbaebc0668b603e398734bf2f6538ff42f"],
-    ["tokenizer.json", 439125, "48cea5d44424912a6fd1ea647bf4fe50b55ab8b1e5879c3275f80e339e8fae26"],
-    ["tokenizer_config.json", 367, "e6f3b96db926a37d4039995fbf5ad17de158dfb8f6343d607e4dbaad18d75f5a"],
-    ["model_quantized.onnx", 24010842, "15b717c382bcb518ba457b93ea6850ede7f4f1cd8937454aa06972366cd19bcc"]
-  ];
-  const WORKER_SOURCE = `
-const manifest = ${JSON.stringify(ASSETS)};
-const model = 'Xenova/bge-small-zh-v1.5';
-async function load(files) {
-  const bytes = new Map();
-  for (const [name, size, hash] of manifest) {
-    const file = files.find(f => f.name === name);
-    const data = await file.arrayBuffer();
-    const digest = await crypto.subtle.digest('SHA-256', data);
-    const hex = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
-    if (data.byteLength !== size || hex !== hash) throw new Error('SHA-256 校验失败：' + name);
-    bytes.set(name, data);
-  }
-
-  const urls = [];
-  const moduleURL = name => {
-    const url = URL.createObjectURL(new Blob([bytes.get(name)], {type: 'text/javascript'}));
-    urls.push(url);
-    return url;
-  };
-  // Intercept even unexpected fetches: no network or fallback to the host page's resources.
-  const prefix = '/models/' + model + '/';
-  self.fetch = async url => {
-    const path = typeof url === 'string' && url.startsWith(prefix) ? url.slice(prefix.length) : '';
-    const name = path === 'onnx/model_quantized.onnx' ? 'model_quantized.onnx' : path;
-    const data = bytes.get(name);
-    if (!data) return new Response(null, {status: 404});
-    const type = name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream';
-    return new Response(data, {headers: {'Content-Type': type, 'Content-Length': String(data.byteLength)}});
-  };
-  try {
-    const {env, pipeline} = await import(moduleURL('transformers.min.js'));
-    Object.assign(env, {allowLocalModels: true, allowRemoteModels: false, localModelPath: '/models/',
-      useBrowserCache: false, useFSCache: false, useCustomCache: false});
-    const wasm = env.backends.onnx.wasm;
-    Object.assign(wasm, {numThreads: 1, proxy: false,
-      // ORT's glue cannot resolve a relative WASM file against an import.meta.url of blob:.
-      wasmPaths: {mjs: moduleURL('ort-wasm-simd-threaded.jsep.mjs'),
-                  wasm: prefix + 'ort-wasm-simd-threaded.jsep.wasm'}});
-    return await pipeline('feature-extraction', model, {device: 'wasm', dtype: 'q8', local_files_only: true});
-  } finally {
-    bytes.clear();
-    urls.forEach(url => URL.revokeObjectURL(url));
-  }
-}
-
-self.onmessage = async ({data: files}) => {
-  try {
-    const extract = await load(files);
-    self.onmessage = async ({data: texts}) => {
-      try {
-        const rows = [];
-        for (let i = 0; i < texts.length; i += 2) {
-          const output = await extract(texts.slice(i, i + 2), {pooling: 'cls', normalize: true});
-          rows.push(...output.tolist());
-          output.dispose();
-        }
-        self.postMessage({rows});
-      } catch { self.postMessage({error: '本地向量推理失败'}); }
-    };
-    self.postMessage({ready: true});
-  } catch (e) {
-    const message = e.message?.startsWith('SHA-256') ? e.message : '离线模型加载失败，请检查 WASM 支持和站点 CSP';
-    self.postMessage({error: message});
-  }
-};
-`;
-  class LocalEmbeddings {
-    worker;
-    url;
-    timer;
-    queue = [];
-    ready = false;
-    get enabled() {
-      return this.ready;
-    }
-    async enable(files) {
-      this.dispose();
-      const selected = Array.from(files);
-      if (selected.length !== ASSETS.length) throw new Error("请选择全部 7 个离线文件");
-      for (const [name, size] of ASSETS) {
-        if (!selected.some((f) => f.name === name && f.size === size)) {
-          throw new Error("离线包缺少文件或大小不符：" + name);
-        }
-      }
-      if (typeof Worker === "undefined" || !globalThis.crypto?.subtle) {
-        throw new Error("需要支持 Worker、Web Crypto 的安全环境（HTTPS 或 localhost）");
-      }
-      try {
-        this.url = URL.createObjectURL(new Blob([WORKER_SOURCE], { type: "text/javascript" }));
-        const worker = this.worker = new Worker(this.url, { type: "module" });
-        worker.onerror = worker.onmessageerror = () => {
-          if (this.worker === worker) this.stop(new Error("本地向量 Worker 无法运行，请检查站点 CSP"));
-        };
-        worker.onmessage = ({ data }) => {
-          if (this.worker !== worker) return;
-          const current = this.queue[0];
-          if (!current || data?.error) return this.stop(new Error(data?.error || "本地向量响应异常"));
-          if (!this.ready) {
-            if (data?.ready !== true) return this.stop(new Error("本地向量初始化失败"));
-            this.ready = true;
-            this.releaseURL();
-          } else if (!Array.isArray(data?.rows) || data.rows.length !== current.texts.length || !data.rows.every((row2) => Array.isArray(row2) && row2.length === 512 && row2.every(Number.isFinite))) {
-            return this.stop(new Error("本地向量格式错误"));
-          }
-          clearTimeout(this.timer);
-          this.queue.shift();
-          current.resolve(data.rows ?? []);
-          if (this.queue.length) this.send(this.queue[0].texts);
-        };
-      } catch (error) {
-        this.dispose();
-        throw error;
-      }
-      await new Promise((resolve, reject) => {
-        this.queue.push({ texts: [], resolve, reject });
-        this.send(selected);
-      });
-    }
-    async embed(texts) {
-      if (!this.ready) throw new Error("本地向量未启用");
-      if (!texts.length) return [];
-      if (texts.length > 16 || this.queue.length >= 4) throw new Error("本地向量请求过多");
-      return new Promise((resolve, reject) => {
-        this.queue.push({ texts: texts.map((text) => text.slice(0, 1024)), resolve, reject });
-        if (this.queue.length === 1) this.send(this.queue[0].texts);
-      });
-    }
-    send(payload) {
-      this.timer = setTimeout(() => this.stop(new Error("本地向量超时")), this.ready ? 2e4 : 6e4);
-      try {
-        this.worker.postMessage(payload);
-      } catch {
-        this.stop(new Error("无法传输本地向量请求"));
-      }
-    }
-    releaseURL() {
-      if (this.url) URL.revokeObjectURL(this.url);
-      this.url = void 0;
-    }
-    stop(error) {
-      this.ready = false;
-      clearTimeout(this.timer);
-      this.worker?.terminate();
-      this.worker = void 0;
-      this.releaseURL();
-      for (const request of this.queue.splice(0)) request.reject(error);
-    }
-    dispose() {
-      this.stop(new Error("本地向量已关闭"));
-    }
-  }
-  async function recall(notes2, query, embed) {
+  async function recall(notes2, query) {
     if (!notes2.enabled || !query.trim()) return [];
     const terms = new Set(query.toLowerCase().slice(0, 400).match(/[a-z0-9_]+/g) ?? []);
     for (const m of query.slice(0, 400).matchAll(/(?=([一-龥]{2}))/g)) terms.add(m[1]);
     const lines = [...new Set(notes2.text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean))];
-    const ranked = lines.map((s) => {
+    return lines.map((s) => {
       const pinned = s.startsWith("*");
       const text = s.replace(/^\*\s*/, "").slice(0, 240);
       const matches = [...terms].filter((t) => text.toLowerCase().includes(t)).length;
       return { text, score: pinned ? Infinity : matches };
-    }).filter((x) => x.text).sort((a, b) => b.score - a.score).slice(0, 15);
-    if (embed && ranked.length) {
-      try {
-        const [q, ...docs] = await embed([query, ...ranked.map((x) => x.text)]);
-        ranked.forEach((x, i) => {
-          const sim = docs[i]?.reduce((sum, v, j) => sum + v * q[j], 0);
-          if (Number.isFinite(sim) && sim >= 0.6) x.score += sim;
-        });
-      } catch {
-      }
-    }
-    return ranked.filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 4).map((x) => x.text);
+    }).filter((x) => x.text && x.score > 0).sort((a, b) => b.score - a.score).slice(0, 4).map((x) => x.text);
   }
   const concepts = [
     "超频 overclock",
@@ -2356,40 +2166,12 @@ self.onmessage = async ({data: files}) => {
 ${context}` : context;
     return { module: name, line: best + 1, text: text.slice(0, 400) };
   }
-  function cosine(a, b) {
-    if (!a.length || a.length !== b.length) throw new Error("Invalid vector shape");
-    let dot = 0, aa = 0, bb = 0;
-    for (let i = 0; i < a.length; i++) {
-      dot += a[i] * b[i];
-      aa += a[i] ** 2;
-      bb += b[i] ** 2;
-    }
-    const sim = dot / Math.sqrt(aa * bb);
-    if (!Number.isFinite(sim)) throw new Error("Invalid embedding");
-    return sim;
-  }
-  async function searchSource(index, query, limit, embed) {
+  async function searchSource(index, query, limit) {
     const q = query.trim().slice(0, 400);
     if (!q || !Number.isFinite(limit) || limit < 1) return [];
     const { ranked, weights } = rank(index, q);
     const count = Math.min(Math.floor(limit), 50);
-    const pool = ranked.slice(0, Math.max(count, embed ? 8 : 0)).map(({ p }) => evidence(p, weights));
-    if (embed && pool.length > 1) {
-      const head = pool.slice(0, 8);
-      try {
-        const vectors = await embed([q, ...head.map((h) => h.text)]);
-        if (vectors.length === head.length + 1) {
-          const mixed = head.map((hit, i) => ({
-            hit,
-            score: 0.7 * ranked[i].score / ranked[0].score + 0.3 * cosine(vectors[0], vectors[i + 1])
-          }));
-          mixed.sort((a, b) => b.score - a.score);
-          pool.splice(0, head.length, ...mixed.map((m) => m.hit));
-        }
-      } catch {
-      }
-    }
-    return pool.slice(0, count);
+    return ranked.slice(0, count).map(({ p }) => evidence(p, weights));
   }
   const MINUTE = 6e4;
   const HOUR = 60 * MINUTE;
@@ -2750,6 +2532,7 @@ ${this.summary.textContent}
     const classified = commands.map((c) => classifyGtosCommand(c, bridge.Game));
     const hasWrite = classified.some((c) => c.category !== "read");
     const snap = hasWrite && snapshots ? snapshots.capture(bridge, reason, commands) : null;
+    if (hasWrite && snapshots && !snap) throw Error("无法创建写入前快照，整批 GTOS 命令已取消");
     const enhanced = getGtosPlusHost(bridge.Game)?.runGTOS;
     const results = [];
     let anyChanged = false;
@@ -4727,7 +4510,12 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       return { error: error instanceof Error ? error.message : String(error) };
     }
   }
-  function buildStaticSystemPrompt(gameVersion, hasGtos = true, multiplayer = false) {
+  const gtosInstructions = {
+    readonly: "当前仅可查看。只用 `gtos_execute` 提交只读查询，不要尝试修改。写入会被拒绝，需要修改时请玩家在设置中切换权限。",
+    workspace: "当前为工作区内修改。用 `gtos_execute` 批量提交 GTOS 命令。只读查询直接执行，含写操作的批次会弹出审批卡片，由玩家勾选确认。写入前保留可回滚快照。",
+    full: "当前为完全权限。用 `gtos_execute` 批量提交 GTOS 命令。写入会直接执行，不弹审批，提交前先确认风险。写入前仍保留可回滚快照。"
+  };
+  function buildStaticSystemPrompt(gameVersion, hasGtos = true, multiplayer = false, permissionMode = "workspace") {
     return [
       "你是《放置格雷 GTIdle》的内置工程助手（AI 副官），直接运行在游戏浏览器页面内。",
       `当前运行版本：${gameVersion || "未知"}。`,
@@ -4743,7 +4531,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       "   - 查玩家基地现状、库存、单机详情、电网/流网连线 → 用 `save_summary` / `save_search_inventory` / `save_inspect_node` / `save_trace_network`。",
       "   - 查隐藏机制、公式、超频规则、维度限制、更新日志、具体代码行为 → 用 `source_list_modules` / `source_grep` / `source_read` 读当前版本实时源码。",
       "   - 做任何产线配比、EU/t 与 EU/s（1秒=20tick）换算、批次向上取整计算 → 优先用 `calc_math` 验证，避免心算失误。",
-      multiplayer ? "联机模式：只能读取本人的本地工厂和查询 GTOS；禁止写入或回滚，跨区数据不完整，操作请引导玩家使用联机界面。" : hasGtos ? "   - 玩家需要操作基地（部署、建造、改配置、连线、断线、下单、暂停/启动）→ 用 `gtos_execute` 批量提交 GTOS 命令，写操作会自动弹出审批卡片由玩家确认，并在执行前保留自动回滚快照。" : "   - 当前版本未检测到 runGTOS，仅提供只读分析与建议。",
+      multiplayer ? "联机模式：只能读取本人的本地工厂和查询 GTOS；禁止写入或回滚，跨区数据不完整，操作请引导玩家使用联机界面。" : hasGtos ? gtosInstructions[permissionMode] : "   - 当前版本未检测到 runGTOS，仅提供只读分析与建议。",
       "3. **引用实体时附带精确固定 ID**（如 `d1257`、`c745`），前端会自动将 ID 渲染成可点击定位按钮。",
       "4. **高效查询**：可一次请求多个独立的只读工具。查多个节点时用 `save_inspect_node` 的 `nodeIds` 数组批量查询。证据充分后直接回答。若重复查询没有新信息，请说明缺口，不要反复调用或重试写操作。",
       "5. **回答风格**：先给直接结论和关键数字，再给清晰表格或步骤，标注清楚「循环底液/种子」与「净消耗」的区别，以及单位（EU/t vs EU/s、mB/s）。"
@@ -4966,7 +4754,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
         type: "function",
         function: {
           name: "gtos_execute",
-          description: multiplayer ? "联机版仅限只读查询：旧 GTOS 查询及 GTOS+ 的只读扩展命令（由当前命令策略判定）。" : "执行 GTOS 或 GTOS+ 命令。只读查询（含 GTOS+ 的 status/progress/goal/inventory/recipe/jobs 等）在只读自动审批开启时自动放行；写入、耗材、界面操作或未知命令需要玩家审批。",
+          description: multiplayer ? "联机版仅限只读查询：旧 GTOS 查询及 GTOS+ 的只读扩展命令（由当前命令策略判定）。" : "执行 GTOS 或 GTOS+ 命令。只读查询（含 GTOS+ 的 status/progress/goal/inventory/recipe/jobs 等）直接执行。写入、耗材、界面操作或未知命令按当前权限模式处理。",
           parameters: {
             type: "object",
             properties: {
@@ -5179,7 +4967,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
           if (!query) throw Error("请提供查询内容");
           const index = await ctx.sourceLoader.ensureLoaded(ctx.signal);
           const limit = Math.min(12, Math.max(1, Math.floor(Number(args.limit) || 8)));
-          return JSON.stringify({ hits: await searchSource(index, query, limit, ctx.embed) });
+          return JSON.stringify({ hits: await searchSource(index, query, limit) });
         }
         case "game_search_items": {
           const q = norm(args.query).trim();
@@ -5568,14 +5356,27 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
           const reason = String(args.reason ?? "执行 GTOS 命令").trim();
           if (!cmds.length) return JSON.stringify({ error: "commands 不能为空" });
           const classified = cmds.map((c) => classifyGtosCommand(c, ctx.bridge.Game));
-          if (ctx.multiplayer && !isAllReadOnlyGtos(classified)) throw Error("联机版 GTOS 仅允许只读查询，请在原版界面操作");
+          const readOnly = isAllReadOnlyGtos(classified);
+          if (ctx.multiplayer && !readOnly) throw Error("联机版 GTOS 仅允许只读查询，请在原版界面操作");
+          const { permissionMode } = ctx;
+          if (permissionMode === "readonly" && !readOnly) {
+            return JSON.stringify({
+              permissionMode,
+              blocked: true,
+              approved: false,
+              anyChanged: false,
+              executed: [],
+              message: "当前权限为「仅可查看」，不能执行修改类 GTOS 命令。整批未执行，请单独提交只读查询。",
+              blockedCommands: classified.filter((c) => c.category !== "read").map((c) => c.raw)
+            });
+          }
           const { dim } = bridge.ui;
           const state = bridge.Game.state;
-          const canAuto = ctx.autoApproveReadOnlyGtos && isAllReadOnlyGtos(classified);
+          const autoApproved = readOnly || permissionMode === "full";
           let toRun = cmds;
           let rejected = [];
           let userNote;
-          if (!canAuto) {
+          if (!autoApproved) {
             const decision = await ctx.requestGtosApproval({ reason, commands: classified });
             toRun = decision.approvedCommands;
             rejected = decision.rejectedCommands;
@@ -5583,7 +5384,11 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
           }
           if (!toRun.length) {
             return JSON.stringify({
+              permissionMode,
+              autoApproved,
               approved: false,
+              anyChanged: false,
+              executed: [],
               rejectedCommands: rejected,
               userNote: userNote || "玩家拒绝执行这些 GTOS 命令"
             });
@@ -5592,8 +5397,10 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
           if (toRun.some((cmd) => !cmds.includes(cmd)) || ctx.multiplayer && !isAllReadOnlyGtos(toRun.map((c) => classifyGtosCommand(c, ctx.bridge.Game)))) throw Error("命令未获授权");
           const exec = executeGtosBatch(bridge, toRun, ctx.snapshots, reason);
           return JSON.stringify({
+            permissionMode,
+            autoApproved,
             approved: true,
-            autoApprovedReadOnly: canAuto,
+            autoApprovedReadOnly: readOnly,
             snapshotId: exec.snapshotId,
             anyChanged: exec.anyChanged,
             executed: exec.results,
@@ -5683,7 +5490,6 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
         bridge,
         !!mp,
         this.storage,
-        this.model,
         () => this.settings,
         (patch) => this.configure(patch),
         this.lifetime.signal
@@ -5756,15 +5562,11 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
     switching = false;
     olderTurns = [];
     lifetime = new AbortController();
-    model = new LocalEmbeddings();
     preparing = false;
     observer;
     launcher;
     get active() {
       return !this.lifetime.signal.aborted && (!this.mp || this.mp.isActive()) && !racing(this.bridge.Game);
-    }
-    get embed() {
-      return this.model.enabled ? (texts) => this.model.embed(texts) : void 0;
     }
     siteWriteFailed = false;
     configure(patch) {
@@ -5792,7 +5594,6 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       this.sessionManager.reset();
       this.lifetime.abort();
       this.abortController?.abort();
-      this.model.dispose();
       this.topbarObserver?.disconnect();
       this.observer?.disconnect();
       this.storage.close();
@@ -6836,7 +6637,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
         empty.className = "gtag-empty";
         empty.innerHTML = `
         <h4>有什么可以帮你？</h4>
-        <div class="gtag-empty-hint">已连接当前存档与同源逻辑源码，可查配方、算产线、诊断基地，或审批执行 GTOS 命令。</div>
+        <div class="gtag-empty-hint">已连接当前存档与同源逻辑源码，可查配方、算产线、诊断基地，或按权限执行 GTOS 命令。</div>
         <div class="gtag-quick-prompts">
           ${QUICK_PROMPTS.map((q) => `<button type="button" class="gtag-btn" data-quick-prompt="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join("")}
         </div>
@@ -6889,7 +6690,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
         const checkboxes = [];
         const title = document.createElement("div");
         title.className = "gtag-approval-title";
-        title.textContent = "⚠ GTOS 命令执行审批（批准前将自动备份存档快照）";
+        title.textContent = "⚠ GTOS 命令执行审批（写入前将自动备份存档快照）";
         const reason = document.createElement("div");
         reason.className = "gtag-approval-reason";
         reason.textContent = `操作说明：${req.reason}`;
@@ -6960,7 +6761,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
         box.appendChild(b);
       }
       try {
-        const hits = await searchSource(await this.sourceLoader.ensureLoaded(), query, 5, this.embed);
+        const hits = await searchSource(await this.sourceLoader.ensureLoaded(), query, 5);
         for (const h of hits) {
           const pre = document.createElement("pre");
           pre.className = "gtag-tool-pre";
@@ -6997,7 +6798,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
         this.currentSession = await this.storage.createSession("新对话", this.bridge.EDITION?.version);
         this.sessions = await this.storage.listSessions();
       }
-      const notes2 = await recall(await this.storage.readNotes(), text, this.embed);
+      const notes2 = await recall(await this.storage.readNotes(), text);
       if (!this.active) return;
       const attIds = [];
       for (const att of this.pendingAttachments) {
@@ -7045,8 +6846,8 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       if (!this.currentSession || !this.active) return;
       const hasGtos = typeof this.bridge.runGTOS === "function";
       const tools = getAgentToolDefinitions(hasGtos, !!this.mp);
-      const systemPrompt = buildStaticSystemPrompt(this.bridge.EDITION?.version, hasGtos, !!this.mp);
-      const thinkingMode = this.settings.thinkingMode;
+      const { thinkingMode, permissionMode } = this.settings;
+      const systemPrompt = buildStaticSystemPrompt(this.bridge.EDITION?.version, hasGtos, !!this.mp, permissionMode);
       let notice = null;
       this.abortController = new AbortController();
       const { signal } = this.abortController;
@@ -7136,13 +6937,12 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
             this.setRunningStatus(`执行工具：${tc.function.name}…`);
             const resultStr = await executeAgentTool(tc.function.name, tc.function.arguments, {
               bridge: this.bridge,
-              embed: this.embed,
               multiplayer: !!this.mp,
               active: () => this.active && !signal.aborted,
               signal,
               sourceLoader: this.sourceLoader,
               snapshots: this.snapshots,
-              autoApproveReadOnlyGtos: this.settings.autoApproveReadOnlyGtos,
+              permissionMode,
               requestGtosApproval: (req) => this.requestGtosApprovalUI(req)
             });
             if (!this.active) return;

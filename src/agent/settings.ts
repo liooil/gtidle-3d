@@ -1,13 +1,18 @@
 import type { GtIdleLiveBridge } from '../gtidle/bridge';
 import { registerSettings } from '../gtidle/settings';
 import { AGENT_VERSION, DEEPSEEK_DEFAULT_MODEL, maskApiKey, siteStore } from './config';
-import type { LocalEmbeddings } from './embeddings';
 import { testDeepSeekBalance } from './llm';
 import type { AgentStorage } from './storage';
-import type { AgentSettings, ThinkingMode } from './types';
+import type { AgentSettings, PermissionMode, ThinkingMode } from './types';
+
+const permissionHelp: Record<PermissionMode, string> = {
+  readonly: '仅可查看：只读查询直接执行，任何会修改游戏状态的 GTOS 命令都会被拒绝。',
+  workspace: '工作区内修改：只读查询直接执行，修改类 GTOS 命令先弹出审批卡片。',
+  full: '完全权限：所有 GTOS 命令直接执行，不再弹出审批；写入前仍会保留可回滚快照。',
+};
 
 export function installAgentSettings(
-  bridge: GtIdleLiveBridge, mp: boolean, storage: AgentStorage, model: LocalEmbeddings,
+  bridge: GtIdleLiveBridge, mp: boolean, storage: AgentStorage,
   current: () => AgentSettings, change: (patch: Partial<AgentSettings>) => boolean, signal: AbortSignal,
 ) {
   const section = document.createElement('section');
@@ -30,14 +35,20 @@ export function installAgentSettings(
       <div class="gt-fields">
         <label>思考模式
           <select data-role="thinking-select">
-            <option value="high">深度思考</option>
-            <option value="low">轻思考</option>
-            <option value="off">关闭思考</option>
+            <option value="low">Low</option>
+            <option value="high">High</option>
+            <option value="max">Max</option>
           </select>
         </label>
-        <label><input type="checkbox" data-role="auto-ro">只读 GTOS 命令自动执行</label>
+        <label>权限模式
+          <select data-role="permission-select" aria-label="权限模式">
+            <option value="readonly">仅可查看</option>
+            <option value="workspace">工作区内修改</option>
+            <option value="full">完全权限</option>
+          </select>
+        </label>
       </div>
-      <p>${mp ? '联机仅支持只读命令。' : typeof bridge.runGTOS === 'function' ? '写入命令仍需审批。' : '当前游戏未提供 GTOS。'}更改在下一次请求时生效。</p>
+      <p><span data-role="permission-help"></span>更改在下一次请求时生效。</p>
     </div>
     <div class="gt-part">
       <h3>偏好与工程计划</h3>
@@ -46,16 +57,6 @@ export function installAgentSettings(
       <p>笔记保存在本机 IndexedDB${mp ? '，按世界与玩家分开' : ''}。每次最多引用 4 条。清空后保存可删除，已发送的引用仍在原会话中。</p>
       <div class="gt-actions"><button type="button" data-act="save-notes" disabled>保存笔记和引用偏好</button>
         <span role="status" data-role="notes-state"></span></div>
-    </div>
-    <div class="gt-part">
-      <h3>本地语义增强</h3>
-      <p>选择 BGE 中文离线包的全部 7 个文件（约 47 MB），校验后仅本页有效。</p>
-      <input type="file" multiple accept=".js,.mjs,.wasm,.json,.onnx" data-role="model-files" hidden>
-      <div class="gt-actions">
-        <button type="button" data-act="model-on">载入离线包</button>
-        <button type="button" data-act="model-off">卸载</button>
-        <span role="status" data-role="model-state">关键词检索</span>
-      </div>
     </div>
     <div class="gt-part">
       <h3>桌面窗口</h3>
@@ -71,15 +72,17 @@ export function installAgentSettings(
   const action = (id: string) => section.querySelector<HTMLButtonElement>('[data-act=' + id + ']')!;
   const password = field('api-key');
   const result = field('test-result');
-  const thinking = section.querySelector<HTMLSelectElement>('select')!;
-  const auto = field('auto-ro');
+  const thinking = section.querySelector<HTMLSelectElement>('[data-role=thinking-select]')!;
+  const permission = section.querySelector<HTMLSelectElement>('[data-role=permission-select]')!;
   const docked = field('docked');
   const width = field('width');
   let testId = 0;
   function refresh() {
     const settings = current();
     thinking.value = settings.thinkingMode;
-    auto.checked = settings.autoApproveReadOnlyGtos;
+    permission.value = settings.permissionMode;
+    field('permission-help').textContent = mp ? '联机仅支持只读命令。'
+      : typeof bridge.runGTOS === 'function' ? permissionHelp[settings.permissionMode] : '当前游戏未提供 GTOS。';
     docked.checked = settings.panelDocked;
     width.value = String(settings.panelWidth);
     field('key-mask').textContent = maskApiKey(settings.apiKey);
@@ -100,7 +103,15 @@ export function installAgentSettings(
     }
   }
   thinking.onchange = () => save({thinkingMode: thinking.value as ThinkingMode});
-  auto.onchange = () => save({autoApproveReadOnlyGtos: auto.checked});
+  permission.onchange = () => {
+    const permissionMode = permission.value as PermissionMode;
+    if (permissionMode === 'full' && current().permissionMode !== 'full'
+      && !window.confirm('确认启用完全权限？\n\n开启完全权限后，模型发出的所有命令都会直接执行，包括危险操作，不会向你请求确认。请谨慎开启。')) {
+      refresh();
+      return;
+    }
+    save({permissionMode});
+  };
   docked.onchange = () => save({panelDocked: docked.checked});
   width.onchange = () => {
     if (width.value && width.validity.valid) save({panelWidth: width.valueAsNumber});
@@ -169,27 +180,6 @@ export function installAgentSettings(
     finally { saveNotes.disabled = false; }
   };
 
-  const files = field('model-files'), info = field('model-state');
-  action('model-on').onclick = () => files.click();
-  let generation = 0;
-  action('model-off').onclick = () => {
-    ++generation;
-    model.dispose();
-    info.textContent = '关键词检索';
-  };
-  files.onchange = async () => {
-    const selected = Array.from(files.files ?? []);
-    files.value = '';
-    if (!selected.length || signal.aborted) return;
-    const id = ++generation;
-    info.textContent = '校验与加载中…';
-    try {
-      await model.enable(selected);
-      if (id === generation) info.textContent = 'BGE 中文 · WASM q8 已启用';
-    } catch {
-      if (id === generation) info.textContent = model.enabled ? '加载失败，仍使用原离线包' : '请核对全部 7 个文件，已回退到关键词检索。';
-    }
-  };
   refresh();
   registerSettings(bridge, 'agent', section, resetKey, signal);
   return { refresh, resetKey };

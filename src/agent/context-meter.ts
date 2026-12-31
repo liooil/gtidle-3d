@@ -27,17 +27,17 @@ export function estimateText(text: string): number {
   return Math.ceil(encoder.encode(text).length / 2);
 }
 
-function fields(m: StoredMessage, thinking: boolean): string {
+function fields(m: StoredMessage): string {
   return JSON.stringify([m.role, m.content, m.injectedContext, m.attachmentIds,
-    thinking ? m.reasoning_content : undefined, m.tool_calls, m.tool_call_id]);
+    m.reasoning_content, m.tool_calls, m.tool_call_id]);
 }
 
 function messageTokens(m: StoredMessage, serialized: string): number {
   return 32 + estimateText(serialized) + 4096 * (m.attachmentIds?.length ?? 0);
 }
 
-export function estimateMessage(m: StoredMessage, thinking = true): number {
-  return messageTokens(m, fields(m, thinking));
+export function estimateMessage(m: StoredMessage): number {
+  return messageTokens(m, fields(m));
 }
 
 // Rolling cache key only. Never store prompts, keys, schemas or image data in usage.
@@ -53,7 +53,7 @@ export function measureContext(messages: StoredMessage[], envelope: Envelope, al
   let pressure = estimate;
   let anchored = false;
   for (const m of messages) {
-    const serialized = fields(m, envelope.thinkingMode !== 'off');
+    const serialized = fields(m);
     const size = messageTokens(m, serialized);
     const prompt = m.usage?.prompt_tokens;
     const completion = m.usage?.completion_tokens;

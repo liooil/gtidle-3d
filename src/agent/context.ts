@@ -95,7 +95,7 @@ export function projectHistory(history: StoredMessage[], envelope: Envelope, ove
   if (!overflow) {
     while (cut > 0) {
       const unit = units[cut - 1];
-      const size = unit.messages.reduce((sum, m) => sum + estimateMessage(m, envelope.thinkingMode !== 'off'), 0);
+      const size = unit.messages.reduce((sum, m) => sum + estimateMessage(m), 0);
       if (tail + size > RETAIN_TOKENS) break;
       tail += size;
       cut--;

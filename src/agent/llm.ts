@@ -73,15 +73,14 @@ export async function buildDeepSeekMessages(
   systemPrompt: string,
   history: StoredMessage[],
   resolveAttachmentDataUrl: (id: string) => Promise<string | null>,
-  thinkingEnabled: boolean,
 ): Promise<DeepSeekWireMessage[]> {
-  const envelope = { systemPrompt, tools: [], thinkingMode: thinkingEnabled ? 'high' : 'off' } as const;
+  const envelope = { systemPrompt, tools: [], thinkingMode: 'high' } as const;
   return wireMessages(projectHistory(history, envelope), envelope, resolveAttachmentDataUrl);
 }
 
 async function wireMessages(
   projection: ReturnType<typeof projectHistory>,
-  { systemPrompt, thinkingMode }: Envelope,
+  { systemPrompt }: Envelope,
   resolveAttachmentDataUrl: (id: string) => Promise<string | null>,
 ): Promise<DeepSeekWireMessage[]> {
   const { messages: projected, pressure } = projection;
@@ -119,10 +118,8 @@ async function wireMessages(
       const wire: DeepSeekWireMessage = {
         role: 'assistant',
         content: m.content ?? '',
+        reasoning_content: m.reasoning_content ?? '',
       };
-      if (thinkingMode !== 'off') {
-        wire.reasoning_content = m.reasoning_content ?? '';
-      }
       if (m.tool_calls && m.tool_calls.length > 0) {
         wire.tool_calls = m.tool_calls;
       }
@@ -146,17 +143,13 @@ export function buildDeepSeekRequestBody(
   const body: Record<string, unknown> = {
     model: DEEPSEEK_DEFAULT_MODEL,
     messages,
+    thinking: { type: 'enabled' },
+    reasoning_effort: thinkingMode,
     stream: true,
     stream_options: { include_usage: true },
   };
   if (tools.length > 0) {
     body.tools = tools;
-  }
-  if (thinkingMode === 'off') {
-    body.thinking = { type: 'disabled' };
-  } else {
-    body.thinking = { type: 'enabled' };
-    body.reasoning_effort = thinkingMode;
   }
   return body;
 }

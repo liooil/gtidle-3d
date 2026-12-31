@@ -2,7 +2,7 @@ import type { AgentSettings } from './types';
 
 export const DEEPSEEK_API_BASE = 'https://api.deepseek.com';
 export const DEEPSEEK_DEFAULT_MODEL = 'deepseek-flash' as const;
-export const AGENT_VERSION = '0.4.1';
+export const AGENT_VERSION = '0.5.0';
 
 export const SETTINGS_KEY = 'gtidle_agent_settings_v1';
 
@@ -13,7 +13,7 @@ export const DEFAULT_SETTINGS: AgentSettings = {
   apiKey: '',
   model: DEEPSEEK_DEFAULT_MODEL,
   thinkingMode: 'high',
-  autoApproveReadOnlyGtos: true,
+  permissionMode: 'workspace',
   panelDocked: true,
   panelWidth: 440,
 };
@@ -59,8 +59,8 @@ function readSettingsRecord(key: string): Partial<AgentSettings> {
   } catch { return {}; }
 }
 
-function writeSiteSettings({ apiKey, thinkingMode, autoApproveReadOnlyGtos, panelDocked, panelWidth }: AgentSettings) {
-  window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ apiKey, thinkingMode, autoApproveReadOnlyGtos, panelDocked, panelWidth }));
+function writeSiteSettings({ apiKey, thinkingMode, permissionMode, panelDocked, panelWidth }: AgentSettings) {
+  window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ apiKey, thinkingMode, permissionMode, panelDocked, panelWidth }));
   const legacy = readSettingsRecord(legacyKey);
   if (legacy.apiKey) {
     delete legacy.apiKey;
@@ -84,12 +84,13 @@ export function loadSettings(): AgentSettings {
 function parseSettings(raw: string | null): AgentSettings {
   if (!raw) return { ...DEFAULT_SETTINGS };
   try {
-    const parsed = JSON.parse(raw) as Partial<AgentSettings>;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
     return {
       apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : '',
       model: DEEPSEEK_DEFAULT_MODEL,
-      thinkingMode: parsed.thinkingMode === 'low' || parsed.thinkingMode === 'off' ? parsed.thinkingMode : 'high',
-      autoApproveReadOnlyGtos: typeof parsed.autoApproveReadOnlyGtos === 'boolean' ? parsed.autoApproveReadOnlyGtos : true,
+      thinkingMode: parsed.thinkingMode === 'low' || parsed.thinkingMode === 'off' ? 'low'
+        : parsed.thinkingMode === 'max' ? 'max' : 'high',
+      permissionMode: parsed.permissionMode === 'readonly' || parsed.permissionMode === 'full' ? parsed.permissionMode : 'workspace',
       panelDocked: typeof parsed.panelDocked === 'boolean' ? parsed.panelDocked : true,
       panelWidth: typeof parsed.panelWidth === 'number' && parsed.panelWidth >= 340 && parsed.panelWidth <= 860 ? Math.round(parsed.panelWidth) : 440,
     };

@@ -250,6 +250,7 @@ export function executeGtosBatch(
   const classified = commands.map(c => classifyGtosCommand(c, bridge.Game));
   const hasWrite = classified.some(c => c.category !== 'read');
   const snap = hasWrite && snapshots ? snapshots.capture(bridge, reason, commands) : null;
+  if (hasWrite && snapshots && !snap) throw Error('无法创建写入前快照，整批 GTOS 命令已取消');
 
   // Resolve at execution time, after the usual approval and snapshot checks.
   // The optional console commits each write itself. Leave the native bridge intact.

@@ -1,5 +1,6 @@
 // Run with a local GTIdle web root. All network and plugin copies are disposable.
 import assert from 'node:assert/strict';
+import { checkAgentModes } from './verify-agent-modes.mjs';
 import { chromium } from 'playwright-core';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -40,7 +41,7 @@ async function verify(width) {
   });
   await page.addInitScript(({phone,pre2,pref,config}) => {
     window.__GTIDLE_3D_ATLAS_URL__='/atlas.png';
-    const seed = {thinkingMode:'low',autoApproveReadOnlyGtos:false,panelWidth:480};
+    const seed = {thinkingMode:'off',panelWidth:480};
     if (!sessionStorage.initialized) {
       sessionStorage.initialized = '1';
       if (phone) localStorage.setItem(pref,'0');
@@ -105,7 +106,7 @@ async function verify(width) {
       assert.equal(await page.evaluate(id=>__GTIDLE_3D_WIDGET__[id],id),next);
     }
     assert.equal(await role('thinking-select').inputValue(),'low');
-    assert.equal(await role('auto-ro').isChecked(),false);
+    assert.equal(await role('permission-select').inputValue(),'workspace');
     assert.equal(await role('width').inputValue(),'480');
     if (phone && pre2) {
       assert.match(await role('key-mask').innerText(),/••••/);
@@ -134,8 +135,8 @@ async function verify(width) {
     await click('.gtag-key-guide');
     await page.waitForSelector('#gt-settings-agent h2:focus');
     assert.ok((await role('api-key').inputValue()).length===0);
-    await role('thinking-select').selectOption('off');
-    await role('auto-ro').check();
+    await checkAgentModes(page, role);
+    await role('permission-select').selectOption('readonly');
     await role('docked').uncheck();
     await role('width').fill('515');
     await role('width').blur();
@@ -151,20 +152,6 @@ async function verify(width) {
     await role('recall').check();
     await act('save-notes');
     await role('notes-state').filter({hasText:'已保存'}).waitFor();
-    await role('model-files').setInputFiles({name:'config.json',mimeType:'application/json',buffer:Buffer.from('{}')});
-    await role('model-state').filter({hasText:'回退'}).waitFor();
-    await page.evaluate(()=>{
-      window.Worker = class { postMessage(){this.onmessage({data:{ready:true}});} terminate(){} };
-      const files=new DataTransfer();
-      const names=['transformers.min.js','ort-wasm-simd-threaded.jsep.mjs','ort-wasm-simd-threaded.jsep.wasm','config.json','tokenizer.json','tokenizer_config.json','model_quantized.onnx'];
-      [871803,44484,21596019,716,439125,367,24010842].forEach((size,i)=>files.items.add(new File([new Uint8Array(size)],names[i])));
-      const input=document.querySelector('[data-role=model-files]');
-      input.files=files.files;
-      input.dispatchEvent(new Event('change'));
-    });
-    await role('model-state').filter({hasText:'已启用'}).waitFor();
-    await act('model-off');
-    assert.equal(await role('model-state').innerText(),'关键词检索');
     await page.locator('#gt-settings-agent h2').evaluate(el=>el.scrollIntoView());
     await shot('ai');
     await page.keyboard.press('F8');
@@ -180,8 +167,8 @@ async function verify(width) {
     await page.waitForSelector('[data-role=notes]:enabled');
     assert.equal(await role('notes').inputValue(),'*保留流水线');
     assert.ok(await role('recall').isChecked());
-    assert.equal(await role('thinking-select').inputValue(),'off');
-    assert.ok(await role('auto-ro').isChecked());
+    assert.equal(await role('thinking-select').inputValue(),'max');
+    assert.equal(await role('permission-select').inputValue(),'readonly');
     assert.equal(await role('width').inputValue(),'515');
     assert.match(await role('key-mask').innerText(),/••••/);
     if (!pre2) assert.equal(await page.evaluate(k=>localStorage.getItem(k)===null,config),true);
@@ -206,7 +193,7 @@ async function verify(width) {
         localStorage.setItem(key,JSON.stringify({...settings,apiKey:''}));
       },config);
       await role('key-mask').filter({hasText:'未配置'}).waitFor();
-      await role('auto-ro').uncheck();
+      await role('permission-select').selectOption('workspace');
       assert.ok(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).apiKey==='',config));
       await page.evaluate(k=>{
         const write=Storage.prototype.setItem;
@@ -224,7 +211,7 @@ async function verify(width) {
       assert.equal(await role('key-mask').innerText(),'未配置');
       assert.match(await role('test-result').innerText(),/可能仍有记录/);
       await page.evaluate(()=>window.restoreWrite());
-      await role('auto-ro').check();
+      await role('permission-select').selectOption('readonly');
       assert.ok(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).apiKey==='',config));
     }
     for(const value of ['0','invalid',null]) {

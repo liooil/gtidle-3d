@@ -163,7 +163,7 @@ describe('GTOS classification & snapshot rollback', () => {
       bridge,
       sourceLoader: new LiveSourceIndexLoader(() => '0.13.8'),
       snapshots: new GtosSnapshotManager(3),
-      autoApproveReadOnlyGtos: true,
+      permissionMode: 'workspace' as const,
       requestGtosApproval: approvalSpy,
     };
     const run = vi.fn((line: string) => ({ text: 'GTOS+ ' + line, changed: line.startsWith('speed ') }));
@@ -287,7 +287,6 @@ describe('DeepSeek wire formatting & SSE streaming', () => {
       'STATIC_SYS',
       history,
       async id => (id === 'att1' ? 'data:image/webp;base64,AAAA' : null),
-      true,
     );
 
     expect(wire[0]).toEqual({ role: 'system', content: 'STATIC_SYS' });
@@ -302,9 +301,11 @@ describe('DeepSeek wire formatting & SSE streaming', () => {
     expect(reqHigh.thinking).toEqual({ type: 'enabled' });
     expect(reqHigh.reasoning_effort).toBe('high');
 
-    const reqOff = buildDeepSeekRequestBody(wire, [], 'off');
-    expect(reqOff.thinking).toEqual({ type: 'disabled' });
-    expect(reqOff.reasoning_effort).toBeUndefined();
+    for (const effort of ['low', 'max'] as const) {
+      const request = buildDeepSeekRequestBody(wire, [], effort);
+      expect(request.thinking).toEqual({ type: 'enabled' });
+      expect(request.reasoning_effort).toBe(effort);
+    }
   });
 
   it('accumulates streamed reasoning, content, tool calls, and usage across chunks', () => {
@@ -356,7 +357,7 @@ describe('Agent tools & safe math evaluator', () => {
       bridge,
       sourceLoader,
       snapshots,
-      autoApproveReadOnlyGtos: true,
+      permissionMode: 'workspace' as const,
       requestGtosApproval: approvalSpy,
     };
 

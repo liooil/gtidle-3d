@@ -70,7 +70,7 @@ function msg(seq: number, role: StoredMessage['role'], content: string, extra: P
 }
 
 describe('factory guidance in DeepSeek requests', () => {
-  const project = (history: StoredMessage[]) => buildDeepSeekMessages('sys', history, async () => 'data:image', true);
+  const project = (history: StoredMessage[]) => buildDeepSeekMessages('sys', history, async () => 'data:image');
   const history = [
     msg(1, 'user', '超市式备货'), msg(2, 'assistant', '回流'),
     msg(3, 'user', '那这台呢', { injectedContext: '[实时上下文] 掉电\n[玩家偏好] 放空' }),
@@ -118,7 +118,11 @@ describe('factory guidance in DeepSeek requests', () => {
     expect(mp).toContain('输出满形成背压');
     expect(mp).toContain('取后不补');
     expect(mp).toContain('禁止写入或回滚');
-    expect(buildStaticSystemPrompt('test', true)).toContain('审批');
+    expect(buildStaticSystemPrompt('test', true)).toMatch(/工作区内修改.*审批卡片.*快照/);
+    expect(buildStaticSystemPrompt('test', true, false, 'readonly')).toMatch(/仅可查看.*写入会被拒绝/);
+    expect(buildStaticSystemPrompt('test', true, false, 'full')).toMatch(/完全权限.*直接执行.*不弹审批.*快照/);
+    expect(buildStaticSystemPrompt('test', true, true, 'full')).toBe(mp);
+    expect(buildStaticSystemPrompt('test', false, false, 'full')).toContain('只读分析');
     expect(buildStaticSystemPrompt('test', false)).toContain('只读分析');
     const description = (name: string) => getAgentToolDefinitions(false).find(t => t.function.name === name)?.function.description;
     expect(description('save_summary')).toMatch(/alerts.*正常备货停机/);

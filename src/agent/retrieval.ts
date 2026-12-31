@@ -159,45 +159,14 @@ function evidence(p: Passage, weights: Map<string, number>): SourceGrepHit {
   return { module: name, line: best + 1, text: text.slice(0, 400) };
 }
 
-function cosine(a: number[], b: number[]): number {
-  if (!a.length || a.length !== b.length) throw new Error('Invalid vector shape');
-  let dot = 0, aa = 0, bb = 0;
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i];
-    aa += a[i] ** 2;
-    bb += b[i] ** 2;
-  }
-  const sim = dot / Math.sqrt(aa * bb);
-  if (!Number.isFinite(sim)) throw new Error('Invalid embedding');
-  return sim;
-}
-
 export async function searchSource(
   index: SourceIndexBundle,
   query: string,
   limit: number,
-  embed?: (texts: string[]) => Promise<number[][]>,
 ): Promise<SourceGrepHit[]> {
   const q = query.trim().slice(0, 400);
   if (!q || !Number.isFinite(limit) || limit < 1) return [];
   const { ranked, weights } = rank(index, q);
   const count = Math.min(Math.floor(limit), 50);
-  const pool = ranked.slice(0, Math.max(count, embed ? 8 : 0)).map(({ p }) => evidence(p, weights));
-  if (embed && pool.length > 1) {
-    const head = pool.slice(0, 8);
-    try {
-      const vectors = await embed([q, ...head.map(h => h.text)]);
-      if (vectors.length === head.length + 1) {
-        const mixed = head.map((hit, i) => ({
-          hit,
-          score: 0.7 * ranked[i].score / ranked[0].score + 0.3 * cosine(vectors[0], vectors[i + 1]),
-        }));
-        mixed.sort((a, b) => b.score - a.score);
-        pool.splice(0, head.length, ...mixed.map(m => m.hit));
-      }
-    } catch {
-      // Failed model or malformed batch: retain the entire original lexical ranking.
-    }
-  }
-  return pool.slice(0, count);
+  return ranked.slice(0, count).map(({ p }) => evidence(p, weights));
 }
