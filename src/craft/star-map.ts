@@ -268,6 +268,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     growthFrame = requestAnimationFrame(advance);
   }
   function visibility() {
+    if (paused) return;
     gestures.cancel();preview();
     settle();
     if (face.active()) face.reset(true);
@@ -347,6 +348,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     });
   }
   function resize(){
+    if (paused) return;
     gestures.cancel();
     settle();preview();
     cancelAnimationFrame(resizeFrame);
@@ -607,7 +609,12 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     else close();
   }
   dialog.oncancel = e => { e.preventDefault();escape() };
-  dialog.onclose = () => close();
+  // Native close events are queued. A rapid resume may precede the event.
+  let paused=false, pauseEvents=0;
+  dialog.onclose = () => {
+    if (pauseEvents) { pauseEvents--; return; }
+    close();
+  };
   dialog.onkeydown = e => {
     e.stopPropagation();
     if (e.ctrlKey || e.altKey || e.metaKey || ((e.target as Element).closest('input,textarea,select,[contenteditable=true]') && !['Escape','Tab'].includes(e.key))) return;
@@ -715,7 +722,34 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   window.addEventListener('resize', resize);
   document.addEventListener('visibilitychange', visibility);
   motion.addEventListener('change', settle);
-  return { close, tick(force: boolean) {
+  return { close,
+    pause() {
+      if (paused || !dialog.open) return;
+      paused=true;
+      stopZoom();
+      gestures.cancel();
+      settle();
+      sheetObserver.disconnect();
+      cancelAnimationFrame(resizeFrame);
+      cancelAnimationFrame(skyFrame);
+      clearTimeout(skyTimer);
+      pauseEvents++;
+      dialog.close();
+    },
+    resume() {
+      if (!paused || !dialog.isConnected) return;
+      if ((!pin && initialDim!==host.dim()) || gameState!==bridge.Game.state || !host.bound() ||
+          planId!==host.plan().id || (!pin && JSON.stringify(host.plan())!==planStamp)) return close();
+      paused=false;
+      automatic=true;
+      try { dialog.showModal(); } finally { automatic=false; }
+      sheetObserver.observe(note);
+      scheduleSky();
+      resize();
+      move();
+    },
+    tick(force: boolean) {
+    if (paused) return;
     if ((!pin && initialDim !== host.dim()) || gameState !== bridge.Game.state || !host.bound() || planId !== host.plan().id) return close();
     if(pin?.stale){dialog.classList.add('stale');if(el('.cs-lock').textContent!==STALE)el('.cs-lock').textContent=STALE}
     if (force && !pin) refreshBookmarks();

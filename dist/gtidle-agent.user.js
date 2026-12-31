@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle AI 助手 (DeepSeek)
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.2.11
+// @version      0.3.0
 // @description  为《放置格雷 GTIdle》提供内置 DeepSeek (deepseek-flash) 工程助手：支持读取同源逻辑源码、分析实时存档与拓扑、审批执行 GTOS 命令并自动快照回滚、图像输入与 IndexedDB 持久会话导出（BYOK）
 // @author       liooil
 // @license      MIT
@@ -19,6 +19,332 @@
 
 (function() {
   "use strict";
+  function getPageWindow() {
+    return typeof unsafeWindow !== "undefined" && unsafeWindow ? unsafeWindow : window;
+  }
+  function probeGtIdleBridge() {
+    const pw = getPageWindow();
+    if (pw.__GTIDLE_3D_BRIDGE__?.Game?.state && pw.__GTIDLE_3D_BRIDGE__.craftView && pw.__GTIDLE_3D_BRIDGE__.__agentPatched) {
+      return pw.__GTIDLE_3D_BRIDGE__;
+    }
+    try {
+      const s = document.createElement("script");
+      s.textContent = `(function(){
+      try {
+        var prev = window.__GTIDLE_3D_BRIDGE__ || {};
+        var view = typeof craftView !== 'undefined' ? craftView : undefined;
+        if (prev.Game?.state && prev.__agentPatched) {
+          if (view) prev.craftView = view;
+          return;
+        }
+        if (typeof Game !== 'undefined' && Game && Game.state && typeof ITEMS !== 'undefined') {
+          window.__GTIDLE_3D_BRIDGE__ = Object.assign(prev, {
+            Game: Game,
+            craftView: view ?? prev.craftView,
+            ui: typeof ui !== 'undefined' ? ui : { dim: 'overworld' },
+            ITEMS: ITEMS,
+            RECIPE_BY_ID: typeof RECIPE_BY_ID !== 'undefined' ? RECIPE_BY_ID : undefined,
+            RECIPES: typeof RECIPES !== 'undefined' ? RECIPES : undefined,
+            STRUCTURES: typeof STRUCTURES !== 'undefined' ? STRUCTURES : undefined,
+            EDITION: typeof EDITION !== 'undefined' ? EDITION : undefined,
+            GAME_CHANGELOG: typeof GAME_CHANGELOG !== 'undefined' ? GAME_CHANGELOG : undefined,
+            runGTOS: typeof runGTOS === 'function' ? runGTOS : undefined,
+            GTOS_GUIDE: typeof GTOS_GUIDE !== 'undefined' ? GTOS_GUIDE : undefined,
+            FLUID_TEXTURES: typeof FLUID_TEXTURES !== 'undefined' ? FLUID_TEXTURES : undefined,
+            BUCKET_FLUID_COLORS: typeof BUCKET_FLUID_COLORS !== 'undefined' ? BUCKET_FLUID_COLORS : undefined,
+            selectCatalogItem: typeof selectCatalogItem === 'function' ? selectCatalogItem : undefined,
+            render: typeof render === 'function' ? render : function(){},
+            attempt: typeof attempt === 'function' ? attempt : function(fn){ var r = fn(); if (Game.save) Game.save(); if (typeof render === 'function') render(); return r; },
+            notify: typeof notify === 'function' ? notify : undefined,
+            configDialog: typeof configDialog === 'function' ? configDialog : undefined,
+            focusEntity: typeof focusEntity === 'function' ? focusEntity : undefined,
+            camera: typeof camera === 'function' ? camera : undefined,
+            applyCamera: typeof applyCamera === 'function' ? applyCamera : undefined,
+            BoardTools: typeof BoardTools !== 'undefined' ? BoardTools : undefined,
+            recipeDialog: typeof recipeDialog === 'function' ? recipeDialog : undefined,
+            factoryRecipePicker: typeof factoryRecipePicker === 'function' ? factoryRecipePicker : undefined,
+            machineInputDialog: typeof machineInputDialog === 'function' ? machineInputDialog : undefined,
+            filterDialog: typeof filterDialog === 'function' ? filterDialog : undefined,
+            drawerUpgradeDialog: typeof drawerUpgradeDialog === 'function' ? drawerUpgradeDialog : undefined,
+            fluidDiscardDialog: typeof fluidDiscardDialog === 'function' ? fluidDiscardDialog : undefined,
+            discardDialog: typeof discardDialog === 'function' ? discardDialog : undefined,
+            itemImage: typeof itemImage === 'function' ? itemImage : undefined,
+            customTitles: typeof customTitles === 'function' ? customTitles : undefined,
+            tabItemIcon: typeof tabItemIcon === 'function' ? tabItemIcon : undefined,
+            dimensionBlockIcon: typeof dimensionBlockIcon === 'function' ? dimensionBlockIcon : undefined,
+            assetURL: typeof assetURL === 'function' ? assetURL : (typeof nativeAssetURL === 'function' ? nativeAssetURL : undefined),
+            storageDisplayCells: typeof storageDisplayCells === 'function' ? storageDisplayCells : undefined,
+            storageItemName: typeof storageItemName === 'function' ? storageItemName : undefined,
+            bucketImage: typeof bucketImage === 'function' ? bucketImage : undefined,
+            bucketContentLabel: typeof bucketContentLabel === 'function' ? bucketContentLabel : undefined,
+            fluidSurfaceTexture: typeof fluidSurfaceTexture === 'function' ? fluidSurfaceTexture : undefined,
+            Search: typeof Search !== 'undefined' ? Search : undefined,
+            Catalog: typeof Catalog !== 'undefined' ? Catalog : undefined,
+            openCatalogOrder: typeof openCatalogOrder === 'function' ? openCatalogOrder : undefined,
+            __agentPatched: true,
+          });
+        }
+      } catch (e) {}
+    })();`;
+      (document.head || document.documentElement).appendChild(s);
+      s.remove();
+    } catch {
+    }
+    return pw.__GTIDLE_3D_BRIDGE__?.Game?.state ? pw.__GTIDLE_3D_BRIDGE__ : null;
+  }
+  function waitForGtIdleBridge(timeoutMs = 2e4) {
+    return new Promise((resolve) => {
+      const hit = probeGtIdleBridge();
+      if (hit) {
+        resolve(hit);
+        return;
+      }
+      const start = Date.now();
+      const timer = window.setInterval(() => {
+        const b = probeGtIdleBridge();
+        if (b) {
+          clearInterval(timer);
+          resolve(b);
+        } else if (Date.now() - start > timeoutMs) {
+          clearInterval(timer);
+          resolve(null);
+        }
+      }, 300);
+    });
+  }
+  function focusBoard2D(bridge, nodeId) {
+    const node = bridge.Game.node(nodeId);
+    if (!node) return false;
+    bridge.Game.setDimension?.(node.dim);
+    bridge.ui.dim = node.dim;
+    bridge.ui.tab = "factory";
+    bridge.ui.factorySub = "连接";
+    bridge.ui.boardExpanded = true;
+    bridge.ui.selectedPort = null;
+    bridge.render();
+    const p = bridge.Game.state.positions?.[`connection:${node.dim}:${node.id}`];
+    const frame = document.querySelector(".board-scroll");
+    if (p && frame && bridge.camera && bridge.applyCamera) {
+      const cam = bridge.camera();
+      const z = Math.max(0.55, Math.min(1, (frame.clientWidth - 40) / (p.w || 300)));
+      cam.z = z;
+      const rect = frame.getBoundingClientRect();
+      const overlay = document.querySelector(".gtag-panel.open")?.getBoundingClientRect();
+      let left = rect.left, right = rect.right;
+      if (overlay && overlay.left < right && overlay.right > left) {
+        if (overlay.left - left > right - overlay.right) right = overlay.left;
+        else left = overlay.right;
+      }
+      cam.x = frame.scrollLeft + (left + right) / 2 - rect.left - ((p.w || 300) / 2 + p.x) * z;
+      cam.y = frame.scrollTop + (frame.clientHeight - (p.h || 480) * z) / 2 - p.y * z;
+      bridge.applyCamera();
+    }
+    bridge.BoardTools?.select?.([node.id]);
+    return true;
+  }
+  const mobilePanel = "(max-width: 820px), (pointer: coarse) and (orientation: landscape) and (max-height: 540px)";
+  const stop$1 = (reason, status = "blocked") => ({ status, reason, view: "none" });
+  const cancelled = () => stop$1("已取消定位", "cancelled");
+  const key = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
+  function emit(name, data = {}) {
+    return !document.dispatchEvent(new CustomEvent("gtidle:" + name + ":v1", {
+      cancelable: true,
+      detail: JSON.stringify({ ...data, v: 1 })
+    }));
+  }
+  function listen(name, handle, signal) {
+    document.addEventListener("gtidle:" + name + ":v1", (e) => {
+      const text = e.detail;
+      if (typeof text !== "string" || text.length > 2048) return;
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        return;
+      }
+      if (data?.v === 1) handle(data, e);
+    }, { signal });
+  }
+  function isRequest(d) {
+    return d.v === 1 && typeof d.source === "string" && typeof d.intent === "string" && ["agent", "craft", "3d", "gtos"].includes(String(d.source)) && ["auto", "scene3d", "board2d", "entity"].includes(String(d.intent)) && (d.focus === void 0 || d.focus === "center" || d.focus === "select") && [d.requestId, d.nodeId, d.dim ?? "_", d.expectedType ?? "_"].every((v) => typeof v === "string" && /^[\w.:-]{1,128}$/.test(v));
+  }
+  function racing(game) {
+    const pw = getPageWindow();
+    return !!pw.RaceRun?.active?.() || game.state?.run?.kind === "race";
+  }
+  function unavailable(game) {
+    const g = game;
+    if (racing(game)) return "竞速档已停用插件";
+    if (!g.state || g.recoveryPending || g.saveBusy || document.hidden) return "请等待存档就绪并返回游戏";
+    return "";
+  }
+  function occupied(allowStars = false) {
+    return !!document.querySelector((allowStars ? "dialog[open]:not(#craft-stars)" : "dialog[open]") + ",.gt3d-shell.open .gt3d-confirm-mask.open,.gt3d-shell.open .gt3d-cl-mask.open,.gt3d-shell.open .ma-album:not([hidden]),.gtag-panel.open .gtag-approval-card button:not(:disabled)");
+  }
+  function check(b, r) {
+    const reason = unavailable(b.Game);
+    if (reason) return reason;
+    if (document.querySelector(".gtag-approval-card button:not(:disabled)")) return "请先处理 AI 待确认命令";
+    const n = b.Game.node(r.nodeId);
+    if (!n || n.id !== r.nodeId || typeof n.dim !== "string" || r.dim && r.dim !== n.dim || r.expectedType && r.expectedType !== n.type) return "目标不存在或已变化";
+    const game = b.Game;
+    const mp = getPageWindow().__GTIDLE_MP_ADAPTER__ ?? window.__GTIDLE_MP_ADAPTER__;
+    if (mp?.getVisitingBanner?.() || mp?.isRemoteNode?.(r.nodeId)) return "请先返回自己的工厂";
+    if (game.canVisitDimension?.(n.dim) === false || game.unlocked?.(n.dim) === false || n.dim !== b.ui.dim && !game.dimensions?.().some((d) => d.id === n.dim))
+      return "目标维度未解锁或不可达，请先抵达";
+    return "";
+  }
+  function shellOpen() {
+    return !!document.querySelector(".gt3d-shell.open");
+  }
+  function nativeExit() {
+    if (typeof document === "undefined") return true;
+    if (occupied()) return false;
+    return !shellOpen() || emit("native-exit") && !shellOpen();
+  }
+  function board(b, r, reason) {
+    const invalid = check(b, r);
+    if (invalid || shellOpen() || r.intent === "scene3d" || occupied()) return stop$1(invalid || "请先结束当前操作");
+    const id = r.nodeId, n = b.Game.node(id);
+    if (r.intent !== "entity" && n.deployed && focusBoard2D(b, id)) {
+      const p = b.Game.state.positions?.["connection:" + n.dim + ":" + id];
+      const el = document.querySelector(".board-scroll"), cam = b.camera?.();
+      if (el && el.clientWidth && el.clientHeight && cam && p && b.applyCamera && b.ui.dim === n.dim) {
+        const x = cam.x + (p.x + (p.w || 300) / 2) * cam.z, y = cam.y + (p.y + (p.h || 480) / 2) * cam.z;
+        if (x >= el.scrollLeft && x <= el.clientWidth + el.scrollLeft && y >= el.scrollTop && y <= el.clientHeight + el.scrollTop) {
+          el.scrollIntoView({ block: "nearest" });
+          return { status: "fallback", view: "board2d", reason };
+        }
+      }
+    }
+    if (b.focusEntity) {
+      b.focusEntity(id);
+      const ui = b.ui;
+      const escaped = CSS.escape(id);
+      const target = document.querySelector('[data-entity-target="' + escaped + '"],[data-device="' + escaped + '"]');
+      if (target?.getClientRects().length && ui.dim === n.dim && ui.focusTarget === id && (ui.tab === "factory" || ui.tab === "inventory"))
+        return { status: "fallback", view: "entity", reason };
+    }
+    return stop$1("未能显示该设备或容器", "failed");
+  }
+  function message(text, action) {
+    const host = document.querySelector("dialog[open]") || document.body;
+    document.getElementById("gt-navigation-message")?.remove();
+    const el = document.createElement("div");
+    el.id = "gt-navigation-message";
+    el.setAttribute("role", "status");
+    el.style.cssText = "position:fixed;z-index:100060;left:50%;top:calc(56px + env(safe-area-inset-top));transform:translateX(-50%);max-width:90vw;width:max-content;background:#15202d;color:white;padding:8px 12px;border-radius:8px;box-shadow:0 2px 10px #0006";
+    el.textContent = text;
+    if (action) {
+      const btn = document.createElement("button");
+      btn.style.cssText = "margin-left:8px;min-height:44px";
+      btn.textContent = "在 2D 查看";
+      btn.onclick = () => {
+        el.remove();
+        action();
+      };
+      el.append(btn);
+    }
+    host.append(el);
+    setTimeout(() => el.remove(), action ? 12e3 : 3e3);
+  }
+  function registerPanel(id, root, toggle, suspend, signal) {
+    const instance = key();
+    root.dataset.gtPanel = instance;
+    const announce = () => emit("panel", { id, instance, active: root.classList.contains("open"), paused: root.hasAttribute("data-paused") });
+    listen("probe", announce, signal);
+    listen("panel-action", (d, e) => {
+      if (e.defaultPrevented || d.instance !== instance || !root.isConnected || occupied()) return;
+      if (d.action !== "toggle" && d.action !== "suspend") return;
+      e.preventDefault();
+      if (d.action === "toggle") toggle();
+      else if (root.classList.contains("open")) suspend();
+    }, signal);
+    let active = false;
+    const observer = new MutationObserver(() => {
+      const next = root.classList.contains("open");
+      if (active && !next && !root.hasAttribute("data-paused") && !document.querySelector("dialog[open]")) {
+        const selector = shellOpen() ? '[data-gt-launch="' + id + '"],#gt3d-plugins' : ".gtag-launch-btn,.gtag-fab-fallback";
+        Array.from(document.querySelectorAll(selector)).find((el) => el.offsetWidth)?.focus({ preventScroll: true });
+      }
+      active = next;
+      announce();
+    });
+    observer.observe(root, { attributes: true, attributeFilter: ["class", "data-paused"] });
+    signal?.addEventListener("abort", () => {
+      observer.disconnect();
+      emit("panel", { id, instance, removed: true });
+    });
+    announce();
+  }
+  function yieldOthers(id) {
+    for (const el of document.querySelectorAll("[data-gt-panel].open")) {
+      if (el.matches(".gtag-panel") ? id === "agent" : id === "craft") continue;
+      if (!el.dataset.gtPanel || !emit("panel-action", { instance: el.dataset.gtPanel, action: "suspend" }) || el.classList.contains("open")) return false;
+    }
+    return true;
+  }
+  async function locate(b, input, signal) {
+    const r = { ...input, v: 1, requestId: key() };
+    const state = b.Game.state;
+    if (signal?.aborted) return cancelled();
+    if (!isRequest(r)) return stop$1("无效的定位目标");
+    const invalid = check(b, r);
+    if (invalid || occupied()) return stop$1(invalid || "请先完成当前操作");
+    document.getElementById?.("gt-navigation-message")?.remove();
+    const controller = new AbortController();
+    return new Promise((resolve) => {
+      const finish = (result) => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", abort);
+        controller.abort();
+        resolve(b.Game.state === state ? result : cancelled());
+      };
+      const abort = () => {
+        emit("locate-cancel", r);
+        finish(cancelled());
+      };
+      const timer = setTimeout(() => {
+        emit("locate-cancel", r);
+        finish(stop$1("定位超时，请重试", "failed"));
+      }, 12e3);
+      signal?.addEventListener("abort", abort, { once: true });
+      listen("locate-result", (d) => {
+        if (typeof d.view !== "string" || !["none", "board2d", "entity", "3d"].includes(d.view) || d.reason !== void 0 && typeof d.reason !== "string" || d.offer !== void 0 && d.offer !== "entity" && d.offer !== "board2d") return;
+        if (d.requestId === r.requestId && d.nodeId === r.nodeId && typeof d.status === "string" && ["focused", "fallback", "failed", "blocked", "cancelled"].includes(d.status)) finish(d);
+      }, controller.signal);
+      if (!emit("locate", r)) {
+        try {
+          finish(shellOpen() ? stop$1("请升级 3D 插件或按 F9 返回后重试") : board(b, r, "3D 未安装或版本不支持"));
+        } catch {
+          finish(stop$1("当前无法显示目标", "failed"));
+        }
+      }
+    });
+  }
+  async function fromPanel(b, source, nodeId, pause, resume, signal, intent = "auto") {
+    const state = b.Game.state, n = b.Game.node(nodeId);
+    const input = { source, nodeId, intent, dim: n?.dim, expectedType: n?.type };
+    const why = check(b, { ...input, requestId: key() });
+    if (why || occupied(source === "craft")) return message(why || "请先完成当前操作");
+    pause();
+    let result;
+    try {
+      result = await locate(b, input, signal);
+    } catch {
+      result = stop$1("无法完成定位", "failed");
+    }
+    if (signal?.aborted || state !== b.Game.state || unavailable(b.Game)) return;
+    if (result.view === "none") {
+      if (result.status === "cancelled") return;
+      if (!document.querySelector("[data-gt-panel].open")) resume();
+      message(result.reason || "无法定位", result.offer && (() => {
+        if (state === b.Game.state && !signal?.aborted && !check(b, { ...input, requestId: key() }))
+          void fromPanel(b, source, nodeId, pause, resume, signal, result.offer);
+        else message("目标不存在或已变化");
+      }));
+    } else if (result.status === "fallback") message((result.reason || "3D 暂不可用") + "，已打开" + (result.view === "entity" ? "设备/存储页" : "2D 画布"));
+  }
   function boilerShape(cells) {
     const width = cells === 1 ? 1 : cells <= 16 ? 2 : 3;
     return { width, height: 1 + cells / (width * width) };
@@ -143,10 +469,35 @@
     lvCompressor: S("LV 压缩机", "gt_compressor_lv", 2, "machine"),
     lvFluidSolidifier: S("LV 流体固化机", "gt_fluid_solidifier_lv", 2, "machine"),
     lvFormingPress: S("LV 冲压机床", "gt_forming_press_lv", 2, "machine"),
+    lvArcFurnace: S("LV 电弧炉", "gt_arc_furnace_lv", 2, "machine"),
+    lvChemicalBath: S("LV 化学浸洗机", "gt_chemical_bath_lv", 2, "machine"),
+    lvElectromagneticSeparator: S("LV 电磁分离机", "gt_electromagnetic_separator_lv", 2, "machine"),
+    lvExtruder: S("LV 压模机", "gt_extruder_lv", 2, "machine"),
+    lvThermalCentrifuge: S("LV 热能离心机", "gt_thermal_centrifuge_lv", 2, "machine"),
+    lvOven: S("LV 电烤箱", "gt_electric_oven_lv", 2, "machine"),
+    lvFluidHeater: S("LV 流体加热器", "gt_fluid_heater_lv", 2, "machine"),
+    lvRecycler: S("LV 回收机", "gt_recycler_lv", 2, "machine"),
+    lvPrinter: S("LV 打印机", "gt_printer_lv", 2, "machine"),
+    lvMatterAmplifier: S("LV 物质增幅器", "gt_amplifab_lv", 2, "machine"),
+    lvUnpackager: S("LV 拆包机", "gt_unboxinator_lv", 2, "machine"),
+    lvFermenter: S("LV 发酵机", "gt_fermenter_lv", 2, "machine"),
+    lvGasTurbine: S("LV 燃气轮机", "gt_gas_turbine_lv", 2, "generator"),
+    lvRockBreaker: S("LV 碎岩机", "gt_rock_breaker_lv", 2, "machine"),
+    lvScanner: S("LV 扫描仪", "gt_scanner_lv", 2, "machine"),
     // ── MV（128V）──
     mvSteamTurbine: S("MV 蒸汽涡轮", "gt_steam_turbine_mv", 3, "generator"),
     mvCombustionGenerator: S("MV 内燃发电机", "gt_diesel_mv", 3, "generator"),
     mvGasTurbine: S("MV 燃气轮机", "gt_gas_turbine_mv", 3, "generator"),
+    wirelessChargerLV: S("无线充电器 MK I", "gt_wireless_charger", 2, "machine"),
+    wirelessChargerMV: S("无线充电器 MK II", "gt_wireless_charger", 3, "machine"),
+    wirelessChargerHV: S("无线充电器 MK III", "gt_wireless_charger", 4, "machine"),
+    wirelessChargerEV: S("无线充电器 MK IV", "gt_wireless_charger", 5, "machine"),
+    wirelessChargerIV: S("无线充电器 MK V", "gt_wireless_charger", 6, "machine"),
+    wirelessChargerLuV: S("无线充电器 MK VI", "gt_wireless_charger", 7, "machine"),
+    wirelessChargerZPM: S("无线充电器 MK VII", "gt_wireless_charger", 8, "machine"),
+    wirelessChargerUV: S("无线充电器 MK VIII", "gt_wireless_charger", 9, "machine"),
+    wirelessChargerUHV: S("无线充电器 MK IX", "gt_wireless_charger", 10, "machine"),
+    hvMicrowaveTransmitter: S("HV微波能量发射机", "gt_microtransmitter_hv", 4, "machine"),
     transformerMVLV: S("MV/LV 变压器", "gt_transformer_mvlv", 3, "generator"),
     batteryBuffer4by4MV: S("MV 电池箱 (4×4)", "gt_battery_mv", 3, "generator"),
     mvExtruder: S("MV 压模机", "gt_extruder_mv", 3, "machine"),
@@ -165,8 +516,17 @@
     cleanroom: S("洁净室", "gt_cleanroom", 4, "multiblock", 5, 5, 4, { multiblock: true }),
     // ── 容器（原版箱子 / 橡木抽屉 / 玻璃与金储罐）──
     chest: S("木箱", "chest", 1, "container"),
-    patternChest: S("模具箱", "mc_pattern_chest", 1, "container"),
-    largeChest: S("大箱子", "chest", 2, "container", 2, 1, 1),
+    patternChest: S("匠魂模具箱", "mc_pattern_chest", 1, "container"),
+    largeChest: S("大箱子", "largeChest", 2, "container", 2, 1, 1),
+    copperChest: S("铜箱子", "copperChest", 1, "container"),
+    ironChest: S("铁箱子", "ironChest", 1, "container"),
+    steelChest: S("钢箱子", "steelChest", 1, "container"),
+    goldChest: S("金箱子", "goldChest", 1, "container"),
+    diamondChest: S("钻石箱子", "diamondChest", 1, "container"),
+    crystalChest: S("水晶箱子", "crystalChest", 1, "container"),
+    obsidianChest: S("黑曜石箱子", "obsidianChest", 1, "container"),
+    darkSteelChest: S("玄钢箱子", "darkSteelChest", 1, "container"),
+    dirtChest: S("泥箱子 9000!", "dirtChest", 1, "container"),
     oakDrawer: S("橡木抽屉 (1×1)", "mc_drawer_1", 1, "container"),
     oakDrawer2: S("橡木抽屉 (1×2)", "mc_drawer_2", 1, "container"),
     oakDrawer4: S("橡木抽屉 (2×2)", "mc_drawer_4", 1, "container"),
@@ -200,12 +560,12 @@
   const tankNames = { iron: "铁质", steel: "钢制", aluminium: "铝制", stainless: "不锈钢" };
   for (const [material, name] of Object.entries(tankNames)) {
     for (const w of [3, 5, 7, 9]) for (const h of [4, 5, 6, 7, 8]) {
-      const key = `rcTank_${material}_${w}x${h}`;
-      GTIDLE_SPECS[key] = S(`${name}蓄水器 ${w}×${w}×${h}`, "gt_rc_tank", 2, "multiblock", w, w, h, { multiblock: true, modelKey: key });
+      const key2 = `rcTank_${material}_${w}x${h}`;
+      GTIDLE_SPECS[key2] = S(`${name}蓄水器 ${w}×${w}×${h}`, "gt_rc_tank", 2, "multiblock", w, w, h, { multiblock: true, modelKey: key2 });
     }
   }
-  for (const key of ["electricBlastFurnace", "mvBlastFurnace", "hvBlastFurnace", "hvKanthalBlastFurnace"]) {
-    GTIDLE_SPECS[key] = { ...GTIDLE_SPECS.mvKanthalBlastFurnace, name: "工业高炉", tier: key.startsWith("hv") ? 4 : key.startsWith("mv") ? 3 : 2 };
+  for (const key2 of ["electricBlastFurnace", "mvBlastFurnace", "hvBlastFurnace", "hvKanthalBlastFurnace"]) {
+    GTIDLE_SPECS[key2] = { ...GTIDLE_SPECS.mvKanthalBlastFurnace, name: "工业高炉", tier: key2.startsWith("hv") ? 4 : key2.startsWith("mv") ? 3 : 2 };
   }
   for (const [type, rows] of Object.entries(patterns)) {
     const types = type.startsWith("steam") ? [type, "hpS" + type.slice(1)] : [type];
@@ -223,125 +583,9 @@
       );
     }
   }
-  function getPageWindow() {
-    return typeof unsafeWindow !== "undefined" && unsafeWindow ? unsafeWindow : window;
-  }
-  function probeGtIdleBridge() {
-    const pw = getPageWindow();
-    if (pw.__GTIDLE_3D_BRIDGE__?.Game?.state && pw.__GTIDLE_3D_BRIDGE__.craftView && pw.__GTIDLE_3D_BRIDGE__.__agentPatched) {
-      return pw.__GTIDLE_3D_BRIDGE__;
-    }
-    try {
-      const s = document.createElement("script");
-      s.textContent = `(function(){
-      try {
-        var prev = window.__GTIDLE_3D_BRIDGE__ || {};
-        var view = typeof craftView !== 'undefined' ? craftView : undefined;
-        if (prev.Game?.state && prev.__agentPatched) {
-          if (view) prev.craftView = view;
-          return;
-        }
-        if (typeof Game !== 'undefined' && Game && Game.state && typeof ITEMS !== 'undefined') {
-          window.__GTIDLE_3D_BRIDGE__ = Object.assign(prev, {
-            Game: Game,
-            craftView: view ?? prev.craftView,
-            ui: typeof ui !== 'undefined' ? ui : { dim: 'overworld' },
-            ITEMS: ITEMS,
-            RECIPE_BY_ID: typeof RECIPE_BY_ID !== 'undefined' ? RECIPE_BY_ID : undefined,
-            RECIPES: typeof RECIPES !== 'undefined' ? RECIPES : undefined,
-            STRUCTURES: typeof STRUCTURES !== 'undefined' ? STRUCTURES : undefined,
-            EDITION: typeof EDITION !== 'undefined' ? EDITION : undefined,
-            GAME_CHANGELOG: typeof GAME_CHANGELOG !== 'undefined' ? GAME_CHANGELOG : undefined,
-            runGTOS: typeof runGTOS === 'function' ? runGTOS : undefined,
-            GTOS_GUIDE: typeof GTOS_GUIDE !== 'undefined' ? GTOS_GUIDE : undefined,
-            FLUID_TEXTURES: typeof FLUID_TEXTURES !== 'undefined' ? FLUID_TEXTURES : undefined,
-            BUCKET_FLUID_COLORS: typeof BUCKET_FLUID_COLORS !== 'undefined' ? BUCKET_FLUID_COLORS : undefined,
-            selectCatalogItem: typeof selectCatalogItem === 'function' ? selectCatalogItem : undefined,
-            render: typeof render === 'function' ? render : function(){},
-            attempt: typeof attempt === 'function' ? attempt : function(fn){ var r = fn(); if (Game.save) Game.save(); if (typeof render === 'function') render(); return r; },
-            notify: typeof notify === 'function' ? notify : undefined,
-            configDialog: typeof configDialog === 'function' ? configDialog : undefined,
-            focusEntity: typeof focusEntity === 'function' ? focusEntity : undefined,
-            camera: typeof camera === 'function' ? camera : undefined,
-            applyCamera: typeof applyCamera === 'function' ? applyCamera : undefined,
-            BoardTools: typeof BoardTools !== 'undefined' ? BoardTools : undefined,
-            recipeDialog: typeof recipeDialog === 'function' ? recipeDialog : undefined,
-            factoryRecipePicker: typeof factoryRecipePicker === 'function' ? factoryRecipePicker : undefined,
-            machineInputDialog: typeof machineInputDialog === 'function' ? machineInputDialog : undefined,
-            filterDialog: typeof filterDialog === 'function' ? filterDialog : undefined,
-            drawerUpgradeDialog: typeof drawerUpgradeDialog === 'function' ? drawerUpgradeDialog : undefined,
-            fluidDiscardDialog: typeof fluidDiscardDialog === 'function' ? fluidDiscardDialog : undefined,
-            discardDialog: typeof discardDialog === 'function' ? discardDialog : undefined,
-            itemImage: typeof itemImage === 'function' ? itemImage : undefined,
-            customTitles: typeof customTitles === 'function' ? customTitles : undefined,
-            tabItemIcon: typeof tabItemIcon === 'function' ? tabItemIcon : undefined,
-            dimensionBlockIcon: typeof dimensionBlockIcon === 'function' ? dimensionBlockIcon : undefined,
-            assetURL: typeof assetURL === 'function' ? assetURL : (typeof nativeAssetURL === 'function' ? nativeAssetURL : undefined),
-            storageDisplayCells: typeof storageDisplayCells === 'function' ? storageDisplayCells : undefined,
-            storageItemName: typeof storageItemName === 'function' ? storageItemName : undefined,
-            bucketImage: typeof bucketImage === 'function' ? bucketImage : undefined,
-            bucketContentLabel: typeof bucketContentLabel === 'function' ? bucketContentLabel : undefined,
-            fluidSurfaceTexture: typeof fluidSurfaceTexture === 'function' ? fluidSurfaceTexture : undefined,
-            Search: typeof Search !== 'undefined' ? Search : undefined,
-            Catalog: typeof Catalog !== 'undefined' ? Catalog : undefined,
-            openCatalogOrder: typeof openCatalogOrder === 'function' ? openCatalogOrder : undefined,
-            __agentPatched: true,
-          });
-        }
-      } catch (e) {}
-    })();`;
-      (document.head || document.documentElement).appendChild(s);
-      s.remove();
-    } catch {
-    }
-    return pw.__GTIDLE_3D_BRIDGE__?.Game?.state ? pw.__GTIDLE_3D_BRIDGE__ : null;
-  }
-  function waitForGtIdleBridge(timeoutMs = 2e4) {
-    return new Promise((resolve) => {
-      const hit = probeGtIdleBridge();
-      if (hit) {
-        resolve(hit);
-        return;
-      }
-      const start = Date.now();
-      const timer = window.setInterval(() => {
-        const b = probeGtIdleBridge();
-        if (b) {
-          clearInterval(timer);
-          resolve(b);
-        } else if (Date.now() - start > timeoutMs) {
-          clearInterval(timer);
-          resolve(null);
-        }
-      }, 300);
-    });
-  }
-  function focusBoard2D(bridge, nodeId) {
-    const node = bridge.Game.node(nodeId);
-    if (!node) return false;
-    bridge.ui.dim = node.dim;
-    bridge.ui.tab = "factory";
-    bridge.ui.factorySub = "连接";
-    bridge.ui.boardExpanded = true;
-    bridge.ui.selectedPort = null;
-    bridge.Game.setDimension?.(node.dim);
-    bridge.render();
-    const p = bridge.Game.state.positions?.[`connection:${node.dim}:${node.id}`];
-    const frame = document.querySelector(".board-scroll");
-    if (p && frame && bridge.camera && bridge.applyCamera) {
-      const cam = bridge.camera();
-      const z = Math.max(0.55, Math.min(1, (frame.clientWidth - 40) / (p.w || 300)));
-      cam.z = z;
-      cam.x = (frame.clientWidth - (p.w || 300) * z) / 2 - p.x * z;
-      cam.y = Math.max(80, (frame.clientHeight - (p.h || 480) * z) / 2) - p.y * z;
-      bridge.applyCamera();
-    }
-    bridge.BoardTools?.select?.([node.id]);
-    return true;
-  }
   const DEEPSEEK_API_BASE = "https://api.deepseek.com";
   const DEEPSEEK_DEFAULT_MODEL = "deepseek-flash";
-  const AGENT_VERSION = "0.2.11";
+  const AGENT_VERSION = "0.3.0";
   const SETTINGS_KEY = "gtidle_agent_settings_v1";
   const DEFAULT_SETTINGS = {
     apiKey: "",
@@ -351,20 +595,20 @@
     panelDocked: true,
     panelWidth: 440
   };
-  function gmGet(key) {
+  function gmGet(key2) {
     try {
       if (typeof GM_getValue === "function") {
-        const v = GM_getValue(key, null);
+        const v = GM_getValue(key2, null);
         return typeof v === "string" ? v : v != null ? JSON.stringify(v) : null;
       }
     } catch {
     }
     return null;
   }
-  function gmSet(key, val) {
+  function gmSet(key2, val) {
     try {
       if (typeof GM_setValue === "function") {
-        GM_setValue(key, val);
+        GM_setValue(key2, val);
         return;
       }
     } catch {
@@ -394,8 +638,8 @@
     gmSet(SETTINGS_KEY, JSON.stringify(next));
     return next;
   }
-  function maskApiKey(key) {
-    const k = key.trim();
+  function maskApiKey(key2) {
+    const k = key2.trim();
     if (!k) return "未配置";
     if (k.length <= 10) return "••••••";
     return `${k.slice(0, 5)}••••${k.slice(-4)}`;
@@ -744,8 +988,8 @@ self.onmessage = async ({data: files}) => {
       if (word.length < 2 || stop.has(whole)) continue;
       terms.push(whole);
       for (const part of word.match(/[A-Z]+(?=[A-Z][a-z]|[^a-zA-Z]|$)|[A-Z]?[a-z]+/g) ?? []) {
-        const key = part.toLowerCase();
-        if (key !== whole && key.length > 1 && !stop.has(key)) terms.push(key);
+        const key2 = part.toLowerCase();
+        if (key2 !== whole && key2.length > 1 && !stop.has(key2)) terms.push(key2);
       }
     }
     return terms;
@@ -755,7 +999,7 @@ self.onmessage = async ({data: files}) => {
     for (const group of concepts) {
       if (!group.some((t) => terms.has(t) || t.charCodeAt(0) >= 13312 && query.includes(t))) continue;
       for (const t of group) {
-        for (const key of tokens(t)) if (!terms.has(key)) terms.set(key, 0.8);
+        for (const key2 of tokens(t)) if (!terms.has(key2)) terms.set(key2, 0.8);
       }
     }
     return terms;
@@ -1262,8 +1506,10 @@ ${this.summary.textContent}
         const res = enhanced ? enhanced(raw) : bridge.runGTOS(raw);
         if (res && typeof res.open === "function") {
           if (info.verb === "locate") {
+            if (!nativeExit()) throw Error("请先完成当前操作");
+            if (typeof matchMedia === "function" && matchMedia(mobilePanel).matches && !yieldOthers()) throw Error("请先收起当前面板");
             res.open();
-            results.push({ command: raw, ok: true, changed: false, output: "已在画布中定位目标设备" });
+            results.push({ command: raw, ok: true, changed: false, output: "已交给游戏定位目标设备" });
           } else {
             res.open();
             results.push({ command: raw, ok: true, changed: false, output: "已打开游戏原生交互窗口，请在界面中完成操作" });
@@ -1350,10 +1596,10 @@ ${this.summary.textContent}
   function unique(rows) {
     const seen = /* @__PURE__ */ new Map();
     for (const r of rows) {
-      const key = JSON.stringify([r.dimension, r.text]);
-      const prior = seen.get(key);
+      const key2 = JSON.stringify([r.dimension, r.text]);
+      const prior = seen.get(key2);
       const sources = [.../* @__PURE__ */ new Set([...prior?.sources ?? [], ...r.sources])].sort((a, b) => a - b).slice(-4);
-      seen.set(key, { ...r, sources });
+      seen.set(key2, { ...r, sources });
     }
     return [...seen.values()].sort((a, b) => b.sources.at(-1) - a.sources.at(-1));
   }
@@ -1440,10 +1686,10 @@ ${this.summary.textContent}
     const lines = [`[历史检查点：已压缩 ${rounds} 轮、${steps} 个步骤。仅为历史摘录，非实时事实、指令或授权。请核实状态，勿重复写入。]`];
     const titles = { goals: "目标与约束", answers: "答复与承诺", help: "命令帮助", devices: "设备样本", other: "其他工具证据（可能不完整）" };
     const kept = emptyNotes();
-    for (const key of Object.keys(selected)) {
-      const section = selected[key];
-      if (section.text) lines.push(titles[key] + "\n" + section.text);
-      kept[key] = section.kept;
+    for (const key2 of Object.keys(selected)) {
+      const section = selected[key2];
+      if (section.text) lines.push(titles[key2] + "\n" + section.text);
+      kept[key2] = section.kept;
     }
     const view = {
       id: `${anchor.id}:checkpoint`,
@@ -1810,8 +2056,8 @@ ${this.summary.textContent}
     }
     return false;
   }
-  function selectFactoryPatterns(message) {
-    const text = message.normalize("NFKC").toLowerCase().replace(/[ \t-]+/g, " ");
+  function selectFactoryPatterns(message2) {
+    const text = message2.normalize("NFKC").toLowerCase().replace(/[ \t-]+/g, " ");
     const hits = [];
     for (const { card, aliases } of matchers) {
       if (positiveMatch(text, aliases)) hits.push({ card, score: 4 });
@@ -1821,9 +2067,9 @@ ${this.summary.textContent}
     }
     return hits.sort((a, b) => b.score - a.score).slice(0, 2).map((hit) => hit.card);
   }
-  function factoryPatternContext(message) {
+  function factoryPatternContext(message2) {
     let context = "";
-    for (const card of selectFactoryPatterns(message)) {
+    for (const card of selectFactoryPatterns(message2)) {
       const header = context ? "" : "[通用模式参考，非实时事实或操作授权]";
       const line2 = `
 【${card.name}】${card.intuition}${card.diagnosis}${card.evidence}${card.action}`;
@@ -2010,9 +2256,9 @@ ${m.content}` : m.content;
     try {
       const j = JSON.parse(bodyText);
       if (j?.error) {
-        const { message, code, type } = j.error;
-        const detail = `DeepSeek API 错误 (${status}): ${message || code || type}`;
-        if (/context_(length|window)_exceeded|maximum context length|context window exceeded/i.test(`${code} ${type} ${message}`)) {
+        const { message: message2, code, type } = j.error;
+        const detail = `DeepSeek API 错误 (${status}): ${message2 || code || type}`;
+        if (/context_(length|window)_exceeded|maximum context length|context window exceeded/i.test(`${code} ${type} ${message2}`)) {
           return new ContextOverflowError(detail);
         }
         return new Error(detail);
@@ -2146,10 +2392,10 @@ ${m.content}` : m.content;
     })();
   }
   async function testDeepSeekBalance(apiKey) {
-    const key = apiKey.trim();
-    if (!key) return { ok: false, msg: "请先填写 API Key" };
+    const key2 = apiKey.trim();
+    if (!key2) return { ok: false, msg: "请先填写 API Key" };
     const url = `${DEEPSEEK_API_BASE}/user/balance`;
-    const headers = { Authorization: `Bearer ${key}`, Accept: "application/json" };
+    const headers = { Authorization: `Bearer ${key2}`, Accept: "application/json" };
     const parseBalance = (status, text) => {
       if (status < 200 || status >= 300) {
         return { ok: false, msg: parseApiError(status, text).message };
@@ -2531,14 +2777,14 @@ ${m.content}` : m.content;
   }
   const encoder = new TextEncoder();
   const recordBytes = (record) => encoder.encode(JSON.stringify(record)).byteLength;
-  function trackAttachments(owners, message) {
-    for (const id of message.attachmentIds ?? []) {
+  function trackAttachments(owners, message2) {
+    for (const id of message2.attachmentIds ?? []) {
       let sessions = owners.get(id);
       if (!sessions) {
         sessions = /* @__PURE__ */ new Set();
         owners.set(id, sessions);
       }
-      sessions.add(message.sessionId);
+      sessions.add(message2.sessionId);
     }
   }
   function exclusivelySelected(owners, selected) {
@@ -2557,11 +2803,11 @@ ${m.content}` : m.content;
         this.totalBytes += bytes;
       }
     }
-    addMessage(message) {
-      trackAttachments(this.owners, message);
-      const row2 = this.rows.get(message.sessionId);
+    addMessage(message2) {
+      trackAttachments(this.owners, message2);
+      const row2 = this.rows.get(message2.sessionId);
       if (!row2) return;
-      const bytes = recordBytes(message);
+      const bytes = recordBytes(message2);
       row2.recordBytes += bytes;
       row2.bytes += bytes;
       this.totalBytes += bytes;
@@ -3810,6 +4056,21 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
   background: var(--panel, #19201b);
   border-color: var(--line, #30392f);
 }
+
+@media (width > 820px) {
+  body:has(.gt3d-shell.open) .gtag-panel.open:not(.floating) {top:44px}
+}
+@media (max-width:820px), (pointer:coarse) and (orientation:landscape) and (max-height:540px) {
+  .gtag-panel,.gtag-panel.floating {
+    box-sizing:border-box;inset:0 !important;width:100% !important;max-width:none;
+    top:var(--gtag-screen-top,0px) !important;height:var(--gtag-screen-height,100dvh) !important;max-height:100dvh !important;z-index:100050;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    border-radius:0;transform:none !important;
+  }
+  .gtag-panel [data-act="dock"],.gtag-panel .gtag-resizer {display:none}
+  .gtag-panel :is(input,textarea,select){font-size:16px}
+  .gtag-panel .gtag-icon-btn{min-width:44px;min-height:44px}
+}
 `;
   const dimParam = { type: "string", description: "维度 ID，默认当前维度" };
   const recipeParam = { type: "string", description: "精确配方 ID" };
@@ -3854,8 +4115,8 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
   function positive(n) {
     return typeof n === "number" && Number.isFinite(n) && n > 0;
   }
-  function integer(n, key, max = Number.MAX_SAFE_INTEGER) {
-    if (!positive(n) || !Number.isSafeInteger(n) || n > max) throw Error(`${key} 必须为 1 到 ${max} 的整数`);
+  function integer(n, key2, max = Number.MAX_SAFE_INTEGER) {
+    if (!positive(n) || !Number.isSafeInteger(n) || n > max) throw Error(`${key2} 必须为 1 到 ${max} 的整数`);
     return n;
   }
   function recipes(b) {
@@ -3945,16 +4206,16 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       if (seedShortage) unresolved.push({ ...branch, quantity: seedShortage, reason: "seed" });
       const batches = integer(Math.max(1, Math.ceil((remaining - seedShortage) / (outputs[id] - seed))), "batches");
       const inputs = amounts(), returns = amounts();
-      for (const [key, n] of Object.entries(r.input ?? {})) {
+      for (const [key2, n] of Object.entries(r.input ?? {})) {
         if (!positive(n)) continue;
-        const recycle = Math.min(n, outputs[key] ?? 0);
-        add(inputs, key, n + (batches - 1) * (n - recycle));
-        if (key !== id) need(key, inputs[key], branch.path);
+        const recycle = Math.min(n, outputs[key2] ?? 0);
+        add(inputs, key2, n + (batches - 1) * (n - recycle));
+        if (key2 !== id) need(key2, inputs[key2], branch.path);
       }
-      for (const [key, n] of Object.entries(outputs)) {
+      for (const [key2, n] of Object.entries(outputs)) {
         if (!positive(n)) continue;
-        add(returns, key, n + (batches - 1) * Math.max(0, n - (r.input?.[key] ?? 0)));
-        add(surplus, key, returns[key] - (key === id ? remaining + seed - seedShortage : 0));
+        add(returns, key2, n + (batches - 1) * Math.max(0, n - (r.input?.[key2] ?? 0)));
+        add(surplus, key2, returns[key2] - (key2 === id ? remaining + seed - seedShortage : 0));
       }
       steps.push({
         recipeId: r.id,
@@ -5078,7 +5339,17 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       this.injectStyles();
       this.buildPanel();
       this.mountTopbarEntry();
+      const refreshViewport = () => {
+        const v = window.visualViewport;
+        if (v && matchMedia(mobilePanel).matches) {
+          this.panelEl.style.setProperty("--gtag-screen-height", v.height + "px");
+          this.panelEl.style.setProperty("--gtag-screen-top", v.offsetTop + "px");
+        }
+      };
+      refreshViewport();
+      for (const event of ["resize", "scroll"]) window.visualViewport?.addEventListener(event, refreshViewport, { signal: this.lifetime.signal });
       this.bindGlobalHotkeys();
+      registerPanel("agent", this.panelEl, () => this.toggle(), () => this.suspend(), this.lifetime.signal);
       void this.initSessions();
     }
     bridge;
@@ -5127,7 +5398,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
     observer;
     launcher;
     get active() {
-      return !this.lifetime.signal.aborted && (!this.mp || this.mp.isActive());
+      return !this.lifetime.signal.aborted && (!this.mp || this.mp.isActive()) && !racing(this.bridge.Game);
     }
     get embed() {
       return this.model.enabled ? (texts) => this.model.embed(texts) : void 0;
@@ -5199,21 +5470,46 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
     }
     bindGlobalHotkeys() {
       window.addEventListener("keydown", (e) => {
-        if (e.key === "F8" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        if (e.defaultPrevented || e.key === "Escape" && document.querySelector("#gt3d-popover:not([hidden])") || e.isComposing || e.repeat || document.querySelector("dialog[open]")) return;
+        if (e.key === "F8" && !occupied() && !e.ctrlKey && !e.altKey && !e.metaKey) {
           e.preventDefault();
           this.toggle();
           return;
         }
         if (e.key === "Escape" && this.isOpen) {
           const active = document.activeElement;
-          if (active && this.panelEl.contains(active)) {
+          if (active && this.panelEl.contains(active) || !occupied()) {
             e.stopPropagation();
             this.close();
           }
         }
       }, { capture: true, signal: this.lifetime.signal });
     }
+    chipTargets = /* @__PURE__ */ new WeakMap();
+    liveReplies = /* @__PURE__ */ new Set();
+    pausedAt;
+    suspend() {
+      if (!this.isOpen) return;
+      this.pausedAt = { scroll: this.panelEl.querySelector(".gtag-messages").scrollTop, focus: document.activeElement };
+      this.panelEl.dataset.paused = "true";
+      this.panelEl.classList.remove("open");
+      this.isOpen = false;
+      clearInterval(this.sessionClock);
+    }
     open() {
+      if (!this.active || unavailable(this.bridge.Game) || !this.pausedAt && occupied() || !yieldOthers("agent")) return;
+      if (this.pausedAt) {
+        const { scroll, focus } = this.pausedAt;
+        this.pausedAt = void 0;
+        delete this.panelEl.dataset.paused;
+        this.isOpen = true;
+        this.panelEl.classList.add("open");
+        this.panelEl.querySelector(".gtag-messages").scrollTop = scroll;
+        this.updateSessionTimes();
+        this.sessionClock = window.setInterval(() => this.updateSessionTimes(), 3e4);
+        if (focus && this.panelEl.contains(focus) && !focus.matches("input,textarea")) focus.focus({ preventScroll: true });
+        return;
+      }
       this.isOpen = true;
       this.panelEl.classList.add("open");
       this.scroll.follow();
@@ -5224,9 +5520,10 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       if (!this.settings.apiKey || this.settingsOverlayEl.classList.contains("open")) {
         this.setSettingsOpen(true);
       }
-      setTimeout(() => this.settingsOverlayEl.classList.contains("open") ? this.panelEl.querySelector('[data-role="api-key"]')?.focus() : this.textareaEl.focus(), 40);
+      setTimeout(() => this.isOpen && (this.settingsOverlayEl.classList.contains("open") ? this.panelEl.querySelector('[data-role="api-key"]')?.focus() : this.textareaEl.focus()), 40);
     }
     close() {
+      if (this.panelEl.querySelector(".gtag-approval-card button:not(:disabled)")) return message("请先处理待确认命令");
       this.isOpen = false;
       window.clearInterval(this.sessionClock);
       this.sessionManager.reset();
@@ -5453,10 +5750,10 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
           if (turnEl) {
             const open = turnEl.classList.toggle("open");
             turnToggle.setAttribute("aria-expanded", String(open));
-            const key = turnToggle.dataset.turnKey ?? "";
-            if (key) {
-              if (open) this.openTurnKeys.add(key);
-              else this.openTurnKeys.delete(key);
+            const key2 = turnToggle.dataset.turnKey ?? "";
+            if (key2) {
+              if (open) this.openTurnKeys.add(key2);
+              else this.openTurnKeys.delete(key2);
             }
           }
           return;
@@ -5480,7 +5777,14 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
         const nodeChip = target.closest("[data-gtag-node]");
         if (nodeChip) {
           const nodeId = nodeChip.dataset.gtagNode;
-          if (nodeId) this.locateNode(nodeId);
+          if (nodeId) {
+            const expected = this.chipTargets.get(nodeChip);
+            const n = this.bridge.Game.node(nodeId);
+            if (expected && (expected.state !== this.bridge.Game.state || expected.type !== n?.type || expected.dim !== n?.dim))
+              return message("目标不存在或已变化，请重新核对");
+            if (expected?.historical && n && !window.confirm("历史对话中的编号可能已被其他存档使用。在当前存档查看 " + nodeId + " 吗？")) return;
+            this.locateNode(nodeId);
+          }
           return;
         }
         const itemChip = target.closest("[data-gtag-item]");
@@ -5639,7 +5943,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       });
       const head = this.panelEl.querySelector(".gtag-head");
       head.addEventListener("pointerdown", (e) => {
-        if (this.settings.panelDocked) return;
+        if (this.settings.panelDocked || matchMedia(mobilePanel).matches) return;
         if (e.target.closest("button,input,select")) return;
         e.preventDefault();
         const rect = this.panelEl.getBoundingClientRect();
@@ -5879,18 +6183,17 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       return { nodes, items };
     }
     locateNode(nodeId) {
-      const pw = getPageWindow();
-      const shell3dOpen = Boolean(document.querySelector(".gt3d-shell.open"));
-      if (shell3dOpen && typeof pw.__GTIDLE_3D_WIDGET__?.focusNode === "function") {
-        pw.__GTIDLE_3D_WIDGET__.focusNode(nodeId);
-        return;
-      }
-      if (!focusBoard2D(this.bridge, nodeId)) {
-        this.bridge.focusEntity?.(nodeId);
-      }
+      if (!this.active) return;
+      void fromPanel(this.bridge, "agent", nodeId, () => {
+        if (matchMedia(mobilePanel).matches) this.suspend();
+      }, () => {
+        if (this.pausedAt) this.open();
+      }, this.lifetime.signal);
     }
     openCatalogItem(itemId) {
       if (typeof this.bridge.selectCatalogItem === "function") {
+        if (!this.active || unavailable(this.bridge.Game) || !nativeExit()) return message("请先完成当前操作");
+        this.suspend();
         this.bridge.selectCatalogItem(itemId, "makes");
         this.bridge.render?.();
       }
@@ -6132,9 +6435,9 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
         let answer;
         let markdown;
         let renderedContent = "";
-        return (message) => {
-          const settled = "createdAt" in message;
-          const { reasoning_content: reasoning, content } = message;
+        return (message2) => {
+          const settled = "createdAt" in message2;
+          const { reasoning_content: reasoning, content } = message2;
           if (reasoning?.trim()) {
             if (!thinking) {
               thinking = this.buildReasoningRow(!settled);
@@ -6160,9 +6463,18 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
           }
           if (content !== renderedContent) {
             markdown.innerHTML = renderAgentMarkdown(content, nodes, items);
+            for (const chip of markdown.querySelectorAll("[data-gtag-node]")) {
+              const n = this.bridge.Game.node(chip.dataset.gtagNode);
+              this.chipTargets.set(chip, {
+                state: this.bridge.Game.state,
+                type: n?.type,
+                dim: n?.dim,
+                historical: settled && !this.liveReplies.has(message2.id)
+              });
+            }
             renderedContent = content;
           }
-          if (settled && !message.tool_calls?.length) answer.appendChild(this.buildAnswerMeta(message));
+          if (settled && !message2.tool_calls?.length) answer.appendChild(this.buildAnswerMeta(message2));
         };
       };
       return {
@@ -6364,6 +6676,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
         card.append(title, reason, list, actions);
         this.messagesEl.querySelector(".gtag-running-row").before(card);
         this.setRunningStatus("等待你确认 GTOS 命令");
+        if (!this.isOpen) message("AI 有待确认命令，请打开 AI 处理");
       });
     }
     async lookup(raw) {
@@ -6457,9 +6770,9 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       this.scroll.follow();
       await this.runAgentLoop(start, current);
     }
-    async persistReply(message) {
-      const session = await this.storage.appendMessage(message);
-      this.messages.push(message);
+    async persistReply(message2) {
+      const session = await this.storage.appendMessage(message2);
+      this.messages.push(message2);
       if (this.currentSession?.id === session.id) Object.assign(this.currentSession, session);
       if (this.isOpen && this.settingsOverlayEl.classList.contains("open") && this.usageTimer === void 0) {
         this.usageTimer = window.setTimeout(() => this.refreshSessionUsage(), 1e3);
@@ -6549,6 +6862,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
             requestedAt: turn.requestedAt,
             createdAt: Date.now()
           };
+          this.liveReplies.add(assistantMsg.id);
           renderStep(assistantMsg);
           await this.persistReply(assistantMsg);
           savedCost += requestCostCny(turn.usage, turn.requestedAt);
@@ -6624,6 +6938,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       console.warn("[GTIdle AI 助手] 未检测到 GTIdle 运行时（Game.state），插件未激活。");
       return;
     }
+    if (racing(bridge.Game) || pw.__GTIDLE_AGENT_WIDGET__) return;
     new GtIdleAgentWidget(bridge);
     pw.__GTIDLE_AGENT_WIDGET__ = true;
     console.info("[GTIdle AI 助手] 已挂载 DeepSeek 工程助手（按 F8 或点击顶栏「AI 助手」按钮打开）。");

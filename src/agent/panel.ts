@@ -1,4 +1,5 @@
-import { focusBoard2D, getPageWindow, type GtIdleLiveBridge } from '../userscript/bridge';
+import { fromPanel, message, mobilePanel, nativeExit, occupied, racing, registerPanel, unavailable, yieldOthers } from '../gtidle/navigation';
+import { type GtIdleLiveBridge } from '../userscript/bridge';
 import { AGENT_VERSION, DEFAULT_SETTINGS, DEEPSEEK_DEFAULT_MODEL, loadSettings, maskApiKey, saveSettings } from './config';
 import { ChatScroll } from './chat-scroll';
 import { formatCostCny, requestCostCny, sessionCostCny } from './cost';
@@ -158,7 +159,7 @@ export class GtIdleAgentWidget {
   private preparing = false;
   private observer?: ResizeObserver;
   private launcher?: HTMLElement;
-  private get active(): boolean { return !this.lifetime.signal.aborted && (!this.mp || this.mp.isActive()); }
+  private get active(): boolean { return !this.lifetime.signal.aborted && (!this.mp || this.mp.isActive()) && !racing(this.bridge.Game); }
   private get embed() { return this.model.enabled ? (texts: string[]) => this.model.embed(texts) : undefined; }
 
   private configure(patch: Partial<AgentSettings>): AgentSettings {
@@ -196,7 +197,17 @@ export class GtIdleAgentWidget {
     this.injectStyles();
     this.buildPanel();
     this.mountTopbarEntry();
+    const refreshViewport=()=>{
+      const v=window.visualViewport;
+      if (v && matchMedia(mobilePanel).matches) {
+        this.panelEl.style.setProperty('--gtag-screen-height',v.height+'px');
+        this.panelEl.style.setProperty('--gtag-screen-top',v.offsetTop+'px');
+      }
+    };
+    refreshViewport();
+    for (const event of ['resize','scroll']) window.visualViewport?.addEventListener(event,refreshViewport,{signal:this.lifetime.signal});
     this.bindGlobalHotkeys();
+    registerPanel('agent',this.panelEl,()=>this.toggle(),()=>this.suspend(),this.lifetime.signal);
     void this.initSessions();
   }
 
@@ -252,14 +263,15 @@ export class GtIdleAgentWidget {
 
   private bindGlobalHotkeys(): void {
     window.addEventListener('keydown', e => {
-      if (e.key === 'F8' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (e.defaultPrevented || (e.key==='Escape' && document.querySelector('#gt3d-popover:not([hidden])')) || e.isComposing || e.repeat || document.querySelector('dialog[open]')) return;
+      if (e.key === 'F8' && !occupied() && !e.ctrlKey && !e.altKey && !e.metaKey) {
         e.preventDefault();
         this.toggle();
         return;
       }
       if (e.key === 'Escape' && this.isOpen) {
         const active = document.activeElement;
-        if (active && this.panelEl.contains(active)) {
+        if ((active && this.panelEl.contains(active)) || !occupied()) {
           e.stopPropagation();
           this.close();
         }
@@ -267,7 +279,32 @@ export class GtIdleAgentWidget {
     }, { capture: true, signal: this.lifetime.signal });
   }
 
+  private chipTargets=new WeakMap<HTMLElement,{state:unknown;type:unknown;dim:unknown;historical:boolean}>();
+  private liveReplies=new Set<string>();
+  private pausedAt?: { scroll:number; focus:HTMLElement|null };
+  private suspend() {
+    if (!this.isOpen) return;
+    this.pausedAt={scroll:this.panelEl.querySelector(".gtag-messages")!.scrollTop,focus:document.activeElement as HTMLElement};
+    this.panelEl.dataset.paused='true';
+    this.panelEl.classList.remove('open');
+    this.isOpen=false;
+    clearInterval(this.sessionClock);
+  }
+
   open(): void {
+    if (!this.active || unavailable(this.bridge.Game) || (!this.pausedAt && occupied()) || !yieldOthers('agent')) return;
+    if (this.pausedAt) {
+      const {scroll,focus}=this.pausedAt;
+      this.pausedAt=undefined;
+      delete this.panelEl.dataset.paused;
+      this.isOpen=true;
+      this.panelEl.classList.add('open');
+      this.panelEl.querySelector(".gtag-messages")!.scrollTop=scroll;
+      this.updateSessionTimes();
+      this.sessionClock=window.setInterval(()=>this.updateSessionTimes(),30000);
+      if (focus && this.panelEl.contains(focus) && !focus.matches('input,textarea')) focus.focus({preventScroll:true});
+      return;
+    }
     this.isOpen = true;
     this.panelEl.classList.add('open');
     this.scroll.follow();
@@ -278,10 +315,11 @@ export class GtIdleAgentWidget {
     if (!this.settings.apiKey || this.settingsOverlayEl.classList.contains('open')) {
       this.setSettingsOpen(true);
     }
-    setTimeout(() => (this.settingsOverlayEl.classList.contains('open') ? this.panelEl.querySelector<HTMLInputElement>('[data-role="api-key"]')?.focus() : this.textareaEl.focus()), 40);
+    setTimeout(() => this.isOpen && (this.settingsOverlayEl.classList.contains('open') ? this.panelEl.querySelector<HTMLInputElement>('[data-role="api-key"]')?.focus() : this.textareaEl.focus()), 40);
   }
 
   close(): void {
+    if (this.panelEl.querySelector('.gtag-approval-card button:not(:disabled)')) return message('请先处理待确认命令');
     this.isOpen = false;
     window.clearInterval(this.sessionClock);
     this.sessionManager.reset();
@@ -532,7 +570,14 @@ export class GtIdleAgentWidget {
       const nodeChip = target.closest('[data-gtag-node]') as HTMLElement | null;
       if (nodeChip) {
         const nodeId = nodeChip.dataset.gtagNode;
-        if (nodeId) this.locateNode(nodeId);
+        if (nodeId) {
+          const expected=this.chipTargets.get(nodeChip);
+          const n=this.bridge.Game.node(nodeId);
+          if (expected && (expected.state!==this.bridge.Game.state || expected.type!==n?.type || expected.dim!==n?.dim))
+            return message('目标不存在或已变化，请重新核对');
+          if (expected?.historical && n && !window.confirm('历史对话中的编号可能已被其他存档使用。在当前存档查看 '+nodeId+' 吗？')) return;
+          this.locateNode(nodeId);
+        }
         return;
       }
       const itemChip = target.closest('[data-gtag-item]') as HTMLElement | null;
@@ -666,7 +711,7 @@ export class GtIdleAgentWidget {
 
     const head = this.panelEl.querySelector('.gtag-head') as HTMLElement;
     head.addEventListener('pointerdown', e => {
-      if (this.settings.panelDocked) return;
+      if (this.settings.panelDocked || matchMedia(mobilePanel).matches) return;
       if ((e.target as HTMLElement).closest('button,input,select')) return;
       e.preventDefault();
       const rect = this.panelEl.getBoundingClientRect();
@@ -927,19 +972,16 @@ export class GtIdleAgentWidget {
   }
 
   private locateNode(nodeId: string): void {
-    const pw = getPageWindow() as Window & { __GTIDLE_3D_WIDGET__?: { focusNode?: (id: string) => void } };
-    const shell3dOpen = Boolean(document.querySelector('.gt3d-shell.open'));
-    if (shell3dOpen && typeof pw.__GTIDLE_3D_WIDGET__?.focusNode === 'function') {
-      pw.__GTIDLE_3D_WIDGET__.focusNode(nodeId);
-      return;
-    }
-    if (!focusBoard2D(this.bridge, nodeId)) {
-      this.bridge.focusEntity?.(nodeId);
-    }
+    if (!this.active) return;
+    void fromPanel(this.bridge,'agent',nodeId,()=>{
+      if (matchMedia(mobilePanel).matches) this.suspend();
+    },()=>{if(this.pausedAt)this.open();},this.lifetime.signal);
   }
 
   private openCatalogItem(itemId: string): void {
     if (typeof this.bridge.selectCatalogItem === 'function') {
+      if (!this.active || unavailable(this.bridge.Game) || !nativeExit()) return message('请先完成当前操作');
+      this.suspend();
       this.bridge.selectCatalogItem(itemId, 'makes');
       this.bridge.render?.();
     }
@@ -1236,6 +1278,11 @@ export class GtIdleAgentWidget {
         }
         if (content !== renderedContent) {
           markdown.innerHTML = renderAgentMarkdown(content, nodes, items);
+          for (const chip of markdown.querySelectorAll<HTMLElement>('[data-gtag-node]')) {
+            const n=this.bridge.Game.node(chip.dataset.gtagNode!);
+            this.chipTargets.set(chip,{state:this.bridge.Game.state,type:n?.type,dim:n?.dim,
+              historical:settled && !this.liveReplies.has(message.id)});
+          }
           renderedContent = content;
         }
         if (settled && !message.tool_calls?.length) answer.appendChild(this.buildAnswerMeta(message));
@@ -1465,6 +1512,7 @@ export class GtIdleAgentWidget {
       card.append(title, reason, list, actions);
       this.messagesEl.querySelector('.gtag-running-row')!.before(card);
       this.setRunningStatus('等待你确认 GTOS 命令');
+      if (!this.isOpen) message('AI 有待确认命令，请打开 AI 处理');
     });
   }
 
@@ -1657,6 +1705,7 @@ export class GtIdleAgentWidget {
           requestedAt: turn.requestedAt,
           createdAt: Date.now(),
         };
+        this.liveReplies.add(assistantMsg.id);
         renderStep(assistantMsg);
         await this.persistReply(assistantMsg);
         savedCost += requestCostCny(turn.usage, turn.requestedAt);

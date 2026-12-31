@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle GTOS+ 完整命令行
 // @namespace    https://github.com/liooil/gtidle-3d/gtos-plus
-// @version      1.1.1
+// @version      1.2.0
 // @description  为《放置格雷 GTIdle》原版 GTOS 增加进度、采集、制造、工厂、航天、凋灵与时间之瓶命令，独立运行。
 // @author       liooil
 // @license      MIT
@@ -16,48 +16,6 @@
 
 (function() {
   "use strict";
-  const STARTER = 800;
-  const ordinary = 1, mining = 10, fluid = 60, search = 2, round = 12;
-  const basic = /* @__PURE__ */ new Set(["stone", "coal", "log", "gravel", "flint"]);
-  const openingPools = /* @__PURE__ */ new Set(["forest", "river", "cave"]);
-  const seconds = (value) => +value.toFixed(6);
-  function initializeStarter(state) {
-    if (state.mode === "demo" && state.nativeStarter === void 0 && !state.stats.clicks && !state.stats.gathered && !state.stats.crafted && !Object.keys(state.history).length) state.nativeStarter = STARTER;
-  }
-  function allowance(state) {
-    if (state.mode !== "demo" || state.history.furnace) return 0;
-    const left = state.nativeStarter ?? 0;
-    return Number.isSafeInteger(left) ? Math.max(0, Math.min(STARTER, left)) : 0;
-  }
-  function fees(state) {
-    return `普通点击 ${ordinary}、采矿 ${mining}、装液 ${fluid}、探索/换池/探矿 ${search}、凋灵每回合 ${round} 瓶秒。
-时间之瓶剩余 ${seconds(state.timeBottle.seconds)} 秒，开局额度 ${allowance(state)}/${STARTER}。
-普通档限主世界 log、stone、coal、gravel、flint 采集及 forest、river、cave 探索/换池，制成熔炉后失效。
-原版加速每额外推进 1 游戏秒耗 1 瓶秒，不能抵用开局额度。`;
-  }
-  function debit(g, cost, eligible = false) {
-    const s = g.state;
-    const credit = eligible ? Math.min(allowance(s), cost) : 0;
-    const price = cost - credit;
-    const bottle = s.timeBottle;
-    if (!Number.isFinite(bottle.seconds) || bottle.seconds < price)
-      throw Error(`时间之瓶不足，此动作需 ${price} 秒，剩余 ${seconds(bottle.seconds)} 秒。整条命令已回滚`);
-    if (credit) s.nativeStarter = allowance(s) - credit;
-    bottle.seconds -= price;
-    if (bottle.seconds === 0 && bottle.rate !== 1) g.setTimeRate(1);
-  }
-  function chargeClick(g, dim, items, id) {
-    const item = items[id];
-    if (!item) throw Error("这里暂时没有发现资源，请探索");
-    const cost = item.fluid ? fluid : item.gatherRole === "pick" || id === "aluminiumGravelOre" ? mining : ordinary;
-    debit(g, cost, dim === "overworld" && basic.has(id));
-  }
-  function chargeSearch(g, dim, pool) {
-    debit(g, search, dim === "overworld" && !!pool && openingPools.has(pool));
-  }
-  function chargeRound(g) {
-    debit(g, round);
-  }
   function factoryHelp(define2) {
     define2("refill 设备 物品ID 数量", "从背包及当前维度箱子按顺序补足机器输入，数量为补足后的目标");
     define2("smelt 配方ID [批数]", "提交熔炉任务，关窗后实时生产，用 jobs 查看、unload 取出");
@@ -394,6 +352,48 @@
         throw Error("未知终端命令");
     }
     return done();
+  }
+  const STARTER = 800;
+  const ordinary = 1, mining = 10, fluid = 60, search = 2, round = 12;
+  const basic = /* @__PURE__ */ new Set(["stone", "coal", "log", "gravel", "flint"]);
+  const openingPools = /* @__PURE__ */ new Set(["forest", "river", "cave"]);
+  const seconds = (value) => +value.toFixed(6);
+  function initializeStarter(state) {
+    if (state.mode === "demo" && state.nativeStarter === void 0 && !state.stats.clicks && !state.stats.gathered && !state.stats.crafted && !Object.keys(state.history).length) state.nativeStarter = STARTER;
+  }
+  function allowance(state) {
+    if (state.mode !== "demo" || state.history.furnace) return 0;
+    const left = state.nativeStarter ?? 0;
+    return Number.isSafeInteger(left) ? Math.max(0, Math.min(STARTER, left)) : 0;
+  }
+  function fees(state) {
+    return `普通点击 ${ordinary}、采矿 ${mining}、装液 ${fluid}、探索/换池/探矿 ${search}、凋灵每回合 ${round} 瓶秒。
+时间之瓶剩余 ${seconds(state.timeBottle.seconds)} 秒，开局额度 ${allowance(state)}/${STARTER}。
+普通档限主世界 log、stone、coal、gravel、flint 采集及 forest、river、cave 探索/换池，制成熔炉后失效。
+原版加速每额外推进 1 游戏秒耗 1 瓶秒，不能抵用开局额度。`;
+  }
+  function debit(g, cost, eligible = false) {
+    const s = g.state;
+    const credit = eligible ? Math.min(allowance(s), cost) : 0;
+    const price = cost - credit;
+    const bottle = s.timeBottle;
+    if (!Number.isFinite(bottle.seconds) || bottle.seconds < price)
+      throw Error(`时间之瓶不足，此动作需 ${price} 秒，剩余 ${seconds(bottle.seconds)} 秒。整条命令已回滚`);
+    if (credit) s.nativeStarter = allowance(s) - credit;
+    bottle.seconds -= price;
+    if (bottle.seconds === 0 && bottle.rate !== 1) g.setTimeRate(1);
+  }
+  function chargeClick(g, dim, items, id) {
+    const item = items[id];
+    if (!item) throw Error("这里暂时没有发现资源，请探索");
+    const cost = item.fluid ? fluid : item.gatherRole === "pick" || id === "aluminiumGravelOre" ? mining : ordinary;
+    debit(g, cost, dim === "overworld" && basic.has(id));
+  }
+  function chargeSearch(g, dim, pool) {
+    debit(g, search, dim === "overworld" && !!pool && openingPools.has(pool));
+  }
+  function chargeRound(g) {
+    debit(g, round);
   }
   const directions = [{ x: 0, y: 0 }, ...Array.from({ length: 16 }, (_, i) => ({ x: Math.cos(i * Math.PI / 8), y: Math.sin(i * Math.PI / 8) }))];
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -852,13 +852,15 @@
       return result;
     }
     return function run(line) {
+      if (game.state.run?.kind === "race") throw Error("竞速档请使用原生 GTOS");
       const parsed = parseCommand(line);
       if (parsed.cmd === "speed") return speed(game, parsed.args, transaction);
       return transaction(() => execute(api, line, parsed));
     };
   }
-  const VERSION = "1.1.1";
+  const VERSION = "1.2.0";
   const CHANGELOG = [
+    "支持从 3D 顶栏打开控制台。执行原生定位命令时让出 3D 画布，普通关窗留在原处。",
     "gather/collect 默认按原版采集用途预设选工具；工具不可用回退空手，显式工具仍优先，流体桶仍由 bucket 设置决定。",
     "命令策略版本 1：AI 只读审批改用 GTOS+ 的整条命令策略，覆盖新增查询与条件查询子形态；写入、界面和未知命令仍需审批。",
     "独立安装，沿用 GTOS 按钮和 ~，提供 59 条扩展命令、原版帮助、历史和错误回滚。",
@@ -868,11 +870,14 @@
   function installGtos(bridge, dialog) {
     const run = createCommandRunner(bridge);
     const app = document.getElementById("app");
+    const disabled = () => bridge.Game.state.run?.kind === "race";
     const initialize = () => initializeStarter(bridge.Game.state);
-    initialize();
-    if (app) new MutationObserver(initialize).observe(app, { childList: true });
+    const initializeWhenActive = () => !disabled() && initialize();
+    initializeWhenActive();
+    if (app) new MutationObserver(initializeWhenActive).observe(app, { childList: true });
     const histories = /* @__PURE__ */ new WeakMap();
     function bind(panel) {
+      if (disabled()) return;
       const form = panel.querySelector("#quick-command-form");
       const input = form?.querySelector("#quick-command-input");
       const log = panel.querySelector("#quick-command-result");
@@ -902,6 +907,7 @@
         update();
       };
       const submit = (raw) => {
+        if (disabled()) return;
         const line = raw.trim();
         if (!line || composing) return;
         if (history.at(-1) !== line) history.push(line);
@@ -916,6 +922,11 @@
           input.value = "";
           if (result.close || result.open) {
             panel.close();
+            if (result.open && ["locate", "定位"].includes(parseCommand(line).cmd)) {
+              const exit = new CustomEvent("gtidle:native-exit:v1", { cancelable: true, detail: JSON.stringify({ v: 1 }) });
+              document.dispatchEvent(exit);
+              if (document.querySelector("[data-gt-scene].open")) throw Error("请先结束当前操作再定位");
+            }
             result.open?.();
             return;
           }
@@ -1049,6 +1060,7 @@
     if (window.__GTIDLE_GTOS_PLUS__) return;
     const dialog = document.querySelector("#dialog");
     if (!dialog || typeof Game === "undefined" || !Game.state?.timeBottle || !Game.setDimension || typeof runGTOS !== "function" || typeof ui === "undefined" || typeof ITEMS === "undefined" || typeof render !== "function" || typeof RECIPES === "undefined") return;
+    if (Game.state.run?.kind === "race") return;
     const host = {
       Game,
       ui,

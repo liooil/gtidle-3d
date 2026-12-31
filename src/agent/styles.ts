@@ -815,4 +815,19 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
   background: var(--panel, #19201b);
   border-color: var(--line, #30392f);
 }
+
+@media (width > 820px) {
+  body:has(.gt3d-shell.open) .gtag-panel.open:not(.floating) {top:44px}
+}
+@media (max-width:820px), (pointer:coarse) and (orientation:landscape) and (max-height:540px) {
+  .gtag-panel,.gtag-panel.floating {
+    box-sizing:border-box;inset:0 !important;width:100% !important;max-width:none;
+    top:var(--gtag-screen-top,0px) !important;height:var(--gtag-screen-height,100dvh) !important;max-height:100dvh !important;z-index:100050;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    border-radius:0;transform:none !important;
+  }
+  .gtag-panel [data-act="dock"],.gtag-panel .gtag-resizer {display:none}
+  .gtag-panel :is(input,textarea,select){font-size:16px}
+  .gtag-panel .gtag-icon-btn{min-width:44px;min-height:44px}
+}
 `;

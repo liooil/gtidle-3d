@@ -1,3 +1,4 @@
+import { racing } from '../gtidle/navigation';
 import { getPageWindow, waitForGtIdleBridge } from './bridge';
 import { GtIdle3DWidget } from './widget';
 
@@ -15,6 +16,7 @@ async function main(): Promise<void> {
     console.warn('[GTIdle 3D] 未检测到 GTIdle 运行时（Game.state），插件未激活。');
     return;
   }
+  if (racing(bridge.Game) || pw.__GTIDLE_3D_WIDGET__) return;
   const widget = new GtIdle3DWidget(bridge);
   pw.__GTIDLE_3D_WIDGET__ = widget;
   console.info('[GTIdle 3D] 已挂载 3D 工厂视图插件（按 F9 或点击 3D 视图打开）。');

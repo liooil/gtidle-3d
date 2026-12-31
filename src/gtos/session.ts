@@ -68,6 +68,7 @@ export function createCommandRunner(bridge: GtosHost) {
     return result;
   }
   return function run(line: string): Result {
+    if ((game.state as {run?:{kind?:string}}).run?.kind==='race') throw Error('竞速档请使用原生 GTOS');
     const parsed = parseCommand(line);
     if (parsed.cmd === 'speed') return speed(game, parsed.args, transaction);
     return transaction(() => execute(api, line, parsed));

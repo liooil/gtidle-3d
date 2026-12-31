@@ -29,6 +29,7 @@ function mount() {
   if (!dialog || typeof Game === 'undefined' || !Game.state?.timeBottle || !Game.setDimension ||
       typeof runGTOS !== 'function' || typeof ui === 'undefined' || typeof ITEMS === 'undefined' ||
       typeof render !== 'function' || typeof RECIPES === 'undefined') return;
+  if ((Game.state as {run?:{kind?:string}}).run?.kind==='race') return;
   const host: GtosHost = {
     Game, ui, ITEMS, RECIPES, runGTOS, render,
     STRUCTURES: typeof STRUCTURES === 'undefined' ? [] : STRUCTURES,

@@ -1,3 +1,5 @@
+import { installBar, stored } from './navigation-bar';
+import { board, cancelled, check, emit, hasBoard, isRequest, key, listen, message, occupied, racing, stop, unavailable, yieldOthers, type Outcome, type Request } from '../gtidle/navigation';
 import { machineStatus } from '../core/industrial';
 import { layerPitch, modelFor, parts, type Blueprint, type Cut, type Inspection } from '../core/multiblock';
 import { assembledLayers, placementState, shortages, type Hologram } from '../core/hologram';
@@ -27,7 +29,7 @@ import {
   canMoveLiveNode,
   canMoveLiveNodes,
   findLiveBoardGroupOf,
-  focusBoard2D,
+  getPageWindow,
   getLiveBoardGroups,
   liveDeployEntity,
   liveBuildStructure,
@@ -255,14 +257,15 @@ export class GtIdle3DWidget {
     registerStructures(bridge.STRUCTURES ?? []);
     this.drawerFaces = new DrawerFaceManager(bridge);
     this.fluidColors = new FluidColorCache(bridge);
-    this.showNames = localStorage.getItem(SHOW_NAMES_KEY) !== '0';
-    this.showIds = localStorage.getItem(SHOW_IDS_KEY) === '1';
-    this.showGroups = localStorage.getItem(SHOW_GROUPS_KEY) !== '0';
-    this.showGlassRoof = localStorage.getItem(GLASS_ROOF_KEY) === '1';
-    this.overheadTranslucent = localStorage.getItem(OVERHEAD_TRANSLUCENT_KEY) !== '0';
-    this.minimapCollapsed = localStorage.getItem(MINIMAP_COLLAPSED_KEY) === '1';
+    this.showNames = stored(SHOW_NAMES_KEY) !== '0';
+    this.showIds = stored(SHOW_IDS_KEY) === '1';
+    this.showGroups = stored(SHOW_GROUPS_KEY) !== '0';
+    this.showGlassRoof = stored(GLASS_ROOF_KEY) === '1';
+    this.overheadTranslucent = stored(OVERHEAD_TRANSLUCENT_KEY) !== '0';
+    this.minimapCollapsed = stored(MINIMAP_COLLAPSED_KEY) === '1';
     this.mountStyles();
     this.mountDOM();
+    this.bindNavigation();
     this.bindEvents();
     this.syncLabelButtons();
     this.currentDim = bridge.ui?.dim || 'overworld';
@@ -289,7 +292,7 @@ export class GtIdle3DWidget {
   }
 
   private getMpAdapter(): GtIdle3DMultiplayerAdapter | undefined {
-    return window.__GTIDLE_MP_ADAPTER__;
+    return getPageWindow().__GTIDLE_MP_ADAPTER__ ?? window.__GTIDLE_MP_ADAPTER__;
   }
 
   private mountStyles(): void {
@@ -565,6 +568,7 @@ export class GtIdle3DWidget {
 
   private bindEvents(): void {
     this.canvasEl.addEventListener('webglcontextlost', e => {
+      this.lost=true;
       e.preventDefault();
       this.cancelGroundWarmup();
       this.renderer?.disposeGroundTextures();
@@ -573,6 +577,7 @@ export class GtIdle3DWidget {
       this.raf = 0;
     });
     this.canvasEl.addEventListener('webglcontextrestored', () => {
+      this.lost=false;
       const old = this.renderer;
       if (!old || !this.hybridAtlas) return;
       // All handles belong to the lost context, including the shader and atlas.
@@ -595,7 +600,7 @@ export class GtIdle3DWidget {
       this.cancelGroundWarmup();
       this.renderer?.disposeGroundTextures();
     });
-    this.rootEl.querySelector('#gt3d-btn-close')!.addEventListener('click', () => this.close());
+    this.rootEl.querySelector('#gt3d-btn-close')!.addEventListener('click', () => { if (!occupied() && yieldOthers()) this.close(); });
     this.rootEl.querySelector('#gt3d-btn-sheet')?.addEventListener('click', () => {
       this.setMobileSheetOpen(!this.mobileSheetOpen);
     });
@@ -764,11 +769,14 @@ export class GtIdle3DWidget {
     });
 
     window.addEventListener('keydown', e => {
+      if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return;
       if (e.key === 'F9') {
+        if (e.repeat || occupied() || (e.target as Element)?.closest?.('input,textarea,select,[contenteditable]')) return;
         e.preventDefault();
         void this.toggle();
         return;
       }
+      if (document.querySelector('[data-gt-panel].open')) return;
       if (this.album.isOpen) {
         if (e.key === 'Escape') { e.preventDefault(); this.album.close(); }
         return;
@@ -845,7 +853,256 @@ export class GtIdle3DWidget {
     });
   }
 
+  private bar!: ReturnType<typeof installBar>;
+  private opening?: Promise<void>;
+  private epoch=0;
+  private cameraEpoch=0;
+  private automatic=false;
+  private activeRequest?: string;
+  private recent=new Map<string,Promise<Outcome>>();
+  private lost=false;
+
+  private editing(keepGroup=false) {
+    return !!(this.dragging || this.dragMove || this.marquee || this.itemDrag || this.winDrag ||
+      this.hologram || this.movingId || this.wireSourceId || (!keepGroup && (this.creatingGroup || this.editingGroupId)) ||
+      this.workshop.isOpen || this.rootEl.querySelector('input:focus:not([type=search]),textarea:focus,[contenteditable=true]:focus'));
+  }
+
+  private preparePanel() {
+    if (unavailable(this.bridge.Game) || occupied() || this.editing()) return false;
+    this.toggleBag(false);
+    this.toggleDiag(false);
+    this.setMobileMachineSearchOpen(false);
+    this.setMobileSheetOpen(false);
+    this.hideItemTooltip();
+    return true;
+  }
+
+  private cancelNavigation() {
+    this.cameraEpoch++;
+    this.activeRequest=undefined;
+    if (this.automatic) this.close();
+  }
+
+  private bindNavigation() {
+    // A shell-only modal would otherwise open behind a body-mounted panel.
+    this.rootEl.addEventListener('click',event=>{
+      if (!(event.target as Element).closest('#gt3d-btn-guide,#gt3d-btn-ver,#gt3d-btn-build,#gt3d-btn-bag,#gt3d-btn-diag')) return;
+      if (occupied() || !yieldOthers()) {
+        event.preventDefault();event.stopImmediatePropagation();
+      }
+    },true);
+    this.bar=installBar(this.rootEl,this.dockEl,()=>this.preparePanel());
+    listen('native-exit',(_,e)=>{
+      if (!this.open || e.defaultPrevented || !this.preparePanel()) return;
+      e.preventDefault();
+      this.preserveViewOnResume=true;
+      this.close(true);
+    });
+    listen('locate-cancel',d=>{
+      if (this.activeRequest===d.requestId) this.cancelNavigation();
+    });
+    listen('locate',(d,e)=>{
+      if (e.defaultPrevented || !isRequest(d)) return;
+      e.preventDefault();
+      void this.route(d).then(result=>emit('locate-result',{...d,...result}));
+    });
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)this.cancelNavigation();});
+    for (const type of ['pointerdown','wheel']) this.canvasEl.addEventListener(type,()=>{
+      this.cameraEpoch++;
+      if (!this.automatic) this.activeRequest=undefined;
+    },{passive:true});
+    window.addEventListener('keydown',e=>{
+      if (!this.open || e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+      const shortcut=e.key==='F8' || (e.shiftKey && e.key.toLowerCase()==='c') || e.code==='Backquote';
+      if (!shortcut || (e.target as Element)?.closest?.('input,textarea,select,[contenteditable]')) return;
+      if (document.querySelector('dialog[open]')) return;
+      if (!this.preparePanel() || (e.code==='Backquote' && !yieldOthers())) {
+        e.preventDefault();e.stopImmediatePropagation();
+      }
+    },true);
+  }
+
+  // Compatibility for agents that only probe the old open-shell API.
+  async focusNode(nodeId:string) {
+    if (!this.open) return stop('3D 未开启');
+    if (typeof nodeId!=='string' || !/^[\w.:-]{1,128}$/.test(nodeId)) return stop('无效的定位目标');
+    return this.navigateHere(nodeId,'auto');
+  }
+
+  private async navigateHere(nodeId:string,intent:Request['intent'],focus:Request['focus']='select') {
+    const result=await this.route({v:1,requestId:key(),nodeId,source:'3d',intent,focus});
+    if (result.reason && result.status!=='cancelled') {
+      const state=this.bridge.Game.state;
+      message(result.reason,result.offer && (()=>{if(this.bridge.Game.state===state)void this.navigateHere(nodeId,result.offer!);}));
+    }
+    return result;
+  }
+
+  private route(r:Request) {
+    const existing=this.recent.get(r.requestId);
+    if (existing) return existing;
+    const result=this.perform(r).catch(()=>{
+      if (this.activeRequest===r.requestId) this.cancelNavigation();
+      return stop('未能显示目标','failed');
+    });
+    this.recent.set(r.requestId,result);
+    if (this.recent.size>32) this.recent.delete(this.recent.keys().next().value!);
+    window.setTimeout(()=>{if(this.recent.get(r.requestId)===result)this.recent.delete(r.requestId);},15000);
+    return result;
+  }
+
+  private async perform(r:Request):Promise<Outcome> {
+    const b=this.bridge, state=b.Game.state;
+    const invalid=check(b,r);
+    if (invalid) return stop(invalid);
+    if (occupied() || (this.open && this.editing(r.focus==='center'))) return stop('请先完成当前操作');
+    const node=b.Game.node(r.nodeId)!;
+    const dim=node.dim as string;
+    r.dim=dim;
+    r.expectedType=node.type as string;
+    const explicit=r.intent==='entity' || r.intent==='board2d';
+    if (explicit || (!this.open && !this.bar.enabled() && r.intent==='auto')) {
+      if (this.open) this.close();
+      if (state!==b.Game.state) return cancelled();
+      return board(b,r);
+    }
+    const keep=this.open && !this.automatic;
+    const initialDim=b.ui.dim;
+    this.activeRequest=r.requestId;
+    this.stageEl.querySelector(".gt3d-located")?.remove();
+    this.cameraEpoch++;
+    const current=()=>this.activeRequest===r.requestId && state===b.Game.state;
+    const gate=()=>this.getMpAdapter()?.canOpen3D?.();
+    const fallback=(reason:string):Outcome=>{
+      if (!current()) return cancelled();
+      const why=check(b,r);
+      if (why || occupied() || this.editing()) return stop(why || '请先完成当前操作');
+      if (keep || r.intent==='scene3d') {
+        const offer=hasBoard(b,r.nodeId)?'board2d':b.focusEntity?'entity':undefined;
+        return {...stop(reason),offer};
+      }
+      if (this.automatic) this.close();
+      if (state!==b.Game.state) return cancelled();
+      return board(b,r,reason);
+    };
+    try {
+      const allowed=gate();
+      if (allowed && !allowed.ok) return fallback(allowed.reason || '3D 暂不可用');
+      if (!node.deployed) return fallback('目标尚未部署');
+      if (!this.open) this.automatic=true;
+      if (this.lost) return fallback('3D 图形上下文已丢失');
+      try {await this.show();} catch {return fallback('3D 加载失败或超时');}
+      if (!current()) return cancelled();
+      if (initialDim!==b.ui.dim) return cancelled();
+      const stale=check(b,r);
+      if (stale || occupied() || this.editing(r.focus==='center')) return stop(stale || '请先完成当前操作');
+      const permission=gate();
+      if (permission && !permission.ok) return fallback(permission.reason || '3D 暂不可用');
+      const previous=this.currentDim;
+      const oldCenter=this.renderer?.center;
+      const previousSelection=[...this.selectedIds];
+      const cross=previous!==dim;
+      if (cross) {
+        const preview=buildGtIdleScene(state,dim);
+        if (preview.dim!==dim || !preview.meta.has(r.nodeId)) return fallback('该维度没有对应的 3D 模型');
+        this.switchToDimension(dim,r.nodeId,true);
+        if (this.currentDim!==dim) return stop("目标维度不可达");
+      } else if (!this.scene?.meta.has(r.nodeId) || this.lastTopologySig!==this.topologySignature()) {
+        this.rebuildFromLive(false);
+      }
+      this.preparePanel();
+      if (this.mode!=='select' && r.focus!=='center') this.setMode('select');
+      const ok=this.scene?.dim===dim && await this.aim(r.nodeId,r.focus!=='center',keep && !cross,current);
+      if (!current()) return cancelled();
+      if (b.ui.dim!==dim) return cancelled();
+      const changed=check(b,r);
+      const denied=gate();
+      if (!ok || changed || this.lost || (denied && !denied.ok)) {
+        if (cross && keep && !unavailable(b.Game)) {
+          this.switchToDimension(previous,null,true);
+          if (oldCenter && this.renderer) {this.renderer.center=oldCenter;this.renderer.updateCamera();}
+          this.setSelection(previousSelection,{sync2D:false});
+        }
+        return changed?stop(changed):fallback(denied?.reason || '3D 未能显示目标');
+      }
+      this.automatic=false;
+      return {status:'focused',view:'3d'};
+    } finally {
+      if (this.activeRequest===r.requestId) {
+        this.activeRequest=undefined;
+        if (this.automatic) this.close();
+      }
+    }
+  }
+
+  private async aim(id:string,select:boolean,animate:boolean,current:()=>boolean) {
+    const renderer=this.renderer, scene=this.scene;
+    const n=scene?.state.nodes.find(x=>x.id===id), meta=scene?.meta.get(id);
+    if (!renderer || !scene || !n || !meta || this.lost) return false;
+    const epoch=++this.cameraEpoch;
+    const valid=()=>current() && this.open && epoch===this.cameraEpoch && !this.lost &&
+      this.scene?.dim===scene.dim && !occupied() && !unavailable(this.bridge.Game);
+    if (!valid()) return false;
+    const {w,d,h}=meta.spec;
+    const rect=this.canvasEl.getBoundingClientRect();
+    if (!rect.width || !rect.height) return false;
+    let left=rect.left,right=rect.right;
+    for (const el of document.querySelectorAll('.gtag-panel.open,.gt3d-shell.open .gt3d-win')) {
+      const box=el.getBoundingClientRect();
+      if (box.top>rect.top+rect.height/2 || box.bottom<rect.top+rect.height/2 || box.left>=right || box.right<=left) continue;
+      if (box.left-left>right-box.right) right=box.left;
+      else left=box.right;
+    }
+    if (right-left<60) return false;
+    const x=n.x+w/2,y=n.y+d/2;
+    const start=renderer.center;
+    const scale=Math.min((rect.height-40)/(h*40+(w+d)*16),(right-left-32)/((w+d)*32));
+    this.setZoom(Math.min(scale,Math.max(.45,renderer.zoom)));
+    renderer.updateCamera();
+    const p=renderer.worldToScreen(x,y,h/2);
+    const [dx,dy]=renderer.screenDeltaToWorld(p.x-(left+right)/2,p.y-rect.top-rect.height/2);
+    if (!Number.isFinite(dx+dy)) return false;
+    const motion=(this.bridge.Game.state as {settings?:{motion?:boolean}}).settings?.motion;
+    const smooth=animate && motion!==false && !matchMedia('(prefers-reduced-motion: reduce)').matches && Math.hypot(dx,dy)<28;
+    const now=performance.now();
+    const frame=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+    do {
+      if (!valid()) return false;
+      const t=smooth?1-(1-Math.min(1,(performance.now()-now)/180))**3:1;
+      renderer.center=[start[0]+dx*t,start[1]+dy*t];
+      renderer.updateCamera();
+      this.needsRebuild=true;
+      if (t===1) break;
+      await frame();
+    } while (true);
+    if (select) this.setSelection([id],{sync2D:false});
+    await frame();
+    if (!valid() || !this.scene?.meta.has(id)) return false;
+    const hit=renderer.worldToScreen(x,y,h/2);
+    const cover=document.elementFromPoint(hit.x,hit.y);
+    if (hit.x<left || hit.x>right || hit.y<rect.top || hit.y>rect.bottom || !cover ||
+        !this.stageEl.contains(cover) || cover.closest('.gt3d-win,.gt3d-bag,.gt3d-diag')) return false;
+    const mark=document.createElement('div');
+    mark.className='gt3d-located';
+    mark.setAttribute('role','status');
+    mark.textContent=(meta.customLabel || this.bridge.ITEMS[meta.gtType]?.name || meta.gtType)+' · '+id+' · '+scene.dim;
+    mark.style.left=(hit.x-rect.left)+'px';
+    mark.style.top=(hit.y-rect.top)+'px';
+    this.stageEl.querySelector('.gt3d-located')?.remove();
+    this.stageEl.append(mark);
+    if (!document.querySelector('[data-gt-panel].open')) {
+      this.canvasEl.tabIndex=0;
+      this.canvasEl.setAttribute('aria-label','3D 工厂 · '+mark.textContent);
+      this.canvasEl.focus({preventScroll:true});
+    }
+    setTimeout(()=>mark.remove(),2100);
+    return true;
+  }
+
   async toggle(): Promise<void> {
+    if (occupied() || unavailable(this.bridge.Game)) return;
+    if (this.open && !yieldOthers()) return;
     if (this.open) {
       this.close();
       return;
@@ -856,7 +1113,12 @@ export class GtIdle3DWidget {
       this.bridge.notify?.(msg);
       return;
     }
-    await this.show();
+    if (!yieldOthers()) return;
+    const loading=this.show();
+    const epoch=this.epoch;
+    try {await loading;} catch {
+      if (epoch===this.epoch) {this.close();message('3D 加载失败，请重试');}
+    }
   }
 
   private detectHostTheme(): RenderTheme {
@@ -927,14 +1189,48 @@ export class GtIdle3DWidget {
     this.overheadTransBtnEl.classList.toggle('ov-active', this.overheadTranslucent);
   }
 
-  async show(): Promise<void> {
+  show(): Promise<void> {
+    if (this.opening) return this.opening;
+    if (this.open) return Promise.resolve();
+    if (unavailable(this.bridge.Game) || this.getMpAdapter()?.canOpen3D?.().ok===false) return Promise.reject(Error('不可用'));
+    const epoch=++this.epoch;
+    const state=this.bridge.Game.state;
+    const valid=()=>epoch===this.epoch && this.open && state===this.bridge.Game.state && !unavailable(this.bridge.Game);
+    const progress=window.setTimeout(()=>{
+      if (!valid()) return;
+      const info=document.createElement('button');
+      info.className='gt3d-btn gt3d-loading';
+      info.textContent='正在打开 3D… 取消';
+      info.onclick=()=>this.close();
+      this.rootEl.append(info);
+    },300);
+    let timer:number;
+    const timeout=new Promise<never>((_,reject)=>{timer=window.setTimeout(()=>reject(Error('timeout')),8000);});
+    this.opening=Promise.race([this.initialize(valid),timeout]).finally(()=>{
+      clearTimeout(timer);
+      clearTimeout(progress);
+      if (epoch===this.epoch) {
+        this.rootEl.querySelector('.gt3d-loading')?.remove();
+        this.opening=undefined;
+      }
+    });
+    return this.opening;
+  }
+
+  private async initialize(valid:()=>boolean) {
+    this.bar.hide();
+    document.getElementById("gt-navigation-message")?.remove();
+    emit('probe');
+    this.bar.refresh();
     this.open = true;
     this.rootEl.classList.add('open');
     this.dockEl.style.display = 'none';
 
     if (!this.hybridAtlas) {
-      this.hybridAtlas = new HybridAtlasManager(this.bridge);
-      await this.hybridAtlas.init();
+      const atlas=new HybridAtlasManager(this.bridge);
+      await atlas.init();
+      if (!valid()) throw Error('cancelled');
+      this.hybridAtlas=atlas;
     }
     if (!this.renderer) {
       this.renderer = new Renderer(this.canvasEl, this.hybridAtlas.atlas);
@@ -957,10 +1253,19 @@ export class GtIdle3DWidget {
     this.pullQueriesFrom2D();
     this.rebuildFromLive(!resume);
     await this.syncHostTextures();
+    if (!valid()) throw Error("cancelled");
     this.startLoop();
   }
 
   close(preserveWindows = false): void {
+    this.bar.hide();
+    this.stageEl.querySelector(".gt3d-located")?.remove();
+    this.rootEl.querySelector(".gt3d-loading")?.remove();
+    this.epoch++;
+    this.cameraEpoch++;
+    this.activeRequest=undefined;
+    this.automatic=false;
+    this.opening=undefined;
     this.setMobileMachineSearchOpen(false);
     this.cancelGroundWarmup();
     this.album.close();
@@ -1339,6 +1644,7 @@ export class GtIdle3DWidget {
       this.raf = requestAnimationFrame(tick);
 
       if (now - this.lastSync > 250) {
+        if (racing(this.bridge.Game)) {this.close();return;}
         this.lastSync = now;
         this.syncLiveState();
         this.workshop.refresh(now);
@@ -2189,7 +2495,7 @@ export class GtIdle3DWidget {
         ? rawDev?.garden
         : (rawDev?.portal?.peerDim || (this.currentDim === 'nether' ? 'overworld' : 'nether'));
       if (targetDim) {
-        this.switchToDimension(targetDim, rawDev?.portal?.peer ?? null);
+        if (!this.switchToDimension(targetDim, rawDev?.portal?.peer ?? null)) return;
         this.toast(`🌀 已通过传送门抵达 ${targetDim}`, 'ok');
         return;
       }
@@ -2208,17 +2514,23 @@ export class GtIdle3DWidget {
   }
 
   /** 切换到指定维度（可选聚焦目标节点，自动退出他人花园参观态） */
-  private switchToDimension(dim: string, focusNodeId: string | null = null): void {
+  private switchToDimension(dim: string, focusNodeId: string | null = null, locating=false): boolean {
+    if (!locating) {
+      if (this.opening || occupied() || this.editing() || unavailable(this.bridge.Game)) {message('请先完成当前操作');return false;}
+      this.activeRequest=undefined;
+      this.cameraEpoch++;
+    }
+    if (this.bridge.Game.dimensions?.().some(d => d.id === dim)) {
+      try { this.bridge.Game.setDimension?.(dim); }
+      catch { if (!locating) message('目标维度不可达');return false; }
+      this.bridge.ui.dim = dim;
+    }
     this.clearHologram();
     this.assembly = undefined;
     if (this.renderer) this.renderer.assembly = null;
     this.workshop.close();
     if (this.confirmOpen) this.closeConfirmDialog();
     this.currentDim = dim;
-    if (this.bridge.Game.dimensions?.().some(d => d.id === dim)) {
-      this.bridge.ui.dim = dim;
-      this.bridge.Game.setDimension?.(dim);
-    }
     this.selectedId = null;
     this.selectedIds.clear();
     this.editingGroupId = null;
@@ -2228,19 +2540,15 @@ export class GtIdle3DWidget {
     this.closeAllNodeWindows();
     this.drawerFaces.reset();
     this.rebuildFromLive(!focusNodeId);
-    if (focusNodeId && this.scene && this.renderer) {
-      const target = this.scene.state.nodes.find(n => n.id === focusNodeId);
-      if (target) {
-        const sp = this.scene.meta.get(target.id)?.spec ?? { w: 1, d: 1 };
-        this.selectedId = target.id;
-        this.renderer.center = [target.x + sp.w / 2, target.y + sp.d / 2];
-        this.renderer.updateCamera();
-        this.refreshInspector(true);
-        this.needsRebuild = true;
+    if (!locating && focusNodeId) {
+      if (this.scene?.meta.has(focusNodeId)) {
+        void this.aim(focusNodeId,true,false,()=>this.currentDim===dim);
       } else {
         this.centerOnChunks();
+        message('目标不存在或已变化');
       }
     }
+    return true;
   }
 
   /**
@@ -3380,12 +3688,10 @@ export class GtIdle3DWidget {
       this.openNativeDialog(() => this.bridge.drawerUpgradeDialog?.(id));
     });
     q('board2d')?.addEventListener('click', () => {
-      this.close();
-      focusBoard2D(this.bridge, id);
+      void this.navigateHere(id,'board2d');
     });
     q('focus2d')?.addEventListener('click', () => {
-      this.close();
-      this.bridge.focusEntity?.(id);
+      void this.navigateHere(id,'entity');
     });
     q('circuit-apply')?.addEventListener('click', () => {
       const inp = q('circuit') as HTMLInputElement | null;
@@ -3711,14 +4017,7 @@ export class GtIdle3DWidget {
   }
 
   private flyToNode(id: string): void {
-    if (!this.scene || !this.renderer) return;
-    const m = this.scene.state.nodes.find(x => x.id === id);
-    if (!m) return;
-    const sp = this.scene.meta.get(m.id)?.spec ?? { w: 1, d: 1 };
-    this.setSelection([m.id]);
-    this.renderer.center = [m.x + sp.w / 2, m.y + sp.d / 2];
-    this.renderer.updateCamera();
-    this.needsRebuild = true;
+    void this.navigateHere(id,'scene3d');
   }
 
   private renderSearchDropdown(open: boolean): void {
@@ -4613,7 +4912,7 @@ export class GtIdle3DWidget {
       this.inspectorEl.querySelector('#gt3d-act-local-portal')?.addEventListener('click', () => {
         if (!mp?.onDblClickNode?.(m.id, nm, sc.dim) && localPortalDest) {
           const rawP = rawDev as { portal?: { peer?: string } } | null;
-          this.switchToDimension(localPortalDest.dim, rawP?.portal?.peer ?? null);
+          if (!this.switchToDimension(localPortalDest.dim, rawP?.portal?.peer ?? null)) return;
           this.toast(`🌀 已传送至 ${localPortalDest.dimLabel} (${localPortalDest.wx}, ${localPortalDest.wy})`, 'ok');
         }
       });
@@ -4621,12 +4920,10 @@ export class GtIdle3DWidget {
         this.openNativeDialog(() => this.bridge.configDialog?.(m.id));
       });
       this.inspectorEl.querySelector('#gt3d-act-board2d')?.addEventListener('click', () => {
-        this.close();
-        focusBoard2D(this.bridge, m.id);
+        void this.navigateHere(m.id,'board2d');
       });
       this.inspectorEl.querySelector('#gt3d-act-2d')?.addEventListener('click', () => {
-        this.close();
-        this.bridge.focusEntity?.(m.id);
+        void this.navigateHere(m.id,'entity');
       });
       this.inspectorEl.querySelectorAll<HTMLElement>('.gt3d-wire').forEach(row => {
         const wid = row.dataset.wid!;
@@ -4638,15 +4935,7 @@ export class GtIdle3DWidget {
         });
         row.addEventListener('click', e => {
           if ((e.target as HTMLElement).tagName === 'BUTTON') return;
-          const target = this.scene?.state.nodes.find(x => x.id === row.dataset.oid);
-          if (target && this.renderer) {
-            const sp = sc.meta.get(target.id)?.spec ?? { w: 1, d: 1 };
-            this.selectedId = target.id;
-            this.renderer.center = [target.x + sp.w / 2, target.y + sp.d / 2];
-            this.renderer.updateCamera();
-            this.refreshInspector(true);
-            this.needsRebuild = true;
-          }
+          this.flyToNode(row.dataset.oid!);
         });
       });
       this.inspectorEl.querySelectorAll<HTMLButtonElement>('[data-dis]').forEach(btn => {
@@ -4955,13 +5244,7 @@ export class GtIdle3DWidget {
       row.addEventListener('click', ev => {
         if ((ev.target as HTMLElement).closest('[data-mrem]')) return;
         const nid = row.dataset.mnode!;
-        const target = this.scene?.state.nodes.find(x => x.id === nid);
-        if (target && this.renderer) {
-          const sp = sc.meta.get(target.id)?.spec ?? { w: 1, d: 1 };
-          this.renderer.center = [target.x + sp.w / 2, target.y + sp.d / 2];
-          this.renderer.updateCamera();
-          this.needsRebuild = true;
-        }
+        void this.navigateHere(nid,'scene3d','center');
       });
     });
     this.inspectorEl.querySelectorAll<HTMLButtonElement>('[data-mrem]').forEach(btn => {

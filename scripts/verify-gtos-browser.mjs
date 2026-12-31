@@ -76,7 +76,7 @@ async function check(mobile, plugins, context) {
     assert.equal(await page.evaluate(() => !!window.__GTIDLE_3D_BRIDGE__), three);
     assert.equal(await page.evaluate(() => !!window.__GTIDLE_GTOS_PLUS__), plus);
     if (plus) {
-      assert.equal(await page.evaluate(() => window.__GTIDLE_GTOS_PLUS__.version), '1.1.1');
+      assert.equal(await page.evaluate(() => window.__GTIDLE_GTOS_PLUS__.version), '1.2.0');
       const policy = await page.evaluate(() => {
         const api = window.__GTIDLE_GTOS_PLUS__.commandPolicy;
         return {
@@ -539,7 +539,7 @@ async function testContext(mobile, plugins) {
   try {
     const matches = ['http://localhost/*'];
     writeFileSync(join(dir, 'manifest.json'), JSON.stringify({
-      manifest_version: 3, version: '1.1.1', name: 'Local GTOS+ smoke',
+      manifest_version: 3, version: '1.2.0', name: 'Local GTOS+ smoke',
       content_scripts: [
         { matches, js: ['marker.js'], world: 'ISOLATED', run_at: 'document_idle' },
         { matches, js: ['gtos-plus.js'], world: 'MAIN', run_at: 'document_idle' },

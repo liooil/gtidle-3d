@@ -365,12 +365,12 @@ export function waitForGtIdleBridge(timeoutMs = 20000): Promise<GtIdleLiveBridge
 export function focusBoard2D(bridge: GtIdleLiveBridge, nodeId: string): boolean {
   const node = bridge.Game.node(nodeId) as { id: string; dim: string } | null;
   if (!node) return false;
+  bridge.Game.setDimension?.(node.dim);
   bridge.ui.dim = node.dim;
   bridge.ui.tab = 'factory';
   bridge.ui.factorySub = '连接';
   bridge.ui.boardExpanded = true;
   bridge.ui.selectedPort = null;
-  bridge.Game.setDimension?.(node.dim);
   bridge.render();
 
   const p = bridge.Game.state.positions?.[`connection:${node.dim}:${node.id}`];
@@ -379,8 +379,15 @@ export function focusBoard2D(bridge: GtIdleLiveBridge, nodeId: string): boolean 
     const cam = bridge.camera();
     const z = Math.max(0.55, Math.min(1, (frame.clientWidth - 40) / (p.w || 300)));
     cam.z = z;
-    cam.x = (frame.clientWidth - (p.w || 300) * z) / 2 - p.x * z;
-    cam.y = Math.max(80, (frame.clientHeight - (p.h || 480) * z) / 2) - p.y * z;
+    const rect=frame.getBoundingClientRect();
+    const overlay=document.querySelector('.gtag-panel.open')?.getBoundingClientRect();
+    let left=rect.left,right=rect.right;
+    if (overlay && overlay.left<right && overlay.right>left) {
+      if (overlay.left-left>right-overlay.right) right=overlay.left;
+      else left=overlay.right;
+    }
+    cam.x = frame.scrollLeft + (left+right)/2 - rect.left - ((p.w || 300)/2+p.x)*z;
+    cam.y = frame.scrollTop + (frame.clientHeight - (p.h || 480) * z) / 2 - p.y * z;
     bridge.applyCamera();
   }
   bridge.BoardTools?.select?.([node.id]);

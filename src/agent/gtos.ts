@@ -1,3 +1,4 @@
+import { mobilePanel, nativeExit, yieldOthers } from '../gtidle/navigation';
 import { getPageWindow, type GtIdleLiveBridge } from '../userscript/bridge';
 import type { GtosApprovalCommand, SaveSnapshot } from './types';
 
@@ -262,8 +263,10 @@ export function executeGtosBatch(
       const res = enhanced ? enhanced(raw) : bridge.runGTOS(raw);
       if (res && typeof res.open === 'function') {
         if (info.verb === 'locate') {
+          if (!nativeExit()) throw Error('请先完成当前操作');
+          if (typeof matchMedia==='function' && matchMedia(mobilePanel).matches && !yieldOthers()) throw Error('请先收起当前面板');
           res.open();
-          results.push({ command: raw, ok: true, changed: false, output: '已在画布中定位目标设备' });
+          results.push({ command: raw, ok: true, changed: false, output: '已交给游戏定位目标设备' });
         } else {
           res.open();
           results.push({ command: raw, ok: true, changed: false, output: '已打开游戏原生交互窗口，请在界面中完成操作' });

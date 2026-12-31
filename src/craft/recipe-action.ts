@@ -1,4 +1,4 @@
-import { focusBoard2D, type GtIdleLiveBridge, type GtIdleRecipe } from '../gtidle/bridge';
+import { type GtIdleLiveBridge, type GtIdleRecipe } from '../gtidle/bridge';
 import { findDeployedMachinesForRecipe, isManualCraftRecipe, readMachineBufferStock, recipeInputsMap, recipeOutputsMap,
   recipeToolsMap, type SolvedChecklist } from './checklist-engine';
 import { formatCount } from '../gtidle/format';
@@ -13,6 +13,7 @@ export const batches = (n: number) => Math.min(999, Math.max(1, Math.floor(n) ||
 export interface ActionHost {
   dim(): string;
   visiting(): boolean;
+  locate(id:string): void;
   demand(fresh?: boolean): PlanDemand;
   refresh(): void;
 }
@@ -182,7 +183,7 @@ export class RecipeAction {
       return fail(this.issue || '预览已变化，请重新核对');
     if (!this.manual && (!device || !this.ids().includes(device.id) ||
       inspectMachine(b,dim,device.id,r)?.stamp !== device.stamp)) return fail('设备或队列已变化，请重新选择');
-    if (device && key === 'locate') { focusBoard2D(b,device.id); return; }
+    if (device && key === 'locate') { this.confirm = ""; this.host.locate(device.id); return; }
     if (device && key === 'native' && b.factoryRecipePicker) {
       this.choosing = false;
       this.confirm = this.error = '';

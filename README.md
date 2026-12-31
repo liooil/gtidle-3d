@@ -4,12 +4,20 @@
 
 | 点击安装 | 入口和用途 | 单独构建 |
 | --- | --- | --- |
-| [3D 工厂视图 0.20.16](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js) | `F9` 打开等距工厂，布线、编辑、查看机器全家福 | `npm run build:3d` |
-| [合成中心 1.12.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-craft.user.js) | `Shift+C` 查配方、管理合成清单。清单、星图和配方页共用固定需求和批数控件，换世界后按本地条件手作或选机下单。圆形星盘可切换按需与自由探索。按需保留星心和有读数的星，无计划时显示完整配方图。手机点底签展开操作，双指缩放，桌面滚轮缩放。准星或 0 复位。左下前进后退与图鉴共用物品历史。等价配方子图共享星体并保留全部连线。星注移除路径列表，星图优先选无环配方，不改清单。冰青线沿最短路径回到星心，同长按配方顺序取第一条 | `npm run build:craft` |
-| [AI 助手 0.2.11](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-agent.user.js) | `F8` 打开工程助手，本地检索或使用自己的 DeepSeek API Key | `npm run build:agent` |
-| [GTOS+ 1.1.1](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtos-plus.user.js) | 原版 **GTOS** 按钮或 `~`，增加 59 条命令，查询进度、采集、生产和登月 | `npm run build:gtos` |
+| [3D 工厂视图 0.21.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-3d.user.js) | `F9` 打开等距工厂，布线、编辑、查看机器全家福 | `npm run build:3d` |
+| [合成中心 1.13.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-craft.user.js) | `Shift+C` 查配方、管理合成清单。清单、星图和配方页共用固定需求和批数控件，换世界后按本地条件手作或选机下单。圆形星盘可切换按需与自由探索。按需保留星心和有读数的星，无计划时显示完整配方图。手机点底签展开操作，双指缩放，桌面滚轮缩放。准星或 0 复位。左下前进后退与图鉴共用物品历史。等价配方子图共享星体并保留全部连线。星注移除路径列表，星图优先选无环配方，不改清单。冰青线沿最短路径回到星心，同长按配方顺序取第一条 | `npm run build:craft` |
+| [AI 助手 0.3.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtidle-agent.user.js) | `F8` 打开工程助手，本地检索或使用自己的 DeepSeek API Key | `npm run build:agent` |
+| [GTOS+ 1.2.0](https://raw.githubusercontent.com/liooil/gtidle-3d/master/dist/gtos-plus.user.js) | 原版 **GTOS** 按钮或 `~`，增加 59 条命令，查询进度、采集、生产和登月 | `npm run build:gtos` |
 
 另有 [GTIdle 单档实时模拟器（Windows x64）](player/README.md) · 实验版，默认回写原档，请先自行备份。
+
+## 从 AI 和合成定位机器
+
+- 3D 0.21.0 默认在定位时打开 3D。点 2D 顶栏 3D 旁的 ▾ 或 3D 顶栏「更多」可关闭。设置在本机同站点标签页间同步。关闭后跟随当前画布。「2D 连接画布」「设备/存储页」等明确出口仍去指定页面。
+- AI 0.3.0 支持直接点回答里的设备、容器编号。桌面保持对话打开，手机会先收起全屏面板。点物品名则查原版配方。
+- 合成 1.13.0 支持从配方图鉴、清单或星图选机定位。点顶栏「合成」继续查看原计划。设备和队列发生变化时请重新确认。
+- 3D 顶栏可直接打开已安装的插件，手机请点「插件」。合成 Shift+C，AI F8，GTOS ~。GTOS+ 1.2.0 执行原生定位会让出 3D，由游戏处理目标。普通关窗仍在 3D。
+- 从 2D 出发时 3D 无法显示目标，会尝试返回可见的原生画面。已在 3D 时可选择一次「在 2D 查看」。目标失效、维度不可达或编辑未完成时请先核对状态。旧版插件可能仅支持原有 2D 定位，建议一起更新。
 
 ## 项目目标
 

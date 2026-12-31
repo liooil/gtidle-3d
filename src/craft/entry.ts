@@ -1,3 +1,4 @@
+import { racing } from '../gtidle/navigation';
 import { getPageWindow, waitForGtIdleBridge } from '../gtidle/bridge';
 import { CraftingChecklistUI } from './checklist-ui';
 import { setHint } from './presentation';
@@ -37,7 +38,7 @@ function bindKeys(ui: CraftingChecklistUI) {
   let pointer: { x: number; y: number } | undefined;
   window.addEventListener('pointermove', e => { pointer = { x: e.clientX, y: e.clientY }; }, true);
   window.addEventListener('keydown', e => {
-    if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey || document.querySelector('dialog[open]')) return;
+    if (e.defaultPrevented || (e.key==='Escape' && document.querySelector('#gt3d-popover:not([hidden])')) || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || document.querySelector('dialog[open]')) return;
     const key = e.key.toLowerCase();
     const editing = e.target instanceof HTMLElement && (e.target.matches('input,select,textarea') || e.target.isContentEditable);
     if (ui.open && key === 'escape') ui.escape();
@@ -57,7 +58,7 @@ function bindKeys(ui: CraftingChecklistUI) {
 
 async function main() {
   const bridge = await waitForGtIdleBridge();
-  if (!bridge || document.getElementById('gt3d-checklist')) return;
+  if (!bridge || racing(bridge.Game) || document.getElementById('gt3d-checklist')) return;
   const style = document.createElement('style');
   style.textContent = CRAFT_CSS + STAR_CSS;
   document.head.append(style);

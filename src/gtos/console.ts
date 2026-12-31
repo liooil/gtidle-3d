@@ -1,3 +1,4 @@
+import { parseCommand } from './commands';
 import { createCommandRunner } from './session';
 import { initializeStarter } from './balance';
 import { speedHint } from './speed';
@@ -12,11 +13,14 @@ export function installGtos(bridge: GtosHost, dialog: HTMLDialogElement) {
   // A fresh start/reset replaces Game.state and renders #app. Let the host
   // persist this marker at its next normal save, without forcing a write.
   const app = document.getElementById('app');
+  const disabled = () => (bridge.Game.state as {run?:{kind?:string}}).run?.kind==='race';
   const initialize = () => initializeStarter(bridge.Game.state as unknown as CommandState);
-  initialize();
-  if (app) new MutationObserver(initialize).observe(app, { childList: true });
+  const initializeWhenActive = () => !disabled() && initialize();
+  initializeWhenActive();
+  if (app) new MutationObserver(initializeWhenActive).observe(app, { childList: true });
   const histories = new WeakMap<object, string[]>();
   function bind(panel: HTMLDialogElement) {
+    if (disabled()) return;
     const form = panel.querySelector<HTMLFormElement>('#quick-command-form');
     const input = form?.querySelector<HTMLInputElement>('#quick-command-input');
     const log = panel.querySelector<HTMLElement>('#quick-command-result');
@@ -47,6 +51,7 @@ export function installGtos(bridge: GtosHost, dialog: HTMLDialogElement) {
       update();
     };
     const submit = (raw: string) => {
+      if (disabled()) return;
       const line = raw.trim();
       if (!line || composing) return;
       if (history.at(-1) !== line) history.push(line);
@@ -61,6 +66,11 @@ export function installGtos(bridge: GtosHost, dialog: HTMLDialogElement) {
         input.value = '';
         if (result.close || result.open) {
           panel.close();
+          if (result.open && ['locate','定位'].includes(parseCommand(line).cmd)) {
+            const exit=new CustomEvent('gtidle:native-exit:v1',{cancelable:true,detail:JSON.stringify({v:1})});
+            document.dispatchEvent(exit);
+            if (document.querySelector('[data-gt-scene].open')) throw Error('请先结束当前操作再定位');
+          }
           result.open?.();
           return;
         }

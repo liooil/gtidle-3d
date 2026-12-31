@@ -1,3 +1,4 @@
+import { racing } from '../gtidle/navigation';
 import { waitForGtIdleBridge } from '../userscript/bridge';
 import { GtIdleAgentWidget } from './panel';
 
@@ -14,7 +15,7 @@ async function reconcile(): Promise<void> {
   current = next;
   if (!next?.scope || !next.isActive()) return;
   const bridge = await waitForGtIdleBridge(20000);
-  if (!bridge || current !== next || !next.isActive()) return;
+  if (!bridge || racing(bridge.Game) || current !== next || !next.isActive()) return;
   widget = new GtIdleAgentWidget(bridge, next);
 }
 window.addEventListener('gtidle-agent-scope', () => void reconcile());

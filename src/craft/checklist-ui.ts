@@ -1,3 +1,4 @@
+import { fromPanel, occupied, registerPanel, unavailable, yieldOthers } from '../gtidle/navigation';
 import { openStarMap } from './star-map';
 import { newOpportunities } from './star-actions';
 import { RecipeAction, type ActionHost } from './recipe-action';
@@ -74,6 +75,7 @@ export class CraftingChecklistUI {
   }
 
   private actionHost: ActionHost = {
+    locate: id => { void fromPanel(this.bridge,'craft',id,()=>this.suspend(),()=>this.toggle(true)); },
     dim: () => this.currentDim(),
     visiting: () => this.visiting(),
     demand: fresh => fresh ? this.readDemand() : this.demand,
@@ -128,6 +130,7 @@ export class CraftingChecklistUI {
     this.rootEl.id = 'gt3d-checklist';
     this.rootEl.innerHTML = this.buildShellHtml();
     document.body.appendChild(this.rootEl);
+    registerPanel('craft',this.rootEl,()=>this.toggle(),()=>this.suspend());
 
     this.bodyEl = this.rootEl.querySelector('#gt3d-chk-body')!;
     this.controls = new PlanControls(this.rootEl, id => {
@@ -385,7 +388,32 @@ export class CraftingChecklistUI {
     else this.toggle(false);
   }
 
+  private paused?: {focus:HTMLElement|null; state:unknown};
+  private suspend() {
+    if (!this.open) return;
+    this.paused={focus:document.activeElement as HTMLElement,state:this.bridge.Game.state};
+    this.open=false;
+    this.rootEl.dataset.paused='true';
+    this.stars?.pause();
+    this.rootEl.classList.remove('open');
+  }
+
   toggle(force?: boolean): void {
+    if (force??!this.open) {
+      if (unavailable(this.bridge.Game) || occupied() || !yieldOthers('craft')) return;
+      if (this.paused) {
+        const {focus,state}=this.paused;
+        this.paused=undefined;
+        delete this.rootEl.dataset.paused;
+        this.open=true;
+        this.rootEl.classList.add('open');
+        if (state!==this.bridge.Game.state) this.stars?.close();
+        else this.stars?.resume();
+        this.refresh(false);
+        if (focus?.isConnected) focus.focus({preventScroll:true});
+        return;
+      }
+    }
     this.open = force !== undefined ? force : !this.open;
     this.rootEl.classList.toggle('open', this.open);
     if (this.open) {
@@ -715,6 +743,7 @@ export class CraftingChecklistUI {
   }
 
   refresh(force: boolean): void {
+    if (this.paused) return;
     if (this.resetOnImport()) force = true;
     if (this.stars) {
       if (this.pin) this.readDemand();

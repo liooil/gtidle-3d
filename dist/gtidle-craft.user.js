@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 合成中心
 // @namespace    https://github.com/liooil/gtidle-3d/gtidle-craft
-// @version      1.12.0
+// @version      1.13.0
 // @description  独立配方图鉴与合成清单，支持原版物品和配方收藏、同步搜索、批量合成与机器下单（Shift+C）。
 // @author       liooil
 // @license      MIT
@@ -111,12 +111,12 @@
   function focusBoard2D(bridge, nodeId) {
     const node = bridge.Game.node(nodeId);
     if (!node) return false;
+    bridge.Game.setDimension?.(node.dim);
     bridge.ui.dim = node.dim;
     bridge.ui.tab = "factory";
     bridge.ui.factorySub = "连接";
     bridge.ui.boardExpanded = true;
     bridge.ui.selectedPort = null;
-    bridge.Game.setDimension?.(node.dim);
     bridge.render();
     const p = bridge.Game.state.positions?.[`connection:${node.dim}:${node.id}`];
     const frame = document.querySelector(".board-scroll");
@@ -124,8 +124,15 @@
       const cam = bridge.camera();
       const z = Math.max(0.55, Math.min(1, (frame.clientWidth - 40) / (p.w || 300)));
       cam.z = z;
-      cam.x = (frame.clientWidth - (p.w || 300) * z) / 2 - p.x * z;
-      cam.y = Math.max(80, (frame.clientHeight - (p.h || 480) * z) / 2) - p.y * z;
+      const rect = frame.getBoundingClientRect();
+      const overlay = document.querySelector(".gtag-panel.open")?.getBoundingClientRect();
+      let left = rect.left, right = rect.right;
+      if (overlay && overlay.left < right && overlay.right > left) {
+        if (overlay.left - left > right - overlay.right) right = overlay.left;
+        else left = overlay.right;
+      }
+      cam.x = frame.scrollLeft + (left + right) / 2 - rect.left - ((p.w || 300) / 2 + p.x) * z;
+      cam.y = frame.scrollTop + (frame.clientHeight - (p.h || 480) * z) / 2 - p.y * z;
       bridge.applyCamera();
     }
     bridge.BoardTools?.select?.([node.id]);
@@ -156,6 +163,192 @@
       if (!bridge.Game.craft) throw Error("当前版本不支持手动合成");
       bridge.Game.craft(id, batches2, dim);
     });
+  }
+  const stop = (reason, status = "blocked") => ({ status, reason, view: "none" });
+  const cancelled = () => stop("已取消定位", "cancelled");
+  const key = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
+  function emit(name, data = {}) {
+    return !document.dispatchEvent(new CustomEvent("gtidle:" + name + ":v1", {
+      cancelable: true,
+      detail: JSON.stringify({ ...data, v: 1 })
+    }));
+  }
+  function listen(name, handle, signal) {
+    document.addEventListener("gtidle:" + name + ":v1", (e) => {
+      const text = e.detail;
+      if (typeof text !== "string" || text.length > 2048) return;
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        return;
+      }
+      if (data?.v === 1) handle(data, e);
+    }, { signal });
+  }
+  function isRequest(d) {
+    return d.v === 1 && typeof d.source === "string" && typeof d.intent === "string" && ["agent", "craft", "3d", "gtos"].includes(String(d.source)) && ["auto", "scene3d", "board2d", "entity"].includes(String(d.intent)) && (d.focus === void 0 || d.focus === "center" || d.focus === "select") && [d.requestId, d.nodeId, d.dim ?? "_", d.expectedType ?? "_"].every((v) => typeof v === "string" && /^[\w.:-]{1,128}$/.test(v));
+  }
+  function racing(game) {
+    const pw = getPageWindow();
+    return !!pw.RaceRun?.active?.() || game.state?.run?.kind === "race";
+  }
+  function unavailable(game) {
+    const g = game;
+    if (racing(game)) return "竞速档已停用插件";
+    if (!g.state || g.recoveryPending || g.saveBusy || document.hidden) return "请等待存档就绪并返回游戏";
+    return "";
+  }
+  function occupied(allowStars = false) {
+    return !!document.querySelector((allowStars ? "dialog[open]:not(#craft-stars)" : "dialog[open]") + ",.gt3d-shell.open .gt3d-confirm-mask.open,.gt3d-shell.open .gt3d-cl-mask.open,.gt3d-shell.open .ma-album:not([hidden]),.gtag-panel.open .gtag-approval-card button:not(:disabled)");
+  }
+  function check(b, r) {
+    const reason = unavailable(b.Game);
+    if (reason) return reason;
+    if (document.querySelector(".gtag-approval-card button:not(:disabled)")) return "请先处理 AI 待确认命令";
+    const n = b.Game.node(r.nodeId);
+    if (!n || n.id !== r.nodeId || typeof n.dim !== "string" || r.dim && r.dim !== n.dim || r.expectedType && r.expectedType !== n.type) return "目标不存在或已变化";
+    const game = b.Game;
+    const mp = getPageWindow().__GTIDLE_MP_ADAPTER__ ?? window.__GTIDLE_MP_ADAPTER__;
+    if (mp?.getVisitingBanner?.() || mp?.isRemoteNode?.(r.nodeId)) return "请先返回自己的工厂";
+    if (game.canVisitDimension?.(n.dim) === false || game.unlocked?.(n.dim) === false || n.dim !== b.ui.dim && !game.dimensions?.().some((d) => d.id === n.dim))
+      return "目标维度未解锁或不可达，请先抵达";
+    return "";
+  }
+  function shellOpen() {
+    return !!document.querySelector(".gt3d-shell.open");
+  }
+  function board(b, r, reason) {
+    const invalid = check(b, r);
+    if (invalid || shellOpen() || r.intent === "scene3d" || occupied()) return stop(invalid || "请先结束当前操作");
+    const id = r.nodeId, n = b.Game.node(id);
+    if (r.intent !== "entity" && n.deployed && focusBoard2D(b, id)) {
+      const p = b.Game.state.positions?.["connection:" + n.dim + ":" + id];
+      const el = document.querySelector(".board-scroll"), cam = b.camera?.();
+      if (el && el.clientWidth && el.clientHeight && cam && p && b.applyCamera && b.ui.dim === n.dim) {
+        const x = cam.x + (p.x + (p.w || 300) / 2) * cam.z, y = cam.y + (p.y + (p.h || 480) / 2) * cam.z;
+        if (x >= el.scrollLeft && x <= el.clientWidth + el.scrollLeft && y >= el.scrollTop && y <= el.clientHeight + el.scrollTop) {
+          el.scrollIntoView({ block: "nearest" });
+          return { status: "fallback", view: "board2d", reason };
+        }
+      }
+    }
+    if (b.focusEntity) {
+      b.focusEntity(id);
+      const ui = b.ui;
+      const escaped = CSS.escape(id);
+      const target = document.querySelector('[data-entity-target="' + escaped + '"],[data-device="' + escaped + '"]');
+      if (target?.getClientRects().length && ui.dim === n.dim && ui.focusTarget === id && (ui.tab === "factory" || ui.tab === "inventory"))
+        return { status: "fallback", view: "entity", reason };
+    }
+    return stop("未能显示该设备或容器", "failed");
+  }
+  function message(text, action) {
+    const host = document.querySelector("dialog[open]") || document.body;
+    document.getElementById("gt-navigation-message")?.remove();
+    const el = document.createElement("div");
+    el.id = "gt-navigation-message";
+    el.setAttribute("role", "status");
+    el.style.cssText = "position:fixed;z-index:100060;left:50%;top:calc(56px + env(safe-area-inset-top));transform:translateX(-50%);max-width:90vw;width:max-content;background:#15202d;color:white;padding:8px 12px;border-radius:8px;box-shadow:0 2px 10px #0006";
+    el.textContent = text;
+    if (action) {
+      const btn = document.createElement("button");
+      btn.style.cssText = "margin-left:8px;min-height:44px";
+      btn.textContent = "在 2D 查看";
+      btn.onclick = () => {
+        el.remove();
+        action();
+      };
+      el.append(btn);
+    }
+    host.append(el);
+    setTimeout(() => el.remove(), action ? 12e3 : 3e3);
+  }
+  function registerPanel(id, root, toggle, suspend, signal) {
+    const instance = key();
+    root.dataset.gtPanel = instance;
+    const announce = () => emit("panel", { id, instance, active: root.classList.contains("open"), paused: root.hasAttribute("data-paused") });
+    listen("probe", announce, signal);
+    listen("panel-action", (d, e) => {
+      if (e.defaultPrevented || d.instance !== instance || !root.isConnected || occupied()) return;
+      if (d.action !== "toggle" && d.action !== "suspend") return;
+      e.preventDefault();
+      if (d.action === "toggle") toggle();
+      else if (root.classList.contains("open")) suspend();
+    }, signal);
+    let active = false;
+    const observer = new MutationObserver(() => {
+      const next = root.classList.contains("open");
+      if (active && !next && !root.hasAttribute("data-paused") && !document.querySelector("dialog[open]")) {
+        const selector = shellOpen() ? '[data-gt-launch="' + id + '"],#gt3d-plugins' : "#gtidle-craft-launch";
+        Array.from(document.querySelectorAll(selector)).find((el) => el.offsetWidth)?.focus({ preventScroll: true });
+      }
+      active = next;
+      announce();
+    });
+    observer.observe(root, { attributes: true, attributeFilter: ["class", "data-paused"] });
+    announce();
+  }
+  function yieldOthers(id) {
+    for (const el of document.querySelectorAll("[data-gt-panel].open")) {
+      if (el.matches(".gtag-panel") ? id === "agent" : id === "craft") continue;
+      if (!el.dataset.gtPanel || !emit("panel-action", { instance: el.dataset.gtPanel, action: "suspend" }) || el.classList.contains("open")) return false;
+    }
+    return true;
+  }
+  async function locate(b, input, signal) {
+    const r = { ...input, v: 1, requestId: key() };
+    const state = b.Game.state;
+    if (!isRequest(r)) return stop("无效的定位目标");
+    const invalid = check(b, r);
+    if (invalid || occupied()) return stop(invalid || "请先完成当前操作");
+    document.getElementById?.("gt-navigation-message")?.remove();
+    const controller = new AbortController();
+    return new Promise((resolve) => {
+      const finish = (result) => {
+        clearTimeout(timer);
+        controller.abort();
+        resolve(b.Game.state === state ? result : cancelled());
+      };
+      const timer = setTimeout(() => {
+        emit("locate-cancel", r);
+        finish(stop("定位超时，请重试", "failed"));
+      }, 12e3);
+      listen("locate-result", (d) => {
+        if (typeof d.view !== "string" || !["none", "board2d", "entity", "3d"].includes(d.view) || d.reason !== void 0 && typeof d.reason !== "string" || d.offer !== void 0 && d.offer !== "entity" && d.offer !== "board2d") return;
+        if (d.requestId === r.requestId && d.nodeId === r.nodeId && typeof d.status === "string" && ["focused", "fallback", "failed", "blocked", "cancelled"].includes(d.status)) finish(d);
+      }, controller.signal);
+      if (!emit("locate", r)) {
+        try {
+          finish(shellOpen() ? stop("请升级 3D 插件或按 F9 返回后重试") : board(b, r, "3D 未安装或版本不支持"));
+        } catch {
+          finish(stop("当前无法显示目标", "failed"));
+        }
+      }
+    });
+  }
+  async function fromPanel(b, source, nodeId, pause, resume, signal, intent = "auto") {
+    const state = b.Game.state, n = b.Game.node(nodeId);
+    const input = { source, nodeId, intent, dim: n?.dim, expectedType: n?.type };
+    const why = check(b, { ...input, requestId: key() });
+    if (why || occupied(source === "craft")) return message(why || "请先完成当前操作");
+    pause();
+    let result;
+    try {
+      result = await locate(b, input, signal);
+    } catch {
+      result = stop("无法完成定位", "failed");
+    }
+    if (state !== b.Game.state || unavailable(b.Game)) return;
+    if (result.view === "none") {
+      if (result.status === "cancelled") return;
+      if (!document.querySelector("[data-gt-panel].open")) resume();
+      message(result.reason || "无法定位", result.offer && (() => {
+        if (state === b.Game.state && true && !check(b, { ...input, requestId: key() }))
+          void fromPanel(b, source, nodeId, pause, resume, signal, result.offer);
+        else message("目标不存在或已变化");
+      }));
+    } else if (result.status === "fallback") message((result.reason || "3D 暂不可用") + "，已打开" + (result.view === "entity" ? "设备/存储页" : "2D 画布"));
   }
   function isManualCraftRecipe(bridge, r) {
     if (!r) return false;
@@ -462,11 +655,11 @@
       ensureItem(t.itemId, t.qty, [], t.recipeId ?? "");
     }
     const materials = [];
-    for (const [key, info] of rawNeeded.entries()) {
+    for (const [key2, info] of rawNeeded.entries()) {
       if (info.isTool && info.toolKind) {
         const choices = bridge.Catalog?.toolChoices ? bridge.Catalog.toolChoices(info.toolKind) : [info.toolKind];
         const repId = choices[0] || info.toolKind;
-        const owned = realStockCache.get(key) ?? 0;
+        const owned = realStockCache.get(key2) ?? 0;
         const missing = Math.max(0, info.needed - owned);
         materials.push({
           itemId: repId,
@@ -483,14 +676,14 @@
           stockNodeIds: []
         });
       } else {
-        const def = bridge.ITEMS[key];
-        const owned = realStockOf(key);
-        const machineOwned = Math.floor(readMachineBufferStock(bridge, dim, key));
-        const consumedFromStock = Math.max(0, owned - getVirtual(key));
+        const def = bridge.ITEMS[key2];
+        const owned = realStockOf(key2);
+        const machineOwned = Math.floor(readMachineBufferStock(bridge, dim, key2));
+        const consumedFromStock = Math.max(0, owned - getVirtual(key2));
         const totalNeeded = info.needed + consumedFromStock;
         const missing = info.needed;
         materials.push({
-          itemId: key,
+          itemId: key2,
           isFluid: !!def?.fluid,
           isTool: false,
           needed: Math.ceil(totalNeeded),
@@ -499,8 +692,8 @@
           missing: Math.ceil(missing),
           expandable: info.candidates > 0,
           recipeCount: info.candidates,
-          stopped: stopSet.has(key),
-          stockNodeIds: findStockNodeIds(bridge, dim, key)
+          stopped: stopSet.has(key2),
+          stockNodeIds: findStockNodeIds(bridge, dim, key2)
         });
       }
     }
@@ -1025,7 +1218,7 @@
       if (html === this.previous) return;
       this.previous = html;
       const focused = this.el.querySelector(":focus");
-      const key = focused?.getAttributeNames().find((k) => ["data-cs", "data-n", "data-batch", "data-facts", "data-machine", "data-plan", "data-bookmark-recipe"].includes(k));
+      const key2 = focused?.getAttributeNames().find((k) => ["data-cs", "data-n", "data-batch", "data-facts", "data-machine", "data-plan", "data-bookmark-recipe"].includes(k));
       const template = document.createElement("template");
       template.innerHTML = html;
       const input = this.el.querySelector("[data-batch]");
@@ -1039,9 +1232,9 @@
         while (next.previousSibling) this.el.prepend(next.previousSibling);
         while (next.nextSibling) this.el.append(next.nextSibling);
       } else this.el.replaceChildren(template.content);
-      if (key && focused) this.el.querySelector(`[${key}="${CSS.escape(focused.getAttribute(key))}"]`)?.focus({ preventScroll: true });
+      if (key2 && focused) this.el.querySelector(`[${key2}="${CSS.escape(focused.getAttribute(key2))}"]`)?.focus({ preventScroll: true });
     }
-    submit(key) {
+    submit(key2) {
       const n = this.count, dim = this.world, step = this.step, r = this.recipe, b = this.bridge;
       const device = this.choice;
       const d = this.host.demand(true);
@@ -1054,11 +1247,12 @@
       if (this.issue || dim !== this.world || step !== this.step || document.hidden || !this.el.isConnected)
         return fail(this.issue || "预览已变化，请重新核对");
       if (!this.manual && (!device || !this.ids().includes(device.id) || inspectMachine(b, dim, device.id, r)?.stamp !== device.stamp)) return fail("设备或队列已变化，请重新选择");
-      if (device && key === "locate") {
-        focusBoard2D(b, device.id);
+      if (device && key2 === "locate") {
+        this.confirm = "";
+        this.host.locate(device.id);
         return;
       }
-      if (device && key === "native" && b.factoryRecipePicker) {
+      if (device && key2 === "native" && b.factoryRecipePicker) {
         this.choosing = false;
         this.confirm = this.error = "";
         this.update();
@@ -1066,7 +1260,7 @@
         document.getElementById("dialog")?.addEventListener("close", () => this.host.refresh(), { once: true });
         return;
       }
-      if (key !== (this.manual ? "make" : "order")) return;
+      if (key2 !== (this.manual ? "make" : "order")) return;
       const blocked = this.manual ? manualIssue(b, dim, r, n) : device?.reason;
       if (blocked) return fail(blocked);
       const stamp = JSON.stringify([n, dim, device?.stamp, this.record]);
@@ -1157,7 +1351,7 @@
         if (!this.selected) this.selected = ids[0];
         const c = this.choice = ids.includes(this.selected) ? inspectMachine(this.bridge, dim, this.selected, r) : void 0;
         if (old && (!c || old.stamp !== c.stamp || old.dev !== c.dev)) this.confirm = "";
-        const nav = (key, text) => `<button data-cs="${key}-machine" aria-label="${key === "next" ? "下一" : "上一"}台机器">${text}</button>`;
+        const nav = (key2, text) => `<button data-cs="${key2}-machine" aria-label="${key2 === "next" ? "下一" : "上一"}台机器">${text}</button>`;
         if (!c && ids.length) picker = "设备已变化，请重新选择 " + nav("next", "›");
         if (c) picker = `<div class="cs-machine">${ids.length > 1 ? nav("prev", "‹") : ""}
         <span>${escapeHtml(c.name)}${ids.length > 1 ? " · " + (ids.indexOf(c.id) + 1) + "/" + ids.length : ""}</span>
@@ -1222,12 +1416,12 @@
     }
     return favorites.concat(ready, manual, other);
   }
-  function starNote(b, host, dialog, current, source, rootId, shine, go, locate, refreshUsage) {
+  function starNote(b, host, dialog, current, source, rootId, shine, go, locate2, refreshUsage) {
     const note = dialog.querySelector(".cs-note");
     const face = note.querySelector(".cs-face");
     const label = (id) => b.ITEMS[id]?.name || id;
     const game = b.Game;
-    const btn = (key, text) => '<button data-cs="' + key + '">' + escapeHtml(text) + "</button>";
+    const btn = (key2, text) => '<button data-cs="' + key2 + '">' + escapeHtml(text) + "</button>";
     const unit = (id) => b.ITEMS[id]?.fluid ? " mB" : "";
     const title = () => "<strong>" + escapeHtml(label(current().id)) + "</strong>";
     const signature = () => JSON.stringify([
@@ -1330,19 +1524,19 @@
         outcome(lines);
       };
     }
-    function handle(key) {
-      if (key === "dismiss") reset(true);
-      else if (key === "preview") {
-        opener = key;
+    function handle(key2) {
+      if (key2 === "dismiss") reset(true);
+      else if (key2 === "preview") {
+        opener = key2;
         preview();
-      } else if (key === "lookup") {
+      } else if (key2 === "lookup") {
         const s = current();
         if (action && !action.expired) host.transfer(action);
         else if (s.recipe && drafts.has(source())) host.transfer({ item: s.id, recipe: s.recipe, draft: drafts.get(source()) });
         return false;
-      } else if (key === "jump") jump?.();
-      else if (key === "relation") {
-        opener = key;
+      } else if (key2 === "jump") jump?.();
+      else if (key2 === "relation") {
+        opener = key2;
         const s = current();
         informed = true;
         const plan = host.plan();
@@ -1352,7 +1546,7 @@
         }
         const target = plan.targets.find((t) => t.itemId === s.id);
         const row = fact.row;
-        jump = () => row && locate(row);
+        jump = () => row && locate2(row);
         show(
           [
             "《" + plan.name + "》",
@@ -1399,8 +1593,8 @@
       if (!route || !r.catalysts) return [];
       let row = catalysts.get(r);
       if (!row) {
-        row = Object.entries(r.catalysts).filter(([key, q]) => {
-          const id = norm(key), item = bridge.ITEMS[id];
+        row = Object.entries(r.catalysts).filter(([key2, q]) => {
+          const id = norm(key2), item = bridge.ITEMS[id];
           return q > 0 && !item?.device && !item?.container && !inputs(r).some(([k]) => norm(k) === id);
         });
         catalysts.set(r, row);
@@ -1468,13 +1662,13 @@
       for (const r of opts.rows) {
         if (best && budget <= 0) break;
         if (best) {
-          const repeats = ([key]) => {
-            const child = norm(key);
+          const repeats = ([key2]) => {
+            const child = norm(key2);
             return child === id || chain.some((p) => p.id === child);
           };
           if (inputs(r).some(repeats) || retained(r).some(repeats)) continue;
-          if (rank === 1 && depth < rings.length - 1 && inputs(r).some(([key]) => {
-            const first2 = options(norm(key), false).rows[0];
+          if (rank === 1 && depth < rings.length - 1 && inputs(r).some(([key2]) => {
+            const first2 = options(norm(key2), false).rows[0];
             return first2 && (inputs(first2).some(repeats) || retained(first2).some(repeats));
           })) continue;
         }
@@ -1484,8 +1678,8 @@
         if (route && r !== opts.rows[0]) star.planRecipe = opts.rows[0].id;
         chain.push(star);
         let returns = Infinity, blocked = false;
-        const add = (key, q, keep2) => {
-          const child = norm(key);
+        const add = (key2, q, keep2) => {
+          const child = norm(key2);
           const back = chain.findIndex((p) => p.id === child);
           if (back !== -1) {
             (star.backs ??= []).push({ id: child, up: depth - back });
@@ -1509,10 +1703,10 @@
             blocked ||= next.blocked;
           }
         };
-        for (const [key, q] of retained(r)) add(key, q, true);
-        for (const [key, q] of inputs(r)) {
+        for (const [key2, q] of retained(r)) add(key2, q, true);
+        for (const [key2, q] of inputs(r)) {
           if (blocked && best) break;
-          add(key, q, false);
+          add(key2, q, false);
         }
         chain.pop();
         if (!best) firstReturn = returns;
@@ -1530,7 +1724,7 @@
       const r = s.recipe;
       if (r && s.children.length) {
         const batches2 = Math.ceil(s.count / recipeOutputsMap(r)[s.id]);
-        const amounts = new Map(inputs(r).map(([key, q]) => [norm(key), q * batches2]));
+        const amounts = new Map(inputs(r).map(([key2, q]) => [norm(key2), q * batches2]));
         for (const c of s.children) {
           c.parent = s;
           c.count = amounts.get(c.id) ?? c.count;
@@ -1550,7 +1744,7 @@
     for (let i = visits.length - 1; i >= 0; i--) {
       const s = visits[i];
       s.children = [...new Set(s.children.map((c) => nodes[c.index]))];
-      const key = JSON.stringify([
+      const key2 = JSON.stringify([
         s.id,
         s.recipe?.id,
         s.boundary,
@@ -1562,11 +1756,11 @@
         s.omitted,
         s.children.map((c) => c.index)
       ]);
-      let node2 = intern.get(key);
+      let node2 = intern.get(key2);
       if (!node2) {
         node2 = s;
         node2.index = nodes.length;
-        intern.set(key, node2);
+        intern.set(key2, node2);
         nodes.push(node2);
       }
       node2.count = s.count;
@@ -1645,13 +1839,13 @@
   function paintSky(canvas) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     const scale = Math.min(devicePixelRatio, 2, 3200 / Math.max(w, h));
-    const key = [w, h, scale].join("/");
-    if (!sky$1 || size !== key) {
+    const key2 = [w, h, scale].join("/");
+    if (!sky$1 || size !== key2) {
       sky$1 = document.createElement("canvas");
       sky$1.width = w * scale;
       sky$1.height = h * scale;
       drawSky(sky$1.getContext("2d"), w, h, scale);
-      size = key;
+      size = key2;
     }
     canvas.width = sky$1.width;
     canvas.height = sky$1.height;
@@ -1736,13 +1930,13 @@
     const [owned, need] = text.split("/");
     return "<b>" + owned + "</b>/" + need;
   }
-  function starCaption(b, host, dialog, icon, solved, unreadable, readingFor, locate) {
+  function starCaption(b, host, dialog, icon, solved, unreadable, readingFor, locate2) {
     const panel = dialog.querySelector(".cs-caption");
     const label = (id) => escapeHtml(b.ITEMS[id]?.name || id);
     const unit = (id) => b.ITEMS[id]?.fluid ? " mB" : "";
-    const button = (key, text) => {
-      const aria = key === "plus" ? ' aria-label="增加试算批数"' : key === "minus" ? ' aria-label="减少试算批数"' : "";
-      return '<button class="cs-inline" data-cs="' + key + '"' + aria + ">" + text + "</button>";
+    const button = (key2, text) => {
+      const aria = key2 === "plus" ? ' aria-label="增加试算批数"' : key2 === "minus" ? ' aria-label="减少试算批数"' : "";
+      return '<button class="cs-inline" data-cs="' + key2 + '"' + aria + ">" + text + "</button>";
     };
     let selected, previewing, stale = false;
     let uses = false, previous = "";
@@ -1839,11 +2033,11 @@
         previewing = void 0;
         update();
       },
-      handle(key) {
-        if (key.startsWith("backlink-")) {
-          locate(upstream(selected, selected.backs[Number(key.slice(9))].up));
+      handle(key2) {
+        if (key2.startsWith("backlink-")) {
+          locate2(upstream(selected, selected.backs[Number(key2.slice(9))].up));
           return true;
-        } else if (key === "uses") uses = !uses;
+        } else if (key2 === "uses") uses = !uses;
         else return false;
         update();
         return true;
@@ -1942,22 +2136,22 @@
   const cache = /* @__PURE__ */ new Map();
   const length = (text, font) => font * (text.replace("/", "").length * 0.56 + (text.includes("/") ? 0.29 : 0)) + 0.45;
   function field(stars, ratios, width, height, desk, inset = 0) {
-    const key = JSON.stringify([
+    const key2 = JSON.stringify([
       width,
       height,
       desk,
       inset,
       stars.map((v, i) => [v.depth, v.parents.map((p) => p.index), ratios[i].length, ratios[i].includes("/")])
     ]);
-    const hit = cache.get(key);
+    const hit = cache.get(key2);
     if (hit) {
-      cache.delete(key);
-      cache.set(key, hit);
+      cache.delete(key2);
+      cache.set(key2, hit);
       return hit;
     }
     const result = distribute(stars, ratios, width, height, desk, inset);
     if (cache.size >= 6) cache.delete(cache.keys().next().value);
-    cache.set(key, result);
+    cache.set(key2, result);
     return result;
   }
   function distribute(n, ratios, width, height, desk, inset) {
@@ -2611,7 +2805,7 @@
     dialog.setAttribute("aria-modal", "true");
     dialog.setAttribute("aria-labelledby", "cs-title");
     dialog.setAttribute("aria-description", "左右逐星选择，上下沿枝移动，回车换中心，退格后退，Shift 加退格前进，Home 选星心。单指或 WASD 平移，双指捏合或滚轮缩放，0 复位。");
-    const action = (key, label2, text = label2) => `<button type="button" data-cs="${key}" ${text === label2 ? "" : hint(label2)}>${text}</button>`;
+    const action = (key2, label2, text = label2) => `<button type="button" data-cs="${key2}" ${text === label2 ? "" : hint(label2)}>${text}</button>`;
     dialog.innerHTML = `<canvas aria-hidden="true"></canvas>
     <div class="cs-window"><div class="cs-stage"><div class="cs-world"></div></div></div>
     <div class="cs-title" id="cs-title">✧ 合成星图</div>
@@ -2644,12 +2838,12 @@
     let changing = false, modeTimer = 0;
     function historyButtons() {
       const v = bridge.craftView;
-      for (const key of ["back", "forward"]) {
-        const b = el("[data-cs=" + key + "]");
-        const next = (key === "back" ? v?.history : v?.future)?.at(-1);
+      for (const key2 of ["back", "forward"]) {
+        const b = el("[data-cs=" + key2 + "]");
+        const next = (key2 === "back" ? v?.history : v?.future)?.at(-1);
         const canonical = next && (bridge.Catalog?.itemId?.(next.id) || next.id);
         b.disabled = !canonical || !bridge.selectCatalogItem || !bridge.ITEMS[canonical];
-        const title = (key === "back" ? "返回上一物品" : "前进下一物品") + (next ? " · " + label(next.id) + " · " + modeName[next.mode] : "");
+        const title = (key2 === "back" ? "返回上一物品" : "前进下一物品") + (next ? " · " + label(next.id) + " · " + modeName[next.mode] : "");
         b.setAttribute("aria-label", title);
         b.dataset.craftTip = title;
       }
@@ -2856,6 +3050,7 @@
       growthFrame = requestAnimationFrame(advance);
     }
     function visibility() {
+      if (paused) return;
       gestures.cancel();
       preview();
       settle();
@@ -2866,7 +3061,7 @@
         else refreshRatios();
       }
     }
-    function close(id, locate, uses) {
+    function close(id, locate2, uses) {
       if (!dialog.isConnected) return;
       settle();
       sheetObserver.disconnect();
@@ -2882,7 +3077,7 @@
       dialog.remove();
       trigger.focus({ preventScroll: true });
       face.reset();
-      leave(id, locate, uses);
+      leave(id, locate2, uses);
     }
     const layouts = /* @__PURE__ */ new Map();
     let disc = 0, scene, resizeFrame = 0;
@@ -2937,6 +3132,7 @@
       });
     }
     function resize() {
+      if (paused) return;
       gestures.cancel();
       settle();
       preview();
@@ -3212,39 +3408,46 @@
       e.preventDefault();
       escape();
     };
-    dialog.onclose = () => close();
+    let paused = false, pauseEvents = 0;
+    dialog.onclose = () => {
+      if (pauseEvents) {
+        pauseEvents--;
+        return;
+      }
+      close();
+    };
     dialog.onkeydown = (e) => {
       e.stopPropagation();
       if (e.ctrlKey || e.altKey || e.metaKey || e.target.closest("input,textarea,select,[contenteditable=true]") && !["Escape", "Tab"].includes(e.key)) return;
       preview();
-      const key = e.key.toLowerCase(), s = stars[state.selected];
-      if (e.repeat && (key === "enter" || key === " ")) {
+      const key2 = e.key.toLowerCase(), s = stars[state.selected];
+      if (e.repeat && (key2 === "enter" || key2 === " ")) {
         e.preventDefault();
         return;
       }
-      if (key === "escape") escape();
-      else if (face.active() && key !== "tab") return;
-      else if (key === "backspace") {
+      if (key2 === "escape") escape();
+      else if (face.active() && key2 !== "tab") return;
+      else if (key2 === "backspace") {
         if (!e.repeat) changeRoot(e.shiftKey ? "forward" : "back");
-      } else if (key === "home") {
+      } else if (key2 === "home") {
         focusStar(stars[0]);
-      } else if (key === "0") resetView();
-      else if (["w", "a", "s", "d"].includes(key)) {
-        state.x += (Number(key === "a") - Number(key === "d")) * 60;
-        state.y += (Number(key === "w") - Number(key === "s")) * 60;
+      } else if (key2 === "0") resetView();
+      else if (["w", "a", "s", "d"].includes(key2)) {
+        state.x += (Number(key2 === "a") - Number(key2 === "d")) * 60;
+        state.y += (Number(key2 === "w") - Number(key2 === "s")) * 60;
         move();
-      } else if (key.startsWith("arrow") && e.target.closest(".cs-lines")) return;
-      else if (key.startsWith("arrow")) {
+      } else if (key2.startsWith("arrow") && e.target.closest(".cs-lines")) return;
+      else if (key2.startsWith("arrow")) {
         settle();
-        const step = key === "arrowleft" ? -1 : 1;
-        focusStar(key === "arrowup" ? s.parent || s : key === "arrowdown" ? s.children[0] || s : stars[(s.index + step + stars.length) % stars.length]);
-      } else if (key === "enter" && world.contains(document.activeElement)) {
+        const step = key2 === "arrowleft" ? -1 : 1;
+        focusStar(key2 === "arrowup" ? s.parent || s : key2 === "arrowdown" ? s.children[0] || s : stars[(s.index + step + stars.length) % stars.length]);
+      } else if (key2 === "enter" && world.contains(document.activeElement)) {
         if (s.index) travel(s);
         else {
           settle();
           select(s);
         }
-      } else if (key !== "tab") return;
+      } else if (key2 !== "tab") return;
       else {
         settle();
         const all = [...dialog.querySelectorAll("button:not(:disabled),input:not(:disabled),.cs-lines[tabindex]")].filter((b) => b.tabIndex >= 0 && b.getClientRects().length);
@@ -3252,7 +3455,7 @@
         all[(i + (e.shiftKey ? -1 : 1) + all.length) % all.length].focus();
       }
       e.preventDefault();
-      if (key !== "enter" && key !== "backspace") settle();
+      if (key2 !== "enter" && key2 !== "backspace") settle();
     };
     const starAt = (t) => t instanceof Element ? stars[Number(t.closest("[data-star]")?.dataset.star)] : void 0;
     world.addEventListener("focusin", (e) => {
@@ -3361,25 +3564,57 @@
     window.addEventListener("resize", resize);
     document.addEventListener("visibilitychange", visibility);
     motion.addEventListener("change", settle);
-    return { close, tick(force) {
-      if (!pin && initialDim !== host.dim() || gameState !== bridge.Game.state || !host.bound() || planId !== host.plan().id) return close();
-      if (pin?.stale) {
-        dialog.classList.add("stale");
-        if (el(".cs-lock").textContent !== STALE) el(".cs-lock").textContent = STALE;
+    return {
+      close,
+      pause() {
+        if (paused || !dialog.open) return;
+        paused = true;
+        stopZoom();
+        gestures.cancel();
+        settle();
+        sheetObserver.disconnect();
+        cancelAnimationFrame(resizeFrame);
+        cancelAnimationFrame(skyFrame);
+        clearTimeout(skyTimer);
+        pauseEvents++;
+        dialog.close();
+      },
+      resume() {
+        if (!paused || !dialog.isConnected) return;
+        if (!pin && initialDim !== host.dim() || gameState !== bridge.Game.state || !host.bound() || planId !== host.plan().id || !pin && JSON.stringify(host.plan()) !== planStamp) return close();
+        paused = false;
+        automatic = true;
+        try {
+          dialog.showModal();
+        } finally {
+          automatic = false;
+        }
+        sheetObserver.observe(note);
+        scheduleSky();
+        resize();
+        move();
+      },
+      tick(force) {
+        if (paused) return;
+        if (!pin && initialDim !== host.dim() || gameState !== bridge.Game.state || !host.bound() || planId !== host.plan().id) return close();
+        if (pin?.stale) {
+          dialog.classList.add("stale");
+          if (el(".cs-lock").textContent !== STALE) el(".cs-lock").textContent = STALE;
+        }
+        if (force && !pin) refreshBookmarks();
+        const wasActive = face.active();
+        face.tick();
+        if (wasActive && !face.active()) pending = true;
+        if (!document.hidden && (pending || pin?.stale && !chooser.hidden)) display();
+        if (document.hidden || dialog.classList.contains("growing") || performance.now() < nextPoll) return;
+        nextPoll = performance.now() + 1400;
+        if (!pin && JSON.stringify(host.plan()) !== planStamp) return close();
+        if (!pin) refreshBookmarks();
+        if (!planned) refreshRatios();
+        else if (!pin && (solvedRoute !== recipeStamp() || host.stockChanged())) solve();
+        else if (!face.active()) caption.update();
       }
-      if (force && !pin) refreshBookmarks();
-      const wasActive = face.active();
-      face.tick();
-      if (wasActive && !face.active()) pending = true;
-      if (!document.hidden && (pending || pin?.stale && !chooser.hidden)) display();
-      if (document.hidden || dialog.classList.contains("growing") || performance.now() < nextPoll) return;
-      nextPoll = performance.now() + 1400;
-      if (!pin && JSON.stringify(host.plan()) !== planStamp) return close();
-      if (!pin) refreshBookmarks();
-      if (!planned) refreshRatios();
-      else if (!pin && (solvedRoute !== recipeStamp() || host.stockChanged())) solve();
-      else if (!face.active()) caption.update();
-    } };
+    };
   }
   const planControlsHtml = `
   <div class="gt3d-plan-bar gt3d-chk-hide-mini">
@@ -3547,10 +3782,10 @@
       }
       const validate = () => {
         const name = input.value.trim();
-        const message = destructive ? "" : !name ? "请输入计划名称" : [...name].length > 32 ? "计划名称最多 32 个字符" : names.has(name) ? "已有同名计划，请换个名称" : "";
-        error.textContent = message;
-        input.setAttribute("aria-invalid", String(!!message));
-        accept.disabled = !!message;
+        const message2 = destructive ? "" : !name ? "请输入计划名称" : [...name].length > 32 ? "计划名称最多 32 个字符" : names.has(name) ? "已有同名计划，请换个名称" : "";
+        error.textContent = message2;
+        input.setAttribute("aria-invalid", String(!!message2));
+        accept.disabled = !!message2;
       };
       input.oninput = validate;
       validate();
@@ -3942,7 +4177,7 @@
       const matches = this.filter === "all" ? ids : ids.filter((id) => this.manual.get(id)?.some((r) => {
         if (Game.state.settings?.strict && !r.audited) return false;
         if (this.filter !== "ready") return true;
-        if (stock && Game.state.mode !== "sandbox" && Object.entries(r.input ?? {}).some(([key, n]) => stock.owned(key) < n)) return false;
+        if (stock && Game.state.mode !== "sandbox" && Object.entries(r.input ?? {}).some(([key2, n]) => stock.owned(key2) < n)) return false;
         return this.max(r) > 0;
       }));
       this.results = favoriteFirst(matches, this.savedItems);
@@ -4126,6 +4361,7 @@
       this.rootEl.id = "gt3d-checklist";
       this.rootEl.innerHTML = this.buildShellHtml();
       document.body.appendChild(this.rootEl);
+      registerPanel("craft", this.rootEl, () => this.toggle(), () => this.suspend());
       this.bodyEl = this.rootEl.querySelector("#gt3d-chk-body");
       this.controls = new PlanControls(this.rootEl, (id) => {
         this.store.activeId = id;
@@ -4175,13 +4411,16 @@
     stockChanged() {
       if (this.pin) return false;
       const dim = this.currentDim(), reader = this.bridge.Game.craftQuantityReader?.(dim);
-      for (const [key, value] of this.watch.accessible)
-        if (!Object.is(reader?.owned(key) ?? this.bridge.Game.count?.(key, dim), value)) return true;
-      for (const [key, value] of this.watch.total)
-        if (readLiveStock(this.bridge, dim, key, reader) !== value) return true;
+      for (const [key2, value] of this.watch.accessible)
+        if (!Object.is(reader?.owned(key2) ?? this.bridge.Game.count?.(key2, dim), value)) return true;
+      for (const [key2, value] of this.watch.total)
+        if (readLiveStock(this.bridge, dim, key2, reader) !== value) return true;
       return false;
     }
     actionHost = {
+      locate: (id) => {
+        void fromPanel(this.bridge, "craft", id, () => this.suspend(), () => this.toggle(true));
+      },
       dim: () => this.currentDim(),
       visiting: () => this.visiting(),
       demand: (fresh) => fresh ? this.readDemand() : this.demand,
@@ -4426,15 +4665,15 @@
       window.addEventListener("resize", () => this.clampPosition());
       new ResizeObserver(() => this.clampPosition()).observe(el);
     }
-    feedback(message, ok) {
+    feedback(message2, ok) {
       const el = this.rootEl.querySelector(".gt3d-feedback");
-      el.textContent = message;
+      el.textContent = message2;
       el.classList.toggle("ca-lack", !ok);
       window.clearTimeout(this.feedbackTimer);
       this.feedbackTimer = window.setTimeout(() => {
         el.textContent = "";
       }, 3500);
-      this.bridge.notify?.(message);
+      this.bridge.notify?.(message2);
     }
     escape() {
       if (this.controls.closeMenu(true)) return;
@@ -4444,7 +4683,31 @@
       else if (this.rowAction) this.toggleAction(this.rowAction.recipe.id);
       else this.toggle(false);
     }
+    paused;
+    suspend() {
+      if (!this.open) return;
+      this.paused = { focus: document.activeElement, state: this.bridge.Game.state };
+      this.open = false;
+      this.rootEl.dataset.paused = "true";
+      this.stars?.pause();
+      this.rootEl.classList.remove("open");
+    }
     toggle(force) {
+      if (force ?? !this.open) {
+        if (unavailable(this.bridge.Game) || occupied() || !yieldOthers("craft")) return;
+        if (this.paused) {
+          const { focus, state } = this.paused;
+          this.paused = void 0;
+          delete this.rootEl.dataset.paused;
+          this.open = true;
+          this.rootEl.classList.add("open");
+          if (state !== this.bridge.Game.state) this.stars?.close();
+          else this.stars?.resume();
+          this.refresh(false);
+          if (focus?.isConnected) focus.focus({ preventScroll: true });
+          return;
+        }
+      }
       this.open = force !== void 0 ? force : !this.open;
       this.rootEl.classList.toggle("open", this.open);
       if (this.open) {
@@ -4717,7 +4980,7 @@
         entry,
         pin: this.pin,
         stockChanged: () => this.stockChanged()
-      }, (lookup, locate, uses) => {
+      }, (lookup, locate2, uses) => {
         this.stars = void 0;
         if (!this.open) return;
         if (lookup) {
@@ -4725,14 +4988,14 @@
           this.rootEl.querySelector("[data-starmap]")?.focus({ preventScroll: true });
           return;
         }
-        if (locate) {
+        if (locate2) {
           if (this.view !== "plan") this.setView("plan");
-          if (locate.kind === "step" && locate.recipe) this.expandedStepFeeds.add(locate.recipe);
-          if (locate.kind === "material") {
+          if (locate2.kind === "step" && locate2.recipe) this.expandedStepFeeds.add(locate2.recipe);
+          if (locate2.kind === "material") {
             this.sections.set(this.mini + "materials", true);
             this.showStock = this.showOkMats = true;
           }
-          if (locate.kind === "target") this.sections.set(this.mini + "targets", true);
+          if (locate2.kind === "target") this.sections.set(this.mini + "targets", true);
         }
         this.refresh(true);
         if (this.view !== "plan") {
@@ -4740,9 +5003,9 @@
           return;
         }
         let focus;
-        if (locate) {
-          focus = buttons().find((b) => b.dataset.sky === locate.kind && (locate.kind === "step" ? b.dataset.rid === locate.recipe : b.dataset.item === locate.id));
-          if (!focus && locate.kind === "material") focus = body.querySelector("[data-section=materials]") ?? void 0;
+        if (locate2) {
+          focus = buttons().find((b) => b.dataset.sky === locate2.kind && (locate2.kind === "step" ? b.dataset.rid === locate2.recipe : b.dataset.item === locate2.id));
+          if (!focus && locate2.kind === "material") focus = body.querySelector("[data-section=materials]") ?? void 0;
           focus?.scrollIntoView({ block: "nearest" });
         } else if (planId === this.activePlan.id) {
           body.scrollTop = top;
@@ -4755,7 +5018,7 @@
             }
           }
         }
-        if (!this.pin && !locate && entry && this.lastSolved && produced.size && snapshot === JSON.stringify(this.activePlan)) {
+        if (!this.pin && !locate2 && entry && this.lastSolved && produced.size && snapshot === JSON.stringify(this.activePlan)) {
           const now = this.lastSolved;
           const change = now.targets.find((t) => produced.has(t.itemId) && t.done && entry.targets.some((x) => x.itemId === t.itemId && !x.done)) || newOpportunities(entry, now, produced)[0];
           const mark = change && buttons().find((b) => b.dataset.sky === "target" && b.dataset.item === change.itemId);
@@ -4769,6 +5032,7 @@
       });
     }
     refresh(force) {
+      if (this.paused) return;
       if (this.resetOnImport()) force = true;
       if (this.stars) {
         if (this.pin) this.readDemand();
@@ -4828,9 +5092,9 @@
       const visible = this.showOkMats || !missing.length ? materials : missing;
       const targetOpen = this.isExpanded("targets");
       const matOpen = this.isExpanded("materials");
-      const section = (key, label, preview2 = "") => {
-        const open = this.isExpanded(key);
-        return `<button class="ca-section" data-section="${key}" aria-expanded="${open}">${label}${open ? "" : preview2}${glyph("down")}</button>`;
+      const section = (key2, label, preview2 = "") => {
+        const open = this.isExpanded(key2);
+        return `<button class="ca-section" data-section="${key2}" aria-expanded="${open}">${label}${open ? "" : preview2}${glyph("down")}</button>`;
       };
       const preview = (rows) => `<span class="ca-preview">${rows.slice(0, 4).map((t) => `<span ${hint(this.itemLabel(t.itemId))}>${this.itemIcon(t.itemId)}</span>`).join("")}${rows.length > 4 ? "+" + (rows.length - 4) : ""}</span>`;
       const shortage = `<span class="ca-preview">${missing.slice(0, 3).map((m) => `<span ${hint(this.itemLabel(m.itemId))}>${this.itemIcon(m.itemId)}${formatCount(m.missing)}</span>`).join("")}</span>`;
@@ -4899,8 +5163,8 @@
       }
     }
     // 迷你默认只预览图标。两种布局分别记忆用户展开的区域。
-    isExpanded(key) {
-      return this.sections.get(this.mini + key) ?? (!this.mini && key !== "byproducts");
+    isExpanded(key2) {
+      return this.sections.get(this.mini + key2) ?? (!this.mini && key2 !== "byproducts");
     }
     renderMaterialChip(m) {
       const unit = m.isTool ? " 耐久" : m.isFluid ? " mB" : "";
@@ -5024,11 +5288,11 @@
         this.refresh(true);
         return;
       }
-      const key = e.target.closest("[data-section]")?.dataset.section;
-      if (key) {
-        this.sections.set(this.mini + key, !this.isExpanded(key));
+      const key2 = e.target.closest("[data-section]")?.dataset.section;
+      if (key2) {
+        this.sections.set(this.mini + key2, !this.isExpanded(key2));
         this.refresh(true);
-        this.bodyEl.querySelector('[data-section="' + key + '"]')?.focus({ preventScroll: true });
+        this.bodyEl.querySelector('[data-section="' + key2 + '"]')?.focus({ preventScroll: true });
         return;
       }
       const item = e.target.closest("[data-lookup]")?.dataset.lookup;
@@ -6416,18 +6680,18 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
       pointer = { x: e.clientX, y: e.clientY };
     }, true);
     window.addEventListener("keydown", (e) => {
-      if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey || document.querySelector("dialog[open]")) return;
-      const key = e.key.toLowerCase();
+      if (e.defaultPrevented || e.key === "Escape" && document.querySelector("#gt3d-popover:not([hidden])") || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || document.querySelector("dialog[open]")) return;
+      const key2 = e.key.toLowerCase();
       const editing = e.target instanceof HTMLElement && (e.target.matches("input,select,textarea") || e.target.isContentEditable);
-      if (ui.open && key === "escape") ui.escape();
+      if (ui.open && key2 === "escape") ui.escape();
       else if (editing) return;
-      else if (e.shiftKey && key === "c") {
+      else if (e.shiftKey && key2 === "c") {
         if (!e.repeat) ui.toggle();
-      } else if (ui.open && pointer && (key === "r" || key === "u")) {
+      } else if (ui.open && pointer && (key2 === "r" || key2 === "u")) {
         const target = document.elementFromPoint(pointer.x, pointer.y);
         if (!target?.closest("#gt3d-checklist")) return;
         const id = target.closest("[data-gt3d-item]")?.dataset.gt3dItem;
-        if (id) ui.lookup(id, key === "u");
+        if (id) ui.lookup(id, key2 === "u");
       } else return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -6435,7 +6699,7 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   }
   async function main() {
     const bridge = await waitForGtIdleBridge();
-    if (!bridge || document.getElementById("gt3d-checklist")) return;
+    if (!bridge || racing(bridge.Game) || document.getElementById("gt3d-checklist")) return;
     const style = document.createElement("style");
     style.textContent = CRAFT_CSS + STAR_CSS;
     document.head.append(style);

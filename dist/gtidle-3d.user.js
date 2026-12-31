@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.20.16
+// @version      0.21.0
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -17,6 +17,262 @@
 
 (function() {
   "use strict";
+  function getPageWindow() {
+    return typeof unsafeWindow !== "undefined" && unsafeWindow ? unsafeWindow : window;
+  }
+  function probeGtIdleBridge() {
+    const pw = getPageWindow();
+    if (pw.__GTIDLE_3D_BRIDGE__?.Game?.state && pw.__GTIDLE_3D_BRIDGE__.craftView && pw.__GTIDLE_3D_BRIDGE__.__agentPatched) {
+      return pw.__GTIDLE_3D_BRIDGE__;
+    }
+    try {
+      const s = document.createElement("script");
+      s.textContent = `(function(){
+      try {
+        var prev = window.__GTIDLE_3D_BRIDGE__ || {};
+        var view = typeof craftView !== 'undefined' ? craftView : undefined;
+        if (prev.Game?.state && prev.__agentPatched) {
+          if (view) prev.craftView = view;
+          return;
+        }
+        if (typeof Game !== 'undefined' && Game && Game.state && typeof ITEMS !== 'undefined') {
+          window.__GTIDLE_3D_BRIDGE__ = Object.assign(prev, {
+            Game: Game,
+            craftView: view ?? prev.craftView,
+            ui: typeof ui !== 'undefined' ? ui : { dim: 'overworld' },
+            ITEMS: ITEMS,
+            RECIPE_BY_ID: typeof RECIPE_BY_ID !== 'undefined' ? RECIPE_BY_ID : undefined,
+            RECIPES: typeof RECIPES !== 'undefined' ? RECIPES : undefined,
+            STRUCTURES: typeof STRUCTURES !== 'undefined' ? STRUCTURES : undefined,
+            EDITION: typeof EDITION !== 'undefined' ? EDITION : undefined,
+            GAME_CHANGELOG: typeof GAME_CHANGELOG !== 'undefined' ? GAME_CHANGELOG : undefined,
+            runGTOS: typeof runGTOS === 'function' ? runGTOS : undefined,
+            GTOS_GUIDE: typeof GTOS_GUIDE !== 'undefined' ? GTOS_GUIDE : undefined,
+            FLUID_TEXTURES: typeof FLUID_TEXTURES !== 'undefined' ? FLUID_TEXTURES : undefined,
+            BUCKET_FLUID_COLORS: typeof BUCKET_FLUID_COLORS !== 'undefined' ? BUCKET_FLUID_COLORS : undefined,
+            selectCatalogItem: typeof selectCatalogItem === 'function' ? selectCatalogItem : undefined,
+            render: typeof render === 'function' ? render : function(){},
+            attempt: typeof attempt === 'function' ? attempt : function(fn){ var r = fn(); if (Game.save) Game.save(); if (typeof render === 'function') render(); return r; },
+            notify: typeof notify === 'function' ? notify : undefined,
+            configDialog: typeof configDialog === 'function' ? configDialog : undefined,
+            focusEntity: typeof focusEntity === 'function' ? focusEntity : undefined,
+            camera: typeof camera === 'function' ? camera : undefined,
+            applyCamera: typeof applyCamera === 'function' ? applyCamera : undefined,
+            BoardTools: typeof BoardTools !== 'undefined' ? BoardTools : undefined,
+            recipeDialog: typeof recipeDialog === 'function' ? recipeDialog : undefined,
+            factoryRecipePicker: typeof factoryRecipePicker === 'function' ? factoryRecipePicker : undefined,
+            machineInputDialog: typeof machineInputDialog === 'function' ? machineInputDialog : undefined,
+            filterDialog: typeof filterDialog === 'function' ? filterDialog : undefined,
+            drawerUpgradeDialog: typeof drawerUpgradeDialog === 'function' ? drawerUpgradeDialog : undefined,
+            fluidDiscardDialog: typeof fluidDiscardDialog === 'function' ? fluidDiscardDialog : undefined,
+            discardDialog: typeof discardDialog === 'function' ? discardDialog : undefined,
+            itemImage: typeof itemImage === 'function' ? itemImage : undefined,
+            customTitles: typeof customTitles === 'function' ? customTitles : undefined,
+            tabItemIcon: typeof tabItemIcon === 'function' ? tabItemIcon : undefined,
+            dimensionBlockIcon: typeof dimensionBlockIcon === 'function' ? dimensionBlockIcon : undefined,
+            assetURL: typeof assetURL === 'function' ? assetURL : (typeof nativeAssetURL === 'function' ? nativeAssetURL : undefined),
+            storageDisplayCells: typeof storageDisplayCells === 'function' ? storageDisplayCells : undefined,
+            storageItemName: typeof storageItemName === 'function' ? storageItemName : undefined,
+            bucketImage: typeof bucketImage === 'function' ? bucketImage : undefined,
+            bucketContentLabel: typeof bucketContentLabel === 'function' ? bucketContentLabel : undefined,
+            fluidSurfaceTexture: typeof fluidSurfaceTexture === 'function' ? fluidSurfaceTexture : undefined,
+            Search: typeof Search !== 'undefined' ? Search : undefined,
+            Catalog: typeof Catalog !== 'undefined' ? Catalog : undefined,
+            openCatalogOrder: typeof openCatalogOrder === 'function' ? openCatalogOrder : undefined,
+            __agentPatched: true,
+          });
+        }
+      } catch (e) {}
+    })();`;
+      (document.head || document.documentElement).appendChild(s);
+      s.remove();
+    } catch {
+    }
+    return pw.__GTIDLE_3D_BRIDGE__?.Game?.state ? pw.__GTIDLE_3D_BRIDGE__ : null;
+  }
+  function waitForGtIdleBridge(timeoutMs = 2e4) {
+    return new Promise((resolve) => {
+      const hit = probeGtIdleBridge();
+      if (hit) {
+        resolve(hit);
+        return;
+      }
+      const start = Date.now();
+      const timer = window.setInterval(() => {
+        const b = probeGtIdleBridge();
+        if (b) {
+          clearInterval(timer);
+          resolve(b);
+        } else if (Date.now() - start > timeoutMs) {
+          clearInterval(timer);
+          resolve(null);
+        }
+      }, 300);
+    });
+  }
+  function focusBoard2D(bridge, nodeId) {
+    const node = bridge.Game.node(nodeId);
+    if (!node) return false;
+    bridge.Game.setDimension?.(node.dim);
+    bridge.ui.dim = node.dim;
+    bridge.ui.tab = "factory";
+    bridge.ui.factorySub = "连接";
+    bridge.ui.boardExpanded = true;
+    bridge.ui.selectedPort = null;
+    bridge.render();
+    const p = bridge.Game.state.positions?.[`connection:${node.dim}:${node.id}`];
+    const frame = document.querySelector(".board-scroll");
+    if (p && frame && bridge.camera && bridge.applyCamera) {
+      const cam = bridge.camera();
+      const z = Math.max(0.55, Math.min(1, (frame.clientWidth - 40) / (p.w || 300)));
+      cam.z = z;
+      const rect = frame.getBoundingClientRect();
+      const overlay = document.querySelector(".gtag-panel.open")?.getBoundingClientRect();
+      let left = rect.left, right = rect.right;
+      if (overlay && overlay.left < right && overlay.right > left) {
+        if (overlay.left - left > right - overlay.right) right = overlay.left;
+        else left = overlay.right;
+      }
+      cam.x = frame.scrollLeft + (left + right) / 2 - rect.left - ((p.w || 300) / 2 + p.x) * z;
+      cam.y = frame.scrollTop + (frame.clientHeight - (p.h || 480) * z) / 2 - p.y * z;
+      bridge.applyCamera();
+    }
+    bridge.BoardTools?.select?.([node.id]);
+    return true;
+  }
+  function runAction(bridge, dim, action, preview = false) {
+    try {
+      bridge.Game.setDimension?.(dim);
+      bridge.ui.dim = dim;
+      if (preview) return { ok: true, value: action() };
+      let result = { ok: false, msg: "操作未执行" };
+      const status = bridge.attempt(() => {
+        try {
+          result = { ok: true, value: action() };
+        } catch (e) {
+          result = { ok: false, msg: e instanceof Error ? e.message : String(e) };
+          throw e;
+        }
+      });
+      if (status === false && result.ok) return { ok: false, msg: "操作失败，请检查存档状态" };
+      return result;
+    } catch (e) {
+      return { ok: false, msg: e instanceof Error ? e.message : String(e) };
+    }
+  }
+  const preferenceKey = "gtidle3d.locate.prefer.v1";
+  const prefer3D = (value) => value !== "0";
+  const stop = (reason, status = "blocked") => ({ status, reason, view: "none" });
+  const cancelled = () => stop("已取消定位", "cancelled");
+  const key = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
+  function emit(name, data = {}) {
+    return !document.dispatchEvent(new CustomEvent("gtidle:" + name + ":v1", {
+      cancelable: true,
+      detail: JSON.stringify({ ...data, v: 1 })
+    }));
+  }
+  function listen(name, handle, signal) {
+    document.addEventListener("gtidle:" + name + ":v1", (e) => {
+      const text2 = e.detail;
+      if (typeof text2 !== "string" || text2.length > 2048) return;
+      let data;
+      try {
+        data = JSON.parse(text2);
+      } catch {
+        return;
+      }
+      if (data?.v === 1) handle(data, e);
+    }, { signal });
+  }
+  function isRequest(d) {
+    return d.v === 1 && typeof d.source === "string" && typeof d.intent === "string" && ["agent", "craft", "3d", "gtos"].includes(String(d.source)) && ["auto", "scene3d", "board2d", "entity"].includes(String(d.intent)) && (d.focus === void 0 || d.focus === "center" || d.focus === "select") && [d.requestId, d.nodeId, d.dim ?? "_", d.expectedType ?? "_"].every((v) => typeof v === "string" && /^[\w.:-]{1,128}$/.test(v));
+  }
+  function racing(game) {
+    const pw = getPageWindow();
+    return !!pw.RaceRun?.active?.() || game.state?.run?.kind === "race";
+  }
+  function unavailable(game) {
+    const g = game;
+    if (racing(game)) return "竞速档已停用插件";
+    if (!g.state || g.recoveryPending || g.saveBusy || document.hidden) return "请等待存档就绪并返回游戏";
+    return "";
+  }
+  function occupied(allowStars = false) {
+    return !!document.querySelector((allowStars ? "dialog[open]:not(#craft-stars)" : "dialog[open]") + ",.gt3d-shell.open .gt3d-confirm-mask.open,.gt3d-shell.open .gt3d-cl-mask.open,.gt3d-shell.open .ma-album:not([hidden]),.gtag-panel.open .gtag-approval-card button:not(:disabled)");
+  }
+  function check(b, r) {
+    const reason = unavailable(b.Game);
+    if (reason) return reason;
+    if (document.querySelector(".gtag-approval-card button:not(:disabled)")) return "请先处理 AI 待确认命令";
+    const n = b.Game.node(r.nodeId);
+    if (!n || n.id !== r.nodeId || typeof n.dim !== "string" || r.dim && r.dim !== n.dim || r.expectedType && r.expectedType !== n.type) return "目标不存在或已变化";
+    const game = b.Game;
+    const mp = getPageWindow().__GTIDLE_MP_ADAPTER__ ?? window.__GTIDLE_MP_ADAPTER__;
+    if (mp?.getVisitingBanner?.() || mp?.isRemoteNode?.(r.nodeId)) return "请先返回自己的工厂";
+    if (game.canVisitDimension?.(n.dim) === false || game.unlocked?.(n.dim) === false || n.dim !== b.ui.dim && !game.dimensions?.().some((d) => d.id === n.dim))
+      return "目标维度未解锁或不可达，请先抵达";
+    return "";
+  }
+  function shellOpen() {
+    return !!document.querySelector(".gt3d-shell.open");
+  }
+  function hasBoard(b, id) {
+    const n = b.Game.node(id);
+    return !!(n?.deployed && b.Game.state.positions?.["connection:" + n.dim + ":" + id] && b.camera && b.applyCamera);
+  }
+  function board(b, r, reason) {
+    const invalid = check(b, r);
+    if (invalid || shellOpen() || r.intent === "scene3d" || occupied()) return stop(invalid || "请先结束当前操作");
+    const id = r.nodeId, n = b.Game.node(id);
+    if (r.intent !== "entity" && n.deployed && focusBoard2D(b, id)) {
+      const p = b.Game.state.positions?.["connection:" + n.dim + ":" + id];
+      const el = document.querySelector(".board-scroll"), cam = b.camera?.();
+      if (el && el.clientWidth && el.clientHeight && cam && p && b.applyCamera && b.ui.dim === n.dim) {
+        const x = cam.x + (p.x + (p.w || 300) / 2) * cam.z, y = cam.y + (p.y + (p.h || 480) / 2) * cam.z;
+        if (x >= el.scrollLeft && x <= el.clientWidth + el.scrollLeft && y >= el.scrollTop && y <= el.clientHeight + el.scrollTop) {
+          el.scrollIntoView({ block: "nearest" });
+          return { status: reason ? "fallback" : "focused", view: "board2d", reason };
+        }
+      }
+    }
+    if (b.focusEntity) {
+      b.focusEntity(id);
+      const ui = b.ui;
+      const escaped = CSS.escape(id);
+      const target = document.querySelector('[data-entity-target="' + escaped + '"],[data-device="' + escaped + '"]');
+      if (target?.getClientRects().length && ui.dim === n.dim && ui.focusTarget === id && (ui.tab === "factory" || ui.tab === "inventory"))
+        return { status: reason || r.intent !== "entity" ? "fallback" : "focused", view: "entity", reason: reason || (r.intent === "entity" ? void 0 : "目标没有可见连接卡片") };
+    }
+    return stop("未能显示该设备或容器", "failed");
+  }
+  function message(text2, action) {
+    const host = document.querySelector("dialog[open]") || document.body;
+    document.getElementById("gt-navigation-message")?.remove();
+    const el = document.createElement("div");
+    el.id = "gt-navigation-message";
+    el.setAttribute("role", "status");
+    el.style.cssText = "position:fixed;z-index:100060;left:50%;top:calc(56px + env(safe-area-inset-top));transform:translateX(-50%);max-width:90vw;width:max-content;background:#15202d;color:white;padding:8px 12px;border-radius:8px;box-shadow:0 2px 10px #0006";
+    el.textContent = text2;
+    if (action) {
+      const btn = document.createElement("button");
+      btn.style.cssText = "margin-left:8px;min-height:44px";
+      btn.textContent = "在 2D 查看";
+      btn.onclick = () => {
+        el.remove();
+        action();
+      };
+      el.append(btn);
+    }
+    host.append(el);
+    setTimeout(() => el.remove(), action ? 12e3 : 3e3);
+  }
+  function yieldOthers(id) {
+    for (const el of document.querySelectorAll("[data-gt-panel].open")) {
+      if (el.matches(".gtag-panel") ? id === "agent" : id === "craft") continue;
+      if (!el.dataset.gtPanel || !emit("panel-action", { instance: el.dataset.gtPanel, action: "suspend" }) || el.classList.contains("open")) return false;
+    }
+    return true;
+  }
   function machineStatus(raw) {
     const s = raw.status?.trim() ?? "";
     if (raw.paused || /暂停|停机/.test(s)) return "off";
@@ -254,12 +510,12 @@
   const tankNames = { iron: "铁质", steel: "钢制", aluminium: "铝制", stainless: "不锈钢" };
   for (const [material, name] of Object.entries(tankNames)) {
     for (const w of [3, 5, 7, 9]) for (const h of [4, 5, 6, 7, 8]) {
-      const key = `rcTank_${material}_${w}x${h}`;
-      GTIDLE_SPECS[key] = S(`${name}蓄水器 ${w}×${w}×${h}`, "gt_rc_tank", 2, "multiblock", w, w, h, { multiblock: true, modelKey: key });
+      const key2 = `rcTank_${material}_${w}x${h}`;
+      GTIDLE_SPECS[key2] = S(`${name}蓄水器 ${w}×${w}×${h}`, "gt_rc_tank", 2, "multiblock", w, w, h, { multiblock: true, modelKey: key2 });
     }
   }
-  for (const key of ["electricBlastFurnace", "mvBlastFurnace", "hvBlastFurnace", "hvKanthalBlastFurnace"]) {
-    GTIDLE_SPECS[key] = { ...GTIDLE_SPECS.mvKanthalBlastFurnace, name: "工业高炉", tier: key.startsWith("hv") ? 4 : key.startsWith("mv") ? 3 : 2 };
+  for (const key2 of ["electricBlastFurnace", "mvBlastFurnace", "hvBlastFurnace", "hvKanthalBlastFurnace"]) {
+    GTIDLE_SPECS[key2] = { ...GTIDLE_SPECS.mvKanthalBlastFurnace, name: "工业高炉", tier: key2.startsWith("hv") ? 4 : key2.startsWith("mv") ? 3 : 2 };
   }
   for (const [type, rows2] of Object.entries(patterns)) {
     const types = type.startsWith("steam") ? [type, "hpS" + type.slice(1)] : [type];
@@ -384,7 +640,7 @@
     }));
   }
   function resolveGridOverlap(nodes) {
-    const occupied = /* @__PURE__ */ new Set();
+    const occupied2 = /* @__PURE__ */ new Set();
     const order = [...nodes].sort((a, b) => {
       const areaA = a.meta.spec.w * a.meta.spec.d;
       const areaB = b.meta.spec.w * b.meta.spec.d;
@@ -394,14 +650,14 @@
     const fits = (x, y, w, d) => {
       for (let dx = 0; dx < w; dx++) {
         for (let dy = 0; dy < d; dy++) {
-          if (occupied.has(`${x + dx},${y + dy}`)) return false;
+          if (occupied2.has(`${x + dx},${y + dy}`)) return false;
         }
       }
       return true;
     };
     const mark = (x, y, w, d) => {
       for (let dx = 0; dx < w; dx++) {
-        for (let dy = 0; dy < d; dy++) occupied.add(`${x + dx},${y + dy}`);
+        for (let dy = 0; dy < d; dy++) occupied2.add(`${x + dx},${y + dy}`);
       }
     };
     for (const n of order) {
@@ -572,142 +828,6 @@
     const stats = computeSceneStats(state, meta);
     return { raw, dim, dims, state, meta, stats };
   }
-  function getPageWindow() {
-    return typeof unsafeWindow !== "undefined" && unsafeWindow ? unsafeWindow : window;
-  }
-  function probeGtIdleBridge() {
-    const pw = getPageWindow();
-    if (pw.__GTIDLE_3D_BRIDGE__?.Game?.state && pw.__GTIDLE_3D_BRIDGE__.craftView && pw.__GTIDLE_3D_BRIDGE__.__agentPatched) {
-      return pw.__GTIDLE_3D_BRIDGE__;
-    }
-    try {
-      const s = document.createElement("script");
-      s.textContent = `(function(){
-      try {
-        var prev = window.__GTIDLE_3D_BRIDGE__ || {};
-        var view = typeof craftView !== 'undefined' ? craftView : undefined;
-        if (prev.Game?.state && prev.__agentPatched) {
-          if (view) prev.craftView = view;
-          return;
-        }
-        if (typeof Game !== 'undefined' && Game && Game.state && typeof ITEMS !== 'undefined') {
-          window.__GTIDLE_3D_BRIDGE__ = Object.assign(prev, {
-            Game: Game,
-            craftView: view ?? prev.craftView,
-            ui: typeof ui !== 'undefined' ? ui : { dim: 'overworld' },
-            ITEMS: ITEMS,
-            RECIPE_BY_ID: typeof RECIPE_BY_ID !== 'undefined' ? RECIPE_BY_ID : undefined,
-            RECIPES: typeof RECIPES !== 'undefined' ? RECIPES : undefined,
-            STRUCTURES: typeof STRUCTURES !== 'undefined' ? STRUCTURES : undefined,
-            EDITION: typeof EDITION !== 'undefined' ? EDITION : undefined,
-            GAME_CHANGELOG: typeof GAME_CHANGELOG !== 'undefined' ? GAME_CHANGELOG : undefined,
-            runGTOS: typeof runGTOS === 'function' ? runGTOS : undefined,
-            GTOS_GUIDE: typeof GTOS_GUIDE !== 'undefined' ? GTOS_GUIDE : undefined,
-            FLUID_TEXTURES: typeof FLUID_TEXTURES !== 'undefined' ? FLUID_TEXTURES : undefined,
-            BUCKET_FLUID_COLORS: typeof BUCKET_FLUID_COLORS !== 'undefined' ? BUCKET_FLUID_COLORS : undefined,
-            selectCatalogItem: typeof selectCatalogItem === 'function' ? selectCatalogItem : undefined,
-            render: typeof render === 'function' ? render : function(){},
-            attempt: typeof attempt === 'function' ? attempt : function(fn){ var r = fn(); if (Game.save) Game.save(); if (typeof render === 'function') render(); return r; },
-            notify: typeof notify === 'function' ? notify : undefined,
-            configDialog: typeof configDialog === 'function' ? configDialog : undefined,
-            focusEntity: typeof focusEntity === 'function' ? focusEntity : undefined,
-            camera: typeof camera === 'function' ? camera : undefined,
-            applyCamera: typeof applyCamera === 'function' ? applyCamera : undefined,
-            BoardTools: typeof BoardTools !== 'undefined' ? BoardTools : undefined,
-            recipeDialog: typeof recipeDialog === 'function' ? recipeDialog : undefined,
-            factoryRecipePicker: typeof factoryRecipePicker === 'function' ? factoryRecipePicker : undefined,
-            machineInputDialog: typeof machineInputDialog === 'function' ? machineInputDialog : undefined,
-            filterDialog: typeof filterDialog === 'function' ? filterDialog : undefined,
-            drawerUpgradeDialog: typeof drawerUpgradeDialog === 'function' ? drawerUpgradeDialog : undefined,
-            fluidDiscardDialog: typeof fluidDiscardDialog === 'function' ? fluidDiscardDialog : undefined,
-            discardDialog: typeof discardDialog === 'function' ? discardDialog : undefined,
-            itemImage: typeof itemImage === 'function' ? itemImage : undefined,
-            customTitles: typeof customTitles === 'function' ? customTitles : undefined,
-            tabItemIcon: typeof tabItemIcon === 'function' ? tabItemIcon : undefined,
-            dimensionBlockIcon: typeof dimensionBlockIcon === 'function' ? dimensionBlockIcon : undefined,
-            assetURL: typeof assetURL === 'function' ? assetURL : (typeof nativeAssetURL === 'function' ? nativeAssetURL : undefined),
-            storageDisplayCells: typeof storageDisplayCells === 'function' ? storageDisplayCells : undefined,
-            storageItemName: typeof storageItemName === 'function' ? storageItemName : undefined,
-            bucketImage: typeof bucketImage === 'function' ? bucketImage : undefined,
-            bucketContentLabel: typeof bucketContentLabel === 'function' ? bucketContentLabel : undefined,
-            fluidSurfaceTexture: typeof fluidSurfaceTexture === 'function' ? fluidSurfaceTexture : undefined,
-            Search: typeof Search !== 'undefined' ? Search : undefined,
-            Catalog: typeof Catalog !== 'undefined' ? Catalog : undefined,
-            openCatalogOrder: typeof openCatalogOrder === 'function' ? openCatalogOrder : undefined,
-            __agentPatched: true,
-          });
-        }
-      } catch (e) {}
-    })();`;
-      (document.head || document.documentElement).appendChild(s);
-      s.remove();
-    } catch {
-    }
-    return pw.__GTIDLE_3D_BRIDGE__?.Game?.state ? pw.__GTIDLE_3D_BRIDGE__ : null;
-  }
-  function waitForGtIdleBridge(timeoutMs = 2e4) {
-    return new Promise((resolve) => {
-      const hit = probeGtIdleBridge();
-      if (hit) {
-        resolve(hit);
-        return;
-      }
-      const start = Date.now();
-      const timer = window.setInterval(() => {
-        const b = probeGtIdleBridge();
-        if (b) {
-          clearInterval(timer);
-          resolve(b);
-        } else if (Date.now() - start > timeoutMs) {
-          clearInterval(timer);
-          resolve(null);
-        }
-      }, 300);
-    });
-  }
-  function focusBoard2D(bridge, nodeId) {
-    const node = bridge.Game.node(nodeId);
-    if (!node) return false;
-    bridge.ui.dim = node.dim;
-    bridge.ui.tab = "factory";
-    bridge.ui.factorySub = "连接";
-    bridge.ui.boardExpanded = true;
-    bridge.ui.selectedPort = null;
-    bridge.Game.setDimension?.(node.dim);
-    bridge.render();
-    const p = bridge.Game.state.positions?.[`connection:${node.dim}:${node.id}`];
-    const frame = document.querySelector(".board-scroll");
-    if (p && frame && bridge.camera && bridge.applyCamera) {
-      const cam = bridge.camera();
-      const z = Math.max(0.55, Math.min(1, (frame.clientWidth - 40) / (p.w || 300)));
-      cam.z = z;
-      cam.x = (frame.clientWidth - (p.w || 300) * z) / 2 - p.x * z;
-      cam.y = Math.max(80, (frame.clientHeight - (p.h || 480) * z) / 2) - p.y * z;
-      bridge.applyCamera();
-    }
-    bridge.BoardTools?.select?.([node.id]);
-    return true;
-  }
-  function runAction(bridge, dim, action, preview = false) {
-    try {
-      bridge.Game.setDimension?.(dim);
-      bridge.ui.dim = dim;
-      if (preview) return { ok: true, value: action() };
-      let result = { ok: false, msg: "操作未执行" };
-      const status = bridge.attempt(() => {
-        try {
-          result = { ok: true, value: action() };
-        } catch (e) {
-          result = { ok: false, msg: e instanceof Error ? e.message : String(e) };
-          throw e;
-        }
-      });
-      if (status === false && result.ok) return { ok: false, msg: "操作失败，请检查存档状态" };
-      return result;
-    } catch (e) {
-      return { ok: false, msg: e instanceof Error ? e.message : String(e) };
-    }
-  }
   function liveConnect(bridge, fromId, toId, kind) {
     try {
       const { Game, attempt } = bridge;
@@ -765,8 +885,8 @@
   function canMoveLiveNode(bridge, dim, nodeId, gx, gy, newType) {
     const { x: tx, y: ty } = cellToPx(gx, gy);
     const positions = bridge.Game.state.positions || {};
-    const key = `connection:${dim}:${nodeId}`;
-    const cur = positions[key];
+    const key2 = `connection:${dim}:${nodeId}`;
+    const cur = positions[key2];
     const size = newType && bridge.Game.cardSize?.({ type: newType, dim, id: nodeId });
     const w = size && size.width || cur?.w || 240;
     const h = size && size.height || cur?.h || 520;
@@ -776,7 +896,7 @@
     }
     const prefix = `connection:${dim}:`;
     for (const [k, p] of Object.entries(positions)) {
-      if (k === key || !k.startsWith(prefix) || !p) continue;
+      if (k === key2 || !k.startsWith(prefix) || !p) continue;
       const ow = p.w || 240;
       const oh = p.h || 520;
       if (tx < p.x + ow && tx + w > p.x && ty < p.y + oh && ty + h > p.y) {
@@ -790,11 +910,11 @@
     if (typeof Game.moveNode !== "function") {
       return { ok: false, msg: "当前 GTIdle 版本未暴露 Game.moveNode 接口" };
     }
-    const key = `connection:${dim}:${nodeId}`;
-    if (!Game.state.positions?.[key]) {
+    const key2 = `connection:${dim}:${nodeId}`;
+    if (!Game.state.positions?.[key2]) {
       const baseInit = cellToPx(gx, gy);
       Game.state.positions ??= {};
-      Game.state.positions[key] = { x: baseInit.x, y: baseInit.y, w: 240, h: 360 };
+      Game.state.positions[key2] = { x: baseInit.x, y: baseInit.y, w: 240, h: 360 };
       Game.save?.();
       bridge.render?.();
       return { ok: true, px: baseInit.x, py: baseInit.y };
@@ -874,8 +994,8 @@
     });
     return !!dev.paused;
   }
-  function liveSetBatchPaused(bridge, ids, paused) {
-    const idSet = new Set(ids);
+  function liveSetBatchPaused(bridge, ids2, paused) {
+    const idSet = new Set(ids2);
     const devs = bridge.Game.state.devices.filter((d) => idSet.has(d.id));
     if (!devs.length) return { ok: false, changed: 0, totalDevices: 0 };
     let changed = 0;
@@ -895,7 +1015,7 @@
   function findLiveBoardGroupOf(bridge, dim, nodeId) {
     return getLiveBoardGroups(bridge, dim).find((g) => g.members.includes(nodeId)) ?? null;
   }
-  function liveCreateBoardGroup(bridge, dim, ids, name, color = "#65c7b6") {
+  function liveCreateBoardGroup(bridge, dim, ids2, name, color = "#65c7b6") {
     if (typeof bridge.Game.createBoardGroup !== "function") {
       return { ok: false, msg: "当前 GTIdle 版本未暴露 Game.createBoardGroup 接口" };
     }
@@ -907,7 +1027,7 @@
     try {
       const res = bridge.attempt(() => {
         try {
-          created = bridge.Game.createBoardGroup(ids, name, color);
+          created = bridge.Game.createBoardGroup(ids2, name, color);
           return created;
         } catch (e) {
           failed = true;
@@ -999,8 +1119,8 @@
       return { ok: false, msg: e instanceof Error ? e.message : String(e) };
     }
   }
-  function canMoveLiveNodes(bridge, dim, ids, dgx, dgy) {
-    if (!ids.length) return { ok: false, reason: "未选中任何节点" };
+  function canMoveLiveNodes(bridge, dim, ids2, dgx, dgy) {
+    if (!ids2.length) return { ok: false, reason: "未选中任何节点" };
     if (dgx === 0 && dgy === 0) return { ok: true };
     const dx = Math.round(dgx) * CELL_PX_X;
     const dy = Math.round(dgy) * CELL_PX_Y;
@@ -1008,7 +1128,7 @@
       if (bridge.ui.dim !== dim) bridge.ui.dim = dim;
       bridge.Game.setDimension?.(dim);
       try {
-        const preview = bridge.Game.createNodeMovePreview(ids);
+        const preview = bridge.Game.createNodeMovePreview(ids2);
         preview(dx, dy);
         return { ok: true };
       } catch (e) {
@@ -1017,9 +1137,9 @@
     }
     const positions = bridge.Game.state.positions || {};
     const prefix = `connection:${dim}:`;
-    const idSet = new Set(ids);
+    const idSet = new Set(ids2);
     const bounds = bridge.Game.boardBounds?.(dim) ?? bridge.Game.state.boardBounds?.[dim];
-    for (const id of ids) {
+    for (const id of ids2) {
       const cur = positions[prefix + id];
       if (!cur) return { ok: false, reason: "存在未挂载在 2D 连接画布的容器" };
       const tx = cur.x + dx, ty = cur.y + dy, w = cur.w || 240, h = cur.h || 520;
@@ -1038,8 +1158,8 @@
     }
     return { ok: true };
   }
-  function liveMoveNodes(bridge, dim, ids, dgx, dgy) {
-    if (ids.length === 0) return { ok: false, msg: "未选中任何节点" };
+  function liveMoveNodes(bridge, dim, ids2, dgx, dgy) {
+    if (ids2.length === 0) return { ok: false, msg: "未选中任何节点" };
     if (dgx === 0 && dgy === 0) return { ok: true };
     if (typeof bridge.Game.moveNodes !== "function") {
       return { ok: false, msg: "当前 GTIdle 版本未暴露 Game.moveNodes 接口" };
@@ -1053,7 +1173,7 @@
     try {
       const res = bridge.attempt(() => {
         try {
-          return bridge.Game.moveNodes(ids, dx, dy);
+          return bridge.Game.moveNodes(ids2, dx, dy);
         } catch (e) {
           failed = true;
           errMsg = e instanceof Error ? e.message : String(e);
@@ -1111,12 +1231,220 @@
       bridge.Game.pack(id);
     });
   }
-  function liveDismantleEntities(bridge, dim, ids, options) {
+  function liveDismantleEntities(bridge, dim, ids2, options) {
     const result = runAction(bridge, dim, () => {
       if (!bridge.Game.dismantle) throw Error("当前版本不支持拆除");
-      return bridge.Game.dismantle(ids, options);
+      return bridge.Game.dismantle(ids2, options);
     }, options?.preview);
     return result.ok ? { ok: true, result: result.value } : result;
+  }
+  const entries = {
+    craft: ["合成", "Shift+C", "#gtidle-craft-launch"],
+    gtos: ["GTOS", "~", "#app .topbar .gtos-launch"],
+    agent: ["AI", "F8", '#app .topbar .gtag-launch-btn,.gtag-fab-fallback:not([style*="display: none"])']
+  };
+  const ids = Object.keys(entries);
+  function stored(key2) {
+    try {
+      return localStorage.getItem(key2);
+    } catch {
+      return null;
+    }
+  }
+  function installBar(shell, dock, prepare) {
+    shell.dataset.gtScene = "1";
+    const panels = /* @__PURE__ */ new Map();
+    let enabled = prefer3D(stored(preferenceKey));
+    const close = shell.querySelector("#gt3d-btn-close");
+    const make = (label) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "gt3d-btn";
+      button.textContent = label;
+      return button;
+    };
+    const arrow = make("▾"), more = make("更多"), plugins = make("插件");
+    arrow.id = "gt3d-options";
+    arrow.setAttribute("aria-label", "3D 定位设置");
+    dock.append(arrow);
+    plugins.id = "gt3d-plugins";
+    more.id = "gt3d-more";
+    const strip = document.createElement("div");
+    strip.className = "gt3d-plugins";
+    close.before(strip, plugins, more);
+    close.setAttribute("aria-label", "返回 2D");
+    const popup = document.createElement("div");
+    popup.id = "gt3d-popover";
+    popup.hidden = true;
+    popup.setAttribute("role", "group");
+    const pref = make("");
+    pref.id = "gt3d-prefer";
+    pref.setAttribute("role", "switch");
+    pref.title = "关闭时跟随当前画布，已在 3D 时仍在此定位";
+    function sync() {
+      pref.textContent = "定位时优先打开 3D　" + (enabled ? "开" : "关");
+      pref.setAttribute("aria-checked", String(enabled));
+    }
+    sync();
+    pref.onclick = () => {
+      enabled = !enabled;
+      try {
+        localStorage.setItem(preferenceKey, enabled ? "1" : "0");
+      } catch {
+        message("本次页面有效");
+      }
+      sync();
+    };
+    window.addEventListener("storage", (e) => {
+      if (e.key === null || e.key === preferenceKey) {
+        enabled = prefer3D(e.newValue);
+        sync();
+      }
+    });
+    let opener;
+    const hide = (restore = false) => {
+      if (!opener) return;
+      opener.setAttribute("aria-expanded", "false");
+      if (restore) opener.focus({ preventScroll: true });
+      popup.hidden = true;
+      opener = void 0;
+      popup.replaceChildren();
+    };
+    function open(btn) {
+      if (opener === btn) return hide(true);
+      hide();
+      if (occupied()) return;
+      emit("probe");
+      refresh();
+      opener = btn;
+      btn.setAttribute("aria-expanded", "true");
+      const rect = btn.getBoundingClientRect();
+      (btn === arrow ? document.body : shell).append(popup);
+      popup.style.right = Math.max(6, Math.min(innerWidth - 270, innerWidth - rect.right)) + "px";
+      popup.style.top = Math.min(innerHeight - 85, rect.bottom + 4) + "px";
+      if (btn === plugins) {
+        refresh();
+      } else {
+        popup.append(pref);
+        if (btn === more) {
+          for (const [id, label] of [["sheet", "面板"], ["guide", "机器图鉴"], ["diag", "诊断"], ["bag", "背包"], ["theme", "切换风格"], ["sync", "同步"], ["ver", "更新日志"]]) {
+            const target = shell.querySelector("#gt3d-btn-" + id);
+            if (target.offsetWidth || id === "sheet" && innerWidth > 820) continue;
+            const proxy = make(label);
+            proxy.onclick = () => {
+              hide(true);
+              target.click();
+            };
+            popup.append(proxy);
+          }
+        }
+      }
+      refresh();
+      popup.hidden = false;
+      popup.querySelector("button")?.focus();
+    }
+    for (const btn of [arrow, more, plugins]) {
+      btn.setAttribute("aria-controls", popup.id);
+      btn.setAttribute("aria-expanded", "false");
+      btn.onclick = () => open(btn);
+    }
+    window.addEventListener("keydown", (e) => {
+      if (!opener) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        hide(true);
+      }
+    }, true);
+    document.addEventListener("pointerdown", (e) => {
+      if (opener && !popup.contains(e.target) && !opener.contains(e.target)) hide();
+    }, true);
+    document.addEventListener("focusin", (e) => {
+      if (opener && !popup.contains(e.target) && opener !== e.target) hide();
+    });
+    const original = (id) => document.querySelector(entries[id][2]);
+    const root = (id) => {
+      if (id === "gtos") return document.querySelector("#dialog[open] #quick-command-input");
+      const instance = panels.get(id);
+      return instance ? document.querySelector('[data-gt-panel="' + instance + '"]') : null;
+    };
+    function pluginButton(id) {
+      const [label, shortcut] = entries[id], btn = make(label);
+      btn.dataset.gtLaunch = id;
+      btn.title = label + " (" + shortcut + ")";
+      btn.setAttribute("aria-keyshortcuts", id === "gtos" ? "`" : shortcut);
+      btn.onclick = () => {
+        const trigger = opener || btn;
+        hide(true);
+        if (occupied() || !prepare() || !yieldOthers(id === "gtos" ? void 0 : id)) return message("请先结束当前操作");
+        const el = root(id);
+        const wasOpen = el?.classList.contains("open");
+        const resuming = el?.hasAttribute("data-paused");
+        if (id !== "gtos" && el && emit("panel-action", { instance: panels.get(id), action: "toggle" })) {
+          if (wasOpen) trigger.focus();
+          else if (!resuming && id === "craft" && !document.querySelector("dialog[open]")) el.querySelector("button")?.focus({ preventScroll: true });
+          return;
+        }
+        const proxy = original(id);
+        if (!proxy || proxy.disabled) return message("入口暂不可用");
+        proxy.click();
+        if (id === "gtos") {
+          const dialog2 = document.querySelector("#dialog[open]");
+          if (!dialog2) message("请按 ~ 打开 GTOS");
+          else dialog2.addEventListener("close", () => {
+            if (!dialog2.open) trigger.focus();
+          }, { once: true });
+        }
+      };
+      return btn;
+    }
+    const buttons = { craft: pluginButton("craft"), agent: pluginButton("agent"), gtos: pluginButton("gtos") };
+    for (const id of ids) strip.append(buttons[id]);
+    function refresh() {
+      for (const id of ids) {
+        const el = root(id), button = buttons[id];
+        const proxy = original(id);
+        button.hidden = !el && (!proxy || proxy.disabled);
+        const active = id === "gtos" ? !!el : !!el?.classList.contains("open");
+        const paused = !!el?.hasAttribute("data-paused");
+        for (const target of [button, ...popup.querySelectorAll('[data-gt-launch="' + id + '"]')]) {
+          target.hidden = button.hidden;
+          target.setAttribute("aria-expanded", String(active));
+          target.classList.toggle("active", active);
+          target.setAttribute("aria-label", (paused ? "继续" : "") + entries[id][0]);
+          target.toggleAttribute("data-paused", paused);
+        }
+      }
+      plugins.hidden = ids.every((id) => buttons[id].hidden);
+      if (opener === plugins) {
+        for (const id of ids) {
+          if (!buttons[id].hidden && !popup.querySelector('[data-gt-launch="' + id + '"]')) popup.append(pluginButton(id));
+        }
+      }
+    }
+    listen("panel", (d) => {
+      if (d.id !== "agent" && d.id !== "craft" || typeof d.instance !== "string" || !/^[a-z0-9]{1,64}$/.test(d.instance)) return;
+      if (d.removed) {
+        if (panels.get(d.id) === d.instance) panels.delete(d.id);
+      } else if (document.querySelector('[data-gt-panel="' + d.instance + '"]')) panels.set(d.id, d.instance);
+      refresh();
+    });
+    const app = document.getElementById("app");
+    const barObserver = new MutationObserver(refresh);
+    const observe = () => {
+      barObserver.disconnect();
+      const bar = app?.querySelector(".topbar");
+      if (bar) barObserver.observe(bar, { childList: true, subtree: true });
+      refresh();
+    };
+    if (app) new MutationObserver(observe).observe(app, { childList: true });
+    new MutationObserver(refresh).observe(document.body, { childList: true });
+    const dialog = document.getElementById("dialog");
+    if (dialog) new MutationObserver(refresh).observe(dialog, { attributes: true, attributeFilter: ["open"] });
+    observe();
+    emit("probe");
+    window.addEventListener("resize", () => hide());
+    return { enabled: () => enabled, hide, refresh };
   }
   const parts = {
     c: "机壳",
@@ -1271,30 +1599,30 @@
   registry.set("gardenPortal", gatePlan(true));
   function modelFor(spec) {
     const { w, d, h } = spec;
-    let key = spec.modelKey ?? spec.tileKey;
-    if (key.startsWith("rcTank_")) {
+    let key2 = spec.modelKey ?? spec.tileKey;
+    if (key2.startsWith("rcTank_")) {
       const count = spec.gauges ?? 0;
-      key = `tank:${w}:${h}:${count}`;
-      if (!registry.has(key)) registry.set(key, tankPlan$1(w, h, count));
-    } else if (key === "schematic") {
-      key = `fallback:${w}:${d}:${h}`;
-      if (!registry.has(key)) {
+      key2 = `tank:${w}:${h}:${count}`;
+      if (!registry.has(key2)) registry.set(key2, tankPlan$1(w, h, count));
+    } else if (key2 === "schematic") {
+      key2 = `fallback:${w}:${d}:${h}`;
+      if (!registry.has(key2)) {
         const rows2 = Array.from({ length: h }, () => Array.from({ length: d }, () => "c".repeat(w)));
         rows2[h - 1][0] = "s" + "c".repeat(w - 1);
-        registry.set(key, { ...blueprint(rows2, rows2.map(() => "示意层"), "通用示意模型 · 不代表实际配方"), schematic: true });
+        registry.set(key2, { ...blueprint(rows2, rows2.map(() => "示意层"), "通用示意模型 · 不代表实际配方"), schematic: true });
       }
     }
-    const b = registry.get(key);
+    const b = registry.get(key2);
     return b && b.w === w && b.d === d && b.h === h ? b : void 0;
   }
   const layerPitch = 1.95;
   const cache$1 = /* @__PURE__ */ new WeakMap();
   function visibleBlocks(b, rot, mode = "full", layer = 0) {
     const facing = rot === 1 && b.w === b.d ? 1 : 0;
-    const key = `${mode}:${mode === "layer" ? layer : 0}:${facing}`;
+    const key2 = `${mode}:${mode === "layer" ? layer : 0}:${facing}`;
     let views = cache$1.get(b);
     if (!views) cache$1.set(b, views = /* @__PURE__ */ new Map());
-    const known = views.get(key);
+    const known = views.get(key2);
     if (known) return known;
     const blocks = (b.renderBlocks ?? b.blocks).filter((p) => mode !== "layer" || p.z === layer).map((p) => facing ? { ...p, x: p.y, y: b.w - 1 - p.x } : p).filter((p) => mode !== "section" || b.d === 1 || p.z === 0 || p.x < b.w - 1 && p.y < b.d - 1);
     const cells = new Set(blocks.map((p) => `${p.x},${p.y},${p.z}`));
@@ -1305,7 +1633,7 @@
       const front = !cells.has(`${x},${y + 1},${z}`);
       if (top || right || front) result.push({ x, y, z: mode === "explode" ? z * layerPitch : z, part, top, right, front });
     }
-    views.set(key, result);
+    views.set(key2, result);
     return result;
   }
   const hologramColors = {
@@ -1760,8 +2088,8 @@
     if (el.firstChild instanceof Text && !el.firstChild.nextSibling) el.firstChild.data = value;
     else el.textContent = value;
   }
-  function rows(parent, items, key, create, update) {
-    const keys = new Set(items.map(key));
+  function rows(parent, items, key2, create, update) {
+    const keys = new Set(items.map(key2));
     const old = /* @__PURE__ */ new Map();
     for (const node of Array.from(parent.children)) {
       const id = node.dataset.rowKey;
@@ -1770,7 +2098,7 @@
     }
     let cursor = parent.firstElementChild;
     for (const item of items) {
-      const id = key(item);
+      const id = key2(item);
       const node = old.get(id) ?? create(item);
       if (!old.has(id)) node.dataset.rowKey = id;
       update(node, item);
@@ -1926,9 +2254,9 @@
     const groups = /* @__PURE__ */ new Map();
     for (const row of rows2) {
       const family = familyOf(row);
-      const key = family?.key ?? `single:${row.id}`;
-      let group = groups.get(key);
-      if (!group) groups.set(key, group = { family, rows: [], hits: [] });
+      const key2 = family?.key ?? `single:${row.id}`;
+      let group = groups.get(key2);
+      if (!group) groups.set(key2, group = { family, rows: [], hits: [] });
       group.rows.push(row);
       if (matches(row)) group.hits.push(row);
     }
@@ -2119,11 +2447,11 @@
     const catalog = [.../* @__PURE__ */ new Set([...Object.keys(items), ...structures.keys()])];
     function entry(id, group) {
       const name = items[id]?.name || structures.get(id)?.name || id;
-      const members = [.../* @__PURE__ */ new Set([id, ...alternatives(id, catalog)])].filter((key) => equipment(key, items[key]) || structures.has(key));
-      const terms = [.../* @__PURE__ */ new Set([id, ...members])].map((key) => {
-        const item = items[key], row = structures.get(key);
+      const members = [.../* @__PURE__ */ new Set([id, ...alternatives(id, catalog)])].filter((key2) => equipment(key2, items[key2]) || structures.has(key2));
+      const terms = [.../* @__PURE__ */ new Set([id, ...members])].map((key2) => {
+        const item = items[key2], row = structures.get(key2);
         return [
-          key,
+          key2,
           item?.name,
           item?.searchAliases,
           item?.group,
@@ -2598,10 +2926,10 @@
   function smelteryTopColor(casting) {
     if (!casting?.molten) return;
     const { molten, order = [] } = casting;
-    const valid = (key) => Object.hasOwn(colors, key) && Number.isFinite(molten[key]) && molten[key] > 0;
+    const valid = (key2) => Object.hasOwn(colors, key2) && Number.isFinite(molten[key2]) && molten[key2] > 0;
     const layers = order.filter(valid);
-    for (const key of Object.keys(molten)) {
-      if (valid(key) && !layers.includes(key)) layers.push(key);
+    for (const key2 of Object.keys(molten)) {
+      if (valid(key2) && !layers.includes(key2)) layers.push(key2);
     }
     const top = layers.at(-1);
     return top === void 0 ? void 0 : colors[top];
@@ -3100,8 +3428,8 @@
     "darkSteelChest",
     "dirtChest"
   ]);
-  function workshopLidHeight(key) {
-    return chests.has(key) || key === "mc_pattern_chest" ? 14 / 16 : void 0;
+  function workshopLidHeight(key2) {
+    return chests.has(key2) || key2 === "mc_pattern_chest" ? 14 / 16 : void 0;
   }
   const tables = /* @__PURE__ */ new Set(["mc_stencil_table", "mc_part_builder", "mc_tool_station"]);
   const feet = [[0, 0], [0, 12], [12, 0], [12, 12]];
@@ -3115,28 +3443,28 @@
     "mc_glass_tank"
   ]);
   const cache = /* @__PURE__ */ new Map();
-  function workshopContacts(key, rot) {
-    if (tables.has(key) || key === "mc_cauldron") {
+  function workshopContacts(key2, rot) {
+    if (tables.has(key2) || key2 === "mc_cauldron") {
       return feet.map(([x, y]) => ({ x: x / 16, y: y / 16, w: 4 / 16, d: 4 / 16 }));
     }
-    if (key === "mc_glass_tank") {
+    if (key2 === "mc_glass_tank") {
       return [{ x: 2 / 16, y: 2 / 16, w: 12 / 16, d: 12 / 16, rim: 1 / 16 }];
     }
-    if (chests.has(key)) {
-      const wide = key === "largeChest";
+    if (chests.has(key2)) {
+      const wide = key2 === "largeChest";
       const swap = rot === 1 || rot === 3;
       return [{
         x: 1 / 16,
         y: 1 / 16,
         w: wide && !swap ? 30 / 16 : 14 / 16,
         d: wide && swap ? 30 / 16 : 14 / 16,
-        rim: key === "crystalChest" ? 1 / 16 : 0
+        rim: key2 === "crystalChest" ? 1 / 16 : 0
       }];
     }
   }
-  function workshopFaces(key, rot) {
-    if (!supported.has(key)) return;
-    const id = key + rot;
+  function workshopFaces(key2, rot) {
+    if (!supported.has(key2)) return;
+    const id = key2 + rot;
     const cached = cache.get(id);
     if (cached) return cached;
     const faces = [];
@@ -3146,7 +3474,7 @@
         for (const v of vertices) [v[0], v[1]] = [v[1], v[0]];
         if (normal !== "z") normal = normal === "x" ? "y" : "x";
       }
-      faces.push({ vertices, tile: "wood:" + key + ":" + part, crop, normal });
+      faces.push({ vertices, tile: "wood:" + key2 + ":" + part, crop, normal });
     }
     function top(x, y, X, Y, z, tile = "top", crop) {
       face("z", [[x, y, z], [X, y, z], [X, Y, z], [x, Y, z]], tile, crop);
@@ -3161,8 +3489,8 @@
       front(x, X, Y, z, Z, "side", [x, 16 - Z, X - x, Z - z]);
       side(y, Y, X, z, Z, "side", [16 - Y, 16 - Z, Y - y, Z - z]);
     }
-    if (chests.has(key)) {
-      const halves = key === "largeChest" ? 2 : 1;
+    if (chests.has(key2)) {
+      const halves = key2 === "largeChest" ? 2 : 1;
       const end = 16 * halves - 1, mid = halves * 8;
       const segment = (end - 1) / halves;
       for (let i = 0; i < halves; i++) {
@@ -3174,7 +3502,7 @@
       }
       side(1, 15, end, 9, 14, "lidSide");
       side(1, 15, end, 0, 9);
-      if (key === "crystalChest") {
+      if (key2 === "crystalChest") {
         front(1, 15, 1, 0, 9, "back0");
         side(1, 15, 1, 0, 9);
       }
@@ -3183,21 +3511,21 @@
         front(mid - 1, mid + 1, 16, 6, 10, "lock");
         side(15, 16, mid + 1, 6, 10, "lockSide");
       }
-    } else if (tables.has(key)) {
+    } else if (tables.has(key2)) {
       top(0, 0, 16, 16, 16);
       walls(0, 0, 12, 16, 16, 16);
       for (const [x, y] of feet) walls(x, y, 0, x + 4, y + 4, 12);
-    } else if (key === "mc_pattern_chest") {
+    } else if (key2 === "mc_pattern_chest") {
       top(0, 0, 16, 16, 14);
       walls(0, 0, 0, 16, 16, 14);
-    } else if (key === "mc_cauldron") {
+    } else if (key2 === "mc_cauldron") {
       top(0, 0, 16, 16, 16);
       walls(0, 0, 3, 16, 16, 16);
       for (const [x, y] of feet) walls(x, y, 0, x + 4, y + 4, 3);
       top(2, 2, 14, 14, 4, "inner", [2, 2, 12, 12]);
       front(2, 14, 2, 4, 16, "side", [2, 0, 12, 12]);
       side(2, 14, 2, 4, 16, "side", [2, 0, 12, 12]);
-    } else if (key === "mc_glass_tank") {
+    } else if (key2 === "mc_glass_tank") {
       for (const z of [0, 16]) top(2, 2, 14, 14, z, "top", [2, 2, 12, 12]);
       for (const plane of [2, 14]) {
         front(2, 14, plane, 0, 16, "side", [2, 0, 12, 16]);
@@ -3314,8 +3642,8 @@
       });
     }
     /** 向图集空槽写入一个瓦片（自动计算 0.5px 防渗色 UV） */
-    putTile(key, draw) {
-      const existing = this.uv.get(key);
+    putTile(key2, draw) {
+      const existing = this.uv.get(key2);
       if (existing) return existing;
       if (this.slot >= this.cols * this.cols) {
         return this.uv.get("__white") ?? [0, 0, 0.03, 0.03];
@@ -3337,19 +3665,19 @@
         ((col + 1) * T - inset) / S2,
         ((row + 1) * T - inset) / S2
       ];
-      this.uv.set(key, rectUV);
+      this.uv.set(key2, rectUV);
       this.slot++;
       return rectUV;
     }
-    alias(key, targetKey) {
+    alias(key2, targetKey) {
       const uv = this.uv.get(targetKey);
-      if (uv) this.uv.set(key, uv);
+      if (uv) this.uv.set(key2, uv);
     }
-    uvOf(key) {
-      return this.uv.get(key) ?? this.uv.get("__white") ?? [0, 0, 0.03125, 0.03125];
+    uvOf(key2) {
+      return this.uv.get(key2) ?? this.uv.get("__white") ?? [0, 0, 0.03125, 0.03125];
     }
-    has(key) {
-      return this.uv.has(key);
+    has(key2) {
+      return this.uv.has(key2);
     }
   }
   function mat4Identity() {
@@ -3870,11 +4198,11 @@ void main() {
       this.shadowSig = "";
     }
     groundFor(biome) {
-      const key = this.theme + ":" + biome;
-      let texture = this.grounds.get(key);
+      const key2 = this.theme + ":" + biome;
+      let texture = this.grounds.get(key2);
       if (!texture) {
         texture = this.bakeChunkTexture(this.theme, biome);
-        this.grounds.set(key, texture);
+        this.grounds.set(key2, texture);
       }
       return texture;
     }
@@ -3970,9 +4298,9 @@ void main() {
       const maxC_X = snapX + pad + 1;
       const minC_Y = snapY - pad;
       const maxC_Y = snapY + pad + 1;
-      const key = `${minC_X},${minC_Y},${maxC_X},${maxC_Y}`;
-      if (key === this.infiniteGroundKey && this.infiniteGround) return;
-      this.infiniteGroundKey = key;
+      const key2 = `${minC_X},${minC_Y},${maxC_X},${maxC_Y}`;
+      if (key2 === this.infiniteGroundKey && this.infiniteGround) return;
+      this.infiniteGroundKey = key2;
       const x0 = minC_X * 16;
       const x1 = maxC_X * 16;
       const y0 = minC_Y * 16;
@@ -4053,8 +4381,8 @@ void main() {
           const claimed = new Set(s.chunks);
           const skirtEast = this.theme !== "classic" ? [0.62, 0.66, 0.74] : this.dimBiome === "overworld" ? [0.64, 0.5, 0.36] : this.dimBiome === "nether" ? [0.56, 0.24, 0.22] : this.dimBiome === "end" ? [0.68, 0.65, 0.48] : [0.56, 0.58, 0.64];
           const skirtSouth = [skirtEast[0] * 0.72, skirtEast[1] * 0.72, skirtEast[2] * 0.74];
-          for (const key of s.chunks) {
-            const [cx, cy] = key.split(",").map(Number);
+          for (const key2 of s.chunks) {
+            const [cx, cy] = key2.split(",").map(Number);
             const x0 = cx * 16, y0 = cy * 16, x1 = x0 + 16, y1 = y0 + 16;
             gb.quad([x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0], [0, 1, 1, 0], [1, 1, 1], 1);
             if (!claimed.has(`${cx + 1},${cy}`)) {
@@ -4092,8 +4420,8 @@ void main() {
             fb.prism(px - 0.05, py - 0.05, 1.12, px + 0.05, py + 0.05, 1.24, whiteUV2, flameCore);
           }
         };
-        for (const [key, owner] of ownerMap) {
-          const [cx, cy] = key.split(",").map(Number);
+        for (const [key2, owner] of ownerMap) {
+          const [cx, cy] = key2.split(",").map(Number);
           const x0 = cx * 16, y0 = cy * 16, x1 = x0 + 16, y1 = y0 + 16;
           const inset = 0.22;
           if (ownerMap.get(`${cx},${cy - 1}`) !== owner) {
@@ -4133,8 +4461,8 @@ void main() {
         }
         const rb = new MeshBuilder();
         const lamps = new MeshBuilder();
-        for (const [key] of ownerMap) {
-          const [cx, cy] = key.split(",").map(Number);
+        for (const [key2] of ownerMap) {
+          const [cx, cy] = key2.split(",").map(Number);
           const rx0 = cx * 16, ry0 = cy * 16, rx1 = rx0 + 16, ry1 = ry0 + 16;
           rb.quad([rx0, ry0, 5], [rx1, ry0, 5], [rx1, ry1, 5], [rx0, ry1, 5], whiteUV2, [0.62, 0.82, 1], 1);
           for (let x = rx0 + 3; x < rx1 - 1; x += 3) for (let y = ry0 + 3; y < ry1 - 1; y += 3) {
@@ -4554,30 +4882,30 @@ void main() {
     // active 16x16 GPU tiles; the CPU atlas and numbered portrait frames never change.
     updateMaterials(seconds) {
       const { atlas, gl } = this;
-      const origin = (key) => {
-        const [u, v] = atlas.uvOf(key);
+      const origin = (key2) => {
+        const [u, v] = atlas.uvOf(key2);
         return [Math.floor(u * atlas.size), Math.floor(v * atlas.size)];
       };
-      for (const key of this.animatedTiles) {
-        const frame = textureFrame(atlas.animations[key], seconds);
-        if (this.uploadedFrames.get(key) === frame) continue;
-        const src = key + ":" + frame;
+      for (const key2 of this.animatedTiles) {
+        const frame = textureFrame(atlas.animations[key2], seconds);
+        if (this.uploadedFrames.get(key2) === frame) continue;
+        const src = key2 + ":" + frame;
         let pixels = this.framePixels.get(src);
         if (!pixels) {
           pixels = atlas.ctx.getImageData(...origin(src), atlas.tileSize, atlas.tileSize);
           this.framePixels.set(src, pixels);
         }
         gl.bindTexture(gl.TEXTURE_2D, this.tex);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, ...origin(key), gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-        this.uploadedFrames.set(key, frame);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, ...origin(key2), gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        this.uploadedFrames.set(key2, frame);
       }
     }
-    material(key) {
-      const strip = this.atlas.animations[key];
-      if (!strip) return key;
-      if (this.portraitTime !== void 0) return key + ":" + textureFrame(strip, this.portraitTime);
-      this.animatedTiles.add(key);
-      return key;
+    material(key2) {
+      const strip = this.atlas.animations[key2];
+      if (!strip) return key2;
+      if (this.portraitTime !== void 0) return key2 + ":" + textureFrame(strip, this.portraitTime);
+      this.animatedTiles.add(key2);
+      return key2;
     }
     /** 独立 60fps 轻量流向箭头层：每帧只重建活跃/高亮管线的极少顶点，实现丝滑方向流动 */
     updateFlowPulses(nowSec) {
@@ -4891,19 +5219,19 @@ void main() {
     }
     /** Process samples for the collection only. Never add these to the live factory. */
     drawPortraitProcess(mesh, def, surfaceColor) {
-      const key = def.tileKey;
-      if (key === "shape:smeltery" && surfaceColor !== void 0) {
+      const key2 = def.tileKey;
+      if (key2 === "shape:smeltery" && surfaceColor !== void 0) {
         const t = this.portraitTime ?? 0;
         const sheen = 1 + 0.08 * Math.sin(2 * t) + 0.035 * Math.sin(4.7 * t);
         Renderer.drawMelt(mesh, this.atlas, def, surfaceColor, 0, 0, sheen);
-      } else if (key === "shape:steamFuser" || key === "shape:steamOven" || key === "gt_printer_lv") {
+      } else if (key2 === "shape:steamFuser" || key2 === "shape:steamOven" || key2 === "gt_printer_lv") {
         this.effects.push({ kind: "steam", x: (def.w - 1) / 2, y: (def.d - 1) / 2, z: def.h - 1, side: false, level: 0 });
-      } else if (key === "gt_ebf") {
+      } else if (key2 === "gt_ebf") {
         this.effects.push({ kind: "steam", x: 1, y: 1, z: def.h - 1, side: false, level: 0 });
-      } else if (key === "gt_electrolyzer_lv" || key === "gt_chemical_bath_lv") {
+      } else if (key2 === "gt_electrolyzer_lv" || key2 === "gt_chemical_bath_lv") {
         this.effects.push({ kind: "bubbles", x: 0, y: 0, z: 0, side: false, level: 0.91 });
-      } else if (key === "stone_furnace" || key === "brick_blast_furnace") {
-        const brick = key === "brick_blast_furnace";
+      } else if (key2 === "stone_furnace" || key2 === "brick_blast_furnace") {
+        const brick = key2 === "brick_blast_furnace";
         const x = def.w / 2, y = def.d + 0.02, z = brick ? 1.26 : 0.125;
         const r = brick ? 0.29 : 0.3125, top = z + (brick ? 0.48 : 0.31);
         mesh.quad(
@@ -4919,15 +5247,15 @@ void main() {
     }
     machineModel(def, m) {
       const active = m.status === "running";
-      const key = def.tileKey;
-      const tiles = this.tilesFor(key, active, def.tier);
-      const isMulti = !!def.multiblock || key === "portal" || key === "gardenPortal";
+      const key2 = def.tileKey;
+      const tiles = this.tilesFor(key2, active, def.tier);
+      const isMulti = !!def.multiblock || key2 === "portal" || key2 === "gardenPortal";
       const plan = isMulti ? modelFor(def) : void 0;
       const rot = isMulti ? 0 : m.rot;
-      return { key, active, tiles, isMulti, plan, rot };
+      return { key: key2, active, tiles, isMulti, plan, rot };
     }
-    drawWorkshop(mesh, key, rot, x, y, tint) {
-      const faces = workshopFaces(key, rot);
+    drawWorkshop(mesh, key2, rot, x, y, tint) {
+      const faces = workshopFaces(key2, rot);
       if (!faces) return false;
       const world = ([u, v, z]) => [x + u / 16, y + v / 16, z / 16];
       for (const { vertices: [a, b, c, d], tile, crop, normal } of faces) {
@@ -4945,11 +5273,11 @@ void main() {
     }
     /** 只画机器本体；图鉴与实景共用贴图、箱子拼接和控制器，图鉴不加入装配裁切或动态效果。 */
     drawMachine(sb, def, m, tint, model, mode) {
-      const { key, active, tiles, isMulti, plan, rot } = model;
+      const { key: key2, active, tiles, isMulti, plan, rot } = model;
       if (plan) {
         const preview = mode === "portrait";
         this.drawBlueprint(sb, plan, def, m, m.x, m.y, tint, preview ? void 0 : def.inspection, preview);
-        if (!preview && key === "shape:smeltery" && def.smelteryColor !== void 0 && this.assembly?.id !== m.id) {
+        if (!preview && key2 === "shape:smeltery" && def.smelteryColor !== void 0 && this.assembly?.id !== m.id) {
           const view = def.inspection;
           if (view?.mode !== "layer" || view.layer === def.h - 1) {
             Renderer.drawMelt(sb, this.atlas, def, def.smelteryColor, m.x, m.y, 1, view?.mode === "explode" ? layerPitch : 1);
@@ -4957,7 +5285,7 @@ void main() {
         }
         return;
       }
-      if (!isMulti && this.drawWorkshop(sb, key, rot, m.x, m.y, tint)) return;
+      if (!isMulti && this.drawWorkshop(sb, key2, rot, m.x, m.y, tint)) return;
       if (isMulti && def.coilKey && def.h >= 4 && this.atlas.has(def.coilKey)) {
         sb.box(m.x, m.y, def.w, def.d, 1, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, 0);
         sb.box(m.x, m.y, def.w, def.d, def.h - 2, def.coilKey, def.coilKey, def.coilKey, this.atlas, tint, 1, 0);
@@ -4965,12 +5293,12 @@ void main() {
       } else {
         sb.box(m.x, m.y, def.w, def.d, def.h, tiles.top, tiles.side, tiles.front, this.atlas, tint, 0, rot);
       }
-      if (!isMulti && steamRotors.has(key) && (rot === 0 || rot === 1)) {
+      if (!isMulti && steamRotors.has(key2) && (rot === 0 || rot === 1)) {
         this.rotorWindow(sb, m.x, m.y, 0, rot === 1, active && mode === "scene");
       }
       if (!isMulti) return;
-      const activeCtrl = `mb:${key}:ctrl:active`;
-      const ctrl = active && this.atlas.has(activeCtrl) ? this.material(activeCtrl) : `mb:${key}:ctrl`;
+      const activeCtrl = `mb:${key2}:ctrl:active`;
+      const ctrl = active && this.atlas.has(activeCtrl) ? this.material(activeCtrl) : `mb:${key2}:ctrl`;
       if (this.atlas.has(ctrl)) {
         const cx = m.x + Math.floor(def.w / 2);
         const cz = def.coilKey ? 0 : Math.max(0, Math.floor(def.h / 2) - 1);
@@ -4999,7 +5327,7 @@ void main() {
           );
         }
       }
-      if (key === "brick_blast_furnace" || key === "brickBlast") {
+      if (key2 === "brick_blast_furnace" || key2 === "brickBlast") {
         const chimTex = active ? "bbf_chimney_active" : "bbf_chimney";
         const cx = m.x + 1, cy = m.y + 1, zt = def.h + 0.012;
         sb.quad(
@@ -5061,18 +5389,18 @@ void main() {
       } else sheet(1, 3, 0);
     }
     drawBlueprint(mesh, plan, def, m, ox, oy, tint, view, preview = false) {
-      const key = def.tileKey, active = m.status === "running";
-      if (key === "portal" || key === "gardenPortal") {
-        this.drawPortal(mesh, plan, key === "gardenPortal", ox, oy, tint, view, active && this.portraitTime !== void 0);
+      const key2 = def.tileKey, active = m.status === "running";
+      if (key2 === "portal" || key2 === "gardenPortal") {
+        this.drawPortal(mesh, plan, key2 === "gardenPortal", ox, oy, tint, view, active && this.portraitTime !== void 0);
         return;
       }
       const atlas = this.atlas, white = atlas.uvOf("__white");
-      const boiler = key.startsWith("power_boiler_");
+      const boiler = key2.startsWith("power_boiler_");
       const live = active && !preview;
-      const casing = boiler && def.tier < 3 ? "bronze" : key === "power_reactor" ? "plascrete" : "solid_steel";
-      const texture = key.startsWith("shape:") || key === "schematic" ? def.textureKey ?? key : key;
+      const casing = boiler && def.tier < 3 ? "bronze" : key2 === "power_reactor" ? "plascrete" : "solid_steel";
+      const texture = key2.startsWith("shape:") || key2 === "schematic" ? def.textureKey ?? key2 : key2;
       const body = atlas.uvOf(atlas.has(`mb:${texture}:body`) ? `mb:${texture}:body` : `casing:${casing}:side`);
-      const control = boiler ? "steam_boiler" : key === "power_reactor" ? "gt_chemical_reactor_mv" : "steam_turbine";
+      const control = boiler ? "steam_boiler" : key2 === "power_reactor" ? "gt_chemical_reactor_mv" : "steam_turbine";
       const face = `mb:${texture}:ctrl`;
       const ctrl = atlas.uvOf(atlas.has(face) ? active && atlas.has(face + ":active") ? this.material(face + ":active") : face : this.tilesFor(control, active && !def.residualHeat).front);
       const coil = atlas.uvOf(def.coilKey ?? "mb:gt_ebf:coil");
@@ -5095,8 +5423,8 @@ void main() {
           mesh.quad([left, back, depth], [right, back, depth], [right, front, depth], [left, front, depth], surface, water, 1);
           continue;
         }
-        if (p.part === "w" || p.part === "j" || p.part === "q" && key.startsWith("rcTank_")) {
-          const mat = key.split("_")[1];
+        if (p.part === "w" || p.part === "j" || p.part === "q" && key2.startsWith("rcTank_")) {
+          const mat = key2.split("_")[1];
           const tile = `rc:${mat}:${p.part}`;
           const panel = atlas.uvOf(atlas.has(tile) ? tile : "casing:solid_steel:side");
           if (p.part === "j") {
@@ -5116,7 +5444,7 @@ void main() {
           }
           continue;
         }
-        if ((boiler || key === "power_reactor") && p.x === def.w - 1 && p.y === 0 && p.right) {
+        if ((boiler || key2 === "power_reactor") && p.x === def.w - 1 && p.y === 0 && p.right) {
           for (const offset of [0.22, 0.62]) {
             const u = x + 1.01, v = y + offset;
             const copper = [0.83 * tint[0], 0.47 * tint[1], 0.22 * tint[2]];
@@ -5145,7 +5473,7 @@ void main() {
           for (const dz of [0.06, 0.83]) mesh.prism(x + 0.11, y + 0.11, z + dz, x + 0.91, y + 0.91, z + dz + 0.09, white, [0.39, 0.52, 0.59]);
           continue;
         }
-        if (p.part === "v" && key === "power_reactor") {
+        if (p.part === "v" && key2 === "power_reactor") {
           const level = Math.min(1, Math.max(0, def.liquid?.level ?? 0));
           const side = p.right && p.x === def.w - 1;
           for (const dz of [0, 0.86]) mesh.prism(x, y, z + dz, x + 1, y + 1, z + dz + 0.14, white, [0.4, 0.6, 0.66]);
@@ -5161,10 +5489,10 @@ void main() {
         if (p.part === "m" && p.top && boiler && live && def.emittingSteam) {
           this.effects.push({ kind: "steam", x, y, z, side: false, level: 0 });
         }
-        if (p.part === "H" && (p.front || p.right) && live && key.startsWith("shape:steam") && this.portraitTime !== void 0) {
+        if (p.part === "H" && (p.front || p.right) && live && key2.startsWith("shape:steam") && this.portraitTime !== void 0) {
           this.effects.push({ kind: "steam", x: x + (p.right ? 0.7 : 0), y: y + (p.front ? 0.7 : 0), z: z - 0.7, side: false, level: 0 });
         }
-        if (p.part === "s" && (boiler || key === "coke_oven") && (facingX ? p.right : p.front)) {
+        if (p.part === "s" && (boiler || key2 === "coke_oven") && (facingX ? p.right : p.front)) {
           if (live && !def.residualHeat) this.effects.push({ kind: "fire", x, y, z, side: facingX, level: 0 });
         }
         const uv = p.part === "h" ? coil : p.part === "I" ? atlas.uvOf("casing:steel:side") : body;
@@ -5190,7 +5518,7 @@ void main() {
           if (facingX) mesh.prism(x + 1.02, y + 0.16, z + 0.13, x + 1.04, y + 0.84, z + 0.84, white, inset);
           else mesh.prism(x + 0.16, y + 1.02, z + 0.13, x + 0.84, y + 1.04, z + 0.84, white, inset);
         }
-        if (p.part === "s" && key === "shape:cleanroom" && p.top) {
+        if (p.part === "s" && key2 === "shape:cleanroom" && p.top) {
           mesh.quad([x, y, top + 0.01], [x + 1, y, top + 0.01], [x + 1, y + 1, top + 0.01], [x, y + 1, top + 0.01], ctrl, tint, 1);
         }
         if (p.part === "m" && p.top) {
@@ -5239,9 +5567,9 @@ void main() {
       const tier = tierHint ?? 1;
       const fb = tier >= 4 ? "casing:hv" : tier === 3 ? "casing:mv" : tier === 2 ? "casing:lv" : "casing:bronze";
       const face = (name, fallback) => {
-        const key = "m:" + type + ":" + name;
-        if (active && a.has(key + ":active")) return this.material(key + ":active");
-        return a.has(key) ? key : fallback;
+        const key2 = "m:" + type + ":" + name;
+        if (active && a.has(key2 + ":active")) return this.material(key2 + ":active");
+        return a.has(key2) ? key2 : fallback;
       };
       const side = face("side", fb + ":side");
       return { top: face("top", fb + ":top"), side, front: face("front", side) };
@@ -6222,8 +6550,12 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.20.16";
+  const PLUGIN_VERSION = "0.21.0";
   const PLUGIN_CHANGELOG = [
+    { version: "0.21.0", date: "2026-12-31", highlights: [
+      "AI 与合成定位默认进入 3D。可在更多或 2D 入口旁关闭自动打开，明确指定 2D 的按钮仍前往原页面。",
+      "顶栏可打开合成、GTOS 和 AI，手机请点插件。定位同维附近机器时短距离平移，关闭动效时直接到达。"
+    ] },
     {
       version: "0.20.16",
       date: "2026-12-30",
@@ -7311,17 +7643,17 @@ void main() {
       this.dirty = true;
     }
   }
-  function filterItemIds(items, ids = Object.keys(items)) {
-    return ids.filter((id) => {
+  function filterItemIds(items, ids2 = Object.keys(items)) {
+    return ids2.filter((id) => {
       if (!Object.hasOwn(items, id)) return false;
       const item = items[id];
       return !item.fluid && !item.device && !item.container && !item.tool;
     });
   }
-  function inventoryFirst(ids, inventory) {
+  function inventoryFirst(ids2, inventory) {
     const stocked = [];
     const rest = [];
-    for (const id of ids) {
+    for (const id of ids2) {
       if (inventory && inventory[id] > 0) stocked.push(id);
       else rest.push(id);
     }
@@ -7570,26 +7902,26 @@ void main() {
       if (!manual) {
         this.displayed = [];
         get(".oq-list").replaceChildren();
-        let message = "", link = "", recipe = d.active?.recipe || d.order?.recipe;
+        let message2 = "", link = "", recipe = d.active?.recipe || d.order?.recipe;
         if (ctx.kind === "prepaid") {
           const j = ctx.job;
           recipe = j.recipe;
-          message = `制造任务 · ${this.name(j.recipe)} · 已完成 ${j.completed ?? 0}/${j.n} 次 · ${j.machineOutput ? "机器输出格" : "送库存"}`;
-          if (j.stopAt) message += " · 本次后停止";
-          if (j.blocked) message += ` · ${j.blocked}`;
-          message += " · 任务期间不可下单";
+          message2 = `制造任务 · ${this.name(j.recipe)} · 已完成 ${j.completed ?? 0}/${j.n} 次 · ${j.machineOutput ? "机器输出格" : "送库存"}`;
+          if (j.stopAt) message2 += " · 本次后停止";
+          if (j.blocked) message2 += ` · ${j.blocked}`;
+          message2 += " · 任务期间不可下单";
         } else if (ctx.kind === "group") {
-          message = `由设备组 ${ctx.name ?? ""} 分配订单 · 工厂 / 设备`;
+          message2 = `由设备组 ${ctx.name ?? ""} 分配订单 · 工厂 / 设备`;
           link = '<button type="button" data-oq="group">查看设备组</button>';
         } else if (ctx.kind === "auto") {
-          message = d.paused ? "自动运行已暂停" : "按输入自动运行 · 无手动订单";
+          message2 = d.paused ? "自动运行已暂停" : "按输入自动运行 · 无手动订单";
           if (ctx.canView && this.bridge.factoryRecipePicker) link = '<button type="button" data-oq="view">查看配方</button>';
         } else if (ctx.kind === "smeltery" && this.bridge.factoryRecipePicker) {
           link = '<button type="button" data-oq="smeltery">匠魂熔炼与浇铸</button>';
         }
-        text(notice, message);
+        text(notice, message2);
         markup(special, link + (recipe && recipe !== "boil" ? this.host.recipe(recipe, "当前配方", ctx.kind === "prepaid" ? void 0 : d) : ""));
-        this.root.hidden = !message && !special.childElementCount;
+        this.root.hidden = !message2 && !special.childElementCount;
         return;
       }
       this.root.hidden = false;
@@ -7611,15 +7943,15 @@ void main() {
       const visible = this.expanded ? model.slots : model.slots.filter((s) => !s.position && s.order);
       rows(get(".oq-list"), visible, (s) => String(s.position), (s) => {
         const el = document.createElement("div");
-        const key = this.prefix + "-" + s.position;
+        const key2 = this.prefix + "-" + s.position;
         el.innerHTML = `<div class="oq-row">
-        <button type="button" data-oq="select" aria-controls="${key}">
+        <button type="button" data-oq="select" aria-controls="${key2}">
           <b></b><i></i><strong></strong><small></small>
         </button>
-        <button type="button" data-oq="more" aria-controls="${key}-actions">•••</button>
+        <button type="button" data-oq="more" aria-controls="${key2}-actions">•••</button>
       </div>
-      <div class="oq-detail" id="${key}"></div>
-      <div class="oq-actions" id="${key}-actions"></div>`;
+      <div class="oq-detail" id="${key2}"></div>
+      <div class="oq-actions" id="${key2}-actions"></div>`;
         return el;
       }, (el, s) => {
         const { order, position, status } = s;
@@ -7848,12 +8180,12 @@ void main() {
     let overlayFluidId;
     if (typeof itemDef.volume === "number" && itemDef.volume > 0) {
       const info = rawEntity && bridge.Game.fluidStorageInfo ? bridge.Game.fluidStorageInfo(rawEntity) : null;
-      const entries = info?.entries ?? Object.entries(nm.fluids).filter(([, n]) => n > 0);
+      const entries2 = info?.entries ?? Object.entries(nm.fluids).filter(([, n]) => n > 0);
       const cap = info?.capacity || itemDef.volume;
-      const used = entries.reduce((sum, [, n]) => sum + n, 0);
+      const used = entries2.reduce((sum, [, n]) => sum + n, 0);
       let mainFluid;
       let maxAmt = -1;
-      for (const [f, n] of entries) {
+      for (const [f, n] of entries2) {
         if (n > maxAmt) {
           maxAmt = n;
           mainFluid = f;
@@ -8333,10 +8665,10 @@ void main() {
           if (icon) textures.set(`rc:${tank.material}:${part}`, icon);
         }
       }
-      await Promise.all([...textures].map(async ([key, icon]) => {
+      await Promise.all([...textures].map(async ([key2, icon]) => {
         const img = await loadHostImg(assetURL(icon));
         if (!img || !img.naturalWidth || !img.naturalHeight) return;
-        this.atlas.putTile(key, (ctx, t) => {
+        this.atlas.putTile(key2, (ctx, t) => {
           const size = Math.min(img.naturalWidth, img.naturalHeight);
           ctx.drawImage(img, 0, 0, size, size, 0, 0, t, t);
         });
@@ -10561,6 +10893,41 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
     z-index: 56;
   }
 }
+
+.gt3d-plugins {display:flex;gap:5px}
+.gt3d-top [hidden], #gt3d-plugins, #gt3d-popover[hidden] {display:none !important}
+#gt3d-popover {position:fixed;z-index:100018;display:grid;gap:5px;padding:8px;width:min(258px,96vw);box-sizing:border-box;background:#151f2c;border:1px solid #738296;border-radius:10px;box-shadow:0 7px 24px #0006;max-height:75dvh;overflow:auto}
+#gt3d-popover button {min-height:48px; text-align:left;font-size:14px}
+html[data-ui-theme=ae] #gt3d-popover {background:#d4d6e2;border-radius:0}
+html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fffa00;border-radius:0}
+#gt3d-options {min-width:30px;align-self:stretch;padding:3px}
+[data-gt-launch][data-paused]::after {content:' •'}
+#gt3d-popover button:focus-visible,.gt3d-top button:focus-visible {outline:2px solid #36b5ff;outline-offset:-2px}
+@media(max-width:1650px){
+  #gt3d-btn-theme,#gt3d-btn-ver,#gt3d-btn-sync {display:none !important}
+  .gt3d-top {gap:5px;padding-inline:8px}
+}
+@media(max-width:1320px){
+  .gt3d-top .gt3d-stat,.gt3d-top .gt3d-brand,#gt3d-btn-guide {display:none !important}
+  .gt3d-top-search {min-width:110px;flex:1}
+}
+@media(max-width:1080px){
+  .gt3d-plugins {display:none}
+  .gt3d-top #gt3d-plugins:not([hidden]) {display:inline-flex !important}
+  #gt3d-btn-diag {display:none !important}
+}
+@media(max-width:820px){
+  .gt3d-shell .gt3d-top {height:auto;min-height:52px;overflow:visible;gap:4px;padding:calc(4px + env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) 4px max(6px,env(safe-area-inset-left))}
+  .gt3d-shell .gt3d-top .gt3d-btn {justify-content:center;min-width:44px;min-height:44px;height:auto;flex:1;padding:3px;font-size:13px;letter-spacing:0;white-space:nowrap}
+  .gt3d-shell .gt3d-top #gt3d-btn-sheet {display:none !important}
+  #gt3d-btn-close {font-size:0 !important}
+  #gt3d-btn-close::after {content:'2D';font-size:14px}
+  #gt3d-options {min-width:36px}
+}
+@media(max-width:360px){.gt3d-shell .gt3d-top #gt3d-btn-bag {display:none !important}}
+.gt3d-loading {position:fixed;z-index:100012;top:80px;left:50%;transform:translateX(-50%);min-height:44px}
+.gt3d-located {position:absolute;z-index:29;pointer-events:none;transform:translate(-50%,-100%);padding:5px 9px;margin-top:-28px;background:#15202d;color:white;box-shadow:0 0 0 2px #ffce62;border-radius:6px;white-space:nowrap}
+.gt3d-located::after {content:'';position:absolute;left:50%;top:calc(100% + 28px);width:48px;height:48px;transform:translate(-50%,-50%);border:3px solid #ffce62;border-radius:50%}
 `;
   const MIN_ZOOM = 0.2;
   const MAX_ZOOM = 2.5;
@@ -10579,14 +10946,15 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       registerStructures(bridge.STRUCTURES ?? []);
       this.drawerFaces = new DrawerFaceManager(bridge);
       this.fluidColors = new FluidColorCache(bridge);
-      this.showNames = localStorage.getItem(SHOW_NAMES_KEY) !== "0";
-      this.showIds = localStorage.getItem(SHOW_IDS_KEY) === "1";
-      this.showGroups = localStorage.getItem(SHOW_GROUPS_KEY) !== "0";
-      this.showGlassRoof = localStorage.getItem(GLASS_ROOF_KEY) === "1";
-      this.overheadTranslucent = localStorage.getItem(OVERHEAD_TRANSLUCENT_KEY) !== "0";
-      this.minimapCollapsed = localStorage.getItem(MINIMAP_COLLAPSED_KEY) === "1";
+      this.showNames = stored(SHOW_NAMES_KEY) !== "0";
+      this.showIds = stored(SHOW_IDS_KEY) === "1";
+      this.showGroups = stored(SHOW_GROUPS_KEY) !== "0";
+      this.showGlassRoof = stored(GLASS_ROOF_KEY) === "1";
+      this.overheadTranslucent = stored(OVERHEAD_TRANSLUCENT_KEY) !== "0";
+      this.minimapCollapsed = stored(MINIMAP_COLLAPSED_KEY) === "1";
       this.mountStyles();
       this.mountDOM();
+      this.bindNavigation();
       this.bindEvents();
       this.syncLabelButtons();
       this.currentDim = bridge.ui?.dim || "overworld";
@@ -10752,7 +11120,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
     /** 正在按住直接拖拽的单机或整组机器（移动模式下按住机器拖动） */
     dragMove = null;
     getMpAdapter() {
-      return window.__GTIDLE_MP_ADAPTER__;
+      return getPageWindow().__GTIDLE_MP_ADAPTER__ ?? window.__GTIDLE_MP_ADAPTER__;
     }
     mountStyles() {
       if (document.getElementById("gt3d-style")) return;
@@ -11035,6 +11403,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
     }
     bindEvents() {
       this.canvasEl.addEventListener("webglcontextlost", (e) => {
+        this.lost = true;
         e.preventDefault();
         this.cancelGroundWarmup();
         this.renderer?.disposeGroundTextures();
@@ -11043,6 +11412,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
         this.raf = 0;
       });
       this.canvasEl.addEventListener("webglcontextrestored", () => {
+        this.lost = false;
         const old = this.renderer;
         if (!old || !this.hybridAtlas) return;
         const restored = new Renderer(this.canvasEl, this.hybridAtlas.atlas);
@@ -11064,7 +11434,9 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
         this.cancelGroundWarmup();
         this.renderer?.disposeGroundTextures();
       });
-      this.rootEl.querySelector("#gt3d-btn-close").addEventListener("click", () => this.close());
+      this.rootEl.querySelector("#gt3d-btn-close").addEventListener("click", () => {
+        if (!occupied() && yieldOthers()) this.close();
+      });
       this.rootEl.querySelector("#gt3d-btn-sheet")?.addEventListener("click", () => {
         this.setMobileSheetOpen(!this.mobileSheetOpen);
       });
@@ -11245,11 +11617,14 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
         this.needsRebuild = true;
       });
       window.addEventListener("keydown", (e) => {
+        if (e.defaultPrevented || e.isComposing || document.querySelector("dialog[open]")) return;
         if (e.key === "F9") {
+          if (e.repeat || occupied() || e.target?.closest?.("input,textarea,select,[contenteditable]")) return;
           e.preventDefault();
           void this.toggle();
           return;
         }
+        if (document.querySelector("[data-gt-panel].open")) return;
         if (this.album.isOpen) {
           if (e.key === "Escape") {
             e.preventDefault();
@@ -11341,7 +11716,256 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
         }
       });
     }
+    bar;
+    opening;
+    epoch = 0;
+    cameraEpoch = 0;
+    automatic = false;
+    activeRequest;
+    recent = /* @__PURE__ */ new Map();
+    lost = false;
+    editing(keepGroup = false) {
+      return !!(this.dragging || this.dragMove || this.marquee || this.itemDrag || this.winDrag || this.hologram || this.movingId || this.wireSourceId || !keepGroup && (this.creatingGroup || this.editingGroupId) || this.workshop.isOpen || this.rootEl.querySelector("input:focus:not([type=search]),textarea:focus,[contenteditable=true]:focus"));
+    }
+    preparePanel() {
+      if (unavailable(this.bridge.Game) || occupied() || this.editing()) return false;
+      this.toggleBag(false);
+      this.toggleDiag(false);
+      this.setMobileMachineSearchOpen(false);
+      this.setMobileSheetOpen(false);
+      this.hideItemTooltip();
+      return true;
+    }
+    cancelNavigation() {
+      this.cameraEpoch++;
+      this.activeRequest = void 0;
+      if (this.automatic) this.close();
+    }
+    bindNavigation() {
+      this.rootEl.addEventListener("click", (event) => {
+        if (!event.target.closest("#gt3d-btn-guide,#gt3d-btn-ver,#gt3d-btn-build,#gt3d-btn-bag,#gt3d-btn-diag")) return;
+        if (occupied() || !yieldOthers()) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+      }, true);
+      this.bar = installBar(this.rootEl, this.dockEl, () => this.preparePanel());
+      listen("native-exit", (_, e) => {
+        if (!this.open || e.defaultPrevented || !this.preparePanel()) return;
+        e.preventDefault();
+        this.preserveViewOnResume = true;
+        this.close(true);
+      });
+      listen("locate-cancel", (d) => {
+        if (this.activeRequest === d.requestId) this.cancelNavigation();
+      });
+      listen("locate", (d, e) => {
+        if (e.defaultPrevented || !isRequest(d)) return;
+        e.preventDefault();
+        void this.route(d).then((result) => emit("locate-result", { ...d, ...result }));
+      });
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) this.cancelNavigation();
+      });
+      for (const type of ["pointerdown", "wheel"]) this.canvasEl.addEventListener(type, () => {
+        this.cameraEpoch++;
+        if (!this.automatic) this.activeRequest = void 0;
+      }, { passive: true });
+      window.addEventListener("keydown", (e) => {
+        if (!this.open || e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+        const shortcut = e.key === "F8" || e.shiftKey && e.key.toLowerCase() === "c" || e.code === "Backquote";
+        if (!shortcut || e.target?.closest?.("input,textarea,select,[contenteditable]")) return;
+        if (document.querySelector("dialog[open]")) return;
+        if (!this.preparePanel() || e.code === "Backquote" && !yieldOthers()) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        }
+      }, true);
+    }
+    // Compatibility for agents that only probe the old open-shell API.
+    async focusNode(nodeId) {
+      if (!this.open) return stop("3D 未开启");
+      if (typeof nodeId !== "string" || !/^[\w.:-]{1,128}$/.test(nodeId)) return stop("无效的定位目标");
+      return this.navigateHere(nodeId, "auto");
+    }
+    async navigateHere(nodeId, intent, focus = "select") {
+      const result = await this.route({ v: 1, requestId: key(), nodeId, source: "3d", intent, focus });
+      if (result.reason && result.status !== "cancelled") {
+        const state = this.bridge.Game.state;
+        message(result.reason, result.offer && (() => {
+          if (this.bridge.Game.state === state) void this.navigateHere(nodeId, result.offer);
+        }));
+      }
+      return result;
+    }
+    route(r) {
+      const existing = this.recent.get(r.requestId);
+      if (existing) return existing;
+      const result = this.perform(r).catch(() => {
+        if (this.activeRequest === r.requestId) this.cancelNavigation();
+        return stop("未能显示目标", "failed");
+      });
+      this.recent.set(r.requestId, result);
+      if (this.recent.size > 32) this.recent.delete(this.recent.keys().next().value);
+      window.setTimeout(() => {
+        if (this.recent.get(r.requestId) === result) this.recent.delete(r.requestId);
+      }, 15e3);
+      return result;
+    }
+    async perform(r) {
+      const b = this.bridge, state = b.Game.state;
+      const invalid = check(b, r);
+      if (invalid) return stop(invalid);
+      if (occupied() || this.open && this.editing(r.focus === "center")) return stop("请先完成当前操作");
+      const node = b.Game.node(r.nodeId);
+      const dim = node.dim;
+      r.dim = dim;
+      r.expectedType = node.type;
+      const explicit = r.intent === "entity" || r.intent === "board2d";
+      if (explicit || !this.open && !this.bar.enabled() && r.intent === "auto") {
+        if (this.open) this.close();
+        if (state !== b.Game.state) return cancelled();
+        return board(b, r);
+      }
+      const keep = this.open && !this.automatic;
+      const initialDim = b.ui.dim;
+      this.activeRequest = r.requestId;
+      this.stageEl.querySelector(".gt3d-located")?.remove();
+      this.cameraEpoch++;
+      const current = () => this.activeRequest === r.requestId && state === b.Game.state;
+      const gate = () => this.getMpAdapter()?.canOpen3D?.();
+      const fallback = (reason) => {
+        if (!current()) return cancelled();
+        const why = check(b, r);
+        if (why || occupied() || this.editing()) return stop(why || "请先完成当前操作");
+        if (keep || r.intent === "scene3d") {
+          const offer = hasBoard(b, r.nodeId) ? "board2d" : b.focusEntity ? "entity" : void 0;
+          return { ...stop(reason), offer };
+        }
+        if (this.automatic) this.close();
+        if (state !== b.Game.state) return cancelled();
+        return board(b, r, reason);
+      };
+      try {
+        const allowed = gate();
+        if (allowed && !allowed.ok) return fallback(allowed.reason || "3D 暂不可用");
+        if (!node.deployed) return fallback("目标尚未部署");
+        if (!this.open) this.automatic = true;
+        if (this.lost) return fallback("3D 图形上下文已丢失");
+        try {
+          await this.show();
+        } catch {
+          return fallback("3D 加载失败或超时");
+        }
+        if (!current()) return cancelled();
+        if (initialDim !== b.ui.dim) return cancelled();
+        const stale = check(b, r);
+        if (stale || occupied() || this.editing(r.focus === "center")) return stop(stale || "请先完成当前操作");
+        const permission = gate();
+        if (permission && !permission.ok) return fallback(permission.reason || "3D 暂不可用");
+        const previous = this.currentDim;
+        const oldCenter = this.renderer?.center;
+        const previousSelection = [...this.selectedIds];
+        const cross2 = previous !== dim;
+        if (cross2) {
+          const preview = buildGtIdleScene(state, dim);
+          if (preview.dim !== dim || !preview.meta.has(r.nodeId)) return fallback("该维度没有对应的 3D 模型");
+          this.switchToDimension(dim, r.nodeId, true);
+          if (this.currentDim !== dim) return stop("目标维度不可达");
+        } else if (!this.scene?.meta.has(r.nodeId) || this.lastTopologySig !== this.topologySignature()) {
+          this.rebuildFromLive(false);
+        }
+        this.preparePanel();
+        if (this.mode !== "select" && r.focus !== "center") this.setMode("select");
+        const ok = this.scene?.dim === dim && await this.aim(r.nodeId, r.focus !== "center", keep && !cross2, current);
+        if (!current()) return cancelled();
+        if (b.ui.dim !== dim) return cancelled();
+        const changed = check(b, r);
+        const denied = gate();
+        if (!ok || changed || this.lost || denied && !denied.ok) {
+          if (cross2 && keep && !unavailable(b.Game)) {
+            this.switchToDimension(previous, null, true);
+            if (oldCenter && this.renderer) {
+              this.renderer.center = oldCenter;
+              this.renderer.updateCamera();
+            }
+            this.setSelection(previousSelection, { sync2D: false });
+          }
+          return changed ? stop(changed) : fallback(denied?.reason || "3D 未能显示目标");
+        }
+        this.automatic = false;
+        return { status: "focused", view: "3d" };
+      } finally {
+        if (this.activeRequest === r.requestId) {
+          this.activeRequest = void 0;
+          if (this.automatic) this.close();
+        }
+      }
+    }
+    async aim(id, select, animate, current) {
+      const renderer = this.renderer, scene = this.scene;
+      const n = scene?.state.nodes.find((x2) => x2.id === id), meta = scene?.meta.get(id);
+      if (!renderer || !scene || !n || !meta || this.lost) return false;
+      const epoch = ++this.cameraEpoch;
+      const valid = () => current() && this.open && epoch === this.cameraEpoch && !this.lost && this.scene?.dim === scene.dim && !occupied() && !unavailable(this.bridge.Game);
+      if (!valid()) return false;
+      const { w, d, h } = meta.spec;
+      const rect = this.canvasEl.getBoundingClientRect();
+      if (!rect.width || !rect.height) return false;
+      let left = rect.left, right = rect.right;
+      for (const el of document.querySelectorAll(".gtag-panel.open,.gt3d-shell.open .gt3d-win")) {
+        const box = el.getBoundingClientRect();
+        if (box.top > rect.top + rect.height / 2 || box.bottom < rect.top + rect.height / 2 || box.left >= right || box.right <= left) continue;
+        if (box.left - left > right - box.right) right = box.left;
+        else left = box.right;
+      }
+      if (right - left < 60) return false;
+      const x = n.x + w / 2, y = n.y + d / 2;
+      const start = renderer.center;
+      const scale = Math.min((rect.height - 40) / (h * 40 + (w + d) * 16), (right - left - 32) / ((w + d) * 32));
+      this.setZoom(Math.min(scale, Math.max(0.45, renderer.zoom)));
+      renderer.updateCamera();
+      const p = renderer.worldToScreen(x, y, h / 2);
+      const [dx, dy] = renderer.screenDeltaToWorld(p.x - (left + right) / 2, p.y - rect.top - rect.height / 2);
+      if (!Number.isFinite(dx + dy)) return false;
+      const motion = this.bridge.Game.state.settings?.motion;
+      const smooth = animate && motion !== false && !matchMedia("(prefers-reduced-motion: reduce)").matches && Math.hypot(dx, dy) < 28;
+      const now = performance.now();
+      const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+      do {
+        if (!valid()) return false;
+        const t = smooth ? 1 - (1 - Math.min(1, (performance.now() - now) / 180)) ** 3 : 1;
+        renderer.center = [start[0] + dx * t, start[1] + dy * t];
+        renderer.updateCamera();
+        this.needsRebuild = true;
+        if (t === 1) break;
+        await frame();
+      } while (true);
+      if (select) this.setSelection([id], { sync2D: false });
+      await frame();
+      if (!valid() || !this.scene?.meta.has(id)) return false;
+      const hit = renderer.worldToScreen(x, y, h / 2);
+      const cover = document.elementFromPoint(hit.x, hit.y);
+      if (hit.x < left || hit.x > right || hit.y < rect.top || hit.y > rect.bottom || !cover || !this.stageEl.contains(cover) || cover.closest(".gt3d-win,.gt3d-bag,.gt3d-diag")) return false;
+      const mark = document.createElement("div");
+      mark.className = "gt3d-located";
+      mark.setAttribute("role", "status");
+      mark.textContent = (meta.customLabel || this.bridge.ITEMS[meta.gtType]?.name || meta.gtType) + " · " + id + " · " + scene.dim;
+      mark.style.left = hit.x - rect.left + "px";
+      mark.style.top = hit.y - rect.top + "px";
+      this.stageEl.querySelector(".gt3d-located")?.remove();
+      this.stageEl.append(mark);
+      if (!document.querySelector("[data-gt-panel].open")) {
+        this.canvasEl.tabIndex = 0;
+        this.canvasEl.setAttribute("aria-label", "3D 工厂 · " + mark.textContent);
+        this.canvasEl.focus({ preventScroll: true });
+      }
+      setTimeout(() => mark.remove(), 2100);
+      return true;
+    }
     async toggle() {
+      if (occupied() || unavailable(this.bridge.Game)) return;
+      if (this.open && !yieldOthers()) return;
       if (this.open) {
         this.close();
         return;
@@ -11352,7 +11976,17 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
         this.bridge.notify?.(msg);
         return;
       }
-      await this.show();
+      if (!yieldOthers()) return;
+      const loading = this.show();
+      const epoch = this.epoch;
+      try {
+        await loading;
+      } catch {
+        if (epoch === this.epoch) {
+          this.close();
+          message("3D 加载失败，请重试");
+        }
+      }
     }
     detectHostTheme() {
       const raw = this.bridge.Game.state.settings?.uiTheme || document.documentElement.dataset.uiTheme || "classic";
@@ -11411,13 +12045,48 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       this.glassRoofBtnEl.setAttribute("aria-pressed", String(this.showGlassRoof));
       this.overheadTransBtnEl.classList.toggle("ov-active", this.overheadTranslucent);
     }
-    async show() {
+    show() {
+      if (this.opening) return this.opening;
+      if (this.open) return Promise.resolve();
+      if (unavailable(this.bridge.Game) || this.getMpAdapter()?.canOpen3D?.().ok === false) return Promise.reject(Error("不可用"));
+      const epoch = ++this.epoch;
+      const state = this.bridge.Game.state;
+      const valid = () => epoch === this.epoch && this.open && state === this.bridge.Game.state && !unavailable(this.bridge.Game);
+      const progress = window.setTimeout(() => {
+        if (!valid()) return;
+        const info = document.createElement("button");
+        info.className = "gt3d-btn gt3d-loading";
+        info.textContent = "正在打开 3D… 取消";
+        info.onclick = () => this.close();
+        this.rootEl.append(info);
+      }, 300);
+      let timer;
+      const timeout = new Promise((_, reject) => {
+        timer = window.setTimeout(() => reject(Error("timeout")), 8e3);
+      });
+      this.opening = Promise.race([this.initialize(valid), timeout]).finally(() => {
+        clearTimeout(timer);
+        clearTimeout(progress);
+        if (epoch === this.epoch) {
+          this.rootEl.querySelector(".gt3d-loading")?.remove();
+          this.opening = void 0;
+        }
+      });
+      return this.opening;
+    }
+    async initialize(valid) {
+      this.bar.hide();
+      document.getElementById("gt-navigation-message")?.remove();
+      emit("probe");
+      this.bar.refresh();
       this.open = true;
       this.rootEl.classList.add("open");
       this.dockEl.style.display = "none";
       if (!this.hybridAtlas) {
-        this.hybridAtlas = new HybridAtlasManager(this.bridge);
-        await this.hybridAtlas.init();
+        const atlas = new HybridAtlasManager(this.bridge);
+        await atlas.init();
+        if (!valid()) throw Error("cancelled");
+        this.hybridAtlas = atlas;
       }
       if (!this.renderer) {
         this.renderer = new Renderer(this.canvasEl, this.hybridAtlas.atlas);
@@ -11439,9 +12108,18 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       this.pullQueriesFrom2D();
       this.rebuildFromLive(!resume);
       await this.syncHostTextures();
+      if (!valid()) throw Error("cancelled");
       this.startLoop();
     }
     close(preserveWindows = false) {
+      this.bar.hide();
+      this.stageEl.querySelector(".gt3d-located")?.remove();
+      this.rootEl.querySelector(".gt3d-loading")?.remove();
+      this.epoch++;
+      this.cameraEpoch++;
+      this.activeRequest = void 0;
+      this.automatic = false;
+      this.opening = void 0;
       this.setMobileMachineSearchOpen(false);
       this.cancelGroundWarmup();
       this.album.close();
@@ -11799,6 +12477,10 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
         }
         this.raf = requestAnimationFrame(tick);
         if (now - this.lastSync > 250) {
+          if (racing(this.bridge.Game)) {
+            this.close();
+            return;
+          }
           this.lastSync = now;
           this.syncLiveState();
           this.workshop.refresh(now);
@@ -11911,9 +12593,9 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       this.inspectorEl.insertBefore(bar, this.inspectorEl.firstChild);
     }
     /** 统一更新选中集（支持单选 / 多选 / 清空，并同步原版 2D BoardTools.select 与地板分区高亮） */
-    setSelection(ids, opts) {
+    setSelection(ids2, opts) {
       const valid = new Set(this.scene?.state.nodes.map((n) => n.id) ?? []);
-      const clean = [...new Set(ids)].filter((id) => valid.has(id));
+      const clean = [...new Set(ids2)].filter((id) => valid.has(id));
       this.selectedIds = new Set(clean);
       this.selectedId = clean.length === 1 ? clean[0] : clean[0] ?? null;
       if (clean.length < 2) {
@@ -12391,10 +13073,10 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       if (this.moved || e.button !== 0 || !this.open) return;
       this.handleClick(e.clientX, e.clientY, e.shiftKey);
     }
-    canMoveGroupBy(ids, origins, dgx, dgy) {
+    canMoveGroupBy(ids2, origins, dgx, dgy) {
       if (!this.scene) return false;
-      const idSet = new Set(ids);
-      for (const id of ids) {
+      const idSet = new Set(ids2);
+      for (const id of ids2) {
         const orig = origins.get(id);
         if (!orig) return false;
         const sp = this.scene.meta.get(id)?.spec ?? { w: 1, d: 1 };
@@ -12406,16 +13088,16 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
           if (nx < o.x + ov.w && nx + sp.w > o.x && ny < o.y + ov.d && ny + sp.d > o.y) return false;
         }
       }
-      return canMoveLiveNodes(this.bridge, this.scene.dim, ids, dgx, dgy).ok;
+      return canMoveLiveNodes(this.bridge, this.scene.dim, ids2, dgx, dgy).ok;
     }
-    commitGroupMove(ids, dgx, dgy) {
+    commitGroupMove(ids2, dgx, dgy) {
       if (!this.scene) return false;
       if (dgx === 0 && dgy === 0) {
         this.clearMoveState();
         this.needsRebuild = true;
         return true;
       }
-      const res = liveMoveNodes(this.bridge, this.scene.dim, ids, dgx, dgy);
+      const res = liveMoveNodes(this.bridge, this.scene.dim, ids2, dgx, dgy);
       if (!res.ok) {
         this.clearMoveState();
         this.toast(res.msg ?? "整组移动失败", "err");
@@ -12424,7 +13106,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       }
       this.clearMoveState();
       this.rebuildFromLive(false);
-      this.toast(`已整组移动 ${ids.length} 台建筑 (${dgx >= 0 ? "+" : ""}${dgx}, ${dgy >= 0 ? "+" : ""}${dgy}) 并同步写回 2D · 3D 路由 ${this.routeMs}ms`, "ok");
+      this.toast(`已整组移动 ${ids2.length} 台建筑 (${dgx >= 0 ? "+" : ""}${dgx}, ${dgy >= 0 ? "+" : ""}${dgy}) 并同步写回 2D · 3D 路由 ${this.routeMs}ms`, "ok");
       return true;
     }
     canMoveTo(id, x, y, w, d) {
@@ -12597,7 +13279,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
         const rawDev = this.bridge.Game.state.devices.find((d) => d.id === hit.id);
         const targetDim = nm.gtType === "gardenPortal" ? rawDev?.garden : rawDev?.portal?.peerDim || (this.currentDim === "nether" ? "overworld" : "nether");
         if (targetDim) {
-          this.switchToDimension(targetDim, rawDev?.portal?.peer ?? null);
+          if (!this.switchToDimension(targetDim, rawDev?.portal?.peer ?? null)) return;
           this.toast(`🌀 已通过传送门抵达 ${targetDim}`, "ok");
           return;
         }
@@ -12615,17 +13297,30 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       this.openNodeModal(hit.id);
     }
     /** 切换到指定维度（可选聚焦目标节点，自动退出他人花园参观态） */
-    switchToDimension(dim, focusNodeId = null) {
+    switchToDimension(dim, focusNodeId = null, locating = false) {
+      if (!locating) {
+        if (this.opening || occupied() || this.editing() || unavailable(this.bridge.Game)) {
+          message("请先完成当前操作");
+          return false;
+        }
+        this.activeRequest = void 0;
+        this.cameraEpoch++;
+      }
+      if (this.bridge.Game.dimensions?.().some((d) => d.id === dim)) {
+        try {
+          this.bridge.Game.setDimension?.(dim);
+        } catch {
+          if (!locating) message("目标维度不可达");
+          return false;
+        }
+        this.bridge.ui.dim = dim;
+      }
       this.clearHologram();
       this.assembly = void 0;
       if (this.renderer) this.renderer.assembly = null;
       this.workshop.close();
       if (this.confirmOpen) this.closeConfirmDialog();
       this.currentDim = dim;
-      if (this.bridge.Game.dimensions?.().some((d) => d.id === dim)) {
-        this.bridge.ui.dim = dim;
-        this.bridge.Game.setDimension?.(dim);
-      }
       this.selectedId = null;
       this.selectedIds.clear();
       this.editingGroupId = null;
@@ -12635,19 +13330,15 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       this.closeAllNodeWindows();
       this.drawerFaces.reset();
       this.rebuildFromLive(!focusNodeId);
-      if (focusNodeId && this.scene && this.renderer) {
-        const target = this.scene.state.nodes.find((n) => n.id === focusNodeId);
-        if (target) {
-          const sp = this.scene.meta.get(target.id)?.spec ?? { w: 1, d: 1 };
-          this.selectedId = target.id;
-          this.renderer.center = [target.x + sp.w / 2, target.y + sp.d / 2];
-          this.renderer.updateCamera();
-          this.refreshInspector(true);
-          this.needsRebuild = true;
+      if (!locating && focusNodeId) {
+        if (this.scene?.meta.has(focusNodeId)) {
+          void this.aim(focusNodeId, true, false, () => this.currentDim === dim);
         } else {
           this.centerOnChunks();
+          message("目标不存在或已变化");
         }
       }
+      return true;
     }
     /**
      * 调起 GTIdle 原生 <dialog id="dialog">（位于 top-layer，天然浮在 3D 壳上方！），
@@ -13656,7 +14347,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
         win.orders = new MachineOrderPanel(root, id, this.bridge, {
           recipe: (rid, title2, preview) => this.renderRecipeBarHtml(rid, title2, preview),
           dialog: (trigger) => this.openNativeDialog(trigger),
-          notify: (message) => this.toast(message, "info"),
+          notify: (message2) => this.toast(message2, "info"),
           leave: () => this.close()
         });
       }
@@ -13740,12 +14431,10 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
         this.openNativeDialog(() => this.bridge.drawerUpgradeDialog?.(id));
       });
       q("board2d")?.addEventListener("click", () => {
-        this.close();
-        focusBoard2D(this.bridge, id);
+        void this.navigateHere(id, "board2d");
       });
       q("focus2d")?.addEventListener("click", () => {
-        this.close();
-        this.bridge.focusEntity?.(id);
+        void this.navigateHere(id, "entity");
       });
       q("circuit-apply")?.addEventListener("click", () => {
         const inp = q("circuit");
@@ -13764,10 +14453,10 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       });
       win.el.querySelectorAll("[data-pkey]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          const key = btn.dataset.pkey;
+          const key2 = btn.dataset.pkey;
           this.openNativeDialog(() => {
-            this.bridge.filterDialog?.(id, key);
-            if (nm.entityKind === "container" && filterablePorts.some((p) => p.key === key && p.kind === "item")) {
+            this.bridge.filterDialog?.(id, key2);
+            if (nm.entityKind === "container" && filterablePorts.some((p) => p.key === key2 && p.kind === "item")) {
               prioritizeContainerItems(this.bridge, id);
             }
           });
@@ -14079,14 +14768,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
     `).join("");
     }
     flyToNode(id) {
-      if (!this.scene || !this.renderer) return;
-      const m = this.scene.state.nodes.find((x) => x.id === id);
-      if (!m) return;
-      const sp = this.scene.meta.get(m.id)?.spec ?? { w: 1, d: 1 };
-      this.setSelection([m.id]);
-      this.renderer.center = [m.x + sp.w / 2, m.y + sp.d / 2];
-      this.renderer.updateCamera();
-      this.needsRebuild = true;
+      void this.navigateHere(id, "scene3d");
     }
     renderSearchDropdown(open) {
       if (!open || !this.scene) {
@@ -14582,10 +15264,10 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       text(eu.lastElementChild, `${Math.round(energy)} EU`);
       this.syncRecipe(this.inspectorEl.querySelector("[data-reading=recipe]"), recipe);
     }
-    updateInspectorList(role, entries, unit = "") {
+    updateInspectorList(role, entries2, unit = "") {
       const list = this.inspectorEl.querySelector(`[data-list="${role}"]`);
-      list.parentElement.style.display = entries.length ? "" : "none";
-      rows(list, entries, ([id]) => id, () => {
+      list.parentElement.style.display = entries2.length ? "" : "none";
+      rows(list, entries2, ([id]) => id, () => {
         const row = document.createElement("div");
         row.className = "gt3d-row";
         row.append(document.createElement("span"), document.createElement("span"));
@@ -14974,7 +15656,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
         this.inspectorEl.querySelector("#gt3d-act-local-portal")?.addEventListener("click", () => {
           if (!mp?.onDblClickNode?.(m.id, nm, sc.dim) && localPortalDest) {
             const rawP = rawDev;
-            this.switchToDimension(localPortalDest.dim, rawP?.portal?.peer ?? null);
+            if (!this.switchToDimension(localPortalDest.dim, rawP?.portal?.peer ?? null)) return;
             this.toast(`🌀 已传送至 ${localPortalDest.dimLabel} (${localPortalDest.wx}, ${localPortalDest.wy})`, "ok");
           }
         });
@@ -14982,12 +15664,10 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
           this.openNativeDialog(() => this.bridge.configDialog?.(m.id));
         });
         this.inspectorEl.querySelector("#gt3d-act-board2d")?.addEventListener("click", () => {
-          this.close();
-          focusBoard2D(this.bridge, m.id);
+          void this.navigateHere(m.id, "board2d");
         });
         this.inspectorEl.querySelector("#gt3d-act-2d")?.addEventListener("click", () => {
-          this.close();
-          this.bridge.focusEntity?.(m.id);
+          void this.navigateHere(m.id, "entity");
         });
         this.inspectorEl.querySelectorAll(".gt3d-wire").forEach((row) => {
           const wid = row.dataset.wid;
@@ -15005,15 +15685,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
           });
           row.addEventListener("click", (e) => {
             if (e.target.tagName === "BUTTON") return;
-            const target = this.scene?.state.nodes.find((x) => x.id === row.dataset.oid);
-            if (target && this.renderer) {
-              const sp = sc.meta.get(target.id)?.spec ?? { w: 1, d: 1 };
-              this.selectedId = target.id;
-              this.renderer.center = [target.x + sp.w / 2, target.y + sp.d / 2];
-              this.renderer.updateCamera();
-              this.refreshInspector(true);
-              this.needsRebuild = true;
-            }
+            this.flyToNode(row.dataset.oid);
           });
         });
         this.inspectorEl.querySelectorAll("[data-dis]").forEach((btn) => {
@@ -15087,10 +15759,10 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
     renderMultiInspector() {
       if (!this.scene) return;
       const sc = this.scene;
-      const ids = [...this.selectedIds];
+      const ids2 = [...this.selectedIds];
       const groups = getLiveBoardGroups(this.bridge, this.currentDim);
       const exactGroup = findExactGroupForSelection(groups, this.selectedIds);
-      const nodes = ids.map((id) => sc.state.nodes.find((n) => n.id === id)).filter((x) => !!x);
+      const nodes = ids2.map((id) => sc.state.nodes.find((n) => n.id === id)).filter((x) => !!x);
       const devMap = new Map(this.bridge.Game.state.devices.map((d) => [d.id, d]));
       let devCount = 0, runningCount = 0, pausedCount = 0, issueCount = 0, contCount = 0;
       for (const n of nodes) {
@@ -15108,7 +15780,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       const touchedGroups = groups.filter((g) => g.members.some((mid) => this.selectedIds.has(mid)));
       const singleTouched = !exactGroup && touchedGroups.length === 1 ? touchedGroups[0] : null;
       const canExtendSingle = !!singleTouched && singleTouched.members.every((mid) => this.selectedIds.has(mid));
-      const canShrinkSingle = !!singleTouched && ids.every((id) => singleTouched.members.includes(id));
+      const canShrinkSingle = !!singleTouched && ids2.every((id) => singleTouched.members.includes(id));
       let internalWires = 0, externalWires = 0;
       for (const w of sc.state.wires) {
         const aIn = this.selectedIds.has(w.a), bIn = this.selectedIds.has(w.b);
@@ -15119,7 +15791,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       const sig = JSON.stringify([
         "multi",
         this.currentDim,
-        ids,
+        ids2,
         touchedGroups,
         isEditing,
         this.creatingGroup,
@@ -15174,8 +15846,8 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
           <button type="button" class="gt3d-btn danger" id="gt3d-g-dissolve">解散编组</button>
         ` : `
           ${touchedGroups.length === 0 ? `<button type="button" class="gt3d-btn active" id="gt3d-g-create">创建编组</button>` : ""}
-          ${canExtendSingle ? `<button type="button" class="gt3d-btn active" id="gt3d-g-sync-members">加入「${this.esc(singleTouched.name)}」(${ids.length})</button>` : ""}
-          ${canShrinkSingle && ids.length >= 2 ? `<button type="button" class="gt3d-btn" id="gt3d-g-sync-members">仅保留选中到「${this.esc(singleTouched.name)}」</button>` : ""}
+          ${canExtendSingle ? `<button type="button" class="gt3d-btn active" id="gt3d-g-sync-members">加入「${this.esc(singleTouched.name)}」(${ids2.length})</button>` : ""}
+          ${canShrinkSingle && ids2.length >= 2 ? `<button type="button" class="gt3d-btn" id="gt3d-g-sync-members">仅保留选中到「${this.esc(singleTouched.name)}」</button>` : ""}
         `}
         <button type="button" class="gt3d-btn" id="gt3d-g-move" title="切到移动模式，按住组内任意一台机器即可整组拖拽">整组移动</button>
         ${devCount > 0 ? `
@@ -15207,13 +15879,13 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
         this.toast("移动模式已开启：按住组内任意一台建筑拖拽即可整组移动", "info");
       });
       this.inspectorEl.querySelector("#gt3d-g-start")?.addEventListener("click", () => {
-        const r = liveSetBatchPaused(this.bridge, ids, false);
+        const r = liveSetBatchPaused(this.bridge, ids2, false);
         this.syncLiveState();
         this.refreshInspector(true);
         this.toast(r.changed > 0 ? `已启动 ${r.changed} 台设备（共 ${r.totalDevices} 台）` : "组内设备均已处于运行状态", "ok");
       });
       this.inspectorEl.querySelector("#gt3d-g-pause")?.addEventListener("click", () => {
-        const r = liveSetBatchPaused(this.bridge, ids, true);
+        const r = liveSetBatchPaused(this.bridge, ids2, true);
         this.syncLiveState();
         this.refreshInspector(true);
         this.toast(r.changed > 0 ? `已暂停 ${r.changed} 台设备（共 ${r.totalDevices} 台）` : "组内设备均已暂停", "info");
@@ -15267,7 +15939,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       } else if (!exactGroup && this.creatingGroup) {
         bindGroupForm(
           (name, color) => {
-            const r = liveCreateBoardGroup(this.bridge, this.currentDim, ids, name, color);
+            const r = liveCreateBoardGroup(this.bridge, this.currentDim, ids2, name, color);
             if (!r.ok) {
               this.toast(r.msg ?? "创建失败", "err");
               return;
@@ -15277,7 +15949,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
             this.updateMapLabels();
             this.refreshInspector(true);
             this.needsRebuild = true;
-            this.toast(`已创建编组「${r.group?.name ?? name}」（${ids.length} 台）`, "ok");
+            this.toast(`已创建编组「${r.group?.name ?? name}」（${ids2.length} 台）`, "ok");
           },
           () => {
             this.creatingGroup = false;
@@ -15320,7 +15992,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       });
       this.inspectorEl.querySelector("#gt3d-g-sync-members")?.addEventListener("click", () => {
         if (!singleTouched) return;
-        const r = liveUpdateBoardGroupMembers(this.bridge, this.currentDim, singleTouched.id, ids);
+        const r = liveUpdateBoardGroupMembers(this.bridge, this.currentDim, singleTouched.id, ids2);
         if (!r.ok) {
           this.toast(r.msg ?? "更新成员失败", "err");
           return;
@@ -15329,26 +16001,20 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
         this.updateMapLabels();
         this.refreshInspector(true);
         this.needsRebuild = true;
-        this.toast(`已更新编组「${singleTouched.name}」成员（共 ${ids.length} 台）`, "ok");
+        this.toast(`已更新编组「${singleTouched.name}」成员（共 ${ids2.length} 台）`, "ok");
       });
       this.inspectorEl.querySelectorAll("[data-mnode]").forEach((row) => {
         row.addEventListener("click", (ev) => {
           if (ev.target.closest("[data-mrem]")) return;
           const nid = row.dataset.mnode;
-          const target = this.scene?.state.nodes.find((x) => x.id === nid);
-          if (target && this.renderer) {
-            const sp = sc.meta.get(target.id)?.spec ?? { w: 1, d: 1 };
-            this.renderer.center = [target.x + sp.w / 2, target.y + sp.d / 2];
-            this.renderer.updateCamera();
-            this.needsRebuild = true;
-          }
+          void this.navigateHere(nid, "scene3d", "center");
         });
       });
       this.inspectorEl.querySelectorAll("[data-mrem]").forEach((btn) => {
         btn.addEventListener("click", (ev) => {
           ev.stopPropagation();
           const remId = btn.dataset.mrem;
-          const next = ids.filter((x) => x !== remId);
+          const next = ids2.filter((x) => x !== remId);
           if (exactGroup) {
             const r = liveUpdateBoardGroupMembers(this.bridge, this.currentDim, exactGroup.id, next);
             if (!r.ok) {
@@ -15365,8 +16031,8 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
     }
     mapBounds() {
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      for (const key of this.scene?.state.chunks ?? []) {
-        const [cx, cy] = key.split(",").map(Number);
+      for (const key2 of this.scene?.state.chunks ?? []) {
+        const [cx, cy] = key2.split(",").map(Number);
         x0 = Math.min(x0, cx * 16);
         y0 = Math.min(y0, cy * 16);
         x1 = Math.max(x1, cx * 16 + 16);
@@ -15413,8 +16079,8 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
           ctx.stroke();
         }
       } else {
-        for (const key of this.scene.state.chunks) {
-          const [cx2, cy2] = key.split(",").map(Number);
+        for (const key2 of this.scene.state.chunks) {
+          const [cx2, cy2] = key2.split(",").map(Number);
           ctx.fillStyle = pal.chunk;
           ctx.fillRect((cx2 * 16 - x0) * s, (cy2 * 16 - y0) * s, 16 * s, 16 * s);
           ctx.strokeStyle = pal.border;
@@ -15463,6 +16129,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
       console.warn("[GTIdle 3D] 未检测到 GTIdle 运行时（Game.state），插件未激活。");
       return;
     }
+    if (racing(bridge.Game) || pw.__GTIDLE_3D_WIDGET__) return;
     const widget = new GtIdle3DWidget(bridge);
     pw.__GTIDLE_3D_WIDGET__ = widget;
     console.info("[GTIdle 3D] 已挂载 3D 工厂视图插件（按 F9 或点击 3D 视图打开）。");

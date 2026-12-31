@@ -5,9 +5,13 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.20.16';
+export const PLUGIN_VERSION = '0.21.0';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {version:'0.21.0',date:'2026-12-31',highlights:[
+    'AI 与合成定位默认进入 3D。可在更多或 2D 入口旁关闭自动打开，明确指定 2D 的按钮仍前往原页面。',
+    '顶栏可打开合成、GTOS 和 AI，手机请点插件。定位同维附近机器时短距离平移，关闭动效时直接到达。'
+  ]},
   {
     version: '0.20.16',
     date: '2026-12-30',
