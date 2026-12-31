@@ -528,6 +528,51 @@ async function checkScroll(page, mp, action, role, send) {
   console.log('Reopen, switch, prepend anchors, full export, fold, resize, image, font and streaming scroll ownership OK');
 }
 
+
+// A settled reply must locate immediately. The jump is harmless on its own;
+// the regular locate result (or error notice) is the only feedback needed.
+async function checkHistoricalNodeChip(page, mp, open, role) {
+  const title = '历史定位回归';
+  await page.evaluate(async ({ mp, title }) => {
+    const read = req => new Promise((resolve, reject) => {
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    const db = await read(indexedDB.open('gtidle-agent-db-v1' + (mp ? ':mp:demo:A' : '')));
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(['sessions', 'messages'], 'readwrite');
+      const now = Date.now();
+      tx.objectStore('sessions').put({ id: 'histchip', title, createdAt: now - 1000, updatedAt: now, messageCount: 2 });
+      const messages = tx.objectStore('messages');
+      messages.put({ id: 'histchip-u', sessionId: 'histchip', seq: 1, role: 'user', content: '看看旧对话里的编号', createdAt: now - 1000 });
+      messages.put({ id: 'histchip-a', sessionId: 'histchip', seq: 2, role: 'assistant', content: '请点 `histNode` 查看。', createdAt: now - 500 });
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => reject(tx.error);
+    });
+  }, { mp, title });
+  await page.reload();
+  if (mp) await page.evaluate(() => window.setScope('demo:A'));
+  await page.evaluate(() => {
+    Game.state.devices.push({ id: 'histNode', type: 'mvElectrolyzer', dim: 'overworld' });
+    Game.node = id => [...Game.state.devices, ...Game.state.containers].find(n => n.id === id);
+  });
+  await open();
+  await role('session-select').selectOption('histchip');
+  const chip = page.locator('.gtag-chip-node[data-gtag-node="histNode"]');
+  await chip.waitFor();
+  await page.evaluate(() => {
+    window.__confirmCalls = 0;
+    window.confirm = () => { window.__confirmCalls++; return false; };
+    window.__locates = [];
+    document.addEventListener('gtidle:locate:v1', event => window.__locates.push(JSON.parse(event.detail)));
+  });
+  await chip.click();
+  await page.waitForFunction(() => window.__locates?.length > 0, null, { timeout: 3000 });
+  const state = await page.evaluate(() => ({ confirms: window.__confirmCalls, locates: window.__locates.map(request => request.nodeId) }));
+  assert.deepEqual(state, { confirms: 0, locates: ['histNode'] });
+  console.log('Historical node chip locates without confirmation OK');
+}
+
 const exe = process.env.CHROME_PATH || ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/chromium'].find(existsSync);
 const browser = await chromium.launch({executablePath: exe, headless: true});
 try {
@@ -776,6 +821,7 @@ try {
     console.log('Peak boundary, live session total, switching, deletion and reload OK');
     await checkCleanup(page, mp, original, open, action, role);
     await checkScroll(page, mp, action, role, send);
+    await checkHistoricalNodeChip(page, mp, open, role);
     assert.deepEqual(errors,[]); await page.close(); console.log(mp?'MP scope switch OK':'Userscript OK');
   }
 } finally { await browser.close(); }

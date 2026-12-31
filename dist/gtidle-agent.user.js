@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle AI 助手 (DeepSeek)
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.4.0
+// @version      0.4.1
 // @description  为《放置格雷 GTIdle》提供内置 DeepSeek (deepseek-flash) 工程助手：支持读取同源逻辑源码、分析实时存档与拓扑、审批执行 GTOS 命令并自动快照回滚、图像输入与 IndexedDB 持久会话导出（BYOK）
 // @author       liooil
 // @license      MIT
@@ -585,7 +585,7 @@
   }
   const DEEPSEEK_API_BASE = "https://api.deepseek.com";
   const DEEPSEEK_DEFAULT_MODEL = "deepseek-flash";
-  const AGENT_VERSION = "0.4.0";
+  const AGENT_VERSION = "0.4.1";
   const SETTINGS_KEY = "gtidle_agent_settings_v1";
   const DEFAULT_SETTINGS = {
     apiKey: "",
@@ -5866,8 +5866,6 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
         }
       }, { capture: true, signal: this.lifetime.signal });
     }
-    chipTargets = /* @__PURE__ */ new WeakMap();
-    liveReplies = /* @__PURE__ */ new Set();
     pausedAt;
     suspend() {
       if (!this.isOpen) return;
@@ -6105,14 +6103,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
         const nodeChip = target.closest("[data-gtag-node]");
         if (nodeChip) {
           const nodeId = nodeChip.dataset.gtagNode;
-          if (nodeId) {
-            const expected = this.chipTargets.get(nodeChip);
-            const n = this.bridge.Game.node(nodeId);
-            if (expected && (expected.state !== this.bridge.Game.state || expected.type !== n?.type || expected.dim !== n?.dim))
-              return message("目标不存在或已变化，请重新核对");
-            if (expected?.historical && n && !window.confirm("历史对话中的编号可能已被其他存档使用。在当前存档查看 " + nodeId + " 吗？")) return;
-            this.locateNode(nodeId);
-          }
+          if (nodeId) this.locateNode(nodeId);
           return;
         }
         const itemChip = target.closest("[data-gtag-item]");
@@ -6744,15 +6735,6 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
           }
           if (content !== renderedContent) {
             markdown.innerHTML = renderAgentMarkdown(content, nodes, items);
-            for (const chip of markdown.querySelectorAll("[data-gtag-node]")) {
-              const n = this.bridge.Game.node(chip.dataset.gtagNode);
-              this.chipTargets.set(chip, {
-                state: this.bridge.Game.state,
-                type: n?.type,
-                dim: n?.dim,
-                historical: settled && !this.liveReplies.has(message2.id)
-              });
-            }
             renderedContent = content;
           }
           if (settled && !message2.tool_calls?.length) answer.appendChild(this.buildAnswerMeta(message2));
@@ -7143,7 +7125,6 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
             requestedAt: turn.requestedAt,
             createdAt: Date.now()
           };
-          this.liveReplies.add(assistantMsg.id);
           renderStep(assistantMsg);
           await this.persistReply(assistantMsg);
           savedCost += requestCostCny(turn.usage, turn.requestedAt);

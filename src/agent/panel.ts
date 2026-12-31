@@ -316,8 +316,6 @@ export class GtIdleAgentWidget {
     }, { capture: true, signal: this.lifetime.signal });
   }
 
-  private chipTargets=new WeakMap<HTMLElement,{state:unknown;type:unknown;dim:unknown;historical:boolean}>();
-  private liveReplies=new Set<string>();
   private pausedAt?: { scroll:number; focus:HTMLElement|null };
   private suspend() {
     if (!this.isOpen) return;
@@ -557,14 +555,7 @@ export class GtIdleAgentWidget {
       const nodeChip = target.closest('[data-gtag-node]') as HTMLElement | null;
       if (nodeChip) {
         const nodeId = nodeChip.dataset.gtagNode;
-        if (nodeId) {
-          const expected=this.chipTargets.get(nodeChip);
-          const n=this.bridge.Game.node(nodeId);
-          if (expected && (expected.state!==this.bridge.Game.state || expected.type!==n?.type || expected.dim!==n?.dim))
-            return message('目标不存在或已变化，请重新核对');
-          if (expected?.historical && n && !window.confirm('历史对话中的编号可能已被其他存档使用。在当前存档查看 '+nodeId+' 吗？')) return;
-          this.locateNode(nodeId);
-        }
+        if (nodeId) this.locateNode(nodeId);
         return;
       }
       const itemChip = target.closest('[data-gtag-item]') as HTMLElement | null;
@@ -1222,11 +1213,6 @@ export class GtIdleAgentWidget {
         }
         if (content !== renderedContent) {
           markdown.innerHTML = renderAgentMarkdown(content, nodes, items);
-          for (const chip of markdown.querySelectorAll<HTMLElement>('[data-gtag-node]')) {
-            const n=this.bridge.Game.node(chip.dataset.gtagNode!);
-            this.chipTargets.set(chip,{state:this.bridge.Game.state,type:n?.type,dim:n?.dim,
-              historical:settled && !this.liveReplies.has(message.id)});
-          }
           renderedContent = content;
         }
         if (settled && !message.tool_calls?.length) answer.appendChild(this.buildAnswerMeta(message));
@@ -1649,7 +1635,6 @@ export class GtIdleAgentWidget {
           requestedAt: turn.requestedAt,
           createdAt: Date.now(),
         };
-        this.liveReplies.add(assistantMsg.id);
         renderStep(assistantMsg);
         await this.persistReply(assistantMsg);
         savedCost += requestCostCny(turn.usage, turn.requestedAt);
