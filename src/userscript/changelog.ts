@@ -5,9 +5,12 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.22.0';
+export const PLUGIN_VERSION = '0.22.1';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {version:'0.22.1',date:'2027-01-01',highlights:[
+    '桌面端可同时打开合成中心与 3D 随身背包：按 B 或点顶栏背包不再收起合成中心，打开合成中心或 AI 也不再收起背包。手机全屏面板仍保持互斥。'
+  ]},
   {version:'0.22.0',date:'2026-12-31',highlights:[
     '定位偏好与场景显示统一移至游戏「设置 → 插件」。返回 2D 后可调整，原有选择保留。',
     '小地图收起与设置页同步，手机首次默认收起。界面风格请在「设置 → 画面」调整。'

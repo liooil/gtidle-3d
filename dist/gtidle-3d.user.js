@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.22.0
+// @version      0.22.1
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -1363,8 +1363,11 @@
     listen("settings-leave", () => leave?.(), signal);
     emit("settings-refresh");
   }
-  const PLUGIN_VERSION = "0.22.0";
+  const PLUGIN_VERSION = "0.22.1";
   const PLUGIN_CHANGELOG = [
+    { version: "0.22.1", date: "2027-01-01", highlights: [
+      "桌面端可同时打开合成中心与 3D 随身背包：按 B 或点顶栏背包不再收起合成中心，打开合成中心或 AI 也不再收起背包。手机全屏面板仍保持互斥。"
+    ] },
     { version: "0.22.0", date: "2026-12-31", highlights: [
       "定位偏好与场景显示统一移至游戏「设置 → 插件」。返回 2D 后可调整，原有选择保留。",
       "小地图收起与设置页同步，手机首次默认收起。界面风格请在「设置 → 画面」调整。"
@@ -2004,7 +2007,7 @@
       btn.onclick = () => {
         const trigger = opener || btn;
         hide(true);
-        if (occupied() || !prepare() || !yieldOthers(id === "gtos" ? void 0 : id)) return message("请先结束当前操作");
+        if (occupied() || !prepare(id !== "gtos" && window.innerWidth > 820) || !yieldOthers(id === "gtos" ? void 0 : id)) return message("请先结束当前操作");
         const el = root(id);
         const wasOpen = el?.classList.contains("open");
         const resuming = el?.hasAttribute("data-paused");
@@ -11718,7 +11721,17 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
           void this.toggle();
           return;
         }
-        if (document.querySelector("[data-gt-panel].open")) return;
+        const openPanel = document.querySelector("[data-gt-panel].open");
+        if (openPanel) {
+          const target = e.target;
+          const typing = !!target?.closest?.("input,textarea,select,[contenteditable]");
+          const bagKey = (e.key === "b" || e.key === "B") && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat;
+          if (this.open && window.innerWidth > 820 && bagKey && !typing) {
+            e.preventDefault();
+            this.toggleBag();
+          }
+          return;
+        }
         if (this.album.isOpen) {
           if (e.key === "Escape") {
             e.preventDefault();
@@ -11821,9 +11834,9 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
     editing(keepGroup = false) {
       return !!(this.dragging || this.dragMove || this.marquee || this.itemDrag || this.winDrag || this.hologram || this.movingId || this.wireSourceId || !keepGroup && (this.creatingGroup || this.editingGroupId) || this.workshop.isOpen || this.rootEl.querySelector("input:focus:not([type=search]),textarea:focus,[contenteditable=true]:focus"));
     }
-    preparePanel() {
+    preparePanel(keepBag = false) {
       if (unavailable(this.bridge.Game) || occupied() || this.editing()) return false;
-      this.toggleBag(false);
+      if (!keepBag) this.toggleBag(false);
       this.toggleDiag(false);
       this.setMobileMachineSearchOpen(false);
       this.setMobileSheetOpen(false);
@@ -11837,13 +11850,15 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
     }
     bindNavigation() {
       this.rootEl.addEventListener("click", (event) => {
-        if (!event.target.closest("#gt3d-btn-guide,#gt3d-btn-ver,#gt3d-btn-build,#gt3d-btn-bag,#gt3d-btn-diag")) return;
-        if (occupied() || !yieldOthers()) {
+        const target = event.target;
+        if (!target.closest("#gt3d-btn-guide,#gt3d-btn-ver,#gt3d-btn-build,#gt3d-btn-bag,#gt3d-btn-diag")) return;
+        const keepsPanels = !!target.closest("#gt3d-btn-bag") && window.innerWidth > 820;
+        if (occupied() || !keepsPanels && !yieldOthers()) {
           event.preventDefault();
           event.stopImmediatePropagation();
         }
       }, true);
-      this.bar = installBar(this.rootEl, () => this.preparePanel());
+      this.bar = installBar(this.rootEl, (keepBag) => this.preparePanel(keepBag));
       listen("native-exit", (_, e) => {
         if (!this.open || e.defaultPrevented || !this.preparePanel()) return;
         e.preventDefault();
@@ -11870,7 +11885,8 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
         const shortcut = e.key === "F8" || e.shiftKey && e.key.toLowerCase() === "c" || e.code === "Backquote";
         if (!shortcut || e.target?.closest?.("input,textarea,select,[contenteditable]")) return;
         if (document.querySelector("dialog[open]")) return;
-        if (!this.preparePanel() || e.code === "Backquote" && !yieldOthers()) {
+        const keepBag = window.innerWidth > 820 && (e.key === "F8" || e.shiftKey && e.key.toLowerCase() === "c");
+        if (!this.preparePanel(keepBag) || e.code === "Backquote" && !yieldOthers()) {
           e.preventDefault();
           e.stopImmediatePropagation();
         }

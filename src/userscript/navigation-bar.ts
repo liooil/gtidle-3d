@@ -8,7 +8,7 @@ const entries = {
 type Id=keyof typeof entries;
 const ids=Object.keys(entries) as Id[];
 
-export function installBar(shell:HTMLElement,prepare:()=>boolean) {
+export function installBar(shell:HTMLElement,prepare:(keepBag?:boolean)=>boolean) {
   shell.dataset.gtScene='1';
   const panels=new Map<Plugin,string>();
   const close=shell.querySelector<HTMLButtonElement>('#gt3d-btn-close')!;
@@ -96,7 +96,7 @@ export function installBar(shell:HTMLElement,prepare:()=>boolean) {
     btn.onclick=()=>{
       const trigger=opener || btn;
       hide(true);
-      if (occupied() || !prepare() || !yieldOthers(id==='gtos'?undefined:id)) return message('请先结束当前操作');
+      if (occupied() || !prepare(id!=='gtos' && window.innerWidth>820) || !yieldOthers(id==='gtos'?undefined:id)) return message('请先结束当前操作');
       const el=root(id);
       const wasOpen=el?.classList.contains('open');
       const resuming=el?.hasAttribute('data-paused');

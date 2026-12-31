@@ -227,6 +227,34 @@ async function verify(width) {
     assert.equal(await view('minimapCollapsed').isChecked(),!before);
     await click('#gt3d-more');
     assert.equal(await page.locator('#gt3d-options,#gt3d-prefer,#gt3d-popover [role=switch]').count(),0);
+    const craft = page.locator('.gt3d-plugins [data-gt-launch=craft]').first();
+    if (!phone && await craft.isVisible().catch(() => false)) {
+      // Desktop keeps the craft center and the 3D backpack open together, in both directions.
+      await craft.click();
+      await page.waitForSelector('#gt3d-checklist.open');
+      await page.keyboard.press('b');
+      await page.waitForSelector('#gt3d-bag.open');
+      assert.equal(await page.locator('#gt3d-checklist.open').count(),1);
+      await page.keyboard.press('b');
+      await page.waitForSelector('#gt3d-bag:not(.open)',{state:'hidden'});
+      await click('#gt3d-btn-bag');
+      await page.waitForSelector('#gt3d-bag.open');
+      assert.equal(await page.locator('#gt3d-checklist.open').count(),1);
+      await page.keyboard.press('b');
+      await page.waitForSelector('#gt3d-bag:not(.open)',{state:'hidden'});
+      await click('#gt3d-chk-close');
+      await page.waitForSelector('#gt3d-checklist:not(.open)',{state:'hidden'});
+      await page.keyboard.press('b');
+      await page.waitForSelector('#gt3d-bag.open');
+      await craft.click();
+      await page.waitForSelector('#gt3d-checklist.open');
+      assert.equal(await page.locator('#gt3d-bag.open').count(),1);
+      await click('#gt3d-chk-close');
+      await page.waitForSelector('#gt3d-checklist:not(.open)',{state:'hidden'});
+      assert.equal(await page.locator('#gt3d-bag.open').count(),1);
+      await click('#gt3d-bag-close');
+      await page.waitForSelector('#gt3d-bag:not(.open)',{state:'hidden'});
+    }
     await shot('tools');
     await page.keyboard.press('Escape');
     await page.keyboard.press('F8');
@@ -292,4 +320,3 @@ try {
   for (const width of [1360,390]) await verify(width);
 }
 finally { await browser.close(); }
-

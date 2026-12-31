@@ -709,7 +709,17 @@ export class GtIdle3DWidget {
         void this.toggle();
         return;
       }
-      if (document.querySelector('[data-gt-panel].open')) return;
+      const openPanel = document.querySelector<HTMLElement>('[data-gt-panel].open');
+      if (openPanel) {
+        const target = e.target as Element | null;
+        const typing = !!target?.closest?.('input,textarea,select,[contenteditable]');
+        const bagKey = (e.key === 'b' || e.key === 'B') && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat;
+        if (this.open && window.innerWidth > 820 && bagKey && !typing) {
+          e.preventDefault();
+          this.toggleBag();
+        }
+        return;
+      }
       if (this.album.isOpen) {
         if (e.key === 'Escape') { e.preventDefault(); this.album.close(); }
         return;
@@ -801,9 +811,9 @@ export class GtIdle3DWidget {
       this.workshop.isOpen || this.rootEl.querySelector('input:focus:not([type=search]),textarea:focus,[contenteditable=true]:focus'));
   }
 
-  private preparePanel() {
+  private preparePanel(keepBag = false) {
     if (unavailable(this.bridge.Game) || occupied() || this.editing()) return false;
-    this.toggleBag(false);
+    if (!keepBag) this.toggleBag(false);
     this.toggleDiag(false);
     this.setMobileMachineSearchOpen(false);
     this.setMobileSheetOpen(false);
@@ -820,12 +830,14 @@ export class GtIdle3DWidget {
   private bindNavigation() {
     // A shell-only modal would otherwise open behind a body-mounted panel.
     this.rootEl.addEventListener('click',event=>{
-      if (!(event.target as Element).closest('#gt3d-btn-guide,#gt3d-btn-ver,#gt3d-btn-build,#gt3d-btn-bag,#gt3d-btn-diag')) return;
-      if (occupied() || !yieldOthers()) {
+      const target = event.target as Element;
+      if (!target.closest('#gt3d-btn-guide,#gt3d-btn-ver,#gt3d-btn-build,#gt3d-btn-bag,#gt3d-btn-diag')) return;
+      const keepsPanels = !!target.closest('#gt3d-btn-bag') && window.innerWidth > 820;
+      if (occupied() || (!keepsPanels && !yieldOthers())) {
         event.preventDefault();event.stopImmediatePropagation();
       }
     },true);
-    this.bar=installBar(this.rootEl,()=>this.preparePanel());
+    this.bar=installBar(this.rootEl,keepBag=>this.preparePanel(keepBag));
     listen('native-exit',(_,e)=>{
       if (!this.open || e.defaultPrevented || !this.preparePanel()) return;
       e.preventDefault();
@@ -850,7 +862,8 @@ export class GtIdle3DWidget {
       const shortcut=e.key==='F8' || (e.shiftKey && e.key.toLowerCase()==='c') || e.code==='Backquote';
       if (!shortcut || (e.target as Element)?.closest?.('input,textarea,select,[contenteditable]')) return;
       if (document.querySelector('dialog[open]')) return;
-      if (!this.preparePanel() || (e.code==='Backquote' && !yieldOthers())) {
+      const keepBag = window.innerWidth > 820 && (e.key === 'F8' || (e.shiftKey && e.key.toLowerCase() === 'c'));
+      if (!this.preparePanel(keepBag) || (e.code==='Backquote' && !yieldOthers())) {
         e.preventDefault();e.stopImmediatePropagation();
       }
     },true);
