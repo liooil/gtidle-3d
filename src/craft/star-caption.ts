@@ -18,10 +18,11 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
   };
   let selected: Star, previewing: Star | undefined, stale = false;
   let uses = false, previous = '';
-  const portrait = (s:Star,value:string,pinned:boolean) => {
+  const portrait = (s:Star,value:string,pinned:boolean,explore:boolean) => {
     const stamp = pinned ? '<span class="cs-stamp"><svg viewBox="0 0 16 17" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M4 7V5a4 4 0 018 0v2"/><rect x="2" y="7" width="12" height="9" rx="2"/></svg>'+
       (value?'固定时':'已固定')+'</span>' : '';
-    const count=value?' <span class="cs-reading">'+readingMarkup(value)+'</span>'+unit(s.id):unit(s.id);
+    const count=explore ? (unreadable.has(s.id) ? '' :
+      ' <span class="cs-reading"><small>持有 </small>'+(value || '0')+unit(s.id)+'</span>') : value?' <span class="cs-reading">'+readingMarkup(value)+'</span>'+unit(s.id):unit(s.id);
     const expanded=panel.parentElement!.classList.contains('expanded');
     const fold=previewing?'':'<button data-cs="fold" aria-label="'+label(s.id)+' 详情" aria-expanded="'+expanded+'"></button>';
     return '<div class="cs-portrait">'+icon(s.id)+'</div><strong'+(pinned?' class="snapshot"':'')+'><span class="cs-name-line">'+
@@ -29,7 +30,8 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
   };
   function update() {
     const s = previewing ?? selected;
-    const plan = solved(), r = s.recipe, id = s.id;
+    const explore = dialog.dataset.display === 'all';
+    const plan = explore ? undefined : solved(), r = s.recipe, id = s.id;
     const space = r && ['rocket','launchPad'].includes(r.out);
     const manual = r && !space && !r.structure && !r.castingOnly && isManualCraftRecipe(b,r);
     const actionable = !previewing && r && !space && (manual || r.machine) && !host.visiting() &&
@@ -39,8 +41,8 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
     const material = plan?.materials.find(m=>m.itemId===id && !m.isTool);
     const step = r && plan && demandStep(plan,id,r.id);
     const value=readingFor(s);
-    let html = portrait(s,value,demand.pinned);
-    const context = !plan ? '' : stale ? '选方已变，请重开' :
+    let html = portrait(s,value,!explore && demand.pinned,explore);
+    const context = stale ? '选方已变，请重开' : !plan ? '' :
       (demand.pinned?'固定时 · ':'') + esc(host.plan().name);
     const missing = target?.remaining ?? material?.missing;
     if (missing != null) {
@@ -49,7 +51,9 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
     }
     if (step) {
       html += '<div class="cs-extra">'+(host.plan().targets.length>1?'整单':'计划')+' '+step.batches+' 批</div>';
-      const receipt=demand.receipts.get(step.recipeId);
+    }
+    if (r && (step || explore)) {
+      const receipt=demand.receipts.get(r.id);
       const result = receiptText(receipt);
       if (result) html += '<div class="'+(receipt?.failure||/未确认|未交付/.test(result)?'cs-alert':'')+'">'+esc(result)+'</div>';
     }
@@ -71,7 +75,7 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
       html += '<div class="cs-method">'+(actionable ? button('preview',route+(manual?'合成 ›':' · 下单 ›')) : route)+'</div>';
       const max = manual && !stale && b.Game.craftMax ? b.Game.craftMax(r.id,host.dim()) : 0;
       const known = manual && !stale && b.Game.craftMax && Number.isSafeInteger(max) && max>=0;
-      if (known && !demand.pinned) html += '<div class="cs-direct">本地可做 '+max+' 批 · 产出 '+(max*output)+unit(id)+'</div>';
+      if (known && (explore || !demand.pinned)) html += '<div class="cs-direct">本地可做 '+max+' 批 · 产出 '+(max*output)+unit(id)+'</div>';
       const entries = (map:Record<string,number>, multiplier = 1) => Object.entries(map).filter(([,q])=>q>0)
         .map(([k,q])=>'<span aria-label="'+label(k)+' '+(q*multiplier)+unit(k)+'">'+icon(k)+(q*multiplier)+unit(k)+'</span>').join('');
       html += '<div class="cs-items cs-extra">'+entries(recipeInputsMap(r,!!manual))+' → '+entries(recipeOutputsMap(r))+'</div>';
@@ -84,8 +88,8 @@ export function starCaption(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLEle
     if (s.boundary) html += '<div>'+esc(s.boundary)+'</div>';
     if (s.omitted) html += '<div>'+(s.depthLimit?'六层边界':'星图容量边界')+' · 未展开 '+
       s.omitted.map(label).join('、')+'</div>';
-    const machine = material?.machineOwned ?? (demand.pinned ? 0 : readMachineBufferStock(b,host.dim(),id));
-    if (machine) html += '<div>'+(demand.pinned?'固定时':'')+'机器内 '+machine+unit(id)+'</div>';
+    const machine = material?.machineOwned ?? (!explore && demand.pinned ? 0 : readMachineBufferStock(b,host.dim(),id));
+    if (machine) html += '<div>'+(!explore && demand.pinned?'固定时':'')+'机器内 '+machine+unit(id)+'</div>';
     if (!previewing && plan && !stale) {
       const rows = plan.steps.flatMap(t=>t.inputs.filter(i=>i.itemId===id).map(i=>
         '<div>'+label(t.itemId)+'用 '+i.needed+unit(id)+'</div>'));

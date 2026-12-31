@@ -42,6 +42,16 @@ it('omits only stockless unplanned labels and never fabricates missing stock',()
   expect(starReading(NaN,undefined)).toBe('');
 });
 
+it('exploration uses neutral single counts even for items with planned shortages',()=>{
+  for (const n of [undefined,NaN,-1,0,2,2048,12345678]) {
+    const label=starReading(n,undefined);
+    expect(label).toBe(n && n>0 ? String(n) : '');
+    expect(shortReading(label)).toBe(false);
+    expect(readingMarkup(label)).toBe(label);
+  }
+  expect(readingMarkup(starReading(2,4))).toBe('<b>2</b>/4');
+});
+
 it('keeps the target quantity when the same item is an input elsewhere',()=>{
   const {plan,solve,tree}=trip();
   plan.targets.push({itemId:'plank',qty:12,recipeId:'plank'});
