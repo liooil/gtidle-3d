@@ -1,6 +1,66 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
+// Archived 1.11 assembler scenario. Keep stock and recipe choices local to
+// the disposable browser, with no dependency on the design files.
+const assembler = {
+  inventory: {
+    copperBolt: 28,
+    circuitIntegratedGood: 2,
+    circuitChipRam: 96,
+    tinFineWire: 24,
+    advancedCircuit: 1,
+    circuitPartsTransistor: 0,
+    electrumFineWire: 176,
+    siliconSG: 0,
+    siliconSGPlate: 0,
+    emitterHV: 0,
+    circuitChipILC: 8,
+    robotArmHV: 1,
+    moltenPlastic: 47936,
+    circuitEV: 1,
+    copperFineWire: 44,
+    hvCircuitAssembler: 0,
+    moltenSolderingAlloy: 31968,
+    diode: 2,
+    goldCable1: 11,
+    hullHV: 0,
+    conveyorModuleHV: 2,
+    platinumBolt: 112,
+    galliumArsenideSmallDust: 4,
+    casingHV: 1,
+    circuitBoardPlasticAdvanced: 131,
+    copper: 2048,
+  },
+  books: [
+    'hv_lv_craft_MetaGeneratedItem01_4294',
+    'hv_lv_core_CircuitAssemblerRecipes_736',
+    'hv_lv_craft_MetaGeneratedItem01_4260',
+    'lv_gt_AssemblerRecipes_2850',
+    'lv_cable_Gold1',
+    'lv_core_CircuitAssemblerRecipes_650',
+    'lv_core_AssemblerRecipes_4281',
+    'lv_fine_Copper',
+    'lv_partSplit_dustSmallGalliumArsenide',
+    'nativeParts_cut_bolt_Copper_distilledWater',
+    'lv_core_AssemblerRecipes_4395',
+    'mv_plate_SiliconSG',
+    'nativeParts_extrude_bolt_ingot_Platinum',
+    'lv_melt_SolderingAlloy',
+    'hv_lv_craft_MetaGeneratedItem01_4147',
+    'hv_lv_craft_MetaGeneratedItem01_4183',
+    'mv_extrude_stickStainlessSteel',
+    'mv_extrude_stickSteel',
+    'lv_polarize_Steelstick',
+    'mv_packWire_Electrum4',
+    'mv_wire_Electrum',
+    'lv_wire_Gold',
+    'lv_cable_Silver2',
+    'lv_wirePack_Silver2',
+    'lv_wire_Silver',
+    'nativeRubber_solid_plate',
+  ],
+};
 async function open(page, depth = 4, mode = 'fixed') {
   const plan = await page.evaluate(
     ({ depth, mode }) => {
@@ -61,6 +121,7 @@ async function open(page, depth = 4, mode = 'fixed') {
     },
     { depth, mode },
   );
+  if (mode === 'plate') Object.assign(plan, assembler);
   await page.reload();
   await page.locator('#gtidle-craft-launch').waitFor();
   await page.evaluate(({ root, books, inventory }) => {
@@ -109,7 +170,8 @@ async function geometry(p) {
       const r = e.getBoundingClientRect(),
         u = e.querySelector('.cs-ratio'),
         t = u?.getBoundingClientRect();
-      const hit = (b) => document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('[data-star]') === e;
+      const hit = (b) =>
+        document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('[data-star]') === e;
       return {
         i,
         id: e.querySelector('[data-recipe-item]')?.dataset.recipeItem,
@@ -151,9 +213,11 @@ async function geometry(p) {
     for (const p of v) {
       if (p.i === a || p.i === b) continue;
       const r = p.box;
-      const crossed = ps.some(({ x, y }) =>
-        (x - p.x) ** 2 + (y - p.y) ** 2 < (p.size / 2) ** 2 ||
-        (r && x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h));
+      const crossed = ps.some(
+        ({ x, y }) =>
+          (x - p.x) ** 2 + (y - p.y) ** 2 < (p.size / 2) ** 2 ||
+          (r && x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h),
+      );
       assert.ok(!crossed, `wire ${a}→${b} obscured by star ${p.i}`);
     }
   }
@@ -210,6 +274,12 @@ export async function checkStarfield(page) {
     ['wood', 1, 7, 8, 7],
   ]) {
     await open(page, depth, mode);
+    if (mode === 'free') assert.equal(await $('.cs-switch').isVisible(), false);
+    else {
+      assert.equal(await $('button[data-display=demand]').getAttribute('aria-pressed'), 'true');
+      assert.equal(await $('[data-star]').count(), l);
+      await $('button[data-display=all]').tap();
+    }
     for (const [w, h] of [
       [390, 844],
       [376, 794],
@@ -258,7 +328,14 @@ export async function checkStarfield(page) {
           .map((i) => {
             const box = i.getBoundingClientRect(),
               outer = i.closest('[data-star]').getBoundingClientRect();
-            return [i.naturalWidth, i.naturalHeight, box.width, box.height, outer.height, getComputedStyle(i).objectFit];
+            return [
+              i.naturalWidth,
+              i.naturalHeight,
+              box.width,
+              box.height,
+              outer.height,
+              getComputedStyle(i).objectFit,
+            ];
           }),
       );
       for (const [, , w, h, outer, fit] of tall) {
@@ -349,18 +426,23 @@ export async function checkStarfield(page) {
       }
       if (n === 216 || n === 110) await gestures(page, snap, false);
       if (n === 110) {
+        await $('button[data-display=demand]').tap();
+        assert.equal(await $('[data-star]').count(), 104);
         await page.evaluate(() => Game.state.bookmarks.recipes.push('plank'));
         await $('.cs-lock').filter({ hasText: '计划已变' }).waitFor({ timeout: 4500 });
         assert.equal(await act('fold').getAttribute('aria-expanded'), 'false');
         await shot('stale');
         assert.ok((await $('.cs-note').boundingBox()).height <= 127);
         assert.equal((await geometry(page)).info.digits, l);
+        assert.equal(await $('.cs-switch').isVisible(), false);
+        assert.equal(await $('[data-star]').count(), n);
         console.log('OK stale snapshot visible on folded tag');
       }
       await act('close').tap();
     }
   }
   console.log('OK geometry, tap, history, two fingers', cases.length);
+  await checkPlate(page, { move, stack, shot, out });
 }
 async function gestures(p, snap, isolated) {
   const c = await p.context().newCDPSession(p);
@@ -397,6 +479,10 @@ async function gestures(p, snap, isolated) {
   }
   await send('Start', ...pair(186, 371, 80));
   await send('Move', ...pair(187, 372, 81));
+  if (before.l === 104) {
+    await p.locator('button[data-display=demand]').evaluate((b) => b.click());
+    assert.equal(await p.locator('[data-star]').count(), 110);
+  }
   assert.deepEqual(await sample(), before);
   for (let i = 1; i <= 12; i++) {
     const x = 186 + i,
@@ -413,7 +499,10 @@ async function gestures(p, snap, isolated) {
   assert.ok(Math.abs(pinch.z - 3.1) < 0.001);
   await snap('pinch-' + before.l);
   assert.equal(await p.locator('.cs-caption strong').isVisible(), true);
-  assert.equal(await p.locator('[data-cs=fold]').evaluate((b) => getComputedStyle(b).backgroundColor), 'rgba(0, 0, 0, 0)');
+  assert.equal(
+    await p.locator('[data-cs=fold]').evaluate((b) => getComputedStyle(b).backgroundColor),
+    'rgba(0, 0, 0, 0)',
+  );
   await send('Start', [195, 381]);
   await send('Move', [245, 401]);
   await send('End');
@@ -450,4 +539,140 @@ async function gestures(p, snap, isolated) {
   assert.equal((await sample()).i, touch[2]);
   console.log('OK pinch', before, pinch, pan);
   await c.detach();
+}
+
+async function checkPlate(page, { move, stack, shot, out }) {
+  const $ = (s) => page.locator('#craft-stars ' + s);
+  const button = (name) => $('button[data-display=' + name + ']');
+  const selected = (id) => $('[aria-pressed=true][data-star]:has([data-recipe-item="' + id + '"])');
+  const star = (id) => $('[data-star]:has([data-recipe-item="' + id + '"])');
+  const camera = () => $('.cs-world').evaluate((e) => e.style.transform);
+  const activate = async (name, key) => {
+    const b = button(name);
+    const r = await b.boundingBox();
+    assert.ok(r.width >= 44 && r.height >= 44);
+    if (key) {
+      await b.press(key);
+      assert.ok(await b.evaluate((b) => document.activeElement === b));
+    } else await b.tap();
+    assert.equal(await b.getAttribute('aria-pressed'), 'true');
+  };
+  await open(page, 0, 'plate');
+  const initial = await stack();
+  assert.equal(await button('demand').getAttribute('aria-pressed'), 'true');
+  assert.equal(await star('copper').count(), 0);
+  assert.equal(await star('copperFineWire').locator('.cs-ratio').innerText(), '44/4');
+  await star('diode').tap();
+  await page.keyboard.press('w');
+  const offset = await camera();
+  await activate('all', 'Enter');
+  assert.notEqual(await camera(), offset);
+  assert.ok(await selected('diode').count());
+  await activate('demand', 'Space');
+  assert.equal(await camera(), offset);
+  await page.keyboard.press('0');
+  for (const [w, h] of [
+    [390, 844],
+    [651, 844],
+    [960, 670],
+    [1440, 900],
+  ]) {
+    await move(w, h);
+    let demand;
+    for (const [mode, n, m] of [
+      ['demand', 25, 33],
+      ['all', 58, 77],
+    ]) {
+      await activate(mode);
+      await page.evaluate(() => document.activeElement.blur());
+      assert.equal(await selected('diode').count(), 1);
+      assert.equal(await $('.cs-dial').count(), 1);
+      assert.equal(await $('.cs-rays .lit').count(), 2);
+      const g = await geometry(page);
+      assert.deepEqual(g.info, { hit: n, digits: 25, nums: 25, endpoints: true, overlaps: [] });
+      assert.equal(g.edges.length, m);
+      const side = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+      const crosses = (a, b) => {
+        for (let i = 1; i < a.length; i++)
+          for (let j = 1; j < b.length; j++) {
+            const p = a[i - 1],
+              q = a[i],
+              r = b[j - 1],
+              s = b[j];
+            if (side(p, q, r) * side(p, q, s) < 0 && side(r, s, p) * side(r, s, q) < 0) return true;
+          }
+        return false;
+      };
+      let crossings = 0;
+      for (const [i, e] of g.edges.entries())
+        for (const t of g.edges.slice(0, i)) {
+          if ([t.a, t.b].includes(e.a) || [t.a, t.b].includes(e.b)) continue;
+          if (crosses(e.ps, t.ps)) crossings++;
+        }
+      assert.ok(crossings <= (n === 25 ? 6 : 24), 'unexpected crossing pairs: ' + crossings);
+      const key = 'plate-' + mode + '-' + w;
+      const visible = g.edges
+        .filter((e) => g.v[e.a].box && g.v[e.b].box)
+        .map((e) => g.v[e.a].id + '>' + g.v[e.b].id)
+        .sort();
+      if (mode === 'demand') demand = visible;
+      else assert.deepEqual(visible, demand);
+      const [cx, cy, d] = await $('.cs-dial').evaluate((g) => {
+        const r = g.querySelector('circle').getBoundingClientRect();
+        return [r.x + r.width / 2, r.y + r.height / 2, r.width];
+      });
+      if (w === 1440 || w === 390)
+        assert.ok(
+          Math.abs(cx - (w === 390 ? 195 : 676)) < 1 &&
+            Math.abs(cy - (w === 390 ? 389 : 450)) < 1 &&
+            Math.abs(d - (w === 390 ? 370 : 822)) < 2,
+        );
+      if (out) writeFileSync(join(out, key + '.json'), JSON.stringify(g));
+      console.log(key, n, m, g.info, 'dial', cx, cy, d);
+      for (const theme of ['classic', 'ae', 'endfield']) {
+        await page.evaluate((t) => {
+          Game.state.settings.uiTheme = t;
+          applyUITheme();
+        }, theme);
+        assert.equal(await $('.cs-ratio b').count(), 9);
+        await shot(key + '-' + theme);
+      }
+    }
+    await activate('demand');
+  }
+  await activate('all');
+  await star('copper').click();
+  await activate('demand', 'Enter');
+  assert.equal(await selected('copperFineWire').count(), 1);
+  assert.deepEqual(await stack(), initial);
+  await page.evaluate(() => {
+    Game.state.inventory.copperFineWire = 0;
+  });
+  await star('copper').waitFor({ timeout: 6000 });
+  assert.equal(await star('copper').locator('.cs-ratio').innerText(), '2048/1');
+  await page.evaluate(() => {
+    Game.state.inventory.copperFineWire = 44;
+  });
+  await star('copper').waitFor({ state: 'detached', timeout: 6000 });
+  await $('[data-cs=close]').click();
+  // An unrelated atlas root has no readings at all. It starts in exploration.
+  await page.evaluate(() => selectCatalogItem('chest'));
+  await page.locator('button[data-view=atlas]').click();
+  await page.locator('[data-starmap]').click();
+  assert.equal(await button('all').getAttribute('aria-pressed'), 'true');
+  assert.equal(await $('.cs-ratio').count(), 0);
+  assert.ok((await $('[data-star]').count()) > 1);
+  await activate('demand');
+  assert.equal(await $('[data-star]').count(), 1);
+  assert.equal(await selected('chest').count(), 1);
+  assert.ok(await $('[data-cs=lookup]').isVisible());
+  await activate('all');
+  await star('plank').click();
+  await $('[data-cs=root]').click();
+  assert.equal(await button('all').getAttribute('aria-pressed'), 'true');
+  await $('[data-cs=back]').click();
+  assert.equal(await selected('chest').count(), 1);
+  assert.equal(await button('all').getAttribute('aria-pressed'), 'true');
+  await $('[data-cs=close]').click();
+  console.log('OK blank membership, snapshot-independent live stock, history, cameras, focus and selection');
 }

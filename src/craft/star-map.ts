@@ -10,6 +10,8 @@ import { paintSky } from './star-sky';
 import { quantities, starReading, readingMarkup, shortReading } from './star-quantity';
 import { starCaption } from './star-caption';
 
+import { dial } from './star-plate';
+import { starView } from './star-view';
 import { field, refit } from './star-field';
 import { navigateCatalog } from './catalog-navigation';
 import { starGestures } from './star-touch';
@@ -18,7 +20,7 @@ const edge = (p: Star, s: Star) => p.index + '/' + s.index;
 function sky(stars:Star[], layout:ReturnType<typeof field>){
  const rays=layout.edges.map(e=>`<path data-ray="${e.b}" data-from="${e.a}" class="${e.alt?'other':''}" d="${e.d}" pathLength="1" style="--delay:${delay(stars[e.b])-260}ms"/>`).join('');
  return `<svg class="cs-sky" viewBox="-550 -550 1100 1100" aria-hidden="true" fill="none">
- <g class="cs-dust"><circle r="88" stroke-dasharray="45 9 1 6 15 85"/><circle r="97" stroke-dasharray="1 9"/></g>
+ ${dial(layout.radius*1100/layout.D,layout.pos[0].size*550/layout.D,layout.rings)}
  <g class="cs-rays">${rays}</g></svg>`;
 }
 
@@ -37,10 +39,9 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   const action = (key: string, label: string, text = label) =>
     `<button type="button" data-cs="${key}" ${text === label ? '' : hint(label)}>${text}</button>`;
   dialog.innerHTML = `<canvas aria-hidden="true"></canvas>
-    <div class="cs-window"><svg class="cs-vault" viewBox="0 0 400 700" preserveAspectRatio="none" aria-hidden="true" fill="none" stroke="#88bce5" stroke-width=".62" opacity=".28">
-      <path d="M-60 495Q12 173 430 6 M-88 510Q105 653 455 244" stroke-dasharray="1 6"/>
-      <path d="M-33 440Q44 171 412 21 M-60 516Q122 640 445 262" opacity=".48"/></svg><div class="cs-stage"><div class="cs-world"></div></div></div>
+    <div class="cs-window"><div class="cs-stage"><div class="cs-world"></div></div></div>
     <div class="cs-title" id="cs-title">✧ 合成星图</div>
+    <div class="cs-switch" role="group" aria-label="星图显示" hidden><button type="button" data-display="demand">按需</button><button type="button" data-display="all">自由探索</button></div>
     <div class="cs-exit">${action('skip', '跳过展开')}${action('close', '关闭星图', glyph('remove'))}</div>
 
     <div class="cs-note"><div class="cs-lock" role="status"></div><div class="cs-caption" aria-live="polite"></div>
@@ -106,6 +107,11 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   if(pin?.stale)dialog.classList.add("stale");
   if (pin) el('.cs-lock').textContent = pin.stale ? STALE : '已固定 · 解锁后可修改计划';
   let stars: Star[] = [], buttons: HTMLButtonElement[];
+  let full: Star[] = [], source: Star[] = [], readings: string[] = [];
+  let preference: boolean | undefined, filtered = false, pending = false;
+  let initialDemand = false;
+  const chooser = el('.cs-switch');
+  const cameras = new Map<boolean, Pick<View,'x'|'y'|'zoom'>>();
   const initialDim = host.dim(), gameState = bridge.Game.state;
   const planId = host.plan().id;
   const planned = !!host.entry;
@@ -118,15 +124,15 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   // A bookmark can affect another target without changing any branch in this view.
   function sameRoute() {
     const stamp = recipeStamp();
-    if (routes.get(stars) === stamp) return true;
+    if (routes.get(full) === stamp) return true;
     const plan = host.plan(), saved = [...marks.savedRecipes];
     const explicit = rootRecipe();
-    for (const s of stars) {
+    for (const s of full) {
       if (!s.recipe && !s.material) continue;
       const choice = pickRecipeForItem(bridge,s.id,plan,saved,s.parent ? undefined : explicit);
       if (choice.recipe?.id !== (s.planRecipe ?? s.recipe?.id)) return false;
     }
-    routes.set(stars,stamp);
+    routes.set(full,stamp);
     return true;
   }
   let latest = host.entry, nextPoll = 0;
@@ -160,25 +166,33 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     const previousUnreadable = new Set(unreadable);
     unreadable.clear();
     let resize = false;
-    for (const s of stars) {
+    const next: string[] = [];
+    for (const s of full) {
       if (!cache.has(s.id)) cache.set(s.id,planned ? demandOwned(latest!,s.id) :
         reader?.owned(s.id) ?? bridge.Game.count?.(s.id,host.dim()));
       const value = cache.get(s.id);
       const unknown = (!planned || need.has(s.id)) && (value == null || !Number.isFinite(value) || value < 0);
-      const changed = unknown !== previousUnreadable.has(s.id);
+
       if (unknown) unreadable.add(s.id);
       const ratio = planned && !need.has(s.id) ? '' : starReading(value,need.get(s.id));
+      next.push(ratio);
+    }
+    readings = next;
+    if (initial) return;
+    pending = true;
+    // Defer rebuilding until outside any action/receipt callback.
+    for (const s of stars) {
+      const ratio = readings[source[s.index].index];
+      const changed = unreadable.has(s.id) !== previousUnreadable.has(s.id);
       const old = ratios[s.index];
       if (old === ratio && !changed) continue;
       ratios[s.index] = ratio;
-      if (!initial) {
-        writeReading(s,ratio);
-        markStar(s);
-        resize ||= old.length !== ratio.length || old.includes("/")!==ratio.includes("/");
-      }
+      writeReading(s,ratio);
+      markStar(s);
+      resize ||= old.length !== ratio.length || old.includes("/")!==ratio.includes("/");
     }
     if (resize) refit(scene,ratios).forEach((value,i)=>buttons[i].style.setProperty('--stretch',String(value)));
-    if (!initial) updateCaption();
+    updateCaption();
   }
   function solve() {
     latest = host.solve();
@@ -214,7 +228,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
       if (planned) solve();
       else refreshRatios();
     }
-  }},dialog,() => stars[state.selected],shine,
+  }},dialog,() => stars[state.selected],() => source[state.selected],() => state.id,shine,
     o => travel(stars[state.selected],o), o => close(undefined,o), updateCaption);
   function settle() {
     stopZoom();
@@ -280,20 +294,30 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     face.reset();
     leave(id,locate,uses);
   }
+  // Reuse both views even when a stock update changed the width of a number.
+  const layouts = new Map<boolean,{mask:string,scene:ReturnType<typeof field>}>();
   let disc=0,scene:ReturnType<typeof field>,resizeFrame=0;
   function layout(){
     const mobile=phone.matches;
     const nav=el('.cs-nav');
     if(mobile) el('.cs-note').append(nav);else dialog.append(nav);
     const safe=mobile?parseFloat(getComputedStyle(dialog).paddingBottom)||0:0;
-    scene=field(stars,ratios,dialog.clientWidth,dialog.clientHeight,!mobile,safe);
+    const mask=readings.map(t=>t?1:0).join('');
+    const cached=layouts.get(filtered);
+    if(cached?.mask===mask)scene=cached.scene;
+    else {
+      scene=field(stars,ratios,dialog.clientWidth,dialog.clientHeight,!mobile,safe);
+      layouts.set(filtered,{mask,scene});
+    }
+    const stretches=refit(scene,ratios);
     disc=scene.D;
+    dialog.classList.toggle('wide-field', !mobile && (stars.length>120 || dialog.clientWidth<1110));
     Object.assign(stage.style,{width:disc+'px',height:disc+'px',left:scene.cx+'px',top:scene.cy+'px'});
     world.style.width=world.style.height=disc+'px';
     buttons.forEach((b,i)=>{
       const p=scene.pos[i];
       Object.assign(b.style,{left:(50+p.x*100/disc)+'%',top:(50+p.y*100/disc)+'%',width:p.size+'px',height:p.size+'px',fontSize:p.font+'px'});
-      b.style.setProperty('--stretch',String(p.stretch));
+      b.style.setProperty('--stretch',String(stretches[i]));
     });
     world.querySelector('svg.cs-sky')?.remove();
     world.insertAdjacentHTML('afterbegin',sky(stars,scene));
@@ -328,6 +352,8 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     cancelAnimationFrame(resizeFrame);
     resizeFrame=requestAnimationFrame(()=>{
       releaseSheet();
+      layouts.clear();
+      cameras.clear();
       const before=disc;
       scheduleSky();layout();
       state.x*=disc/before;state.y*=disc/before;
@@ -433,9 +459,9 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     showPins(stars[state.selected]);
     if (planned && solvedRoute !== recipeStamp()) solve();
   }
-  function select(s: Star) {
+  function select(s: Star, redisplay=false) {
     extinguish();
-    face.reset();
+    if(!redisplay)face.reset();
     releaseSheet();
     el('.cs-note').classList.remove('expanded');
     el('.cs-lock').classList.remove('notice');
@@ -451,7 +477,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     dialog.classList.remove('preview');
     caption.reset();
     updateCaption();
-    el('[data-cs=root]').hidden = !s.parent || s.id === stars[0].id;
+    el('[data-cs=root]').hidden = s.id === stars[0].id;
     showPins(s);
   }
   let automatic = false;
@@ -477,20 +503,58 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
       latest = host.solve();
       solvedRoute = recipeStamp();
     }
-    stars = starTree(bridge, state.id, pin ? new Set(pin.saved) : marks.savedRecipes, planned ? {
+    full = starTree(bridge, state.id, pin ? new Set(pin.saved) : marks.savedRecipes, planned ? {
       plan:host.plan(), pin, rootRecipe:rootRecipe(), need:quantities(latest)
     } : undefined);
     historyButtons();
-    if(planned)routes.set(stars,recipeStamp());
-    ratios=[];refreshRatios(true);
+    if(planned)routes.set(full,recipeStamp());
+    layouts.clear();
+    cameras.clear();
+    refreshRatios(true);
+    initialDemand=readings.some(Boolean);
+    display(true,grow);
+  }
+  function display(initial=false,grow=false) {
+    if (!initial && (face.active() || gestures.busy() || wheelFrame || world.querySelector('.cs-glow'))) return;
+    pending=false;
+    const available=planned && !!latest?.targets.length && !stale && !pin?.stale &&
+      ![...host.demand().receipts.values()].some(r=>/未确认|未交付/.test((r.failure??'')+(r.success??'')));
+    const demand=available && (preference ?? initialDemand);
+    chooser.hidden=!available;
+    for(const b of chooser.querySelectorAll('button'))
+      b.setAttribute('aria-pressed',String(demand===(b.dataset.display==='demand')));
+    if(!initial && demand===filtered && (!demand ||
+      source.length===1+readings.slice(1).filter(Boolean).length && source.every(s=>!s.index||readings[s.index]))) return;
+    const focused = world.contains(document.activeElement);
+    let previous = initial ? full[0] : stars[state.selected];
+    if(!initial && demand)while(previous.parent && !readings[source[previous.index].index])previous=previous.parent;
+    const selectedSource=initial?full[0]:source[previous.index];
+    if(!initial){
+      settle();
+      releaseSheet();
+      if(filtered!==demand){
+        cameras.set(filtered,{zoom:state.zoom,x:state.x,y:state.y});
+        Object.assign(state,cameras.get(demand)??{zoom:1,x:0,y:0});
+      }
+    }
+    filtered=demand;
+    ({stars,source}=starView(full,readings,demand));
+    state.selected=Math.max(0,source.indexOf(selectedSource));
+    ratios=source.map(s=>readings[s.index]);
+    dialog.dataset.display=demand?'demand':'all';
+
     world.innerHTML = stars.map(s => `<button type="button" data-star="${s.index}" data-depth="${s.depth}" tabindex="-1"
       style="--delay:${delay(s)}ms">${icon(s.id)}${ratios[s.index] ? '<span class="cs-ratio" aria-hidden="true">'+readingMarkup(ratios[s.index])+'</span>' : ''}</button>`).join('');
     buttons = [...world.querySelectorAll('button')];
     traced.clear();
     layout();
     stars.forEach(markStar);
-    select(stars[state.selected]);
+    select(stars[state.selected],!initial);
     move();
+    if(!initial){
+      if(focused) focusStar(stars[state.selected],true);
+      if(!motion.matches)world.animate([{opacity:.5},{opacity:1}],{duration:160});
+    }
     if (grow && !motion.matches && !document.hidden) growStars();
   }
   function travel(s: Star, destination?: Origin) {
@@ -566,7 +630,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
       focusStar(key === 'arrowup' ? s.parent || s : key === 'arrowdown' ? s.children[0] || s :
         stars[(s.index + step + stars.length) % stars.length]);
     } else if (key === 'enter' && world.contains(document.activeElement)) {
-      if (s.parent) travel(s);
+      if (s.index) travel(s);
       else { settle(); select(s); }
     }
     else if (key !== 'tab') return;
@@ -620,7 +684,15 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
       return;
     }
     if (dialog.classList.contains('growing') && (b.matches('[data-star]') || b.closest('.cs-note'))) settle();
-    if (face.handle(b.dataset.cs || '')) return;
+    if (b.dataset.display) {
+      if (!face.active() && !gestures.busy() && !world.querySelector('.cs-glow')) {
+        preview(); settle();
+        preference = b.dataset.display==='demand';
+        display();
+      }
+      return;
+    }
+    if (face.handle(b.dataset.cs || '')) { pending=true; return; }
     if (caption.handle(b.dataset.cs || '')) return;
     const s = stars[state.selected];
     if(b.dataset.star)pick(Number(b.dataset.star));
@@ -647,7 +719,10 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     if ((!pin && initialDim !== host.dim()) || gameState !== bridge.Game.state || !host.bound() || planId !== host.plan().id) return close();
     if(pin?.stale){dialog.classList.add('stale');if(el('.cs-lock').textContent!==STALE)el('.cs-lock').textContent=STALE}
     if (force && !pin) refreshBookmarks();
+    const wasActive=face.active();
     face.tick();
+    if(wasActive && !face.active())pending=true;
+    if (!document.hidden && (pending || (pin?.stale && !chooser.hidden))) display();
     if (document.hidden || dialog.classList.contains('growing') || performance.now() < nextPoll) return;
     nextPoll = performance.now() + 1400;
     if (!pin && JSON.stringify(host.plan()) !== planStamp) return close();

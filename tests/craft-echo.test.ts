@@ -4,8 +4,9 @@ import { solveCraftingChecklist, type CraftingPlanSpec } from '../src/craft/chec
 import { batches } from '../src/craft/recipe-action';
 import { demandStep, demandOwned, pinChecklist, planRoute } from '../src/craft/checklist-pin';
 import { starTree, type Star } from '../src/craft/star-tree';
+import { starView } from '../src/craft/star-view';
 import { field,refit } from '../src/craft/star-field';
-import { quantities, starReading, arrangeStars, readingMarkup, shortReading } from '../src/craft/star-quantity';
+import { quantities, starReading, readingMarkup, shortReading } from '../src/craft/star-quantity';
 import { newOpportunities, relation } from '../src/craft/star-actions';
 import { inspectMachine, submitOrder } from '../src/craft/star-order';
 
@@ -88,7 +89,6 @@ it('distinguishes zero, unknown, tool wear and cycles; keeps the full graph inta
   row.needed=0;
   expect(quantities(solved).get(stars[2].id)).toBe(0);
   expect(quantities(undefined).get(stars[2].id)).toBeUndefined();
-  arrangeStars(stars);
   expect(stars[1].children).toHaveLength(1);
   for(const w of [360,390,651,960,1440]){
     const labels=stars.map(()=>'128/234')
@@ -274,5 +274,50 @@ it('keeps 216 long numeric strings, real edges and positive label clearance on s
           (b.x<q.x+q.size/2&&b.x+b.w>q.x-q.size/2&&b.y<q.y+q.size/2&&b.y+b.h>q.y-q.size/2));
       }),JSON.stringify([width,p, graph.pos.filter(q=>q!==p&&Math.hypot(p.x-q.x,p.y-q.y)<22)])).toBe(false);
     }
+  }
+});
+
+it('filters only blank occurrences, keeps the root, and traces actual visible parents',()=>{
+  const graph:Star[]=[];
+  function node(id:string,...parents:number[]){
+    const links=parents.map(i=>graph[i]);
+    const s:Star={id,index:graph.length,parent:links[0],parents:links,children:[],
+      depth:links[0]?links[0].depth+1:0,count:1,alternatives:0,x:0,y:0,angle:0,radius:0,size:45,weight:1};
+    graph.push(s);
+    for(const p of links)p.children.push(s);
+  }
+  node('root'); node('hidden',0); node('input',0); node('other',0);
+  node('shared',1,2,3); node('island',1); node('shared',5);
+  graph[4].backs=[{id:'hidden',up:1}];
+  const readings=['','','?/1','0/1','44/4','6/0','44/4'];
+  const {stars,source}=starView(graph,readings,true);
+  expect(source.map(s=>s.index)).toEqual([0,2,3,4,5,6]);
+  expect(stars[3].parents.map(s=>s.id)).toEqual(['input','other']);
+  expect(stars[3].parent).toBe(stars[1]);
+  expect(stars[3].backs?.[0].up).toBe(0);
+  expect(stars[4].parents).toHaveLength(0);
+  expect(stars[4].children[0]).toBe(stars[5]);
+  expect(stars[5].parent).toBeUndefined();
+  expect(graph[4].parent).toBe(graph[1]);
+  expect(starView(graph,readings,false).stars).toBe(graph);
+  const solo=starView(graph,graph.map(()=>''),true).stars;
+  expect(solo).toHaveLength(1);
+  expect(field(solo,[''],390,844,false).edges).toHaveLength(0);
+  const layout=field(stars,source.map(s=>readings[s.index]),390,844,false);
+  expect(layout.edges).toHaveLength(5);
+  expect(layout.pos.every(p=>Number.isFinite(p.x+p.y))).toBe(true);
+});
+
+it('fits three flexible bands to the approved 25-star plate, independent of recipe depth',()=>{
+  const root=trip().tree()[0];
+  const stars:Star[]=Array.from({length:25},(_,index)=>({...root,index,depth:index?1:0,parents:[],children:[]}));
+  stars[0].children=stars.slice(1);
+  for (const s of stars.slice(1))s.parents=[stars[0]];
+  for(const [w,h] of [[390,844],[651,844],[960,670],[1440,900]]){
+    const f=field(stars,stars.map(()=>'2/4'),w,h,w>890);
+    expect(f.rings).toHaveLength(3);
+    expect(f.edges).toHaveLength(24);
+    expect(f.pos.filter(p=>Math.hypot(p.x,p.y)<f.radius*.45)).toHaveLength(7);
+    expect(f.pos.filter(p=>Math.hypot(p.x,p.y)>f.radius*.72)).toHaveLength(10);
   }
 });
