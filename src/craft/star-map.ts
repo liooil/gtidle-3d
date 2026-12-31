@@ -10,17 +10,27 @@ import { paintSky } from './star-sky';
 import { quantities, starReading, readingMarkup, shortReading } from './star-quantity';
 import { starCaption } from './star-caption';
 
-import { dial } from './star-plate';
+
 import { starView } from './star-view';
-import { field, refit } from './star-field';
+import { compactHeader, field, refit } from './star-field';
 import { navigateCatalog } from './catalog-navigation';
 import { starGestures } from './star-touch';
 
 const edge = (p: Star, s: Star) => p.index + '/' + s.index;
+function glow({groups,pos,D}:ReturnType<typeof field>){
+  const clouds=groups.map(indices=>{
+    const mean=(axis:'x'|'y')=>indices.reduce((s,i)=>s+pos[i][axis],0)/indices.length;
+    const x=mean('x'),y=mean('y');
+    const radius=(axis:'x'|'y',c:number)=>2.15*Math.sqrt(indices.reduce((s,i)=>s+(pos[i][axis]-c)**2,0)/indices.length)+D*.055;
+    return '<ellipse cx="'+x+'" cy="'+y+'" rx="'+radius('x',x)+'" ry="'+radius('y',y)+'"/>';
+  });
+  return '<defs><radialGradient id="cs-fog"><stop stop-color="#528dd3" stop-opacity=".29"/><stop offset="1" stop-color="#325fa4" stop-opacity="0"/></radialGradient></defs>'+
+    '<g class="cs-islands" transform="scale('+1100/D+')" fill="url(#cs-fog)">'+clouds.join('')+'</g>';
+}
 function sky(stars:Star[], layout:ReturnType<typeof field>){
- const rays=layout.edges.map(e=>`<path data-ray="${e.b}" data-from="${e.a}" class="${e.alt?'other':''}" d="${e.d}" pathLength="1" style="--delay:${delay(stars[e.b])-260}ms"/>`).join('');
+ const rays=layout.edges.map(e=>`<path data-ray="${e.b}" data-from="${e.a}" class="${layout.pos[e.a].group!==layout.pos[e.b].group?'bridge':e.alt?'other':''}" d="${e.d}" pathLength="1" style="--delay:${delay(stars[e.b])-260}ms"/>`).join('');
  return `<svg class="cs-sky" viewBox="-550 -550 1100 1100" aria-hidden="true" fill="none">
- ${dial(layout.radius*1100/layout.D,layout.pos[0].size*550/layout.D,layout.rings)}
+ ${glow(layout)}
  <g class="cs-rays">${rays}</g></svg>`;
 }
 
@@ -206,7 +216,7 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
       markStar(s);
       resize ||= old.length !== ratio.length || old.includes("/")!==ratio.includes("/");
     }
-    if (resize) refit(scene,ratios).forEach((value,i)=>buttons[i].style.setProperty('--stretch',String(value)));
+    if (resize) refit(scene,ratios,updateRay).forEach((value,i)=>buttons[i].style.setProperty('--stretch',String(value)));
     updateCaption();
   }
   function solve() {
@@ -311,6 +321,10 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
   // Reuse both views even when a stock update changed the width of a number.
   const layouts = new Map<boolean,{mask:string,scene:ReturnType<typeof field>}>();
   let disc=0,scene:ReturnType<typeof field>,resizeFrame=0;
+  function updateRay(e:{a:number;b:number},d:string){
+    const ray=rays.get(e.a+'/'+e.b);
+    if(ray && ray.getAttribute('d')!==d)ray.setAttribute('d',d);
+  }
   function layout(){
     const mobile=phone.matches;
     const nav=el('.cs-nav');
@@ -320,23 +334,24 @@ export function openStarMap(bridge: GtIdleLiveBridge, target: string,
     const cached=layouts.get(filtered);
     if(cached?.mask===mask)scene=cached.scene;
     else {
-      scene=field(stars,ratios,dialog.clientWidth,dialog.clientHeight,!mobile,safe);
+      scene=field(stars,ratios,dialog.clientWidth,dialog.clientHeight,!mobile,safe,filtered);
       layouts.set(filtered,{mask,scene});
     }
-    const stretches=refit(scene,ratios);
-    disc=scene.D;
-    dialog.classList.toggle('wide-field', !mobile && (stars.length>120 || dialog.clientWidth<1110));
-    Object.assign(stage.style,{width:disc+'px',height:disc+'px',left:scene.cx+'px',top:scene.cy+'px'});
-    world.style.width=world.style.height=disc+'px';
-    buttons.forEach((b,i)=>{
-      const p=scene.pos[i];
-      Object.assign(b.style,{left:(50+p.x*100/disc)+'%',top:(50+p.y*100/disc)+'%',width:p.size+'px',height:p.size+'px',fontSize:p.font+'px'});
-      b.style.setProperty('--stretch',String(stretches[i]));
-    });
     world.querySelector('svg.cs-sky')?.remove();
     world.insertAdjacentHTML('afterbegin',sky(stars,scene));
     rays.clear();lit.clear();
     for(const ray of world.querySelectorAll<SVGPathElement>('[data-ray]'))rays.set(ray.dataset.from+'/'+ray.dataset.ray,ray);
+    const stretches=refit(scene,ratios,updateRay);
+    disc=scene.D;
+    dialog.classList.toggle('wide-field', !mobile && compactHeader(stars.length,dialog.clientWidth));
+    Object.assign(stage.style,{width:disc+'px',height:disc+'px',left:scene.cx+'px',top:scene.cy+'px'});
+    world.style.width=world.style.height=disc+'px';
+    buttons.forEach((b,i)=>{
+      const p=scene.pos[i];
+      b.dataset.island=String(p.group);b.toggleAttribute("data-hub",p.hub);
+      Object.assign(b.style,{left:(50+p.x*100/disc)+'%',top:(50+p.y*100/disc)+'%',width:p.size+'px',height:p.size+'px',fontSize:p.font+'px'});
+      b.style.setProperty('--stretch',String(stretches[i]));
+    });
   }
   function move() {
     const away = !!state.x || !!state.y || state.zoom>1;

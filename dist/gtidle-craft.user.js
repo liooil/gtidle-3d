@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 合成中心
 // @namespace    https://github.com/liooil/gtidle-3d/gtidle-craft
-// @version      1.13.0
+// @version      1.14.0
 // @description  独立配方图鉴与合成清单，支持原版物品和配方收藏、同步搜索、批量合成与机器下单（Shift+C）。
 // @author       liooil
 // @license      MIT
@@ -822,8 +822,8 @@
     if (!g.craft || !g.craftMax || !g.craftError) return "当前版本不支持安全合成";
     if (r.castingOnly || r.structure || !isManualCraftRecipe(b, r)) return "非手工配方";
     if (!Number.isSafeInteger(n) || n < 1 || n > 999) return "批数超出范围";
-    const max = g.craftMax(r.id, dim);
-    return g.craftError(r, n, dim) || (!(max >= n) ? "材料或空间不足" : "");
+    const max2 = g.craftMax(r.id, dim);
+    return g.craftError(r, n, dim) || (!(max2 >= n) ? "材料或空间不足" : "");
   }
   function makeManual(b, dim, r, n, visiting) {
     const msg = visiting ? "参观中，无法合成" : manualIssue(b, dim, r, n);
@@ -1311,15 +1311,15 @@
       const { Game, Catalog, ITEMS } = this.bridge, dim = this.host.dim();
       const rid = escapeHtml(r.id), n = this.count;
       const manual = this.manual;
-      const max = manual ? Math.min(999, Game.craftMax?.(r.id, dim) || 0) : 0;
+      const max2 = manual ? Math.min(999, Game.craftMax?.(r.id, dim) || 0) : 0;
       const ids = manual ? [] : this.ids();
       const machines = ids.length;
       const reason = this.issue || (manual ? manualIssue(this.bridge, dim, r, n) : "");
-      const status = manual ? reason ? issueLabel(reason) : `可做 ${max}` : machines ? `${machines} 台` : "无设备";
+      const status = manual ? reason ? issueLabel(reason) : `可做 ${max2}` : machines ? `${machines} 台` : "无设备";
       const machine = manual ? "手工" : Game.recipeMachineLabel?.(r) || r.machine || "机器";
       const icon = manual ? "bench" : r.machine;
       const facts = recipeFacts(r);
-      const full = manual ? `可合成 ${max} 批` : machines ? `${machines} 台设备可用` : "暂无可用设备";
+      const full = manual ? `可合成 ${max2} 批` : machines ? `${machines} 台设备可用` : "暂无可用设备";
       const tools = Object.entries(recipeToolsMap(r)).map(([id, wear]) => `${Catalog?.toolLabel?.(id) || id} · 耐久 ${wear * n}`);
       const inputs = Object.entries(recipeInputsMap(r, manual));
       const catalysts = Object.entries(r.catalysts ?? {});
@@ -1368,14 +1368,14 @@
       const receipt = receiptText(this.record);
       const detail = [...!this.card ? facts : [], ...tools, ...catalysts.map(([id, q]) => "保留 " + this.label(id) + " ×" + q)];
       return `${meta}
-      <div class="ca-context">${context}${manual ? " · 本地可做 " + max + " 批" : ""}</div>
+      <div class="ca-context">${context}${manual ? " · 本地可做 " + max2 + " 批" : ""}</div>
       ${!this.card ? '<div class="ca-available">本地可用 ' + escapeHtml(this.label(this.item)) + " " + this.owned(this.item) + this.unit(this.item) + (buffered ? " · 机器内 " + buffered + this.unit(this.item) : "") + "</div>" : ""}
       <div class="ca-flow"><div>${inputs.map(([id, count]) => this.slot(id, count * n, false)).join("") || "免原料"}</div>
         <strong>→</strong><div>${outputs.map(([id, count]) => this.slot(id, count * n, true)).join("")}</div></div>
       ${detail.length && !open ? `<div>${escapeHtml(detail.join(" · "))}</div>` : ""}
       <div class="ca-row ca-footer">
         <div class="ca-row ca-controls"><label><input type="number" min="1" max="999" value="${escapeHtml(this.raw)}" data-batch="${rid}" aria-label="批次"> 批</label>
-          <div class="ca-row ca-presets">${presets}${manual ? `<button data-n="${max}" ${max ? "" : "disabled"}>最大</button>` : ""}</div>
+          <div class="ca-row ca-presets">${presets}${manual ? `<button data-n="${max2}" ${max2 ? "" : "disabled"}>最大</button>` : ""}</div>
         </div>
         <div class="ca-row ca-actions">${this.card ? `<button data-plan ${hint("加入清单")}>${glyph("plan")}加清单</button>` : ""}
           ${manual ? `<button class="ca-primary" data-make data-cs="make" ${reason ? "disabled" : ""}>${this.confirm ? "确认" : ""}合成 ${n} 批</button>` : machines && (this.card || !this.choosing) ? `<button data-machine="locate" ${hint("定位机器")}>${glyph("locate")}</button><button class="ca-primary" data-machine="order" aria-expanded="${this.choosing}">选机</button>` : ""}</div>
@@ -1989,9 +1989,9 @@
         const route = space ? "NASA 工作台 · 航天组装" : manual ? "手工" : escapeHtml(b.Game.recipeMachineLabel?.(r) || r.machine && b.ITEMS[r.machine]?.name || "加工");
         const output = recipeOutputsMap(r)[id];
         html += '<div class="cs-method">' + (actionable ? button("preview", route + (manual ? "合成 ›" : " · 下单 ›")) : route) + "</div>";
-        const max = manual && !stale && b.Game.craftMax ? b.Game.craftMax(r.id, host.dim()) : 0;
-        const known = manual && !stale && b.Game.craftMax && Number.isSafeInteger(max) && max >= 0;
-        if (known && (explore || !demand.pinned)) html += '<div class="cs-direct">本地可做 ' + max + " 批 · 产出 " + max * output + unit(id) + "</div>";
+        const max2 = manual && !stale && b.Game.craftMax ? b.Game.craftMax(r.id, host.dim()) : 0;
+        const known = manual && !stale && b.Game.craftMax && Number.isSafeInteger(max2) && max2 >= 0;
+        if (known && (explore || !demand.pinned)) html += '<div class="cs-direct">本地可做 ' + max2 + " 批 · 产出 " + max2 * output + unit(id) + "</div>";
         const entries = (map, multiplier = 1) => Object.entries(map).filter(([, q]) => q > 0).map(([k, q]) => '<span aria-label="' + label(k) + " " + q * multiplier + unit(k) + '">' + icon(k) + q * multiplier + unit(k) + "</span>").join("");
         html += '<div class="cs-items cs-extra">' + entries(recipeInputsMap(r, !!manual)) + " → " + entries(recipeOutputsMap(r)) + "</div>";
         for (const [tool, wear] of Object.entries(recipeToolsMap(r)))
@@ -2047,60 +2047,6 @@
       }
     };
   }
-  function plateSeats(n, radius, vertical) {
-    const points = [{ x: 0, y: 0 }];
-    const caps = Math.min(Math.max(0, Math.floor((vertical / radius - 1.02) * 5)), 3);
-    const outer = Math.min(Math.max(0, n - 68), caps * 14);
-    const count = n - 1 - outer;
-    const bands = count <= 4 ? 1 : count < 20 ? 2 : count <= 32 ? 3 : count <= 68 ? 4 : count <= 90 ? 5 : 6;
-    const inner = bands === 1 ? 215 : bands === 2 ? 152 : bands === 3 ? 135 : bands === 4 ? 113 : 92;
-    const end = bands === 2 ? 294 : bands === 3 ? 339 : bands === 4 ? 350 : 368;
-    const rings2 = Array.from({ length: bands }, (_, i) => inner + i * (end - inner) / Math.max(1, bands - 1));
-    let remaining = count;
-    const seat = (angle, r) => {
-      const a = angle * Math.PI / 180;
-      points.push({ x: r * Math.cos(a) * radius / 411, y: r * Math.sin(a) * radius / 411 });
-    };
-    for (let k = 0; k < bands; k++) {
-      const r = rings2[k];
-      const total = rings2.slice(k).reduce((a, b) => a + b, 0);
-      const m = k === bands - 1 ? remaining : k === 0 ? Math.min(6, Math.max(2, Math.round(count * 0.25))) : Math.round(remaining * r / total + (bands === 3 ? 0.2 : 0));
-      for (let j = 0; j < m; j++)
-        seat(-75 + j * 360 / m + k * 14.5 + Math.sin(j * 18.9 + k * 7) * 1.65, r + Math.cos(j * 2.7 + k * 1.89) * 7);
-      remaining -= m;
-    }
-    const rows = Math.min(caps, Math.ceil(outer / 14));
-    for (let i = 0; i < rows * 2; i++) {
-      const row = Math.floor(i / 2);
-      const r = 425 + (vertical / radius * 411 - 445) * (row + 1) / rows;
-      const arc = Math.asin(345 / r) * 180 / Math.PI;
-      const m = Math.ceil((n - points.length) / (rows * 2 - i));
-      for (let j = 0; j < m; j++) seat((i % 2 ? 90 : -90) + (m < 2 ? 0 : arc * (2 * j / (m - 1) - 1)), r);
-    }
-    return { points, rings: rings2 };
-  }
-  function dial(radius, core, rings2) {
-    const f = (x) => x.toFixed(2);
-    const pt = (a, r2) => f(Math.cos(a * Math.PI / 180) * r2) + " " + f(Math.sin(a * Math.PI / 180) * r2);
-    const arc = (r2, a, b) => "M" + pt(a, r2) + "A" + r2 + " " + r2 + " 0 0 1 " + pt(b, r2);
-    const line = (d, w, o) => '<path d="' + d + '" stroke-width="' + w + '" opacity="' + o + '"/>';
-    const circle = (r2, o) => '<circle r="' + r2 + '" opacity="' + o + '"/>';
-    const k = radius / 411;
-    let marks = "", ticks = "", glints = "", halo = "";
-    for (let i = 0; i < 180; i++) {
-      const d = "M" + pt(2 * i, 408) + "L" + pt(2 * i, i % 15 === 0 ? 398 : i % 5 === 0 ? 401 : 405);
-      if (i % 5 === 0) marks += d;
-      else ticks += d;
-    }
-    for (let i = 0; i < 8; i++) {
-      const a = 45 * i, b = a + 11 + i * 3 % 12;
-      marks += "M" + pt(a - 1.6, 404) + "L" + pt(a, 399) + "L" + pt(a + 1.6, 404) + "L" + pt(a, 409) + "Z";
-      glints += arc(396, b, b + (i % 3 ? 6 : 12)) + "M" + pt(b, 393) + "L" + pt(b, 399);
-    }
-    const r = core / k + 14;
-    for (let i = 0; i < 3; i++) halo += arc(r, 120 * i + 16, 120 * i + 84);
-    return '<g class="cs-dial" stroke="#a2c5eb" transform="scale(' + k + ')">' + circle(411, 0.26) + circle(397, 0.21) + circle(391, 0.1) + line(ticks, 0.9, 0.27) + line(marks, 1.1, 0.62) + line(glints, 1.5, 0.83) + rings2.map((v) => circle(v, 0.12)).join("") + circle(r - 4, 0.48) + circle(r + 5, 0.28) + line(halo, 1.3, 0.84) + "</g>";
-  }
   function starView(full, readings, demand) {
     const source = demand ? full.filter((s) => !s.index || readings[s.index] !== "") : full;
     if (source.length === full.length) return { stars: full, source };
@@ -2136,15 +2082,236 @@
       }
     return { stars, source };
   }
+  const { min, max, abs, sqrt, sin, cos } = Math;
+  const sq = (x) => x * x;
+  const clamp = (a, x, b) => max(a, min(x, b));
+  const dist = (a, b) => sqrt(sq(a.x - b.x) + sq(a.y - b.y));
+  const side = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  const crosses = (a, b, c, d) => side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+  function cluster(n, edges) {
+    const target = max(1, Math.round(0.8 * sqrt(n))), cap = Math.ceil(n / target * 1.65);
+    const groups = Array.from({ length: n }, (_, i) => [i]), group = groups.map((_, i) => i);
+    const near = groups.map(() => []);
+    for (const { a, b } of edges) {
+      near[a].push(b);
+      near[b].push(a);
+    }
+    const weights = edges.map(({ a, b }) => 1 / sqrt(near[a].length * near[b].length));
+    const totals = new Float64Array(n * n);
+    while (groups.length > target) {
+      let best = 0, pair = -1;
+      for (let k = 0; k < edges.length; k++) {
+        const { a, b } = edges[k], i2 = group[a], j2 = group[b];
+        if (i2 !== j2) totals[min(i2, j2) * n + max(i2, j2)] += weights[k];
+      }
+      for (const { a, b } of edges) {
+        const i2 = group[a], j2 = group[b], key2 = min(i2, j2) * n + max(i2, j2);
+        if (!totals[key2]) continue;
+        const l = groups[i2].length, r = groups[j2].length;
+        const score = totals[key2] / (l * r) ** 0.57 / max(1, ((l + r) / cap) ** 6);
+        totals[key2] = 0;
+        if (score > best || score === best && key2 < pair) {
+          best = score;
+          pair = key2;
+        }
+      }
+      if (pair < 0) break;
+      const i = Math.floor(pair / n), j = pair % n;
+      groups[i].push(...groups[j]);
+      groups.splice(j, 1);
+      groups.forEach((row, k) => row.forEach((i2) => group[i2] = k));
+    }
+    return { groups, group, near };
+  }
+  function islands(stars, edges, W, H, desk) {
+    const n = stars.length, { groups, group, near } = cluster(n, edges), K = groups.length;
+    const X = W / 2, Y = H / 2, pitch = sqrt(W * H / n), unit = pitch * 0.59;
+    const adj = groups.map(() => []);
+    for (const { a, b } of edges)
+      if (group[a] !== group[b]) {
+        adj[group[a]].push(group[b]);
+        adj[group[b]].push(group[a]);
+      }
+    function propose(seed) {
+      const random = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296;
+      const centers = groups.map((row) => ({
+        r: pitch * (sqrt(row.length) * 0.35 + 0.57),
+        x: (random() - 0.5) * W,
+        y: (random() - 0.5) * H
+      }));
+      function cost(i) {
+        const u = centers[i], r = u.r;
+        let c = 20 * (sq(max(0, abs(u.x) + 0.8 * r - X)) + sq(max(0, abs(u.y) + 0.8 * r - Y)));
+        for (let j = 0; j < K; j++) if (i !== j) c += 21 * sq(max(0, centers[j].r + r - dist(u, centers[j])));
+        for (const j of adj[i]) c += sq(dist(u, centers[j])) * 1.3;
+        return c + (i === 0 ? 1.35 : 0.038) * (sq(u.x) + sq(u.y)) + 0.07 * sq(u.x / X + u.y / Y) * r * r;
+      }
+      const rounds = K === 1 ? 0 : min(4e3, 385 * K);
+      for (let t = 0; t < rounds; t++) {
+        const i = Math.floor(random() * K), u = centers[i], x = u.x, y = u.y, was = cost(i), cool = (1 - t / rounds) ** 2;
+        const step = (0.014 + cool * 2) * unit * sqrt(n / K);
+        u.x = clamp(-X, x + (random() - 0.5) * step, X);
+        u.y = clamp(-Y, y + (random() - 0.5) * step, Y);
+        if (cost(i) - was > -Math.log(random()) * cool * cool * unit * unit * n / K * 2) {
+          u.x = x;
+          u.y = y;
+        }
+      }
+      const pts2 = stars.map((_, i) => {
+        const u = centers[group[i]];
+        return { x: u.x + u.r * (random() - 0.5), y: u.y + u.r * (random() - 0.5), dx: 0, dy: 0 };
+      });
+      const axes = groups.map((_, i) => ({ x: cos(1.85 * i + 0.55), y: sin(1.85 * i + 0.55) }));
+      const tall = !desk && !small;
+      const passes = tall ? 88 : 55;
+      for (let k = 0; k < passes; k++) {
+        const step = 0.25 * (1 - k / (passes + 15));
+        for (let i = 0; i < n; i++) {
+          const p = pts2[i], u = centers[group[i]], axis = axes[group[i]], x = p.x - u.x, y = p.y - u.y, h = x * axis.x + y * axis.y;
+          p.dx = -0.145 * (x - 0.6 * h * axis.x);
+          p.dy = -0.145 * (y - 0.6 * h * axis.y);
+          if (!i) {
+            p.dx -= p.x * 0.2;
+            p.dy -= p.y * 0.2;
+          }
+        }
+        for (const { a, b } of edges) {
+          const p = pts2[a], q = pts2[b], d = dist(p, q), w = group[a] !== group[b] ? 0.052 : 0.28;
+          const force = w * (1 - unit * 0.96 / max(d, 1)), dx = (q.x - p.x) * force, dy = (q.y - p.y) * force;
+          p.dx += dx;
+          p.dy += dy;
+          q.dx -= dx;
+          q.dy -= dy;
+        }
+        for (let i = 1; i < n; i++) {
+          const p = pts2[i];
+          for (let j = 0; j < i; j++) {
+            const q = pts2[j], x = p.x - q.x, y = p.y - q.y, d2 = x * x + y * y;
+            if (d2 > 10 * unit * unit) continue;
+            const d = sqrt(d2) || 0.01, L = unit * ((group[i] === group[j] ? 0.98 : 2.62) + (j === 0 ? 0.32 : 0));
+            const force = (max(0, L - d) * (tall ? 1.22 : 1.55) + 0.038 * max(0, 2.2 * unit - d)) / d;
+            p.dx += force * x;
+            p.dy += force * y;
+            q.dx -= force * x;
+            q.dy -= force * y;
+          }
+        }
+        for (const p of pts2) {
+          p.x = clamp(-X, p.x + step * clamp(-unit, p.dx, unit), X);
+          p.y = clamp(-Y, p.y + step * clamp(-unit, p.dy, unit), Y);
+        }
+      }
+      for (const key2 of ["x", "y"]) {
+        const lo = min(...pts2.map((p) => p[key2])), hi = max(...pts2.map((p) => p[key2]));
+        const extent = (key2 === "x" ? W : H) * min(1, 0.79 + n / 460, sqrt(n / 26));
+        const factor = min(1.55, extent / max(1, hi - lo));
+        for (const p of pts2) p[key2] = (p[key2] - (hi + lo) / 2) * factor;
+      }
+      return pts2;
+    }
+    function score(pts2) {
+      let value = dist(pts2[0], { x: 0, y: 0 }) / unit, closest = unit;
+      for (let i = 0; i < n; i++) {
+        const p = pts2[i], margin2 = unit * (i ? 0.4 : 0.65);
+        value += 10 * (max(0, abs(p.x) + margin2 - X) + max(0, abs(p.y) + margin2 - Y)) / unit;
+        for (let j = 0; j < i; j++) {
+          const d = dist(p, pts2[j]);
+          closest = min(closest, d);
+          value += sq(max(0, 1 - d / unit)) * 5;
+        }
+      }
+      for (let i = 0; i < edges.length; i++) {
+        const { a, b } = edges[i], u = pts2[a], v = pts2[b];
+        value += sq(dist(u, v) / unit) * (group[a] === group[b] ? 0.05 : 0.09);
+        for (let j = 0; j < i; j++) {
+          const t = edges[j];
+          if (crosses(u, v, pts2[t.a], pts2[t.b])) value++;
+        }
+        const parent = stars[a].parent;
+        if (parent) {
+          const p = pts2[parent.index];
+          if (dist(p, v) < max(dist(u, p), dist(u, v))) value += 2;
+          for (let s = parent; s?.parent; s = s.parent)
+            if (crosses(u, v, pts2[s.index], pts2[s.parent.index])) value += 8;
+        }
+      }
+      return value + 12 * (1 - closest / unit);
+    }
+    function refine(pts2) {
+      function energy(i, j, ceiling = Infinity) {
+        let c = 0;
+        for (const u of [i, j])
+          for (const v of near[u]) {
+            if (v === i || v === j) continue;
+            const p = pts2[u], q = pts2[v], d = dist(p, q);
+            c += d / unit * (v === 0 ? 1.7 : 1);
+            for (let s = 0; s < edges.length; s++) {
+              const e = edges[s];
+              if (crosses(p, q, pts2[e.a], pts2[e.b])) c += small ? 2.4 : 1.16;
+            }
+            if (c >= ceiling) return c;
+            for (let k = 0; k < n; k++) {
+              const t = pts2[k];
+              if ((t.x - p.x) * (t.x - q.x) + (t.y - p.y) * (t.y - q.y) < 0 && abs(side(p, q, t)) < d * unit * 0.34)
+                c += 0.8;
+            }
+          }
+        return c;
+      }
+      for (let pass = 0; pass < 2; pass++)
+        for (let i = 1; i < n; i++)
+          for (let j = i + 1; j < n; j++) {
+            if (group[i] !== group[j] || dist(pts2[i], pts2[j]) > unit * 2.25) continue;
+            const a = pts2[i], b = pts2[j], before = energy(i, j);
+            pts2[i] = b;
+            pts2[j] = a;
+            if (energy(i, j, before - 0.01) >= before - 0.01) {
+              pts2[i] = a;
+              pts2[j] = b;
+            }
+          }
+    }
+    const small = n <= 64 && edges.length <= 100;
+    let pts = propose(385 + K);
+    if (small) refine(pts);
+    let best = score(pts);
+    for (let t = 1; t < (small ? 5 : 3); t++) {
+      const other = propose(385 + K + t);
+      if (small) refine(other);
+      const s = score(other);
+      if (s < best) {
+        best = s;
+        pts = other;
+      }
+    }
+    if (!small) refine(pts);
+    const base = clamp(desk ? 19 : 12, pitch * 0.405, desk ? 56 : 31);
+    const font = desk ? clamp(12, pitch * 0.15, 15) : clamp(9, pitch * 0.16, 11);
+    const pos = pts.map(({ x, y }, i) => {
+      const degree = near[i].length;
+      const size2 = i === 0 ? base * 1.72 : base * clamp(0.86, 0.82 + 0.06 * degree + (stars[i].depth === 1 ? 0.11 : 0), 1.19);
+      return { x, y, size: size2, font, group: group[i], hub: degree >= 4 };
+    });
+    return { pos, groups, pitch };
+  }
   const cache = /* @__PURE__ */ new Map();
   const length = (text, font) => font * (text.replace("/", "").length * 0.56 + (text.includes("/") ? 0.29 : 0)) + 0.45;
-  function field(stars, ratios, width, height, desk, inset = 0) {
+  const compactHeader = (n, width) => n > 68 || width < 1110;
+  function field(stars, ratios, width, height, desk, inset = 0, demand = false) {
     const key2 = JSON.stringify([
       width,
       height,
       desk,
       inset,
-      stars.map((v, i) => [v.depth, v.parents.map((p) => p.index), ratios[i].length, ratios[i].includes("/")])
+      demand,
+      stars.map((v, i) => [
+        v.id,
+        v.depth,
+        v.parent?.index,
+        v.parents.map((p) => p.index),
+        ratios[i].length,
+        ratios[i].includes("/")
+      ])
     ]);
     const hit = cache.get(key2);
     if (hit) {
@@ -2157,285 +2324,56 @@
     cache.set(key2, result);
     return result;
   }
-  function distribute(n, ratios, width, height, desk, inset) {
-    const N = n.length, E = n.flatMap((s) => s.parents.map((p) => ({ a: p.index, b: s.index })));
-    const D = desk ? Math.round(width * 0.78) : width;
-    const available = height - inset;
-    const narrow = available < width * 1.3;
-    const S = desk ? Math.min(2.04, height / 420) : Math.min(width / 386, 1.7, available / 430);
-    const circular = N <= 120;
-    const cx = desk && circular ? Math.round(Math.min(width * 0.4695, width * 0.785 - Math.min(height * 0.457, width * 0.34))) : D / 2;
-    const cy = desk ? height * 0.5 : (available - (circular ? 66 : 71)) * 0.5;
-    const range = Math.max(42, desk ? cy - 30 : cy - 86);
-    const radius = Math.max(38, Math.min(desk ? Math.min(height * 0.457, width * 0.34) : width * 0.474, range));
-    const plate = circular ? plateSeats(N, radius / S, desk ? 0 : range / S) : void 0;
-    const tau2 = Math.PI * 2, near = n.map(() => []);
-    for (const { a: a2, b } of E) {
-      near[a2].push(b);
-      near[b].push(a2);
-    }
-    const first = n.filter((u) => u.depth === 1).length;
-    const xlim = desk ? (D * 0.5 - 53) / S : narrow || width > 655 ? (D / 2 - 28) / S : N > 80 ? 167 : 169 * 386 / 390, ylim = desk ? (height * 0.5 - 88) / S : narrow || width > 655 ? Math.max(42, cy - 77) / S : N > 80 ? 309.5 : 309.5 * 386 / 390;
-    const pitch = Math.sqrt(xlim * 2 * (ylim * 2) / N);
-    const scale = 386 / 1100;
-    const base = n.map((t) => ({ x: t.x * scale, y: t.y * scale }));
-    const orig = base.map((v) => Math.hypot(v.x, v.y));
-    const xy = base.slice();
-    if (plate) {
-      xy.splice(0, N, ...plate.points);
-    } else {
-      const P = [{ x: 0, y: 0 }];
-      for (let i = 0; i < first; i++) {
-        const r = Math.min(81, Math.max(38, pitch * 1.18, first * pitch / 6.1)), t = tau2 * i / first - 0.23;
-        P.push({ x: Math.cos(t) * r, y: Math.sin(t) * r });
-      }
-      let seed = 109;
-      const rand = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296;
-      while (P.length < N) {
-        let high = -1, best = { x: 0, y: 0 };
-        for (let k = 0; k < (N < 80 ? 34 : 26); k++) {
-          const x = (rand() * 2 - 1) * xlim, y = (rand() * 2 - 1) * ylim;
-          if (k > 0 && (Math.abs(x) / xlim) ** 6 + (Math.abs(y) / ylim) ** 6 > 1.05) continue;
-          let d = (pitch * 1.15 + Math.min(xlim - Math.abs(x), ylim - Math.abs(y))) ** 2;
-          for (let l = 0; l < P.length; l++) {
-            const b = P[l];
-            d = Math.min(d, ((x - b.x) ** 2 + (y - b.y) ** 2) * (l ? 1 : 0.32));
-            if (d <= high) break;
-          }
-          if (d > high) {
-            best = { x, y };
-            high = d;
-          }
-        }
-        P.push(best);
-      }
-      for (let round = 0; round < 12; round++)
-        for (let i = first + 1; i < N; i++) {
-          const p = P[i];
-          for (let j = 0; j < i; j++) {
-            const q = P[j], dx = p.x - q.x, dy = p.y - q.y, d2 = dx * dx + dy * dy, min = pitch * (j === 0 ? 1.46 : 0.976);
-            if (d2 > 0 && d2 < min * min) {
-              const a2 = (min / Math.sqrt(d2) - 1) * (j <= first ? 0.83 : 0.43);
-              p.x += a2 * dx;
-              p.y += a2 * dy;
-              if (j > first) {
-                q.x -= a2 * dx;
-                q.y -= a2 * dy;
-              }
-            }
-          }
-          p.x = Math.max(-xlim, Math.min(xlim, p.x));
-          p.y = Math.max(-ylim, Math.min(ylim, p.y));
-        }
-      const pool = P.slice(first + 1);
-      for (let i = 0; i <= first; i++) xy[i] = P[i];
-      for (let i = first + 1; i < N; i++) {
-        const b = base[i], tx = b.x * xlim / 172, ty = b.y * ylim / 172;
-        let best = Infinity, chosen = 0;
-        for (let j = 0; j < pool.length; j++) {
-          const d = (tx - pool[j].x) ** 2 + (ty - pool[j].y) ** 2;
-          if (d < best) {
-            best = d;
-            chosen = j;
-          }
-        }
-        xy[i] = pool.splice(chosen, 1)[0];
-      }
-    }
-    const slot = xy.slice(), rad = slot.map((p) => Math.hypot(p.x, p.y)), T = N * N, dist = new Float64Array(T);
-    for (let i = 0; i < N; i++)
-      for (let j = 0; j < i; j++)
-        dist[i * N + j] = dist[j * N + i] = (slot[i].x - slot[j].x) ** 2 + (slot[i].y - slot[j].y) ** 2;
-    const compact = !!plate && N <= 68;
-    const travel = compact ? dist.slice() : dist;
-    if (compact) {
-      const unit = 411 * S / radius;
-      for (let i = 0; i < N; i++)
-        for (let j = 0; j < i; j++) {
-          const p = slot[i], q = slot[j], dx = q.x - p.x, dy = q.y - p.y, d2 = dist[i * N + j];
-          let cost = (Math.sqrt(d2) * unit) ** 1.75;
-          for (let k = 0; k < N; k++) {
-            if (k === i || k === j) continue;
-            const x = slot[k].x - p.x, y = slot[k].y - p.y, t = (x * dx + y * dy) / d2;
-            if (t <= 0 || t >= 1) continue;
-            const gap = (k === 0 ? 66 : N <= 32 ? 35 : 25) - Math.sqrt((x - t * dx) ** 2 + (y - t * dy) ** 2) * unit;
-            if (gap > 0) cost += 18 * gap * gap;
-          }
-          travel[i * N + j] = travel[j * N + i] = Math.round(cost);
-        }
-    }
-    const radial = rad.map((r) => Math.round(Math.max(0, r * S * 411 / radius - 151) ** 2 * 1.9));
-    const direct = (i, k) => compact && n[i].depth === 1 ? radial[k] : 0;
-    const a = Int16Array.from(n, (v) => v.index);
-    function delta(i, j) {
-      const b = a[i], c = a[j];
-      let s = 0;
-      for (const k of near[i]) if (k !== j) s += travel[c * N + a[k]] - travel[b * N + a[k]];
-      for (const k of near[j]) if (k !== i) s += travel[b * N + a[k]] - travel[c * N + a[k]];
-      if (compact) s += direct(i, c) + direct(j, b) - direct(i, b) - direct(j, c);
-      else if (N > 10) s += (plate ? 0.22 : 0.6) * (rad[c] - rad[b]) * (orig[j] - orig[i]);
-      return s;
-    }
-    const swap = (i, j) => {
-      const v = a[i];
-      a[i] = a[j];
-      a[j] = v;
-    };
-    const passes = N > 120 ? 5 : N > 80 ? 7 : 10;
-    for (let h = 0; h < passes; h++) {
-      for (let q = 1; q < N; q++) {
-        const i = h % 2 ? N - q : q;
-        let best = -1, id = 0;
-        for (let j = 1; j < N; j++) {
-          if (i === j) continue;
-          if (!plate) {
-            if (n[i].depth === 1 !== (n[j].depth === 1)) continue;
-            if (n[i].depth !== n[j].depth && (Math.abs(n[i].depth - n[j].depth) > 2 || dist[a[i] * N + a[j]] > 140 ** 2))
-              continue;
-          }
-          const cost = delta(i, j);
-          if (cost < best) {
-            id = j;
-            best = cost;
-          }
-        }
-        if (id) swap(i, id);
-      }
-    }
-    if (N > 10 && N < 80) {
-      let energy = function() {
-        let sum = 0;
-        for (const e of E) sum += travel[a[e.a] * N + a[e.b]] + direct(e.b, a[e.b]) / (n[e.b].parents.length || 1);
-        return sum;
-      };
-      let seed = 810, rand = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296;
-      let best = a.slice(), low = energy();
-      for (let cycle = 0; cycle < 6; cycle++) {
-        const steps = N * 85;
-        for (let l = 0; l < steps; l++) {
-          const i = 1 + Math.floor(rand() * (N - 1)), j = 1 + Math.floor(rand() * (N - 1));
-          if (i === j) continue;
-          const cost = delta(i, j);
-          if (cost < 0 || rand() < Math.exp(-cost / (0.1 + (compact ? 23e3 : pitch * pitch * 3.4) * (1 - l / steps) ** 3)))
-            swap(i, j);
-        }
-        const score = energy();
-        if (score < low) {
-          best = a.slice();
-          low = score;
-        }
-        a.set(best);
-      }
-    }
-    if (N > 10 && N <= 120) {
-      const crossCost = (i, j) => {
-        let hits = 0;
-        for (const l of [i, j])
-          for (const v of near[l]) {
-            if (v === i || v === j) continue;
-            const p = slot[a[l]], q = slot[a[v]], x = q.x - p.x, y = q.y - p.y;
-            for (let k = 0; k < E.length; k++) {
-              const e = E[k];
-              if (e.a === i || e.b === i || e.a === j || e.b === j || e.a === v || e.b === v) continue;
-              const r = slot[a[e.a]], s = slot[a[e.b]];
-              if (((r.x - p.x) * y - (r.y - p.y) * x) * ((s.x - p.x) * y - (s.y - p.y) * x) >= 0) continue;
-              const h = s.x - r.x, g = s.y - r.y;
-              if (((p.x - r.x) * g - (p.y - r.y) * h) * ((q.x - r.x) * g - (q.y - r.y) * h) < 0) hits++;
-            }
-          }
-        return hits;
-      };
-      for (let h = 0; h < (N <= 80 ? 3 : 1); h++)
-        for (let i = 1; i < N; i++)
-          for (let j = 1; j < i; j++) {
-            if (N > 32 && dist[a[i] * N + a[j]] > (N <= 80 ? 114 : 50) ** 2) continue;
-            const d = delta(i, j);
-            if (d > (compact ? 23e3 : 13e3)) continue;
-            const c = crossCost(i, j);
-            swap(i, j);
-            if (d + 6400 * (crossCost(i, j) - c) >= 0) swap(i, j);
-          }
-    }
-    const pos = n.map((u, i) => {
-      const q = slot[a[i]], x = q.x * S, y = q.y * S * (desk || plate || narrow || width > 655 ? 1 : Math.max(40, cy - 77) / (ylim * S));
-      let gap = 1e9;
-      for (let j = 0; j < N; j++) if (j !== i) gap = Math.min(gap, dist[a[i] * N + a[j]]);
-      let size2, font;
-      if (plate) {
-        const r = rad[a[i]] * S / radius;
-        const factor = radius / 411;
-        const nominal = N <= 10 ? !i ? 102 : r < 0.56 ? 70 : 59 : N <= 32 ? !i ? 91 : r < 0.45 ? 62 : r < 0.72 ? 52 : 46 : N <= 68 ? !i ? 78 : r < 0.38 ? 52 : r < 0.59 ? 44 : r < 0.75 ? 39 : 36 : !i ? 64 : r < 0.3 ? 42 : r < 0.46 ? 36 : r < 0.58 ? 34 : 31;
-        size2 = Math.min(nominal * factor * (desk ? 1 : N <= 32 ? 1.11 : 1.04), Math.sqrt(gap) * S * (i ? 0.69 : 0.77));
-        font = desk ? N > 68 ? 13 : N > 32 ? 14 : !i ? 20 : r < 0.45 ? 17 : 15 : N > 68 ? 9 : N > 32 ? 10 : !i ? 14 : r < 0.45 ? 12 : 10.5;
-      } else {
-        size2 = Math.min(
-          !i ? N > 150 ? 25 : 34 : u.depth === 1 ? 23 : N > 150 ? 14 : 17,
-          Math.sqrt(gap) * (!i ? 0.78 : 0.53)
-        ) * S;
-        font = desk ? 15 : 9;
-      }
-      const len = ratios[i] ? length(ratios[i], font) : 0;
-      return { x, y, size: size2, font, len, stretch: 1, box: null };
-    });
-    if (plate && N > 2 && N <= 68) orient(pos, n, D);
-    reserveInk(pos, D, plate ? range : desk ? height / 2 - 65 : cy - 76);
-    const labels = pos.filter((p) => p.len);
-    labels.forEach((p) => fit(p, pos, D));
-    for (const p of labels)
-      if (labels.length < N && labels.length < 100 && p.stretch < 0.72) {
-        const i = pos.indexOf(p);
-        if (n[i].depth < 2) continue;
-        const swap2 = (q) => {
-          [p.x, q.x] = [q.x, p.x];
-          [p.y, q.y] = [q.y, p.y];
-        };
-        const candidates = pos.filter((q, j) => !q.len && q.size === p.size && n[j].depth >= 2 && Math.hypot(q.x - p.x, q.y - p.y) < 55 * S).sort((u, v) => Math.hypot(u.x - p.x, u.y - p.y) - Math.hypot(v.x - p.x, v.y - p.y));
-        const floor = labels.map((u) => Math.min(u.stretch, 0.72));
-        for (const q of candidates) {
-          swap2(q);
-          labels.forEach((p2) => fit(p2, pos, D));
-          if (labels.every((u, j) => u.stretch >= floor[j]) && p.stretch >= 0.74) break;
-          swap2(q);
-          labels.forEach((p2) => fit(p2, pos, D));
-        }
-      }
-    return { pos, D, cx, cy, radius, rings: plate?.rings ?? [], edges: wire(pos, E, D, available, desk, cy, S) };
+  function distribute(stars, ratios, width, height, desk, inset) {
+    const available = height - inset, D = desk ? Math.round(width * (width <= 1160 ? 0.74 : 0.78)) : width;
+    const cx = D / 2, cy = desk ? available / 2 : (available - 66) / 2;
+    const limit = Math.max(36, cy - (desk ? 58 : 72));
+    const W = Math.max(60, D - (desk ? 94 : 44)), H = Math.max(60, 2 * limit - (desk ? 60 : 30));
+    const links = stars.flatMap((s) => s.parents.map((p) => ({ a: p.index, b: s.index })));
+    const { pos: points, groups, pitch } = islands(stars, links, W, H, desk);
+    const pos = points.map((p, i) => ({
+      ...p,
+      len: ratios[i] ? length(ratios[i], p.font) : 0,
+      box: null,
+      stretch: 1
+    }));
+    const pitchFloor = Math.min(desk ? 130 : 67, pitch * 0.74, desk ? pitch * 0.65 : Math.max(23.4, pitch * 0.59));
+    const header = desk && !compactHeader(stars.length, width) ? { x: width * 0.033 + 181 - D / 2, y: height * 0.05 + 88 - cy } : void 0;
+    separate(pos, pitchFloor, desk, D, limit, header);
+    reserveInk(pos, D, limit, desk, pitch, header);
+    for (const p of pos) if (p.len) fit(p, pos, D);
+    const scale = desk ? 1.2 : 0.82;
+    return { pos, groups, D, cx, cy, available, desk, scale, edges: wire(pos, links, D, available, desk, cy, scale) };
   }
-  function orient(pos, stars, D) {
-    const weight = (s) => s.children.reduce((w, c) => w + Number(!!pos[c.index].len), 0);
-    const anchor = stars[0].children.slice().sort((a, b) => weight(b) - weight(a))[0];
-    if (!anchor) return;
-    const branch = anchor.children.slice().sort((a, b) => weight(b) - weight(a))[0];
-    const origin = pos.map(({ x, y }) => ({ x, y }));
-    const rotate = (turn, sign) => {
-      const cos = Math.cos(turn), sin = Math.sin(turn);
-      for (let i = 1; i < pos.length; i++) {
-        const { x, y } = origin[i];
-        pos[i].x = x * cos - sign * y * sin;
-        pos[i].y = x * sin + sign * y * cos;
-      }
-    };
-    const p = origin[anchor.index];
-    const phase = Math.atan2(p.y, p.x);
-    let best = Infinity, angle = 0, hand = 1;
-    for (const sign of [-1, 1])
-      for (let k = -5; k <= 5; k++) {
-        const turn = 0.25 - sign * phase + k * 0.146;
-        rotate(turn, sign);
-        let score = k * k * 9e-3;
-        if (branch && weight(branch) > 0 && pos[branch.index].y < pos[anchor.index].y) score += 0.4;
-        for (const t of pos)
-          if (t.len) {
-            fit(t, pos, D);
-            score += (1 - t.stretch) ** 2 * 10;
-          }
-        if (score < best) {
-          best = score;
-          angle = turn;
-          hand = sign;
+  function separate(pos, floor, desk, D, limit, header) {
+    for (let pass = 0; pass < 38; pass++) {
+      let change = 0;
+      for (let i = 0; i < pos.length; i++) {
+        const p = pos[i];
+        for (let j = 0; j < i; j++) {
+          const q = pos[j], dx = q.x - p.x, dy = q.y - p.y;
+          const gap = Math.max(floor, (p.size + q.size) * 0.5 + (desk ? 9 : 5) + (j === 0 ? q.size * 0.13 : 0));
+          if (Math.abs(dx) >= gap || Math.abs(dy) >= gap) continue;
+          const d = Math.sqrt(dx * dx + dy * dy);
+          if (d >= gap) continue;
+          change = Math.max(change, gap - d);
+          const step = (gap - d) * 0.5 / (d || 1), x = (d ? dx : 1) * step, y = dy * step;
+          p.x -= x;
+          p.y -= y;
+          q.x += x;
+          q.y += y;
         }
+        constrain(p, D, limit, desk, 0, header);
       }
-    rotate(angle, hand);
+      if (change < 0.05) break;
+    }
+  }
+  function constrain(p, D, limit, desk, ink, header) {
+    const r = p.size * 0.5, right = D / 2 - 6;
+    p.x = Math.max(-right + r, Math.min(right - Math.max(r, 0.2 * r + ink), p.x));
+    const bottom = desk && p.x < -D / 2 + 175 ? limit - 44 : limit;
+    const top = header && p.x - r < header.x ? Math.max(-limit + 1.45 * r, header.y + r) : -limit + 1.45 * r;
+    p.y = Math.max(top, Math.min(bottom - Math.max(1.35 * r, 0.4 * r + p.font), p.y));
   }
   function wire(pos, E, D, available, desk, cy, S) {
     const N = pos.length;
@@ -2509,13 +2447,36 @@
           if (!clear(Math.round(y + dy * i / steps) * cols + Math.round(x + dx * i / steps))) return false;
         return true;
       };
-      let path = "";
+      const turns = [p];
       for (let i = points.length - 1; i > 0; ) {
         let j = i - 1;
         while (j > 0 && visible(points[i], points[j - 1])) j--;
         const k = points[j];
-        if (j) path += "L" + pt((k % cols + 0.5) * cell - D / 2, (Math.floor(k / cols) + 0.5) * cell - cy);
+        if (j) turns.push({ x: (k % cols + 0.5) * cell - D / 2, y: (Math.floor(k / cols) + 0.5) * cell - cy });
         i = j;
+      }
+      turns.push(q);
+      let path = "";
+      for (let i = 1; i < turns.length - 1; i++) {
+        const a = turns[i - 1], b = turns[i], c = turns[i + 1];
+        let corner = "L" + pt(b.x, b.y);
+        for (const t of [0.48, 0.25, 0.1]) {
+          const dx = t * (a.x - b.x), dy = t * (a.y - b.y), ex = t * (c.x - b.x), ey = t * (c.y - b.y);
+          const steps = Math.ceil(2 * (Math.hypot(dx, dy) + Math.hypot(ex, ey)) / cell);
+          let safe = true;
+          for (let k = 0; k <= steps; k++) {
+            const u = k / steps, v = 1 - u;
+            if (!clear(row(b.y + v * v * dy + u * u * ey) * cols + col(b.x + v * v * dx + u * u * ex))) {
+              safe = false;
+              break;
+            }
+          }
+          if (safe) {
+            corner = "L" + pt(b.x + dx, b.y + dy) + "Q" + pt(b.x, b.y) + " " + pt(b.x + ex, b.y + ey);
+            break;
+          }
+        }
+        path += corner;
       }
       return path + "L";
     }
@@ -2523,7 +2484,7 @@
       const p = pos[e.a], q = pos[e.b], x = p.x, y = p.y, dx = q.x - x, dy = q.y - y, L = Math.sqrt(dx * dx + dy * dy) || 1;
       let lo = 1e9, mx = 0, my = 0, bend = 0, swing = 0;
       const steps = Math.ceil(L / (2 * S));
-      const turn = N <= 120 ? Math.min(40, L * (e.a ? 0.21 : 0.31) / S) * (x * dy - y * dx > 0 ? -1 : 1) : 0;
+      const turn = Math.min(35, L * 0.18 / S) * Math.max(0, 1 - N / 170) * (x * dy - y * dx > 0 ? -1 : 1);
       for (let trial = 0; trial < offsets.length * 3; trial++) {
         const k = turn && trial < 2 ? turn * (trial ? -1 : 1) : offsets[(trial - (turn ? 2 : 0)) % offsets.length], skew = trial < 13 ? 0 : trial < 26 ? 1 : -1;
         if (skew && lo < 10) break;
@@ -2563,59 +2524,91 @@
       if (q !== p) {
         const r = q.size * 0.5 + 0.8;
         if (q.x > x && q.y + r > y && q.y - r < y + p.font) w = Math.min(w, q.x - x - r);
-        if (q.x > x && q.len && Math.abs(y - q.y - q.size * 0.2) < p.font + 0.3)
+        if (q.x + q.size * 0.1 > x && q.len && Math.abs(y - q.y - q.size * 0.2) < p.font + 0.3)
           w = Math.min(w, q.x + q.size * 0.1 - x - 1);
       }
     p.stretch = Math.min(1, Math.max(0.01, w / p.len));
     p.box = { x, y, w: p.len * p.stretch, h: p.font };
   }
-  function refit(f, ratios) {
-    const pos = f.pos.map((p, i) => ({ ...p, len: ratios[i] ? length(ratios[i], p.font) : 0 }));
-    return pos.map((p) => {
-      if (p.len) fit(p, pos, f.D);
-      return p.stretch;
-    });
+  function refit(f, ratios, apply) {
+    const sizes = ratios.map((s, i) => s ? length(s, f.pos[i].font) : 0);
+    const same = sizes.every((size2, i) => size2 === f.pos[i].len);
+    const pos = same ? f.pos : f.pos.map((p, i) => ({ ...p, len: sizes[i], box: null, stretch: 1 }));
+    if (!same) {
+      for (const p of pos) if (p.len) fit(p, pos, f.D);
+    }
+    if (apply) {
+      const grown = same ? [] : pos.filter((p, i) => (p.box?.w ?? 0) > (f.pos[i].box?.w ?? 0));
+      const affected = grown.length ? f.edges.filter((e) => {
+        const v = e.d.match(/[-.\d]+/g).map(Number);
+        let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
+        for (let i = 0; i < v.length; i += 2) {
+          const x = v[i] * f.D / 1100, y = v[i + 1] * f.D / 1100;
+          l = Math.min(l, x);
+          r = Math.max(r, x);
+          t = Math.min(t, y);
+          b = Math.max(b, y);
+        }
+        return grown.some((p) => {
+          if (p === pos[e.a] || p === pos[e.b]) return false;
+          const m = p.box;
+          return r > m.x - 2 && l < m.x + m.w + 2 && t < m.y + m.h + 2 && b > m.y - 2;
+        });
+      }) : [];
+      const rerouted = affected.length ? wire(pos, affected, f.D, f.available, f.desk, f.cy, f.scale) : [];
+      let j = 0;
+      for (const e of f.edges) apply(e, e === affected[j] ? rerouted[j++].d : e.d);
+    }
+    return pos.map((p) => p.stretch);
   }
-  function reserveInk(pos, D, limit) {
-    const bottom = Math.max(40, limit);
-    const right = D / 2 - 5;
-    const widths = pos.map((p) => Math.min(p.len, Math.max(10, Math.min(18, p.len * 0.57))));
-    for (let pass = 0; pass < 16; pass++) {
+  function reserveInk(pos, D, limit, desk, pitch, header) {
+    const widths = pos.map((p) => Math.min(Math.max(11, p.len * 0.58), 23, pitch * 0.62));
+    const neighbors = pos.map(() => []);
+    for (let pass = 0; pass < 58; pass++) {
+      const scan = pass % 6 === 0 || pass === 57;
+      if (scan)
+        for (let i = 0; i < pos.length; i++) {
+          const nearby = neighbors[i], p = pos[i];
+          nearby.length = 0;
+          for (let j = 0; j < pos.length; j++) {
+            const q = pos[j], reach = (p.size + q.size) * 0.5 + 45;
+            if (i !== j && Math.abs(q.x - p.x) < reach && Math.abs(q.y - p.y) < reach) nearby.push(j);
+          }
+        }
+      const clearance = pass < 24 ? 1 : pass < 40 ? 0.86 : 0.72;
       let moved = false;
       for (let i = 0; i < pos.length; i++) {
         const p = pos[i], r = p.size * 0.5;
-        const x0 = p.x + 0.1 * p.size, y0 = p.y + 0.2 * p.size;
-        for (let j = 0; j < pos.length; j++) {
+        for (const j of neighbors[i]) {
           const q = pos[j], dx = q.x - p.x, dy = q.y - p.y;
           if (i === j || Math.abs(dx) > r + q.size * 0.5 + 25 || Math.abs(dy) > r + q.size * 0.5 + 18) continue;
           const push = (x2, y2) => {
-            const w = i ? j ? 0.5 : 1 : 0;
+            if (Math.abs(x2) + Math.abs(y2) < 1e-3) return;
+            const w = i === 0 ? 0.25 : j === 0 ? 0.75 : 0.5;
             p.x -= w * x2;
             p.y -= w * y2;
             q.x += (1 - w) * x2;
             q.y += (1 - w) * y2;
             moved = true;
           };
-          const min = r + q.size * 0.5 + 2, d2 = dx * dx + dy * dy;
-          if (d2 < min * min && d2 > 0) {
-            const a = min / Math.sqrt(d2) - 1;
+          const min2 = Math.max(Math.min(22.9, pitch * 0.72) * Math.max(0.92, clearance), r + q.size * 0.5 + 2), d2 = dx * dx + dy * dy;
+          if (d2 < min2 * min2 - 0.01 && d2 > 0) {
+            const a = min2 / Math.sqrt(d2) - 1;
             push(a * dx, a * dy);
-            continue;
           }
-          if (!p.len || q.x + q.size * 0.5 + 1 <= x0) continue;
-          const gap = q.size * 0.5 + 1;
-          const x = x0 + widths[i] + gap - q.x, y = y0 + p.font + gap - q.y, t = q.y + gap - y0;
+          const x0 = p.x + 0.1 * p.size, y0 = p.y + 0.2 * p.size;
+          if (q.x + q.size * 0.5 + 1 <= x0) continue;
+          const gap = q.size * 0.5 + 1.35;
+          const x = x0 + widths[i] * clearance + gap - q.x, y = y0 + p.font + gap - q.y, t = q.y + gap - y0;
           if (x > 0 && y > 0 && t > 0) {
             if (q.x + gap - x0 < Math.min(x, y, t)) push(x0 - gap - q.x, 0);
             else if (x < Math.min(y, t) + 1) push(x, 0);
             else push(0, y < t ? y : -t);
           }
         }
-        const lim = right - Math.max(r, p.size * 0.1 + widths[i]);
-        p.x = Math.max(-right + r, Math.min(lim, p.x));
-        p.y = Math.max(-bottom, Math.min(bottom, p.y));
+        constrain(p, D, limit, desk, widths[i] * clearance, header);
       }
-      if (!moved) break;
+      if (!moved && scan) break;
     }
   }
   function switchCatalogMode(bridge, mode) {
@@ -2793,10 +2786,19 @@
     };
   }
   const edge = (p, s) => p.index + "/" + s.index;
+  function glow({ groups, pos, D }) {
+    const clouds = groups.map((indices) => {
+      const mean = (axis) => indices.reduce((s, i) => s + pos[i][axis], 0) / indices.length;
+      const x = mean("x"), y = mean("y");
+      const radius = (axis, c) => 2.15 * Math.sqrt(indices.reduce((s, i) => s + (pos[i][axis] - c) ** 2, 0) / indices.length) + D * 0.055;
+      return '<ellipse cx="' + x + '" cy="' + y + '" rx="' + radius("x", x) + '" ry="' + radius("y", y) + '"/>';
+    });
+    return '<defs><radialGradient id="cs-fog"><stop stop-color="#528dd3" stop-opacity=".29"/><stop offset="1" stop-color="#325fa4" stop-opacity="0"/></radialGradient></defs><g class="cs-islands" transform="scale(' + 1100 / D + ')" fill="url(#cs-fog)">' + clouds.join("") + "</g>";
+  }
   function sky(stars, layout) {
-    const rays = layout.edges.map((e) => `<path data-ray="${e.b}" data-from="${e.a}" class="${e.alt ? "other" : ""}" d="${e.d}" pathLength="1" style="--delay:${delay(stars[e.b]) - 260}ms"/>`).join("");
+    const rays = layout.edges.map((e) => `<path data-ray="${e.b}" data-from="${e.a}" class="${layout.pos[e.a].group !== layout.pos[e.b].group ? "bridge" : e.alt ? "other" : ""}" d="${e.d}" pathLength="1" style="--delay:${delay(stars[e.b]) - 260}ms"/>`).join("");
     return `<svg class="cs-sky" viewBox="-550 -550 1100 1100" aria-hidden="true" fill="none">
- ${dial(layout.radius * 1100 / layout.D, layout.pos[0].size * 550 / layout.D, layout.rings)}
+ ${glow(layout)}
  <g class="cs-rays">${rays}</g></svg>`;
   }
   const delay = (s) => s.depth ? 225 + s.depth * 242 + s.index % 8 * 17 : 0;
@@ -2986,7 +2988,7 @@
         markStar(s);
         resize2 ||= old.length !== ratio.length || old.includes("/") !== ratio.includes("/");
       }
-      if (resize2) refit(scene, ratios).forEach((value, i) => buttons[i].style.setProperty("--stretch", String(value)));
+      if (resize2) refit(scene, ratios, updateRay).forEach((value, i) => buttons[i].style.setProperty("--stretch", String(value)));
       updateCaption();
     }
     function solve() {
@@ -3100,6 +3102,10 @@
     }
     const layouts = /* @__PURE__ */ new Map();
     let disc = 0, scene, resizeFrame = 0;
+    function updateRay(e, d) {
+      const ray = rays.get(e.a + "/" + e.b);
+      if (ray && ray.getAttribute("d") !== d) ray.setAttribute("d", d);
+    }
     function layout() {
       const mobile = phone.matches;
       const nav = el(".cs-nav");
@@ -3110,24 +3116,26 @@
       const cached = layouts.get(filtered);
       if (cached?.mask === mask) scene = cached.scene;
       else {
-        scene = field(stars, ratios, dialog.clientWidth, dialog.clientHeight, !mobile, safe);
+        scene = field(stars, ratios, dialog.clientWidth, dialog.clientHeight, !mobile, safe, filtered);
         layouts.set(filtered, { mask, scene });
       }
-      const stretches = refit(scene, ratios);
-      disc = scene.D;
-      dialog.classList.toggle("wide-field", !mobile && (stars.length > 120 || dialog.clientWidth < 1110));
-      Object.assign(stage.style, { width: disc + "px", height: disc + "px", left: scene.cx + "px", top: scene.cy + "px" });
-      world.style.width = world.style.height = disc + "px";
-      buttons.forEach((b, i) => {
-        const p = scene.pos[i];
-        Object.assign(b.style, { left: 50 + p.x * 100 / disc + "%", top: 50 + p.y * 100 / disc + "%", width: p.size + "px", height: p.size + "px", fontSize: p.font + "px" });
-        b.style.setProperty("--stretch", String(stretches[i]));
-      });
       world.querySelector("svg.cs-sky")?.remove();
       world.insertAdjacentHTML("afterbegin", sky(stars, scene));
       rays.clear();
       lit.clear();
       for (const ray of world.querySelectorAll("[data-ray]")) rays.set(ray.dataset.from + "/" + ray.dataset.ray, ray);
+      const stretches = refit(scene, ratios, updateRay);
+      disc = scene.D;
+      dialog.classList.toggle("wide-field", !mobile && compactHeader(stars.length, dialog.clientWidth));
+      Object.assign(stage.style, { width: disc + "px", height: disc + "px", left: scene.cx + "px", top: scene.cy + "px" });
+      world.style.width = world.style.height = disc + "px";
+      buttons.forEach((b, i) => {
+        const p = scene.pos[i];
+        b.dataset.island = String(p.group);
+        b.toggleAttribute("data-hub", p.hub);
+        Object.assign(b.style, { left: 50 + p.x * 100 / disc + "%", top: 50 + p.y * 100 / disc + "%", width: p.size + "px", height: p.size + "px", fontSize: p.font + "px" });
+        b.style.setProperty("--stretch", String(stretches[i]));
+      });
     }
     function move() {
       const away = !!state.x || !!state.y || state.zoom > 1;
@@ -5490,11 +5498,11 @@
   }
   const margin = 8;
   function tipPosition(x, top, bottom, width, height, viewportWidth, viewportHeight) {
-    const clamp = (value, limit) => Math.max(margin, Math.min(value, limit - margin));
+    const clamp2 = (value, limit) => Math.max(margin, Math.min(value, limit - margin));
     const below = bottom + 12;
     return {
-      left: clamp(x, viewportWidth - width),
-      top: clamp(below + height + margin <= viewportHeight ? below : top - height - 12, viewportHeight - height)
+      left: clamp2(x, viewportWidth - width),
+      top: clamp2(below + height + margin <= viewportHeight ? below : top - height - 12, viewportHeight - height)
     };
   }
   function installCraftTooltip() {
@@ -6293,7 +6301,9 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 #craft-stars .cs-stage:active { cursor:grabbing; }
 #craft-stars .cs-world { width:1100px; height:1100px; position:absolute; left:50%; top:50%; }
 #craft-stars .cs-sky { width:100%; height:100%; overflow:visible; }
-#craft-stars .cs-dial{pointer-events:none}
+#craft-stars .cs-islands{pointer-events:none}
+#craft-stars {background:radial-gradient(ellipse at 45% 48%,#08172c,#010715 75%)}
+#craft-stars canvas{opacity:.5}
 #craft-stars .cs-world [data-star="0"]:not([aria-pressed=true]):not(.along){box-shadow:0 0 30px #9ac8ff91,inset 0 0 12px #b5d6ff}
 #craft-stars .cs-rays [data-ray] { stroke:#96b4de; opacity:.72; stroke-width:.96px; vector-effect:non-scaling-stroke; }
 #craft-stars .cs-rays:has(.lit) [data-ray]:not(.lit) { opacity:.44; }
@@ -6401,7 +6411,7 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   #craft-stars.growing [data-star] { animation:cs-bloom .42s var(--delay) backwards; }
   #craft-stars.growing .cs-rays path { stroke-dasharray:1; animation:cs-beam .52s var(--delay) ease-out backwards; }
   #craft-stars.growing :is(.cs-note) { animation:cs-arrive .85s .65s backwards; }
-  #craft-stars.growing .cs-dial { animation:cs-arrive .52s 1.62s backwards; }
+  #craft-stars.growing .cs-islands { animation:cs-arrive .68s .22s backwards; }
   #craft-stars.priming .cs-sky, #craft-stars.priming [data-star]:not([data-star="0"]) { display:none; }
   #craft-stars.priming :is([data-star],.cs-note) { animation:none; opacity:0; }
 }
@@ -6575,6 +6585,17 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 
 #craft-stars .cs-rays [data-ray].other:not(.lit) {stroke-width:.82px;opacity:.58}
 #craft-stars .cs-rays:has(.lit) [data-ray]:not(.lit){opacity:.44}
+#craft-stars .cs-world [data-star]:not(.along,[aria-pressed=true],[data-star="0"]){
+ border-color:#aaccff55;background:radial-gradient(circle,#2a3f5d 10%,#102039 61%,#08142b);box-shadow:0 0 7px #669cff28
+}
+#craft-stars .cs-world [data-star][data-hub]:not(.along,[aria-pressed=true]){
+ border-color:#c0ddffa1;box-shadow:0 0 9px #9ad4ff8c,inset 0 0 4px #acd7ffa6
+}
+#craft-stars .cs-world [data-star]:not([data-star="0"]) :is(img,svg){width:76%;height:76%}
+#craft-stars .cs-world [data-favorite-recipe]:not(.along,[aria-pressed=true])::after{filter:drop-shadow(0 0 1px #ffa1d3)}
+#craft-stars .cs-rays [data-ray]:not(.lit,.bridge){stroke:#c3defd;opacity:.75}
+#craft-stars .cs-rays [data-ray].bridge:not(.lit){stroke:#a7cafa;opacity:.4;stroke-width:.76px}
+#craft-stars .cs-rays:has(.lit) [data-ray]:not(.lit,.bridge){opacity:.56}
 #craft-stars :is([data-star],.cs-portrait){grid-template:100%/100%}
 #craft-stars :is([data-star],.cs-portrait,.cs-items,.ca-slot) img {object-fit:cover;object-position:center top}
 #craft-stars :is(.cs-items,.ca-slot) :is(img,svg):not(.cs-sky){width:21px;height:21px;flex:none}
