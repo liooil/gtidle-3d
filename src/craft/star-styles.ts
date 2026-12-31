@@ -254,6 +254,7 @@ export const STAR_CSS = `
 #craft-stars .cs-world [data-star] :is(img,svg) { width:68%; height:68%; }
 #craft-stars .cs-note { max-height:76dvh; overflow:auto; touch-action:pan-y; scrollbar-width:thin; }
 #craft-stars .cs-portrait { width:74px; margin:22px auto; }
+#craft-stars .cs-reading small{font-size:12px;color:var(--light)}
 #craft-stars .cs-reading { color:var(--ink); font:500 16px/1.3 "Segoe UI",sans-serif; }
 #craft-stars .cs-direct { color:#effaff; }
 #craft-stars button.cs-inline { min-height:30px; padding-inline:4px; }

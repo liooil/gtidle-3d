@@ -278,8 +278,13 @@ export async function checkStarfield(page) {
     else {
       assert.equal(await $('button[data-display=demand]').getAttribute('aria-pressed'), 'true');
       assert.equal(await $('[data-star]').count(), l);
+      assert.equal(await $('.cs-ratio').count(),l);
+      if (mode==='fixed') assert.equal(await $('.cs-stamp').count(),1);
       await $('button[data-display=all]').tap();
     }
+    const positive = await $('[data-star]').evaluateAll(nodes => nodes.filter(b =>
+      Game.count(b.querySelector('[data-recipe-item]').dataset.recipeItem,ui.dim)>0).length);
+    assert.equal(await $('[data-short],.cs-ratio b').count(),0);
     for (const [w, h] of [
       [390, 844],
       [376, 794],
@@ -296,7 +301,7 @@ export async function checkStarfield(page) {
       if (out) writeFileSync(join(out, k + '.json'), JSON.stringify(g));
       assert.equal(g.v.length, n);
       assert.equal(g.edges.length, m);
-      assert.deepEqual(g.info, { hit: n, digits: l, nums: l, endpoints: true, overlaps: [] });
+      assert.deepEqual(g.info, { hit: n, digits: positive, nums: positive, endpoints: true, overlaps: [] });
       assert.equal(await $('.cs-title').isVisible(), w > 890);
       assert.equal(await act('reset').isVisible(), false);
       assert.equal(await $('.cs-pins').isVisible(), w > 890);
@@ -304,7 +309,7 @@ export async function checkStarfield(page) {
       if (w <= 890) {
         assert.equal(await $('.cs-note .cs-items:visible').count(), 0);
         assert.equal(await act('lookup').isVisible(), false);
-        assert.equal(await $('.cs-note .cs-stamp:visible').count(), +(mode === 'fixed'));
+        assert.equal(await $('.cs-note .cs-stamp:visible').count(), 0);
         assert.ok(Math.abs(notice.height - (h < 711 ? 116 : 127)) <= 2);
       }
       const bounds = await page.evaluate(() => {
@@ -347,6 +352,35 @@ export async function checkStarfield(page) {
     }
     await move(390, 844);
     if (n === 56) {
+      const root=$('[data-star="0"]');
+      const label=root.locator('.cs-ratio');
+      assert.equal(await label.count(),0);
+      const original=await root.elementHandle();
+      const set=async qty=>{
+        await page.evaluate(q=>Game.state.inventory.hvCircuitAssembler=q,qty);
+        await page.waitForFunction(q=>document.querySelector('[data-star="0"]').ariaLabel.includes('拥有 '+q),qty);
+        assert.ok(await original.evaluate(b=>b.isConnected));
+        assert.equal(await root.textContent(),qty?String(qty):'');
+        assert.match(await $('.cs-reading').innerText(), new RegExp('持有\\s*'+qty));
+      };
+      await set(7);
+      await $('button[data-display=demand]').tap();
+      assert.equal(await label.innerText(),'0/1');
+      assert.match(await $('.cs-stamp').innerText(),/固定时/);
+      await shot('fixed-demand');
+      assert.deepEqual(await $('button[data-display=all]').evaluate(b=>{
+        b.click();
+        const star=document.querySelector('[data-star="0"]');
+        return [star.textContent,star.ariaLabel.includes('拥有 7'),!!star.querySelector('b')];
+      }),['7',true,false]);
+      await shot('fixed-explore');
+      assert.equal(await $('.cs-stamp').count(),0);
+      assert.equal(await $('.cs-lock').textContent(),'');
+      const stable=await root.elementHandle();
+      await page.evaluate(()=>Game.state.inventory.hvCircuitAssembler=0);
+      await page.waitForFunction(()=>document.querySelector('[data-star="0"]').ariaLabel.includes('拥有 0'));
+      assert.equal(await label.count(),0);
+      assert.ok(await stable.evaluate(b=>b.isConnected));
       const first = await stack();
       assert.deepEqual(first, { id: 'hvCircuitAssembler', mode: 'makes', h: ['log:uses'], f: [] });
       assert.equal(await act('fold').getAttribute('aria-expanded'), 'false');
@@ -360,6 +394,7 @@ export async function checkStarfield(page) {
       assert.ok(await act('preview').isVisible());
       await act('preview').tap();
       await shot('action');
+      assert.match(await $('.cs-face').innerText(),/本次 1 批 · 固定清单预填/);
       assert.equal(await act('back').isVisible(), false);
       assert.equal(await $('.ca-operation [data-batch]').inputValue(), '1');
       assert.deepEqual(
@@ -433,7 +468,7 @@ export async function checkStarfield(page) {
         assert.equal(await act('fold').getAttribute('aria-expanded'), 'false');
         await shot('stale');
         assert.ok((await $('.cs-note').boundingBox()).height <= 127);
-        assert.equal((await geometry(page)).info.digits, l);
+        assert.equal((await geometry(page)).info.digits, positive);
         assert.equal(await $('.cs-switch').isVisible(), false);
         assert.equal(await $('[data-star]').count(), n);
         console.log('OK stale snapshot visible on folded tag');
@@ -479,7 +514,7 @@ async function gestures(p, snap, isolated) {
   }
   await send('Start', ...pair(186, 371, 80));
   await send('Move', ...pair(187, 372, 81));
-  if (before.l === 104) {
+  if (await p.locator('[data-star]').count() === 110) {
     await p.locator('button[data-display=demand]').evaluate((b) => b.click());
     assert.equal(await p.locator('[data-star]').count(), 110);
   }
@@ -578,7 +613,7 @@ async function checkPlate(page, { move, stack, shot, out }) {
     [1440, 900],
   ]) {
     await move(w, h);
-    let demand;
+    let demand, demandEdges;
     for (const [mode, n, m] of [
       ['demand', 25, 33],
       ['all', 58, 77],
@@ -589,7 +624,8 @@ async function checkPlate(page, { move, stack, shot, out }) {
       assert.equal(await $('.cs-dial').count(), 1);
       assert.equal(await $('.cs-rays .lit').count(), 2);
       const g = await geometry(page);
-      assert.deepEqual(g.info, { hit: n, digits: 25, nums: 25, endpoints: true, overlaps: [] });
+      const labels = mode === 'all' ? 20 : 25;
+      assert.deepEqual(g.info, { hit: n, digits: labels, nums: labels, endpoints: true, overlaps: [] });
       assert.equal(g.edges.length, m);
       const side = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
       const crosses = (a, b) => {
@@ -611,12 +647,13 @@ async function checkPlate(page, { move, stack, shot, out }) {
         }
       assert.ok(crossings <= (n === 25 ? 6 : 24), 'unexpected crossing pairs: ' + crossings);
       const key = 'plate-' + mode + '-' + w;
+      if (mode === 'demand') demand=new Set(g.v.map(v=>v.id));
       const visible = g.edges
-        .filter((e) => g.v[e.a].box && g.v[e.b].box)
+        .filter((e) => demand.has(g.v[e.a].id) && demand.has(g.v[e.b].id))
         .map((e) => g.v[e.a].id + '>' + g.v[e.b].id)
         .sort();
-      if (mode === 'demand') demand = visible;
-      else assert.deepEqual(visible, demand);
+      if (mode === 'demand') demandEdges = visible;
+      else assert.deepEqual(visible, demandEdges);
       const [cx, cy, d] = await $('.cs-dial').evaluate((g) => {
         const r = g.querySelector('circle').getBoundingClientRect();
         return [r.x + r.width / 2, r.y + r.height / 2, r.width];
@@ -634,7 +671,21 @@ async function checkPlate(page, { move, stack, shot, out }) {
           Game.state.settings.uiTheme = t;
           applyUITheme();
         }, theme);
-        assert.equal(await $('.cs-ratio b').count(), 9);
+        assert.equal(await $('.cs-ratio b').count(), mode==='all'?0:9);
+        if(mode==='all'){
+          assert.equal(await star('copper').locator('.cs-ratio').innerText(),'2048');
+          assert.match(await $('.cs-caption').innerText(),/持有\s*2/);
+          assert.doesNotMatch(await $('.cs-caption').textContent(),/默认清单|计划|固定时|清单缺/);
+          assert.deepEqual(await $('[data-star]').evaluateAll(nodes=>nodes.flatMap(b=>{
+            const id=b.querySelector('[data-recipe-item]').dataset.recipeItem;
+            const n=Game.craftQuantityReader?.(ui.dim)?.owned(id)??Game.count(id,ui.dim);
+            const span=b.querySelector('.cs-ratio');
+            return (span?.textContent??'')===(n>0?String(n):'') &&
+              (!span||getComputedStyle(span).color==='rgb(228, 239, 255)') &&
+              !/低于需求|计划外|固定时|需求/.test(b.ariaLabel) && b.ariaLabel.includes('拥有 '+n)
+                ? [] : [[id,n,span?.textContent,span&&getComputedStyle(span).color,b.ariaLabel]];
+          })),[]);
+        }else assert.equal(await star('diode').locator('.cs-ratio').innerText(),'2/4');
         await shot(key + '-' + theme);
       }
     }

@@ -109,6 +109,12 @@ export async function checkGraph(page) {
     });
     await page.locator('#craft-stars:not(.growing)').waitFor();
     await page.mouse.move(0,0);
+    if(config===copper) {
+      for(const [id,label] of [['aluminiumSmallGear','0/2'],['wire','44/44'],['copperCable','0/36']])
+        assert.equal(await star(id).locator('.cs-ratio').textContent(),label);
+      assert.equal(await star('copper').count(),0);
+    }
+    if(config.root==='wire') assert.deepEqual(await $('.cs-ratio').allTextContents(),['0/1','0/1']);
     if(await $('.cs-switch').isVisible()) await $('button[data-display=all]').click();
     const graph=await page.evaluate(()=>{
       const nodes=[...document.querySelectorAll('[data-star]')].map(b=>({
@@ -139,7 +145,7 @@ export async function checkGraph(page) {
 
   const {graph,paths}=await open(copper,52,77);
   assert.equal(new Set(graph.map(s=>s.id)).size,52);
-  assert.equal(graph.find(s=>s.id==='aluminiumSmallGear').label,'0/2');
+  assert.equal(graph.find(s=>s.id==='aluminiumSmallGear').label,undefined);
   for(const id of ['shapeMoldCasing','moldPlate']) assert.equal(await star(id).count(),1);
   // Every consuming input in the displayed actual recipes must have an edge.
   assert.deepEqual(await page.evaluate(nodes=>{
@@ -175,16 +181,17 @@ export async function checkGraph(page) {
     return missing;
   },graph),[]);
   await shot('assembler');
-  for(const [id,parents,total,reading] of [['copper',2,22,undefined],['wire',5,16,'44/44'],['copperCable',6,8,'0/36']]) {
+  for(const [id,parents,total,reading] of [['copper',2,22,'2048'],['wire',5,16,undefined],['copperCable',6,8,undefined]]) {
     const i=graph.findIndex(s=>s.id===id);
     assert.equal(graph[i].parents.length,parents);
     assert.equal(graph[i].label,reading);
     const routes=paths(i);
     assert.equal(routes.length,total);
     if (reading) await star(id).locator('.cs-ratio').click();
-    else {
-      await star(id).click();
-      assert.equal(await page.evaluate(()=>Game.count('copper')),2048);
+    else await star(id).click();
+    if(id==='wire') {
+      assert.match(await caption.innerText(),/机器内 44/);
+      assert.match(await caption.innerText(),/持有\s*0/);
     }
     await cleanNote();
     await checkRoute(page,i,routes[0]);
@@ -260,6 +267,7 @@ export async function checkGraph(page) {
   await act('make').click();
   assert.equal(await $('.cs-return').getAttribute('d'),await $('[data-ray="3"][data-from="1"]').getAttribute('d'));
   assert.equal(await page.evaluate(()=>Game.count('plank')),2);
+  assert.equal(await star('plank').locator('.cs-ratio').innerText(),'2');
   await page.emulateMedia({reducedMotion:'reduce'});
 
   const empty=await open({root:'oakDrawer',inventory:{log:12}},8,9);
@@ -290,7 +298,7 @@ export async function checkGraph(page) {
   await shot('wool');
   const wire=await open({root:'wire',target:'wire',explicit:'lv_wireUnpack_Copper2',
     books:['lv_wirePack_Copper2','lv_wire_Copper']},2,1);
-  assert.deepEqual(wire.graph.map(s=>[s.id,s.parents,s.label]),[['wire',[],'0/1'],['copper',[0],'0/1']]);
+  assert.deepEqual(wire.graph.map(s=>[s.id,s.parents,s.label]),[['wire',[],undefined],['copper',[0],undefined]]);
   assert.equal(await $('.cs-ribbon').getAttribute('data-bookmark-recipe'),'lv_wire_Copper');
   assert.doesNotMatch(await caption.innerText(),/配方回环|换了配方/);
   assert.match(await caption.innerText(),/仅试算/);

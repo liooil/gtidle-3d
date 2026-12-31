@@ -19,7 +19,6 @@ export function starNote(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLDialog
   const title = () => '<strong>' + esc(label(current().id)) + '</strong>';
   const signature = () => JSON.stringify([host.dim(), host.plan(), readBookmarks(b).signature, game.state.mode,
     (game.state.settings as {strict?: boolean})?.strict, current().recipe]);
-  let informed = false;
   let jump: (() => void) | undefined;
   let action: RecipeAction | undefined;
   const drafts = new WeakMap<Star,string>();
@@ -65,7 +64,8 @@ export function starNote(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLDialog
     note.classList.add('flipped');
     face.hidden = false;
     face.innerHTML = title()+'<div class="cs-actions">'+btn('dismiss','返回')+btn('lookup','查看配方')+'</div><div class="cs-outcome"></div>';
-    action = new RecipeAction(b,host,s.id,r,undefined,drafts.get(source()));
+    const explore = dialog.dataset.display === 'all';
+    action = new RecipeAction(b,host,s.id,r,undefined,drafts.get(source()),explore);
     face.querySelector('.cs-actions')!.before(action.el);
     action.update();
     note.scrollTop = 0;
@@ -85,7 +85,7 @@ export function starNote(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLDialog
       const lines: string[] = [];
       const outputs = new Set(Object.keys(recipeOutputsMap(r)).filter(k => recipeOutputsMap(r)[k] > 0));
       outputs.forEach(id => host.produced.add(id));
-      if ((!host.entry && !informed) || signature() !== saved) {
+      if (explore || signature() !== saved) {
         if (reaches) lines.push(label(s.parent!.id) + '现在可以做了');
         return outcome(lines);
       }
@@ -127,7 +127,6 @@ export function starNote(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLDialog
     else if (key === 'relation') {
       opener = key;
       const s = current();
-      informed = true;
       const plan = host.plan();
       const fact = relation(plan,host.solve(),s.id,s.recipe,s.material);
       if (host.demand().pinned) {

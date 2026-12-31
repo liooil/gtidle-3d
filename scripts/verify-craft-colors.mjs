@@ -38,8 +38,9 @@ export async function checkColors(page,size,solves) {
   const $=s=>page.locator('#craft-stars '+s);
   const star=i=>$('[data-star="'+i+'"]');
   const pins=$('.cs-pins'), caption=$('.cs-caption');
-  const read=star(2).locator('.cs-ratio');
-  const fixed=await read.elementHandle();
+  const plank=$('[data-star]:has([data-recipe-item=plank])');
+  const read=plank.locator('.cs-ratio');
+  let fixed=await read.elementHandle();
   const pinsState=()=>pins.locator('button').evaluateAll(bs=>bs.map(b=>[b.dataset.bookmarkItem||b.dataset.bookmarkRecipe,b.ariaPressed]));
   const checkInk=async (text,accent)=>{
     for(const el of [read,$('.cs-reading')]) {
@@ -49,19 +50,25 @@ export async function checkColors(page,size,solves) {
         return [el.textContent,ink(el),b?[b.textContent,...ink(b),el.lastChild.nodeValue]:null];
       }),[text,['rgb(228, 239, 255)','500'],accent?[text.split('/')[0],'rgb(255, 161, 96)','700','/12']:null]);
     }
-    assert.equal((await star(2).getAttribute('aria-label')).includes('低于需求'),accent);
+    assert.equal((await plank.getAttribute('aria-label')).includes('低于需求'),accent);
   };
   const stock=async (qty,accent)=>{
+    const oldSize=await $('[data-star]').count();
     await page.evaluate(q=>{Game.state.inventory.plank=q;},qty);
-    await page.waitForFunction(q=>document.querySelector('[data-star="2"] .cs-ratio')?.textContent===q+'/12',qty);
-    assert.ok(await fixed.evaluate(el=>el.isConnected));
+    // The log disappears only when planks cover the target. A change of
+    // membership can replace buttons, changes of the numerator alone cannot.
+    const size=accent?3:2;
+    await page.waitForFunction(([q,n])=>document.querySelectorAll('[data-star]').length===n &&
+      document.querySelector('[data-star]:has([data-recipe-item=plank]) .cs-ratio')?.textContent===q+'/12',[qty,size]);
+    if(size===oldSize)assert.ok(await fixed.evaluate(el=>el.isConnected));
+    fixed=await read.elementHandle();
     await checkInk(qty+'/12',accent);
-    await checkRoute(page,2,[2]);
+    await checkRoute(page,size-1,[size-1]);
   };
   await page.mouse.move(0,0);
   await checkRoute(page,0,[]);
   assert.deepEqual(await $('[data-star]').evaluateAll(bs=>bs.map(b=>b.querySelector('.cs-ratio')?.textContent??null)),
-    [null,'12/3','6/12',null]);
+    [null,'12/3','6/12']);
   assert.equal(await $('.cs-ratio b').count(),1);
   // Even if composited over pure white, the text backing keeps the ink legible.
   const lum=rgb=>rgb.reduce((sum,v,i)=>sum+[.2126,.7152,.0722][i]*
@@ -108,6 +115,13 @@ export async function checkColors(page,size,solves) {
   await star(2).focus();
   assert.deepEqual(await pinsState(),both);
   await checkRoute(page,2,[2]);
+  await $('button[data-display=all]').click();
+  assert.equal(await read.innerText(),'6');
+  await star(1).hover();
+  assert.match(await caption.innerText(),/原木.*持有\s*12/);
+  assert.doesNotMatch(await caption.innerText(),/林间小屋|需求|固定时|计划/);
+  assert.equal(await $('.cs-note button:visible').count(),0);
+  await star(2).focus();
   await star(3).hover();
   await checkRoute(page,2,[3]);
   await page.keyboard.press('Tab');
@@ -125,6 +139,8 @@ export async function checkColors(page,size,solves) {
   await page.mouse.move(0,0);
   await star(2).click();
   await page.mouse.move(0,0);
+  await $('button[data-display=demand]').click();
+  fixed=await read.elementHandle();
   console.log('OK shared log, stable shortest edge, keyboard focus, read-only hover, pins, trial restore');
   for(const width of [1440,390]) {
     await size(width);
