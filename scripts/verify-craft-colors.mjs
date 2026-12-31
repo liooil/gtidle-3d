@@ -15,20 +15,22 @@ export async function checkRoute(page, selected, chain) {
       const i=+b.dataset.star, fixed=i===selected, along=!i||chain.includes(i);
       const style=getComputedStyle(b);
       if((b.ariaPressed==='true')!==fixed||b.classList.contains('along')!==along||
-         style.borderTopColor!==(fixed?white:along?ice:'rgb(132, 160, 198)')||
+         style.borderTopColor!==(fixed?white:along?ice:b.hasAttribute('data-hub')?'rgba(192, 221, 255, 0.63)':'rgba(170, 204, 255, 0.333)')||
          (fixed&&!style.boxShadow.includes(white))||(!fixed&&style.boxShadow.includes(white)))
         errors.push(['node',i,style.borderTopColor,style.boxShadow]);
     }
     for(const ray of rays) {
       const i=+ray.dataset.ray, active=links.includes(ray.dataset.from+'/'+i), style=getComputedStyle(ray);
       const emphasis=innerWidth>890?1.95:1.85;
-      if(ray.classList.contains('lit')!==active||style.stroke!==(active?ice:'rgb(150, 180, 222)')||
-         +style.opacity!==(active?1:chain.length ? .44 : ray.classList.contains("other")?.58:.72)||
+      const bridge=stars[+ray.dataset.from].dataset.island!==stars[i].dataset.island;
+      if(bridge!==ray.classList.contains('bridge')) errors.push(['bridge',i]);
+      if(ray.classList.contains('lit')!==active||style.stroke!==(active?ice:bridge?'rgb(167, 202, 250)':'rgb(195, 222, 253)')||
+         +style.opacity!==(active?1:bridge?.4:chain.length?.56:ray.classList.contains('other')?.58:.75)||
          (active ? parseFloat(style.strokeWidth)!==emphasis : parseFloat(style.strokeWidth)>=emphasis))
         errors.push(['edge',i,style.stroke,style.opacity,style.strokeWidth]);
     }
-    for(const d of all('.cs-dust circle')) if(getComputedStyle(d).stroke!=='rgb(151, 175, 213)')errors.push('dust');
-    for(const g of all('.cs-orbits > g[stroke]')) if(getComputedStyle(g).stroke!=='rgb(159, 189, 231)')errors.push('rim');
+    if(all('.cs-dial').length||all('.cs-islands ellipse').length!==new Set(stars.map(b=>b.dataset.island)).size)
+      errors.push('islands');
     return errors;
   },{selected,chain});
   assert.deepEqual(failures,[]);

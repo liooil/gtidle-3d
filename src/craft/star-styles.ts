@@ -31,7 +31,9 @@ export const STAR_CSS = `
 #craft-stars .cs-stage:active { cursor:grabbing; }
 #craft-stars .cs-world { width:1100px; height:1100px; position:absolute; left:50%; top:50%; }
 #craft-stars .cs-sky { width:100%; height:100%; overflow:visible; }
-#craft-stars .cs-dial{pointer-events:none}
+#craft-stars .cs-islands{pointer-events:none}
+#craft-stars {background:radial-gradient(ellipse at 45% 48%,#08172c,#010715 75%)}
+#craft-stars canvas{opacity:.5}
 #craft-stars .cs-world [data-star="0"]:not([aria-pressed=true]):not(.along){box-shadow:0 0 30px #9ac8ff91,inset 0 0 12px #b5d6ff}
 #craft-stars .cs-rays [data-ray] { stroke:#96b4de; opacity:.72; stroke-width:.96px; vector-effect:non-scaling-stroke; }
 #craft-stars .cs-rays:has(.lit) [data-ray]:not(.lit) { opacity:.44; }
@@ -139,7 +141,7 @@ export const STAR_CSS = `
   #craft-stars.growing [data-star] { animation:cs-bloom .42s var(--delay) backwards; }
   #craft-stars.growing .cs-rays path { stroke-dasharray:1; animation:cs-beam .52s var(--delay) ease-out backwards; }
   #craft-stars.growing :is(.cs-note) { animation:cs-arrive .85s .65s backwards; }
-  #craft-stars.growing .cs-dial { animation:cs-arrive .52s 1.62s backwards; }
+  #craft-stars.growing .cs-islands { animation:cs-arrive .68s .22s backwards; }
   #craft-stars.priming .cs-sky, #craft-stars.priming [data-star]:not([data-star="0"]) { display:none; }
   #craft-stars.priming :is([data-star],.cs-note) { animation:none; opacity:0; }
 }
@@ -313,6 +315,17 @@ export const STAR_CSS = `
 
 #craft-stars .cs-rays [data-ray].other:not(.lit) {stroke-width:.82px;opacity:.58}
 #craft-stars .cs-rays:has(.lit) [data-ray]:not(.lit){opacity:.44}
+#craft-stars .cs-world [data-star]:not(.along,[aria-pressed=true],[data-star="0"]){
+ border-color:#aaccff55;background:radial-gradient(circle,#2a3f5d 10%,#102039 61%,#08142b);box-shadow:0 0 7px #669cff28
+}
+#craft-stars .cs-world [data-star][data-hub]:not(.along,[aria-pressed=true]){
+ border-color:#c0ddffa1;box-shadow:0 0 9px #9ad4ff8c,inset 0 0 4px #acd7ffa6
+}
+#craft-stars .cs-world [data-star]:not([data-star="0"]) :is(img,svg){width:76%;height:76%}
+#craft-stars .cs-world [data-favorite-recipe]:not(.along,[aria-pressed=true])::after{filter:drop-shadow(0 0 1px #ffa1d3)}
+#craft-stars .cs-rays [data-ray]:not(.lit,.bridge){stroke:#c3defd;opacity:.75}
+#craft-stars .cs-rays [data-ray].bridge:not(.lit){stroke:#a7cafa;opacity:.4;stroke-width:.76px}
+#craft-stars .cs-rays:has(.lit) [data-ray]:not(.lit,.bridge){opacity:.56}
 #craft-stars :is([data-star],.cs-portrait){grid-template:100%/100%}
 #craft-stars :is([data-star],.cs-portrait,.cs-items,.ca-slot) img {object-fit:cover;object-position:center top}
 #craft-stars :is(.cs-items,.ca-slot) :is(img,svg):not(.cs-sky){width:21px;height:21px;flex:none}

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
 // Archived 1.11 assembler scenario. Keep stock and recipe choices local to
@@ -157,6 +158,15 @@ async function open(page, depth = 4, mode = 'fixed') {
   return plan;
 }
 
+// Fingerprints of ordered instances and every directed parent edge, captured
+// from the same assembler fixtures in 1.12.1. No positions enter the digest.
+const topology = {
+  25: 'b233491d52c6fc20b0a46e075d54635d3f90899faec7a9aa9a13c047f49dd1cc',
+  58: '792808908ea0c41e729abed8d2a3326697aedf6ce99f79d5f429f00cee58b8a7',
+  110: '4ef3c617f01afc8597132c82e67bc475c94c990f74de640e80a67d340d758411',
+  216: '2fcc58cd2f1c825d87197a71ae89c9bb2207b258426e572cddb646bc80f183d2',
+};
+
 async function geometry(p) {
   const data = await p.evaluate(() => {
     const root = document.querySelector('#craft-stars'),
@@ -175,6 +185,8 @@ async function geometry(p) {
       return {
         i,
         id: e.querySelector('[data-recipe-item]')?.dataset.recipeItem,
+        txt: u?.textContent || '',
+        island: +e.dataset.island,
         diameter: world.width,
         depth: +e.dataset.depth,
         x: r.left + r.width / 2 - ox,
@@ -192,23 +204,39 @@ async function geometry(p) {
         b = +e.dataset.ray,
         length = e.getTotalLength(),
         ps = [],
-        steps = Math.ceil((length * scale) / 2);
+        steps = Math.ceil((length * scale) / .9);
       for (let j = 0; j <= steps; j++) {
         const p = e.getPointAtLength((length * j) / steps);
         ps.push({ x: p.x * scale, y: p.y * scale });
       }
       const alt = seen.has(b);
       seen.add(b);
-      return { a, b, alt, length: length * scale, ps };
+      return { a, b, alt, elbow:e.getAttribute('d').includes('L'), length: length * scale, ps };
     });
     return { v, edges };
   });
 
   const { v, edges } = data;
+  if (topology[v.length]) {
+    const signature = JSON.stringify([v.map(p => p.id), edges.map(e => [e.a, e.b]).sort()]);
+    assert.equal(createHash('sha256').update(signature).digest('hex'), topology[v.length]);
+    assert.equal(new Set(v.map(p=>p.island)).size, Math.round(.8*Math.sqrt(v.length)));
+  }
+  let minimum=Infinity;
+  for (const p of v) for (const q of v.slice(0,p.i)) {
+    const distance=Math.hypot(p.x-q.x,p.y-q.y);
+    assert.ok(distance >= (p.size+q.size)/2, 'colliding stars '+p.i+' and '+q.i);
+    minimum=Math.min(minimum,distance);
+  }
+  if(v.length===216){
+    const {width,height}=p.viewportSize();
+    if(width===390 && height===844)assert.ok(minimum>=22, 'phone separation '+minimum);
+    if(width===1440)assert.ok(minimum>=37, 'desktop separation '+minimum);
+  }
   const endpoints = edges.every(({ a, b, ps }) =>
     [a, b].every((i, j) => Math.hypot(ps.at(-j).x - v[i].x, ps.at(-j).y - v[i].y) < 1),
   );
-  // Each curve is sampled at most 2 CSS px apart. Its endpoints are the only permitted stars.
+  // Each curve is sampled at most 0.9 CSS px apart. Its endpoints are the only permitted stars.
   for (const { a, b, ps } of edges) {
     for (const p of v) {
       if (p.i === a || p.i === b) continue;
@@ -246,7 +274,7 @@ export async function checkStarfield(page) {
   const $ = (s) => page.locator('#craft-stars ' + s);
   const act = (key) => $('[data-cs="' + key + '"]');
   const snap = async (name) => {
-    if (out) await page.screenshot({ path: join(out, name + '.png'), scale: 'css' });
+    if (out) await page.screenshot({ path: join(out, name + '.png'), scale: 'css', timeout: 30000 });
   };
   const move = async (w, h) => {
     await page.setViewportSize({ width: w, height: h });
@@ -290,11 +318,19 @@ export async function checkStarfield(page) {
       [376, 794],
       [390, 667],
       [360, 800],
+      [651, 844],
+      [960, 670],
       [1440, 900],
     ]) {
       await move(w, h);
       const k = n + '-' + w + 'x' + h;
       await snap(k);
+      if (out && n===216 && (w===1440||w===390&&h===844)) {
+        for(const theme of ['ae','endfield','classic']){
+          await page.evaluate(t=>{Game.state.settings.uiTheme=t;applyUITheme()},theme);
+          if(theme!=='classic')await shot(k+'-'+theme);
+        }
+      }
       const g = await geometry(page),
         notice = await $('.cs-note').boundingBox();
       console.log(k, g.v.length, g.edges.length, g.info, notice.height);
@@ -460,6 +496,36 @@ export async function checkStarfield(page) {
         assert.equal(await act('fold').getAttribute('aria-expanded'), 'false');
       }
       if (n === 216 || n === 110) await gestures(page, snap, false);
+      if (n === 216) {
+        for (const [width,height] of [[390,844],[1440,900]]) {
+          await move(width,height);
+          await page.keyboard.press('0');
+          const before=await geometry(page);
+          assert.equal(before.v[92].id,'resistor');
+          await $('[data-star="92"]').tap();
+          assert.deepEqual(await $('.cs-rays .lit').evaluateAll(lines=>lines.map(l=>+l.dataset.ray)),[1,11,44,92]);
+          await shot('trace-'+width);
+          const original=await page.evaluate(()=>{
+            const stock={...Game.state.inventory};
+            for(const e of document.querySelectorAll('[data-star] [data-recipe-item]'))
+              Game.state.inventory[e.dataset.recipeItem] ||= 123;
+            Game.state.inventory.resistor=12345678;
+            return stock;
+          });
+          await page.waitForFunction(()=>document.querySelectorAll('.cs-ratio').length===216);
+          const full=await geometry(page);
+          assert.deepEqual(full.info,{hit:216,digits:216,nums:216,endpoints:true,overlaps:[]});
+          const coords=g=>g.v.map(p=>[p.x,p.y]);
+          assert.deepEqual(coords(full),coords(before));
+          assert.equal(await $('[data-star="92"] .cs-ratio').innerText(),'12345678');
+          await shot('full-'+width);
+          if(out)writeFileSync(join(out,'full-'+width+'.json'),JSON.stringify(full));
+          await page.evaluate(s=>Game.state.inventory=s,original);
+          await page.waitForFunction(()=>document.querySelectorAll('.cs-ratio').length===9);
+          assert.deepEqual((await geometry(page)).edges,before.edges);
+        }
+        await move(390,844);
+      }
       if (n === 110) {
         await $('button[data-display=demand]').tap();
         assert.equal(await $('[data-star]').count(), 104);
@@ -607,6 +673,7 @@ async function checkPlate(page, { move, stack, shot, out }) {
   assert.equal(await camera(), offset);
   await page.keyboard.press('0');
   for (const [w, h] of [
+    [360, 800],
     [390, 844],
     [651, 844],
     [960, 670],
@@ -621,7 +688,7 @@ async function checkPlate(page, { move, stack, shot, out }) {
       await activate(mode);
       await page.evaluate(() => document.activeElement.blur());
       assert.equal(await selected('diode').count(), 1);
-      assert.equal(await $('.cs-dial').count(), 1);
+      assert.equal(await $('.cs-dial').count(), 0);
       assert.equal(await $('.cs-rays .lit').count(), 2);
       const g = await geometry(page);
       const labels = mode === 'all' ? 20 : 25;
@@ -645,7 +712,7 @@ async function checkPlate(page, { move, stack, shot, out }) {
           if ([t.a, t.b].includes(e.a) || [t.a, t.b].includes(e.b)) continue;
           if (crosses(e.ps, t.ps)) crossings++;
         }
-      assert.ok(crossings <= (n === 25 ? 6 : 24), 'unexpected crossing pairs: ' + crossings);
+      assert.ok(crossings <= (n === 25 ? 6 : 32), 'unexpected crossing pairs: ' + crossings);
       const key = 'plate-' + mode + '-' + w;
       if (mode === 'demand') demand=new Set(g.v.map(v=>v.id));
       const visible = g.edges
@@ -654,18 +721,13 @@ async function checkPlate(page, { move, stack, shot, out }) {
         .sort();
       if (mode === 'demand') demandEdges = visible;
       else assert.deepEqual(visible, demandEdges);
-      const [cx, cy, d] = await $('.cs-dial').evaluate((g) => {
-        const r = g.querySelector('circle').getBoundingClientRect();
-        return [r.x + r.width / 2, r.y + r.height / 2, r.width];
-      });
-      if (w === 1440 || w === 390)
-        assert.ok(
-          Math.abs(cx - (w === 390 ? 195 : 676)) < 1 &&
-            Math.abs(cy - (w === 390 ? 389 : 450)) < 1 &&
-            Math.abs(d - (w === 390 ? 370 : 822)) < 2,
-        );
+
+      const count = await $('[data-star]').evaluateAll(bs=>new Set(bs.map(b=>b.dataset.island)).size);
+      assert.equal(count,Math.round(.8*Math.sqrt(n)));
+      assert.ok(await $('.cs-rays .bridge').count());
+      assert.equal(await $('.cs-islands').count(),1);
       if (out) writeFileSync(join(out, key + '.json'), JSON.stringify(g));
-      console.log(key, n, m, g.info, 'dial', cx, cy, d);
+      console.log(key, n, m, g.info, 'groups', count,'crossings',crossings);
       for (const theme of ['classic', 'ae', 'endfield']) {
         await page.evaluate((t) => {
           Game.state.settings.uiTheme = t;

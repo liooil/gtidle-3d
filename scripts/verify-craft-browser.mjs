@@ -254,6 +254,7 @@ async function checkTooltips(page) {
   await star.hover();
   await verify(star, /收藏/);
   await page.keyboard.press('Escape');
+  await tip.waitFor({ state: 'detached' });
   await hidden();
   assert.ok(!await panel.isVisible());
   console.log('OK tooltip Tab, resize, scroll, Escape', browser.version());
@@ -816,6 +817,8 @@ async function checkPlan(page, panel) {
   await click('[data-step-rid=iron] [data-machine=locate]');
   await click('[data-step-rid=iron] [data-cs=locate]');
   assert.equal(await page.evaluate(() => ui.factorySub), '连接');
+  await page.locator('#gt3d-checklist[data-paused=true]').waitFor({state:'attached'});
+  await page.keyboard.press('Shift+c');
   await click('[data-trem=iron]');
   assert.equal(await find('[data-tqty=iron]').count(), 0);
   // Coke produces a creosote byproduct in the 0.13.12 fixture.
@@ -1592,7 +1595,7 @@ async function checkStarMap(page) {
   assert.deepEqual(growth.blooms.sort((a,b) => a-b), Array.from({length:216}, (_,i) => i));
   assert.equal(growth.beams, 255);
   assert.equal(growth.canceled, 0);
-  assert.deepEqual(growth.other.sort(), ['cs-dial','cs-note']);
+  assert.deepEqual(growth.other.sort(), ['cs-islands','cs-note']);
   const frames = growth.frames;
   assert.ok(frames.some(([,outer,,center]) => outer === 0 && center > 0 && center < 1));
   assert.ok(frames.filter(([,opacity]) => opacity > 0 && opacity < 1).length >= 4);
@@ -2016,6 +2019,9 @@ async function check(plugins, planTest, engine = browser) {
     await iron.locator('[data-machine=locate]').click();
     await iron.locator('[data-cs=locate]').click();
     assert.deepEqual(await page.evaluate(() => [ui.tab, ui.factorySub, ui.boardExpanded]), ['factory', '连接', true]);
+    await page.locator('#gt3d-checklist[data-paused=true]').waitFor({state:'attached'});
+    await launch.press('Enter');
+    await search.waitFor();
     await page.evaluate(() => selectCatalogItem('plank'));
     await original.fill('木板');
     assert.equal(await search.inputValue(), '木板');
@@ -2112,8 +2118,18 @@ async function check(plugins, planTest, engine = browser) {
     }
     await key('Escape');
     await album.waitFor({ state: 'hidden' });
+    // The current compact 3D toolbar hides the album button in landscape.
+    await page.setViewportSize({width:1440,height:900});
     await page.locator('#gt3d-btn-guide').click();
+    // navigation.occupied() guards the album. F9 resumes once the user dismisses it.
+    await album.waitFor({state:'visible'});
     await key('F9');
+    assert.ok(await album.isVisible());
+    assert.ok(await page.evaluate(() => window.__GTIDLE_3D_WIDGET__.open));
+    await key('Escape');
+    await album.waitFor({state:'hidden'});
+    await key('F9');
+    await page.waitForFunction(() => !window.__GTIDLE_3D_WIDGET__.open);
     assert.ok(await album.evaluate(el => el.hidden));
   }
   assert.deepEqual(errors, []);

@@ -318,16 +318,17 @@ it('filters only blank occurrences, keeps the root, and traces actual visible pa
   expect(layout.pos.every(p=>Number.isFinite(p.x+p.y))).toBe(true);
 });
 
-it('fits three flexible bands to the approved 25-star plate, independent of recipe depth',()=>{
+it('places all 25 stars in islands without inventing edges, independent of recipe depth',()=>{
   const root=trip().tree()[0];
   const stars:Star[]=Array.from({length:25},(_,index)=>({...root,index,depth:index?1:0,parents:[],children:[]}));
   stars[0].children=stars.slice(1);
   for (const s of stars.slice(1))s.parents=[stars[0]];
   for(const [w,h] of [[390,844],[651,844],[960,670],[1440,900]]){
     const f=field(stars,stars.map(()=>'2/4'),w,h,w>890);
-    expect(f.rings).toHaveLength(3);
+    expect(f.groups).toHaveLength(4);
     expect(f.edges).toHaveLength(24);
-    expect(f.pos.filter(p=>Math.hypot(p.x,p.y)<f.radius*.45)).toHaveLength(7);
-    expect(f.pos.filter(p=>Math.hypot(p.x,p.y)>f.radius*.72)).toHaveLength(10);
+    expect(f.groups.flat().sort((a,b)=>a-b)).toEqual(stars.map(s=>s.index));
+    expect(f.pos[0].size).toBeGreaterThan(Math.max(...f.pos.slice(1).map(p=>p.size)));
+    expect(f.pos.every(p=>Math.abs(p.x)+p.size/2<f.D/2)).toBe(true);
   }
 });
