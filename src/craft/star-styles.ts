@@ -31,7 +31,8 @@ export const STAR_CSS = `
 #craft-stars .cs-stage:active { cursor:grabbing; }
 #craft-stars .cs-world { width:1100px; height:1100px; position:absolute; left:50%; top:50%; }
 #craft-stars .cs-sky { width:100%; height:100%; overflow:visible; }
-#craft-stars .cs-dust { opacity:.6; stroke:#97afd5; }
+#craft-stars .cs-dial{pointer-events:none}
+#craft-stars .cs-world [data-star="0"]:not([aria-pressed=true]):not(.along){box-shadow:0 0 30px #9ac8ff91,inset 0 0 12px #b5d6ff}
 #craft-stars .cs-rays [data-ray] { stroke:#96b4de; opacity:.72; stroke-width:.96px; vector-effect:non-scaling-stroke; }
 #craft-stars .cs-rays:has(.lit) [data-ray]:not(.lit) { opacity:.44; }
 #craft-stars .cs-rays [data-ray].lit {
@@ -138,7 +139,7 @@ export const STAR_CSS = `
   #craft-stars.growing [data-star] { animation:cs-bloom .42s var(--delay) backwards; }
   #craft-stars.growing .cs-rays path { stroke-dasharray:1; animation:cs-beam .52s var(--delay) ease-out backwards; }
   #craft-stars.growing :is(.cs-note) { animation:cs-arrive .85s .65s backwards; }
-  #craft-stars.growing .cs-dust { animation:cs-arrive .52s 1.62s backwards; }
+  #craft-stars.growing .cs-dial { animation:cs-arrive .52s 1.62s backwards; }
   #craft-stars.priming .cs-sky, #craft-stars.priming [data-star]:not([data-star="0"]) { display:none; }
   #craft-stars.priming :is([data-star],.cs-note) { animation:none; opacity:0; }
 }
@@ -311,7 +312,6 @@ export const STAR_CSS = `
 
 #craft-stars .cs-rays [data-ray].other:not(.lit) {stroke-width:.82px;opacity:.58}
 #craft-stars .cs-rays:has(.lit) [data-ray]:not(.lit){opacity:.44}
-#craft-stars .cs-vault{position:absolute;inset:0}
 #craft-stars :is([data-star],.cs-portrait){grid-template:100%/100%}
 #craft-stars :is([data-star],.cs-portrait,.cs-items,.ca-slot) img {object-fit:cover;object-position:center top}
 #craft-stars :is(.cs-items,.ca-slot) :is(img,svg):not(.cs-sky){width:21px;height:21px;flex:none}
@@ -390,4 +390,19 @@ export const STAR_CSS = `
  #craft-stars .cs-note .ca-operation button{min-height:26px}
 }
 @media(max-height:710px){#craft-stars{--summary:98px}}
+#craft-stars .cs-switch{position:absolute;z-index:4;display:flex;gap:8px;left:var(--pad);top:calc(5% + 39px)}
+#craft-stars.wide-field .cs-title{top:12px}
+#craft-stars.wide-field .cs-switch{left:calc(var(--pad) + 162px);top:6px}
+#craft-stars.wide-field .cs-mode{left:42%;width:27%}
+#craft-stars .cs-switch button{cursor:pointer;position:relative;font:500 15px/44px system-ui;letter-spacing:.09em;color:#a5b8d0;min-width:52px;border:0;background:none;padding:0 8px;touch-action:manipulation}
+#craft-stars .cs-switch button[aria-pressed=true]{color:#f3f8ff;text-shadow:0 0 10px #87c8ff}
+#craft-stars .cs-switch button[aria-pressed=true]:after{content:"";height:1px;background:linear-gradient(90deg,transparent,#b3daff,transparent);position:absolute;bottom:3px;left:1%;width:98%}
+#craft-stars .cs-switch button[aria-pressed=true]:before{content:"";position:absolute;width:5px;height:5px;background:#d9ebff;box-shadow:0 0 8px #a8cfff;transform:rotate(45deg);bottom:1px;left:calc(50% - 2.5px)}
+#craft-stars .cs-switch button:focus-visible{outline:1px solid white;outline-offset:2px}
+#craft-stars:has(.cs-note.flipped) .cs-switch{display:none}
+#craft-stars.panned .cs-switch{text-shadow:0 1px 4px #020916;background:#030918b3}
+@media(max-width:890px),(max-aspect-ratio:6/5){
+ #craft-stars .cs-switch{left:50%;transform:translateX(-50%);top:17px}
+ #craft-stars .cs-switch button{font-size:14px}
+}
 `;

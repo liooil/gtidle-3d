@@ -80,6 +80,8 @@ export async function checkQuantities(page) {
       await $('[data-sky=target][data-item='+(['simple','dense','stop','rocket','exact209'].includes(kind)?'rocket':'chest')+']').click();
     }
     await $('#craft-stars:not(.growing)').waitFor();
+    // Full topology and off-list readings are properties of exploration.
+    if(await $('.cs-switch').isVisible()) await $('button[data-display=all]').click();
     assert.equal(await $('#cs-title').innerText(),'✧ 合成星图');
     assert.equal(await $('.cs-name,.cs-branches,.cs-legend,[data-fact],[data-star][data-craft-tip]').count(),0);
     assert.doesNotMatch(await $('#craft-stars').innerText(),/拥有数量|可自动合成|看工序/);
@@ -93,7 +95,7 @@ export async function checkQuantities(page) {
       const failures=[];
       const rects=ratios.map(e=>e&&!e.hidden?e.getBoundingClientRect():null);
       const stage=document.querySelector('.cs-stage').getBoundingClientRect();
-      const ui=[...document.querySelectorAll('.cs-note,.cs-title,[data-cs=reset],.cs-nav,.cs-trail,.cs-exit')]
+      const ui=[...document.querySelectorAll('.cs-note,.cs-title,[data-cs=reset],.cs-nav,.cs-switch,.cs-exit')]
         .map(el=>el.getBoundingClientRect()).filter(r=>r.width);
       const layer=document.querySelector('.cs-window'), css=getComputedStyle(layer);
       if(css.clipPath!=='none'||css.maskImage!=='none'||layer.offsetWidth!==innerWidth||layer.offsetHeight!==innerHeight)
@@ -169,6 +171,7 @@ export async function checkQuantities(page) {
     await page.evaluate(id=>selectCatalogItem(id),id);
     await $('button[data-view=atlas]').click();
     await $('[data-starmap]').click();
+    if(await $('.cs-switch').isVisible()) await $('button[data-display=all]').click();
   };
   if (process.argv.includes('--colors')) {
     await prepare('plankOnly');
@@ -372,6 +375,8 @@ export async function checkQuantities(page) {
     await act('close').click();
     await $('[data-sky=target][data-item=rocket]').click();
     await $('#craft-stars:not(.growing)').waitFor();
+    assert.equal(await $('[data-star]').count(),198);
+    await $('button[data-display=all]').click();
     const count=await solves();
     const overview=await inspect('rocket');
     await checkRoute(page,0,[]);
@@ -419,7 +424,7 @@ export async function checkQuantities(page) {
           if(r.width!==window.samples.at(-1)?.width){
             let count=0,short=0,errors=0;
             const boxes=[...w.querySelectorAll('[data-star]')].map(el=>({r:el.getBoundingClientRect(),el}));
-            const panels=[...document.querySelectorAll('.cs-note,.cs-title,.cs-trail,.cs-nav,.cs-exit,[data-cs=reset]')].map(el=>el.getBoundingClientRect());
+            const panels=[...document.querySelectorAll('.cs-note,.cs-title,.cs-switch,.cs-nav,.cs-exit,[data-cs=reset]')].map(el=>el.getBoundingClientRect());
             let hits=0;
             for(const b of labels) {
               const t=b.getBoundingClientRect(),cs=getComputedStyle(b);

@@ -111,6 +111,10 @@ export async function checkColors(page,size,solves) {
   await star(3).hover();
   await checkRoute(page,2,[3]);
   await page.keyboard.press('Tab');
+  for (const mode of ['demand','all']) {
+    assert.equal(await $('button[data-display='+mode+']:focus').count(),1);
+    await page.keyboard.press('Tab');
+  }
   assert.equal(await $('[data-cs=close]:focus').count(),1);
   await page.keyboard.press('Tab');
   await checkRoute(page,2,[2]);

@@ -8,7 +8,7 @@ import type { Star } from './star-tree';
 import { escapeHtml as esc } from './presentation';
 
 export function starNote(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLDialogElement,
-  current: () => Star, shine: (s: Star, reaches: boolean) => void,
+  current: () => Star, source: () => Star, rootId: () => string, shine: (s: Star, reaches: boolean) => void,
   go: (o: Origin) => void, locate: (o: Origin) => void, refreshUsage: () => void) {
   const note = dialog.querySelector<HTMLElement>('.cs-note')!;
   const face = note.querySelector<HTMLElement>('.cs-face')!;
@@ -25,8 +25,8 @@ export function starNote(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLDialog
   const drafts = new WeakMap<Star,string>();
   let opener = '';
   function reset(restore = false) {
-    if (restore && action?.draft && !action.expired) drafts.set(current(),action.draft);
-    if (!restore && current()) drafts.delete(current());
+    if (restore && action?.draft && !action.expired) drafts.set(source(),action.draft);
+    if (!restore && current()) drafts.delete(source());
     jump = action = undefined;
     face.hidden = true;
     face.replaceChildren();
@@ -49,7 +49,7 @@ export function starNote(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLDialog
     if (s.planRecipe) return false;
     if (!host.entry || host.demand().pinned) return true;
     const plan = host.plan();
-    const explicit = s.parent ? undefined : s.recipe?.id;
+    const explicit = s.index ? undefined : s.recipe?.id;
     return pickRecipeForItem(b,s.id,plan,[...readBookmarks(b).savedRecipes],explicit).recipe?.id === s.recipe?.id;
   }
   const ready = (s?: Star) => !!s?.recipe && s.stop !== 'cycle' && onRoute(s) && validRecipe(b,s.id,s.recipe) &&
@@ -65,7 +65,7 @@ export function starNote(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLDialog
     note.classList.add('flipped');
     face.hidden = false;
     face.innerHTML = title()+'<div class="cs-actions">'+btn('dismiss','返回')+btn('lookup','查看配方')+'</div><div class="cs-outcome"></div>';
-    action = new RecipeAction(b,host,s.id,r,undefined,drafts.get(s));
+    action = new RecipeAction(b,host,s.id,r,undefined,drafts.get(source()));
     face.querySelector('.cs-actions')!.before(action.el);
     action.update();
     note.scrollTop = 0;
@@ -96,9 +96,7 @@ export function starNote(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLDialog
       else if (enough && enough.itemId !== s.id) lines.push(label(enough.itemId) + '现有 ' + enough.owned + unit(enough.itemId));
       else if (reaches) lines.push(label(s.parent!.id) + '现在可以做了');
       else {
-        let root = s;
-        while (root.parent) root = root.parent;
-        const opportunity = (now = host.solve()) => newOpportunities(before,now,outputs,root.id)
+        const opportunity = (now = host.solve()) => newOpportunities(before,now,outputs,rootId())
           .find(t => {
             const next = b.RECIPE_BY_ID?.[t.recipeId!];
             return next && validRecipe(b,t.itemId,next) && !manualIssue(b,dim,next,1);
@@ -122,7 +120,7 @@ export function starNote(b: GtIdleLiveBridge, host: StarHost, dialog: HTMLDialog
     else if (key === 'lookup') {
       const s = current();
       if (action && !action.expired) host.transfer(action);
-      else if (s.recipe && drafts.has(s)) host.transfer({item:s.id,recipe:s.recipe,draft:drafts.get(s)});
+      else if (s.recipe && drafts.has(source())) host.transfer({item:s.id,recipe:s.recipe,draft:drafts.get(source())});
       return false;
     }
     else if (key === 'jump') jump?.();

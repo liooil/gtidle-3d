@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 合成中心
 // @namespace    https://github.com/liooil/gtidle-3d/gtidle-craft
-// @version      1.11.0
+// @version      1.12.0
 // @description  独立配方图鉴与合成清单，支持原版物品和配方收藏、同步搜索、批量合成与机器下单（Shift+C）。
 // @author       liooil
 // @license      MIT
@@ -1222,7 +1222,7 @@
     }
     return favorites.concat(ready, manual, other);
   }
-  function starNote(b, host, dialog, current, shine, go, locate, refreshUsage) {
+  function starNote(b, host, dialog, current, source, rootId, shine, go, locate, refreshUsage) {
     const note = dialog.querySelector(".cs-note");
     const face = note.querySelector(".cs-face");
     const label = (id) => b.ITEMS[id]?.name || id;
@@ -1244,8 +1244,8 @@
     const drafts = /* @__PURE__ */ new WeakMap();
     let opener = "";
     function reset(restore = false) {
-      if (restore && action?.draft && !action.expired) drafts.set(current(), action.draft);
-      if (!restore && current()) drafts.delete(current());
+      if (restore && action?.draft && !action.expired) drafts.set(source(), action.draft);
+      if (!restore && current()) drafts.delete(source());
       jump = action = void 0;
       face.hidden = true;
       face.replaceChildren();
@@ -1266,7 +1266,7 @@
       if (s.planRecipe) return false;
       if (!host.entry || host.demand().pinned) return true;
       const plan = host.plan();
-      const explicit = s.parent ? void 0 : s.recipe?.id;
+      const explicit = s.index ? void 0 : s.recipe?.id;
       return pickRecipeForItem(b, s.id, plan, [...readBookmarks(b).savedRecipes], explicit).recipe?.id === s.recipe?.id;
     }
     const ready = (s) => !!s?.recipe && s.stop !== "cycle" && onRoute(s) && validRecipe(b, s.id, s.recipe) && !manualIssue(b, host.dim(), s.recipe, 1);
@@ -1283,7 +1283,7 @@
       note.classList.add("flipped");
       face.hidden = false;
       face.innerHTML = title() + '<div class="cs-actions">' + btn("dismiss", "返回") + btn("lookup", "查看配方") + '</div><div class="cs-outcome"></div>';
-      action = new RecipeAction(b, host, s.id, r, void 0, drafts.get(s));
+      action = new RecipeAction(b, host, s.id, r, void 0, drafts.get(source()));
       face.querySelector(".cs-actions").before(action.el);
       action.update();
       note.scrollTop = 0;
@@ -1313,9 +1313,7 @@
         else if (enough && enough.itemId !== s.id) lines.push(label(enough.itemId) + "现有 " + enough.owned + unit(enough.itemId));
         else if (reaches) lines.push(label(s.parent.id) + "现在可以做了");
         else {
-          let root = s;
-          while (root.parent) root = root.parent;
-          const opportunity = (now = host.solve()) => newOpportunities(before, now, outputs, root.id).find((t2) => {
+          const opportunity = (now = host.solve()) => newOpportunities(before, now, outputs, rootId()).find((t2) => {
             const next = b.RECIPE_BY_ID?.[t2.recipeId];
             return next && validRecipe(b, t2.itemId, next) && !manualIssue(b, dim, next, 1);
           });
@@ -1340,7 +1338,7 @@
       } else if (key === "lookup") {
         const s = current();
         if (action && !action.expired) host.transfer(action);
-        else if (s.recipe && drafts.has(s)) host.transfer({ item: s.id, recipe: s.recipe, draft: drafts.get(s) });
+        else if (s.recipe && drafts.has(source())) host.transfer({ item: s.id, recipe: s.recipe, draft: drafts.get(source()) });
         return false;
       } else if (key === "jump") jump?.();
       else if (key === "relation") {
@@ -1738,31 +1736,6 @@
     const [owned, need] = text.split("/");
     return "<b>" + owned + "</b>/" + need;
   }
-  function arrangeStars(stars) {
-    const tau2 = Math.PI * 2;
-    if (stars.length <= 10) {
-      const n = stars[0].children.length;
-      for (const s of stars.slice(1)) {
-        s.radius = s.depth === 1 ? 360 : 397;
-        s.angle = -Math.PI / 2 + (s.index - 1 - (n === 3 ? 0.5 : 0)) * tau2 / n;
-        if (s.depth > 1) {
-          let best = -1;
-          for (let k = 0; k <= 36; k++) for (const sign of [-1, 1]) {
-            const angle = s.parent.angle + sign * k * tau2 / 72;
-            const dist = Math.min(...stars.slice(0, s.index).map((p) => Math.hypot(Math.cos(angle) * s.radius - p.x, Math.sin(angle) * s.radius - p.y)));
-            const score = Math.min(372, dist) - k * 0.8;
-            if (score > best) {
-              best = score;
-              s.angle = angle;
-            }
-          }
-        }
-        s.x = Math.cos(s.angle) * s.radius;
-        s.y = Math.sin(s.angle) * s.radius;
-      }
-      return;
-    }
-  }
   function starCaption(b, host, dialog, icon, solved, unreadable, readingFor, locate) {
     const panel = dialog.querySelector(".cs-caption");
     const label = (id) => escapeHtml(b.ITEMS[id]?.name || id);
@@ -1877,6 +1850,95 @@
       }
     };
   }
+  function plateSeats(n, radius, vertical) {
+    const points = [{ x: 0, y: 0 }];
+    const caps = Math.min(Math.max(0, Math.floor((vertical / radius - 1.02) * 5)), 3);
+    const outer = Math.min(Math.max(0, n - 68), caps * 14);
+    const count = n - 1 - outer;
+    const bands = count <= 4 ? 1 : count < 20 ? 2 : count <= 32 ? 3 : count <= 68 ? 4 : count <= 90 ? 5 : 6;
+    const inner = bands === 1 ? 215 : bands === 2 ? 152 : bands === 3 ? 135 : bands === 4 ? 113 : 92;
+    const end = bands === 2 ? 294 : bands === 3 ? 339 : bands === 4 ? 350 : 368;
+    const rings2 = Array.from({ length: bands }, (_, i) => inner + i * (end - inner) / Math.max(1, bands - 1));
+    let remaining = count;
+    const seat = (angle, r) => {
+      const a = angle * Math.PI / 180;
+      points.push({ x: r * Math.cos(a) * radius / 411, y: r * Math.sin(a) * radius / 411 });
+    };
+    for (let k = 0; k < bands; k++) {
+      const r = rings2[k];
+      const total = rings2.slice(k).reduce((a, b) => a + b, 0);
+      const m = k === bands - 1 ? remaining : k === 0 ? Math.min(6, Math.max(2, Math.round(count * 0.25))) : Math.round(remaining * r / total + (bands === 3 ? 0.2 : 0));
+      for (let j = 0; j < m; j++)
+        seat(-75 + j * 360 / m + k * 14.5 + Math.sin(j * 18.9 + k * 7) * 1.65, r + Math.cos(j * 2.7 + k * 1.89) * 7);
+      remaining -= m;
+    }
+    const rows = Math.min(caps, Math.ceil(outer / 14));
+    for (let i = 0; i < rows * 2; i++) {
+      const row = Math.floor(i / 2);
+      const r = 425 + (vertical / radius * 411 - 445) * (row + 1) / rows;
+      const arc = Math.asin(345 / r) * 180 / Math.PI;
+      const m = Math.ceil((n - points.length) / (rows * 2 - i));
+      for (let j = 0; j < m; j++) seat((i % 2 ? 90 : -90) + (m < 2 ? 0 : arc * (2 * j / (m - 1) - 1)), r);
+    }
+    return { points, rings: rings2 };
+  }
+  function dial(radius, core, rings2) {
+    const f = (x) => x.toFixed(2);
+    const pt = (a, r2) => f(Math.cos(a * Math.PI / 180) * r2) + " " + f(Math.sin(a * Math.PI / 180) * r2);
+    const arc = (r2, a, b) => "M" + pt(a, r2) + "A" + r2 + " " + r2 + " 0 0 1 " + pt(b, r2);
+    const line = (d, w, o) => '<path d="' + d + '" stroke-width="' + w + '" opacity="' + o + '"/>';
+    const circle = (r2, o) => '<circle r="' + r2 + '" opacity="' + o + '"/>';
+    const k = radius / 411;
+    let marks = "", ticks = "", glints = "", halo = "";
+    for (let i = 0; i < 180; i++) {
+      const d = "M" + pt(2 * i, 408) + "L" + pt(2 * i, i % 15 === 0 ? 398 : i % 5 === 0 ? 401 : 405);
+      if (i % 5 === 0) marks += d;
+      else ticks += d;
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = 45 * i, b = a + 11 + i * 3 % 12;
+      marks += "M" + pt(a - 1.6, 404) + "L" + pt(a, 399) + "L" + pt(a + 1.6, 404) + "L" + pt(a, 409) + "Z";
+      glints += arc(396, b, b + (i % 3 ? 6 : 12)) + "M" + pt(b, 393) + "L" + pt(b, 399);
+    }
+    const r = core / k + 14;
+    for (let i = 0; i < 3; i++) halo += arc(r, 120 * i + 16, 120 * i + 84);
+    return '<g class="cs-dial" stroke="#a2c5eb" transform="scale(' + k + ')">' + circle(411, 0.26) + circle(397, 0.21) + circle(391, 0.1) + line(ticks, 0.9, 0.27) + line(marks, 1.1, 0.62) + line(glints, 1.5, 0.83) + rings2.map((v) => circle(v, 0.12)).join("") + circle(r - 4, 0.48) + circle(r + 5, 0.28) + line(halo, 1.3, 0.84) + "</g>";
+  }
+  function starView(full, readings, demand) {
+    const source = demand ? full.filter((s) => !s.index || readings[s.index] !== "") : full;
+    if (source.length === full.length) return { stars: full, source };
+    const stars = source.map((s, index) => ({
+      ...s,
+      index,
+      parent: void 0,
+      parents: [],
+      children: []
+    }));
+    const bySource = new Map(source.map((s, i) => [s, stars[i]]));
+    const kept = (nodes) => nodes.flatMap((s) => bySource.get(s) ?? []);
+    stars.forEach((s, i) => {
+      s.parents = kept(source[i].parents);
+      s.children = kept(source[i].children);
+    });
+    const queue = [stars[0]];
+    for (const s of queue)
+      for (const c of s.children)
+        if (!c.parent) {
+          c.parent = s;
+          c.depth = s.depth + 1;
+          queue.push(c);
+        }
+    for (const s of stars)
+      if (s.backs) {
+        s.backs = s.backs.map((back) => {
+          const target = bySource.get(upstream(source[s.index], back.up));
+          let up = 0;
+          for (let p = s; p; p = p.parent, up++) if (p === target) return { ...back, up };
+          return { ...back, up: 0 };
+        });
+      }
+    return { stars, source };
+  }
   const cache = /* @__PURE__ */ new Map();
   const length = (text, font) => font * (text.replace("/", "").length * 0.56 + (text.includes("/") ? 0.29 : 0)) + 0.45;
   function field(stars, ratios, width, height, desk, inset = 0) {
@@ -1893,7 +1955,6 @@
       cache.set(key, hit);
       return hit;
     }
-    arrangeStars(stars);
     const result = distribute(stars, ratios, width, height, desk, inset);
     if (cache.size >= 6) cache.delete(cache.keys().next().value);
     cache.set(key, result);
@@ -1905,7 +1966,12 @@
     const available = height - inset;
     const narrow = available < width * 1.3;
     const S = desk ? Math.min(2.04, height / 420) : Math.min(width / 386, 1.7, available / 430);
-    const cx = D / 2, cy = desk ? height * 0.5 : (available - 71) * 0.5;
+    const circular = N <= 120;
+    const cx = desk && circular ? Math.round(Math.min(width * 0.4695, width * 0.785 - Math.min(height * 0.457, width * 0.34))) : D / 2;
+    const cy = desk ? height * 0.5 : (available - (circular ? 66 : 71)) * 0.5;
+    const range = Math.max(42, desk ? cy - 30 : cy - 86);
+    const radius = Math.max(38, Math.min(desk ? Math.min(height * 0.457, width * 0.34) : width * 0.474, range));
+    const plate = circular ? plateSeats(N, radius / S, desk ? 0 : range / S) : void 0;
     const tau2 = Math.PI * 2, near = n.map(() => []);
     for (const { a: a2, b } of E) {
       near[a2].push(b);
@@ -1914,11 +1980,13 @@
     const first = n.filter((u) => u.depth === 1).length;
     const xlim = desk ? (D * 0.5 - 53) / S : narrow || width > 655 ? (D / 2 - 28) / S : N > 80 ? 167 : 169 * 386 / 390, ylim = desk ? (height * 0.5 - 88) / S : narrow || width > 655 ? Math.max(42, cy - 77) / S : N > 80 ? 309.5 : 309.5 * 386 / 390;
     const pitch = Math.sqrt(xlim * 2 * (ylim * 2) / N);
-    const scale = N <= 10 ? Math.min(386, Math.max(90, (cy - 62) * 2.4 / S), D / S) / 1100 : 386 / 1100;
+    const scale = 386 / 1100;
     const base = n.map((t) => ({ x: t.x * scale, y: t.y * scale }));
     const orig = base.map((v) => Math.hypot(v.x, v.y));
     const xy = base.slice();
-    if (N > 10) {
+    if (plate) {
+      xy.splice(0, N, ...plate.points);
+    } else {
       const P = [{ x: 0, y: 0 }];
       for (let i = 0; i < first; i++) {
         const r = Math.min(81, Math.max(38, pitch * 1.18, first * pitch / 6.1)), t = tau2 * i / first - 0.23;
@@ -1981,13 +2049,34 @@
     for (let i = 0; i < N; i++)
       for (let j = 0; j < i; j++)
         dist[i * N + j] = dist[j * N + i] = (slot[i].x - slot[j].x) ** 2 + (slot[i].y - slot[j].y) ** 2;
+    const compact = !!plate && N <= 68;
+    const travel = compact ? dist.slice() : dist;
+    if (compact) {
+      const unit = 411 * S / radius;
+      for (let i = 0; i < N; i++)
+        for (let j = 0; j < i; j++) {
+          const p = slot[i], q = slot[j], dx = q.x - p.x, dy = q.y - p.y, d2 = dist[i * N + j];
+          let cost = (Math.sqrt(d2) * unit) ** 1.75;
+          for (let k = 0; k < N; k++) {
+            if (k === i || k === j) continue;
+            const x = slot[k].x - p.x, y = slot[k].y - p.y, t = (x * dx + y * dy) / d2;
+            if (t <= 0 || t >= 1) continue;
+            const gap = (k === 0 ? 66 : N <= 32 ? 35 : 25) - Math.sqrt((x - t * dx) ** 2 + (y - t * dy) ** 2) * unit;
+            if (gap > 0) cost += 18 * gap * gap;
+          }
+          travel[i * N + j] = travel[j * N + i] = Math.round(cost);
+        }
+    }
+    const radial = rad.map((r) => Math.round(Math.max(0, r * S * 411 / radius - 151) ** 2 * 1.9));
+    const direct = (i, k) => compact && n[i].depth === 1 ? radial[k] : 0;
     const a = Int16Array.from(n, (v) => v.index);
     function delta(i, j) {
       const b = a[i], c = a[j];
       let s = 0;
-      for (const k of near[i]) if (k !== j) s += dist[c * N + a[k]] - dist[b * N + a[k]];
-      for (const k of near[j]) if (k !== i) s += dist[b * N + a[k]] - dist[c * N + a[k]];
-      if (N > 10) s += 0.6 * (rad[c] - rad[b]) * (orig[j] - orig[i]);
+      for (const k of near[i]) if (k !== j) s += travel[c * N + a[k]] - travel[b * N + a[k]];
+      for (const k of near[j]) if (k !== i) s += travel[b * N + a[k]] - travel[c * N + a[k]];
+      if (compact) s += direct(i, c) + direct(j, b) - direct(i, b) - direct(j, c);
+      else if (N > 10) s += (plate ? 0.22 : 0.6) * (rad[c] - rad[b]) * (orig[j] - orig[i]);
       return s;
     }
     const swap = (i, j) => {
@@ -2002,7 +2091,7 @@
         let best = -1, id = 0;
         for (let j = 1; j < N; j++) {
           if (i === j) continue;
-          if (N > 10) {
+          if (!plate) {
             if (n[i].depth === 1 !== (n[j].depth === 1)) continue;
             if (n[i].depth !== n[j].depth && (Math.abs(n[i].depth - n[j].depth) > 2 || dist[a[i] * N + a[j]] > 140 ** 2))
               continue;
@@ -2017,19 +2106,23 @@
       }
     }
     if (N > 10 && N < 80) {
+      let energy = function() {
+        let sum = 0;
+        for (const e of E) sum += travel[a[e.a] * N + a[e.b]] + direct(e.b, a[e.b]) / (n[e.b].parents.length || 1);
+        return sum;
+      };
       let seed = 810, rand = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296;
-      let best = a.slice(), low = 0;
-      for (const e of E) low += dist[a[e.a] * N + a[e.b]];
-      for (let cycle = 0; cycle < 5; cycle++) {
-        const steps = N * 24;
+      let best = a.slice(), low = energy();
+      for (let cycle = 0; cycle < 6; cycle++) {
+        const steps = N * 85;
         for (let l = 0; l < steps; l++) {
-          const i = 1 + Math.floor(rand() * (N - 1)), j = i <= first ? 1 + Math.floor(first * rand()) : first + 1 + Math.floor((N - 1 - first) * rand());
-          if (i === j || Math.abs(n[i].depth - n[j].depth) > 2) continue;
+          const i = 1 + Math.floor(rand() * (N - 1)), j = 1 + Math.floor(rand() * (N - 1));
+          if (i === j) continue;
           const cost = delta(i, j);
-          if (cost < 0 || rand() < Math.exp(-cost / (0.1 + pitch * pitch * 3.4 * (1 - l / steps) ** 3))) swap(i, j);
+          if (cost < 0 || rand() < Math.exp(-cost / (0.1 + (compact ? 23e3 : pitch * pitch * 3.4) * (1 - l / steps) ** 3)))
+            swap(i, j);
         }
-        let score = 0;
-        for (const e of E) score += dist[a[e.a] * N + a[e.b]];
+        const score = energy();
         if (score < low) {
           best = a.slice();
           low = score;
@@ -2058,30 +2151,37 @@
       for (let h = 0; h < (N <= 80 ? 3 : 1); h++)
         for (let i = 1; i < N; i++)
           for (let j = 1; j < i; j++) {
-            if (n[i].depth === 1 !== (n[j].depth === 1) || dist[a[i] * N + a[j]] > (N <= 80 ? 114 : 50) ** 2) continue;
+            if (N > 32 && dist[a[i] * N + a[j]] > (N <= 80 ? 114 : 50) ** 2) continue;
             const d = delta(i, j);
-            if (d > 13e3) continue;
+            if (d > (compact ? 23e3 : 13e3)) continue;
             const c = crossCost(i, j);
             swap(i, j);
             if (d + 6400 * (crossCost(i, j) - c) >= 0) swap(i, j);
           }
     }
     const pos = n.map((u, i) => {
-      const q = slot[a[i]], x = q.x * S, y = q.y * S * (desk || N <= 10 || narrow || width > 655 ? 1 : Math.max(40, cy - 77) / (ylim * S));
-      let size2 = Math.min(u.depth ? 96 : 124, u.size * S * scale);
-      if (N > 10) {
-        let gap = 1e9;
-        for (let j = 0; j < N; j++) if (j !== i) gap = Math.min(gap, dist[a[i] * N + a[j]]);
+      const q = slot[a[i]], x = q.x * S, y = q.y * S * (desk || plate || narrow || width > 655 ? 1 : Math.max(40, cy - 77) / (ylim * S));
+      let gap = 1e9;
+      for (let j = 0; j < N; j++) if (j !== i) gap = Math.min(gap, dist[a[i] * N + a[j]]);
+      let size2, font;
+      if (plate) {
+        const r = rad[a[i]] * S / radius;
+        const factor = radius / 411;
+        const nominal = N <= 10 ? !i ? 102 : r < 0.56 ? 70 : 59 : N <= 32 ? !i ? 91 : r < 0.45 ? 62 : r < 0.72 ? 52 : 46 : N <= 68 ? !i ? 78 : r < 0.38 ? 52 : r < 0.59 ? 44 : r < 0.75 ? 39 : 36 : !i ? 64 : r < 0.3 ? 42 : r < 0.46 ? 36 : r < 0.58 ? 34 : 31;
+        size2 = Math.min(nominal * factor * (desk ? 1 : N <= 32 ? 1.11 : 1.04), Math.sqrt(gap) * S * (i ? 0.69 : 0.77));
+        font = desk ? N > 68 ? 13 : N > 32 ? 14 : !i ? 20 : r < 0.45 ? 17 : 15 : N > 68 ? 9 : N > 32 ? 10 : !i ? 14 : r < 0.45 ? 12 : 10.5;
+      } else {
         size2 = Math.min(
-          !i ? N > 150 ? 25 : 34 : u.depth === 1 ? 23 : N > 150 ? 14 : N > 80 ? 17 : 22,
+          !i ? N > 150 ? 25 : 34 : u.depth === 1 ? 23 : N > 150 ? 14 : 17,
           Math.sqrt(gap) * (!i ? 0.78 : 0.53)
         ) * S;
+        font = desk ? 15 : 9;
       }
-      const font = desk ? 15 : N <= 10 ? 16 : N <= 80 ? 10.5 : 9;
       const len = ratios[i] ? length(ratios[i], font) : 0;
       return { x, y, size: size2, font, len, stretch: 1, box: null };
     });
-    if (N > 10) reserveInk(pos, D, desk ? height / 2 - 65 : cy - 76);
+    if (plate && N > 2 && N <= 68) orient(pos, n, D);
+    reserveInk(pos, D, plate ? range : desk ? height / 2 - 65 : cy - 76);
     const labels = pos.filter((p) => p.len);
     labels.forEach((p) => fit(p, pos, D));
     for (const p of labels)
@@ -2102,7 +2202,43 @@
           labels.forEach((p2) => fit(p2, pos, D));
         }
       }
-    return { pos, D, cx, cy, edges: wire(pos, E, D, available, desk, cy, S) };
+    return { pos, D, cx, cy, radius, rings: plate?.rings ?? [], edges: wire(pos, E, D, available, desk, cy, S) };
+  }
+  function orient(pos, stars, D) {
+    const weight = (s) => s.children.reduce((w, c) => w + Number(!!pos[c.index].len), 0);
+    const anchor = stars[0].children.slice().sort((a, b) => weight(b) - weight(a))[0];
+    if (!anchor) return;
+    const branch = anchor.children.slice().sort((a, b) => weight(b) - weight(a))[0];
+    const origin = pos.map(({ x, y }) => ({ x, y }));
+    const rotate = (turn, sign) => {
+      const cos = Math.cos(turn), sin = Math.sin(turn);
+      for (let i = 1; i < pos.length; i++) {
+        const { x, y } = origin[i];
+        pos[i].x = x * cos - sign * y * sin;
+        pos[i].y = x * sin + sign * y * cos;
+      }
+    };
+    const p = origin[anchor.index];
+    const phase = Math.atan2(p.y, p.x);
+    let best = Infinity, angle = 0, hand = 1;
+    for (const sign of [-1, 1])
+      for (let k = -5; k <= 5; k++) {
+        const turn = 0.25 - sign * phase + k * 0.146;
+        rotate(turn, sign);
+        let score = k * k * 9e-3;
+        if (branch && weight(branch) > 0 && pos[branch.index].y < pos[anchor.index].y) score += 0.4;
+        for (const t of pos)
+          if (t.len) {
+            fit(t, pos, D);
+            score += (1 - t.stretch) ** 2 * 10;
+          }
+        if (score < best) {
+          best = score;
+          angle = turn;
+          hand = sign;
+        }
+      }
+    rotate(angle, hand);
   }
   function wire(pos, E, D, available, desk, cy, S) {
     const N = pos.length;
@@ -2125,16 +2261,78 @@
           grid[at] = grid[at] ? -1 : i + 1;
         }
     }
+    let queue, back;
+    function detour(e) {
+      const p = pos[e.a], q = pos[e.b];
+      const start = row(p.y) * cols + col(p.x), end = row(q.y) * cols + col(q.x);
+      const prev = back ??= new Int32Array(grid.length);
+      const next = queue ??= new Int32Array(grid.length);
+      prev.fill(-1);
+      const clear = (k) => {
+        const owner = grid[k];
+        if (!owner || owner === e.a + 1 || owner === e.b + 1) return true;
+        if (owner !== -1) return false;
+        const x = (k % cols + 0.5) * cell - D / 2, y = (Math.floor(k / cols) + 0.5) * cell - cy;
+        return !pos.some((z, i) => {
+          if (i === e.a || i === e.b) return false;
+          const b = z.box;
+          return (x - z.x) ** 2 + (y - z.y) ** 2 < (z.size / 2 + cell) ** 2 || !!b && x > b.x - cell && x < b.x + b.w + cell && y > b.y - cell && y < b.y + b.h + cell;
+        });
+      };
+      const buckets = new Int32Array(rows + cols).fill(-1);
+      const tx = end % cols, ty = Math.floor(end / cols);
+      let nearest = 0;
+      buckets[0] = start;
+      next[start] = -1;
+      prev[start] = start;
+      const offsets2 = [1, -1, cols, -cols, cols + 1, cols - 1, 1 - cols, -1 - cols];
+      const bottom = row(available - cy - (desk ? 24 : 119)) * cols;
+      while (prev[end] < 0) {
+        while (nearest < buckets.length && buckets[nearest] < 0) nearest++;
+        if (nearest === buckets.length) return;
+        const k = buckets[nearest];
+        buckets[nearest] = next[k];
+        for (let j = 0; j < 8; j++) {
+          const h = k + offsets2[j];
+          if (h < cols * 2 || h >= bottom || h % cols < 2 || h % cols >= cols - 3 || prev[h] >= 0 || !clear(h)) continue;
+          prev[h] = k;
+          const rank = Math.abs(h % cols - tx) + Math.abs(Math.floor(h / cols) - ty);
+          next[h] = buckets[rank];
+          buckets[rank] = h;
+          nearest = Math.min(nearest, rank);
+        }
+      }
+      const points = [];
+      for (let k = end; k !== start; k = prev[k]) points.push(k);
+      points.push(start);
+      const visible = (a, b) => {
+        const x = a % cols, y = Math.floor(a / cols), dx = b % cols - x, dy = Math.floor(b / cols) - y;
+        const steps = Math.max(Math.abs(dx), Math.abs(dy));
+        for (let i = 1; i < steps; i++)
+          if (!clear(Math.round(y + dy * i / steps) * cols + Math.round(x + dx * i / steps))) return false;
+        return true;
+      };
+      let path = "";
+      for (let i = points.length - 1; i > 0; ) {
+        let j = i - 1;
+        while (j > 0 && visible(points[i], points[j - 1])) j--;
+        const k = points[j];
+        if (j) path += "L" + pt((k % cols + 0.5) * cell - D / 2, (Math.floor(k / cols) + 0.5) * cell - cy);
+        i = j;
+      }
+      return path + "L";
+    }
     for (const e of E) {
       const p = pos[e.a], q = pos[e.b], x = p.x, y = p.y, dx = q.x - x, dy = q.y - y, L = Math.sqrt(dx * dx + dy * dy) || 1;
       let lo = 1e9, mx = 0, my = 0, bend = 0, swing = 0;
-      const steps = Math.ceil(L / (4 * S));
+      const steps = Math.ceil(L / (2 * S));
+      const turn = N <= 120 ? Math.min(40, L * (e.a ? 0.21 : 0.31) / S) * (x * dy - y * dx > 0 ? -1 : 1) : 0;
       for (let trial = 0; trial < offsets.length * 3; trial++) {
-        const k = offsets[trial % offsets.length], skew = trial < 13 ? 0 : trial < 26 ? 1 : -1;
+        const k = turn && trial < 2 ? turn * (trial ? -1 : 1) : offsets[(trial - (turn ? 2 : 0)) % offsets.length], skew = trial < 13 ? 0 : trial < 26 ? 1 : -1;
         if (skew && lo < 10) break;
         if (Math.abs(k) * S > L * 0.8) continue;
         const h = k * S, X = x + dx / 2 - dy * h / L, Y = y + dy / 2 + dx * h / L;
-        let cost = Math.abs(k) * 0.055 + (skew ? 1 : 0);
+        let cost = turn && trial < 2 ? trial * 1e-3 : (turn ? 0.01 : 0) + Math.abs(k) * 0.055 + (skew ? 1 : 0);
         for (let j = 1; j < steps && cost < lo; j++) {
           const t = j / steps, g = 2 * t * (1 - t), bump = g * h * (1 + skew * 2.8 * (2 * t - 1)), u = x + t * dx - bump * dy / L, v = y + t * dy + bump * dx / L;
           if (Math.abs(u) > D / 2 - 2 || v + cy < 8 || v + cy > available - (desk ? 30 : 124)) {
@@ -2155,45 +2353,7 @@
       }
       const ctrl = (k, h) => pt(x + dx * k - dy * h / L, y + dy * k + dx * h / L);
       let curve = swing ? "C" + ctrl(1 / 3, bend * 2 / 3 * (1 - 2.8 * swing)) + " " + ctrl(2 / 3, bend * 2 / 3 * (1 + 2.8 * swing)) : "Q" + pt(mx, my);
-      if (lo > 9 && L > 30 * S) {
-        const m = Math.ceil(L / (4 * S)), w = 17, ox = -dy * 3 * S / L, oy = dx * 3 * S / L;
-        const back = new Int8Array((m + 1) * w);
-        let prev = new Float64Array(w).fill(1e6), next = prev.slice();
-        prev[8] = 0;
-        for (let i = 1; i <= m; i++) {
-          next.fill(1e6);
-          for (let j = i === m ? 8 : 0; j < (i === m ? 9 : w); j++) {
-            const u = x + i * dx / m + ox * (j - 8), v = y + i * dy / m + oy * (j - 8);
-            if (Math.abs(u) > D / 2 - 2 || v + cy < 8 || v + cy > available - (desk ? 30 : 124)) continue;
-            const owner = grid[row(v) * cols + col(u)];
-            if (owner && owner !== e.a + 1 && owner !== e.b + 1) continue;
-            for (let r = Math.max(0, j - 2); r <= Math.min(w - 1, j + 2); r++) {
-              const value = prev[r] + Math.abs(j - 8) * 0.05 + (j - r) ** 2;
-              if (value < next[j]) {
-                next[j] = value;
-                back[i * w + j] = r;
-              }
-            }
-          }
-          const temp = prev;
-          prev = next;
-          next = temp;
-        }
-        if (prev[8] < 1e6) {
-          const lane = new Int8Array(m + 1);
-          lane[m] = 8;
-          for (let i = m; i > 0; i--) lane[i - 1] = back[i * w + lane[i]];
-          curve = "";
-          for (let i = 1; i < m; i++) {
-            if (lane[i - 1] + lane[i + 1] === lane[i] * 2) continue;
-            const a = x + i * dx / m + ox * (lane[i] - 8), b = y + i * dy / m + oy * (lane[i] - 8);
-            const rx = (dx / m + ox * (lane[i + 1] - lane[i])) * 0.45, ry = (dy / m + oy * (lane[i + 1] - lane[i])) * 0.45;
-            const tx = (dx / m + ox * (lane[i] - lane[i - 1])) * 0.45, ty = (dy / m + oy * (lane[i] - lane[i - 1])) * 0.45;
-            curve += "L" + pt(a - tx, b - ty) + "Q" + pt(a, b) + " " + pt(a + rx, b + ry);
-          }
-          curve += "L";
-        }
-      }
+      if (lo > 9) curve = detour(e) ?? curve;
       edges.push({ a: e.a, b: e.b, alt: seen.has(e.b), d: "M" + pt(x, y) + curve + " " + pt(q.x, q.y) });
       seen.add(e.b);
     }
@@ -2206,7 +2366,8 @@
       if (q !== p) {
         const r = q.size * 0.5 + 0.8;
         if (q.x > x && q.y + r > y && q.y - r < y + p.font) w = Math.min(w, q.x - x - r);
-        if (q.x > x && q.len && Math.abs(y - q.y - q.size * 0.2) < p.font + 0.3) w = Math.min(w, q.x + q.size * 0.1 - x - 1);
+        if (q.x > x && q.len && Math.abs(y - q.y - q.size * 0.2) < p.font + 0.3)
+          w = Math.min(w, q.x + q.size * 0.1 - x - 1);
       }
     p.stretch = Math.min(1, Math.max(0.01, w / p.len));
     p.box = { x, y, w: p.len * p.stretch, h: p.font };
@@ -2438,7 +2599,7 @@
   function sky(stars, layout) {
     const rays = layout.edges.map((e) => `<path data-ray="${e.b}" data-from="${e.a}" class="${e.alt ? "other" : ""}" d="${e.d}" pathLength="1" style="--delay:${delay(stars[e.b]) - 260}ms"/>`).join("");
     return `<svg class="cs-sky" viewBox="-550 -550 1100 1100" aria-hidden="true" fill="none">
- <g class="cs-dust"><circle r="88" stroke-dasharray="45 9 1 6 15 85"/><circle r="97" stroke-dasharray="1 9"/></g>
+ ${dial(layout.radius * 1100 / layout.D, layout.pos[0].size * 550 / layout.D, layout.rings)}
  <g class="cs-rays">${rays}</g></svg>`;
   }
   const delay = (s) => s.depth ? 225 + s.depth * 242 + s.index % 8 * 17 : 0;
@@ -2452,10 +2613,9 @@
     dialog.setAttribute("aria-description", "左右逐星选择，上下沿枝移动，回车换中心，退格后退，Shift 加退格前进，Home 选星心。单指或 WASD 平移，双指捏合或滚轮缩放，0 复位。");
     const action = (key, label2, text = label2) => `<button type="button" data-cs="${key}" ${text === label2 ? "" : hint(label2)}>${text}</button>`;
     dialog.innerHTML = `<canvas aria-hidden="true"></canvas>
-    <div class="cs-window"><svg class="cs-vault" viewBox="0 0 400 700" preserveAspectRatio="none" aria-hidden="true" fill="none" stroke="#88bce5" stroke-width=".62" opacity=".28">
-      <path d="M-60 495Q12 173 430 6 M-88 510Q105 653 455 244" stroke-dasharray="1 6"/>
-      <path d="M-33 440Q44 171 412 21 M-60 516Q122 640 445 262" opacity=".48"/></svg><div class="cs-stage"><div class="cs-world"></div></div></div>
+    <div class="cs-window"><div class="cs-stage"><div class="cs-world"></div></div></div>
     <div class="cs-title" id="cs-title">✧ 合成星图</div>
+    <div class="cs-switch" role="group" aria-label="星图显示" hidden><button type="button" data-display="demand">按需</button><button type="button" data-display="all">自由探索</button></div>
     <div class="cs-exit">${action("skip", "跳过展开")}${action("close", "关闭星图", glyph("remove"))}</div>
 
     <div class="cs-note"><div class="cs-lock" role="status"></div><div class="cs-caption" aria-live="polite"></div>
@@ -2523,6 +2683,11 @@
     if (pin?.stale) dialog.classList.add("stale");
     if (pin) el(".cs-lock").textContent = pin.stale ? STALE : "已固定 · 解锁后可修改计划";
     let stars = [], buttons;
+    let full = [], source = [], readings = [];
+    let preference, filtered = false, pending = false;
+    let initialDemand = false;
+    const chooser = el(".cs-switch");
+    const cameras = /* @__PURE__ */ new Map();
     const initialDim = host.dim(), gameState = bridge.Game.state;
     const planId = host.plan().id;
     const planned = !!host.entry;
@@ -2533,15 +2698,15 @@
     let solvedRoute = recipeStamp();
     function sameRoute() {
       const stamp = recipeStamp();
-      if (routes.get(stars) === stamp) return true;
+      if (routes.get(full) === stamp) return true;
       const plan = host.plan(), saved = [...marks.savedRecipes];
       const explicit = rootRecipe();
-      for (const s of stars) {
+      for (const s of full) {
         if (!s.recipe && !s.material) continue;
         const choice = pickRecipeForItem(bridge, s.id, plan, saved, s.parent ? void 0 : explicit);
         if (choice.recipe?.id !== (s.planRecipe ?? s.recipe?.id)) return false;
       }
-      routes.set(stars, stamp);
+      routes.set(full, stamp);
       return true;
     }
     let latest = host.entry, nextPoll = 0;
@@ -2584,24 +2749,30 @@
       const previousUnreadable = new Set(unreadable);
       unreadable.clear();
       let resize2 = false;
-      for (const s of stars) {
+      const next = [];
+      for (const s of full) {
         if (!cache2.has(s.id)) cache2.set(s.id, planned ? demandOwned(latest, s.id) : reader?.owned(s.id) ?? bridge.Game.count?.(s.id, host.dim()));
         const value = cache2.get(s.id);
         const unknown = (!planned || need.has(s.id)) && (value == null || !Number.isFinite(value) || value < 0);
-        const changed = unknown !== previousUnreadable.has(s.id);
         if (unknown) unreadable.add(s.id);
         const ratio = planned && !need.has(s.id) ? "" : starReading(value, need.get(s.id));
+        next.push(ratio);
+      }
+      readings = next;
+      if (initial) return;
+      pending = true;
+      for (const s of stars) {
+        const ratio = readings[source[s.index].index];
+        const changed = unreadable.has(s.id) !== previousUnreadable.has(s.id);
         const old = ratios[s.index];
         if (old === ratio && !changed) continue;
         ratios[s.index] = ratio;
-        if (!initial) {
-          writeReading(s, ratio);
-          markStar(s);
-          resize2 ||= old.length !== ratio.length || old.includes("/") !== ratio.includes("/");
-        }
+        writeReading(s, ratio);
+        markStar(s);
+        resize2 ||= old.length !== ratio.length || old.includes("/") !== ratio.includes("/");
       }
       if (resize2) refit(scene, ratios).forEach((value, i) => buttons[i].style.setProperty("--stretch", String(value)));
-      if (!initial) updateCaption();
+      updateCaption();
     }
     function solve() {
       latest = host.solve();
@@ -2642,6 +2813,8 @@
       } },
       dialog,
       () => stars[state.selected],
+      () => source[state.selected],
+      () => state.id,
       shine,
       (o) => travel(stars[state.selected], o),
       (o) => close(void 0, o),
@@ -2711,6 +2884,7 @@
       face.reset();
       leave(id, locate, uses);
     }
+    const layouts = /* @__PURE__ */ new Map();
     let disc = 0, scene, resizeFrame = 0;
     function layout() {
       const mobile = phone.matches;
@@ -2718,14 +2892,22 @@
       if (mobile) el(".cs-note").append(nav);
       else dialog.append(nav);
       const safe = mobile ? parseFloat(getComputedStyle(dialog).paddingBottom) || 0 : 0;
-      scene = field(stars, ratios, dialog.clientWidth, dialog.clientHeight, !mobile, safe);
+      const mask = readings.map((t) => t ? 1 : 0).join("");
+      const cached = layouts.get(filtered);
+      if (cached?.mask === mask) scene = cached.scene;
+      else {
+        scene = field(stars, ratios, dialog.clientWidth, dialog.clientHeight, !mobile, safe);
+        layouts.set(filtered, { mask, scene });
+      }
+      const stretches = refit(scene, ratios);
       disc = scene.D;
+      dialog.classList.toggle("wide-field", !mobile && (stars.length > 120 || dialog.clientWidth < 1110));
       Object.assign(stage.style, { width: disc + "px", height: disc + "px", left: scene.cx + "px", top: scene.cy + "px" });
       world.style.width = world.style.height = disc + "px";
       buttons.forEach((b, i) => {
         const p = scene.pos[i];
         Object.assign(b.style, { left: 50 + p.x * 100 / disc + "%", top: 50 + p.y * 100 / disc + "%", width: p.size + "px", height: p.size + "px", fontSize: p.font + "px" });
-        b.style.setProperty("--stretch", String(p.stretch));
+        b.style.setProperty("--stretch", String(stretches[i]));
       });
       world.querySelector("svg.cs-sky")?.remove();
       world.insertAdjacentHTML("afterbegin", sky(stars, scene));
@@ -2761,6 +2943,8 @@
       cancelAnimationFrame(resizeFrame);
       resizeFrame = requestAnimationFrame(() => {
         releaseSheet();
+        layouts.clear();
+        cameras.clear();
         const before = disc;
         scheduleSky();
         layout();
@@ -2868,9 +3052,9 @@
       showPins(stars[state.selected]);
       if (planned && solvedRoute !== recipeStamp()) solve();
     }
-    function select(s) {
+    function select(s, redisplay = false) {
       extinguish();
-      face.reset();
+      if (!redisplay) face.reset();
       releaseSheet();
       el(".cs-note").classList.remove("expanded");
       el(".cs-lock").classList.remove("notice");
@@ -2886,7 +3070,7 @@
       dialog.classList.remove("preview");
       caption.reset();
       updateCaption();
-      el("[data-cs=root]").hidden = !s.parent || s.id === stars[0].id;
+      el("[data-cs=root]").hidden = s.id === stars[0].id;
       showPins(s);
     }
     let automatic = false;
@@ -2911,25 +3095,59 @@
         latest = host.solve();
         solvedRoute = recipeStamp();
       }
-      stars = starTree(bridge, state.id, pin ? new Set(pin.saved) : marks.savedRecipes, planned ? {
+      full = starTree(bridge, state.id, pin ? new Set(pin.saved) : marks.savedRecipes, planned ? {
         plan: host.plan(),
         pin,
         rootRecipe: rootRecipe(),
         need: quantities(latest)
       } : void 0);
       historyButtons();
-      if (planned) routes.set(stars, recipeStamp());
-      ratios = [];
+      if (planned) routes.set(full, recipeStamp());
+      layouts.clear();
+      cameras.clear();
       refreshRatios(true);
+      initialDemand = readings.some(Boolean);
+      display(true, grow);
+    }
+    function display(initial = false, grow = false) {
+      if (!initial && (face.active() || gestures.busy() || wheelFrame || world.querySelector(".cs-glow"))) return;
+      pending = false;
+      const available = planned && !!latest?.targets.length && !stale && !pin?.stale && ![...host.demand().receipts.values()].some((r) => /未确认|未交付/.test((r.failure ?? "") + (r.success ?? "")));
+      const demand = available && (preference ?? initialDemand);
+      chooser.hidden = !available;
+      for (const b of chooser.querySelectorAll("button"))
+        b.setAttribute("aria-pressed", String(demand === (b.dataset.display === "demand")));
+      if (!initial && demand === filtered && (!demand || source.length === 1 + readings.slice(1).filter(Boolean).length && source.every((s) => !s.index || readings[s.index]))) return;
+      const focused = world.contains(document.activeElement);
+      let previous = initial ? full[0] : stars[state.selected];
+      if (!initial && demand) while (previous.parent && !readings[source[previous.index].index]) previous = previous.parent;
+      const selectedSource = initial ? full[0] : source[previous.index];
+      if (!initial) {
+        settle();
+        releaseSheet();
+        if (filtered !== demand) {
+          cameras.set(filtered, { zoom: state.zoom, x: state.x, y: state.y });
+          Object.assign(state, cameras.get(demand) ?? { zoom: 1, x: 0, y: 0 });
+        }
+      }
+      filtered = demand;
+      ({ stars, source } = starView(full, readings, demand));
+      state.selected = Math.max(0, source.indexOf(selectedSource));
+      ratios = source.map((s) => readings[s.index]);
+      dialog.dataset.display = demand ? "demand" : "all";
       world.innerHTML = stars.map((s) => `<button type="button" data-star="${s.index}" data-depth="${s.depth}" tabindex="-1"
       style="--delay:${delay(s)}ms">${icon(s.id)}${ratios[s.index] ? '<span class="cs-ratio" aria-hidden="true">' + readingMarkup(ratios[s.index]) + "</span>" : ""}</button>`).join("");
       buttons = [...world.querySelectorAll("button")];
       traced.clear();
       layout();
       stars.forEach(markStar);
-      select(stars[state.selected]);
+      select(stars[state.selected], !initial);
       move();
-      if (!motion.matches && !document.hidden) growStars();
+      if (!initial) {
+        if (focused) focusStar(stars[state.selected], true);
+        if (!motion.matches) world.animate([{ opacity: 0.5 }, { opacity: 1 }], { duration: 160 });
+      }
+      if (grow && !motion.matches && !document.hidden) growStars();
     }
     function travel(s, destination) {
       if (!destination && stars[0].id === s.id) return;
@@ -2974,7 +3192,7 @@
         lifted = 0;
         state = { ...view(id), recipe };
         note.classList.remove("expanded");
-        draw();
+        draw(true);
         focusStar(stars[0], true);
       } else {
         el(".cs-mode").textContent = modeName[bridge.craftView.mode];
@@ -3021,7 +3239,7 @@
         const step = key === "arrowleft" ? -1 : 1;
         focusStar(key === "arrowup" ? s.parent || s : key === "arrowdown" ? s.children[0] || s : stars[(s.index + step + stars.length) % stars.length]);
       } else if (key === "enter" && world.contains(document.activeElement)) {
-        if (s.parent) travel(s);
+        if (s.index) travel(s);
         else {
           settle();
           select(s);
@@ -3090,7 +3308,19 @@
         return;
       }
       if (dialog.classList.contains("growing") && (b.matches("[data-star]") || b.closest(".cs-note"))) settle();
-      if (face.handle(b.dataset.cs || "")) return;
+      if (b.dataset.display) {
+        if (!face.active() && !gestures.busy() && !world.querySelector(".cs-glow")) {
+          preview();
+          settle();
+          preference = b.dataset.display === "demand";
+          display();
+        }
+        return;
+      }
+      if (face.handle(b.dataset.cs || "")) {
+        pending = true;
+        return;
+      }
       if (caption.handle(b.dataset.cs || "")) return;
       const s = stars[state.selected];
       if (b.dataset.star) pick(Number(b.dataset.star));
@@ -3126,7 +3356,7 @@
     document.body.append(dialog);
     dialog.showModal();
     scheduleSky();
-    draw();
+    draw(true);
     focusStar(stars[0], true);
     window.addEventListener("resize", resize);
     document.addEventListener("visibilitychange", visibility);
@@ -3138,7 +3368,10 @@
         if (el(".cs-lock").textContent !== STALE) el(".cs-lock").textContent = STALE;
       }
       if (force && !pin) refreshBookmarks();
+      const wasActive = face.active();
       face.tick();
+      if (wasActive && !face.active()) pending = true;
+      if (!document.hidden && (pending || pin?.stale && !chooser.hidden)) display();
       if (document.hidden || dialog.classList.contains("growing") || performance.now() < nextPoll) return;
       nextPoll = performance.now() + 1400;
       if (!pin && JSON.stringify(host.plan()) !== planStamp) return close();
@@ -5776,7 +6009,8 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 #craft-stars .cs-stage:active { cursor:grabbing; }
 #craft-stars .cs-world { width:1100px; height:1100px; position:absolute; left:50%; top:50%; }
 #craft-stars .cs-sky { width:100%; height:100%; overflow:visible; }
-#craft-stars .cs-dust { opacity:.6; stroke:#97afd5; }
+#craft-stars .cs-dial{pointer-events:none}
+#craft-stars .cs-world [data-star="0"]:not([aria-pressed=true]):not(.along){box-shadow:0 0 30px #9ac8ff91,inset 0 0 12px #b5d6ff}
 #craft-stars .cs-rays [data-ray] { stroke:#96b4de; opacity:.72; stroke-width:.96px; vector-effect:non-scaling-stroke; }
 #craft-stars .cs-rays:has(.lit) [data-ray]:not(.lit) { opacity:.44; }
 #craft-stars .cs-rays [data-ray].lit {
@@ -5883,7 +6117,7 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
   #craft-stars.growing [data-star] { animation:cs-bloom .42s var(--delay) backwards; }
   #craft-stars.growing .cs-rays path { stroke-dasharray:1; animation:cs-beam .52s var(--delay) ease-out backwards; }
   #craft-stars.growing :is(.cs-note) { animation:cs-arrive .85s .65s backwards; }
-  #craft-stars.growing .cs-dust { animation:cs-arrive .52s 1.62s backwards; }
+  #craft-stars.growing .cs-dial { animation:cs-arrive .52s 1.62s backwards; }
   #craft-stars.priming .cs-sky, #craft-stars.priming [data-star]:not([data-star="0"]) { display:none; }
   #craft-stars.priming :is([data-star],.cs-note) { animation:none; opacity:0; }
 }
@@ -6056,7 +6290,6 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
 
 #craft-stars .cs-rays [data-ray].other:not(.lit) {stroke-width:.82px;opacity:.58}
 #craft-stars .cs-rays:has(.lit) [data-ray]:not(.lit){opacity:.44}
-#craft-stars .cs-vault{position:absolute;inset:0}
 #craft-stars :is([data-star],.cs-portrait){grid-template:100%/100%}
 #craft-stars :is([data-star],.cs-portrait,.cs-items,.ca-slot) img {object-fit:cover;object-position:center top}
 #craft-stars :is(.cs-items,.ca-slot) :is(img,svg):not(.cs-sky){width:21px;height:21px;flex:none}
@@ -6135,6 +6368,21 @@ html[data-ui-theme=endfield] .ca-category [role=listbox] { background: white; bo
  #craft-stars .cs-note .ca-operation button{min-height:26px}
 }
 @media(max-height:710px){#craft-stars{--summary:98px}}
+#craft-stars .cs-switch{position:absolute;z-index:4;display:flex;gap:8px;left:var(--pad);top:calc(5% + 39px)}
+#craft-stars.wide-field .cs-title{top:12px}
+#craft-stars.wide-field .cs-switch{left:calc(var(--pad) + 162px);top:6px}
+#craft-stars.wide-field .cs-mode{left:42%;width:27%}
+#craft-stars .cs-switch button{cursor:pointer;position:relative;font:500 15px/44px system-ui;letter-spacing:.09em;color:#a5b8d0;min-width:52px;border:0;background:none;padding:0 8px;touch-action:manipulation}
+#craft-stars .cs-switch button[aria-pressed=true]{color:#f3f8ff;text-shadow:0 0 10px #87c8ff}
+#craft-stars .cs-switch button[aria-pressed=true]:after{content:"";height:1px;background:linear-gradient(90deg,transparent,#b3daff,transparent);position:absolute;bottom:3px;left:1%;width:98%}
+#craft-stars .cs-switch button[aria-pressed=true]:before{content:"";position:absolute;width:5px;height:5px;background:#d9ebff;box-shadow:0 0 8px #a8cfff;transform:rotate(45deg);bottom:1px;left:calc(50% - 2.5px)}
+#craft-stars .cs-switch button:focus-visible{outline:1px solid white;outline-offset:2px}
+#craft-stars:has(.cs-note.flipped) .cs-switch{display:none}
+#craft-stars.panned .cs-switch{text-shadow:0 1px 4px #020916;background:#030918b3}
+@media(max-width:890px),(max-aspect-ratio:6/5){
+ #craft-stars .cs-switch{left:50%;transform:translateX(-50%);top:17px}
+ #craft-stars .cs-switch button{font-size:14px}
+}
 `;
   function mountLauncher(ui) {
     const button = document.createElement("button");

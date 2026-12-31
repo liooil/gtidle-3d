@@ -1592,7 +1592,7 @@ async function checkStarMap(page) {
   assert.deepEqual(growth.blooms.sort((a,b) => a-b), Array.from({length:216}, (_,i) => i));
   assert.equal(growth.beams, 255);
   assert.equal(growth.canceled, 0);
-  assert.deepEqual(growth.other.sort(), ['cs-dust','cs-note']);
+  assert.deepEqual(growth.other.sort(), ['cs-dial','cs-note']);
   const frames = growth.frames;
   assert.ok(frames.some(([,outer,,center]) => outer === 0 && center > 0 && center < 1));
   assert.ok(frames.filter(([,opacity]) => opacity > 0 && opacity < 1).length >= 4);

@@ -109,6 +109,7 @@ export async function checkGraph(page) {
     });
     await page.locator('#craft-stars:not(.growing)').waitFor();
     await page.mouse.move(0,0);
+    if(await $('.cs-switch').isVisible()) await $('button[data-display=all]').click();
     const graph=await page.evaluate(()=>{
       const nodes=[...document.querySelectorAll('[data-star]')].map(b=>({
         id:b.querySelector('[data-recipe-item]').dataset.recipeItem,
