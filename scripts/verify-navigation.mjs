@@ -137,8 +137,14 @@ async function verify(width) {
     assert.equal(await page.evaluate(id=>Game.node(id).order,id),null);
     await click('#gt3d-chk-close');
     await click('#gt3d-more');
-    await click('#gt3d-prefer');
+    assert.equal(await page.locator('#gt3d-prefer,#gt3d-options').count(),0);
     await page.keyboard.press('Escape');
+    await click('#gt3d-btn-close');
+    await click('[data-action=tab][data-id=settings]');
+    await click('#gt-plugin-tab');
+    await page.uncheck('[data-view=prefer]');
+    await click('#gt3d-fab');
+    await page.waitForSelector('.gt3d-shell.open');
     await launch('agent');
     await click('[data-gtag-node]');
     assert.equal((await result(5)).view,'3d');
@@ -152,9 +158,9 @@ async function verify(width) {
     assert.equal(await page.locator('.gt3d-shell.open').count(),0);
     if(!phone) await click('.gtag-panel [data-act=close]');
     await page.getByRole('button',{name:/还原连接面板/}).click();
-    await click('#gt3d-options');
-    await click('#gt3d-prefer');
-    await page.keyboard.press('Escape');
+    await click('[data-action=tab][data-id=settings]');
+    await click('#gt-plugin-tab');
+    await page.check('[data-view=prefer]');
     await page.evaluate(()=>window.__GTIDLE_MP_ADAPTER__={canOpen3D:()=>({ok:false,reason:'测试门控'}),isRemoteNode:()=>false,getTopologySig:()=>'',augmentScene:()=>{}});
     await click('.gtag-launch-btn');
     await click('[data-gtag-node]');
@@ -245,10 +251,11 @@ async function mixed() {
   await tab.goto('http://localhost/pref');
   await tab.evaluate(()=>localStorage.setItem('gtidle3d.locate.prefer.v1','0'));
   await page.bringToFront();
-  await page.click('#gt3d-options');
-  await page.waitForSelector('#gt3d-prefer[aria-checked=false]');
+  await page.click('[data-action=tab][data-id=settings]');
+  await page.click('#gt-plugin-tab');
+  await page.waitForSelector('[data-view=prefer]:not(:checked)');
   await tab.evaluate(()=>localStorage.removeItem('gtidle3d.locate.prefer.v1'));
-  await page.waitForSelector('#gt3d-prefer[aria-checked=true]');
+  await page.waitForSelector('[data-view=prefer]:checked');
   await page.keyboard.press('Escape');
   await tab.close();
   const cancel=await page.evaluate(async id=>{

@@ -2,9 +2,9 @@ import type { AgentSettings } from './types';
 
 export const DEEPSEEK_API_BASE = 'https://api.deepseek.com';
 export const DEEPSEEK_DEFAULT_MODEL = 'deepseek-flash' as const;
-export const AGENT_VERSION = '0.3.0';
+export const AGENT_VERSION = '0.4.0';
 
-const SETTINGS_KEY = 'gtidle_agent_settings_v1';
+export const SETTINGS_KEY = 'gtidle_agent_settings_v1';
 
 declare const GM_getValue: ((key: string, defaultValue?: unknown) => unknown) | undefined;
 declare const GM_setValue: ((key: string, value: unknown) => void) | undefined;
@@ -42,8 +42,46 @@ function gmSet(key: string, val: string): void {
   throw Error('油猴隔离存储不可用，请检查 GM_setValue 权限');
 }
 
+// Only the pre2 web factory supplies the catalog helper alongside its GM shim.
+// Never fall back from a failing userscript store to the site's localStorage.
+declare const ncMatches: unknown;
+declare const GM_info: unknown;
+declare const unsafeWindow: Window;
+export const siteStore = typeof GM_info === 'undefined' && typeof ncMatches === 'function'
+  && typeof unsafeWindow !== 'undefined' && unsafeWindow === window;
+const legacyKey = 'gm:' + SETTINGS_KEY;
+
+function readSettingsRecord(key: string): Partial<AgentSettings> {
+  try {
+    let value = JSON.parse(window.localStorage.getItem(key) || '{}');
+    if (key === legacyKey && typeof value === 'string') value = JSON.parse(value);
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  } catch { return {}; }
+}
+
+function writeSiteSettings({ apiKey, thinkingMode, autoApproveReadOnlyGtos, panelDocked, panelWidth }: AgentSettings) {
+  window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ apiKey, thinkingMode, autoApproveReadOnlyGtos, panelDocked, panelWidth }));
+  const legacy = readSettingsRecord(legacyKey);
+  if (legacy.apiKey) {
+    delete legacy.apiKey;
+    window.localStorage.setItem(legacyKey, JSON.stringify(legacy));
+  }
+}
+
 export function loadSettings(): AgentSettings {
-  const raw = gmGet(SETTINGS_KEY);
+  if (!siteStore) return parseSettings(gmGet(SETTINGS_KEY));
+  const saved = readSettingsRecord(SETTINGS_KEY);
+  const legacy = readSettingsRecord(legacyKey);
+  // An explicit empty string wins even if a stale GM copy survives cleanup.
+  const migrate = typeof saved.apiKey !== 'string' || (saved.apiKey !== '' && !saved.apiKey.trim());
+  const settings = parseSettings(JSON.stringify({ ...legacy, ...saved, apiKey: migrate ? legacy.apiKey : saved.apiKey }));
+  if (migrate && settings.apiKey) {
+    try { writeSiteSettings(settings); } catch { /* leave the original intact */ }
+  }
+  return settings;
+}
+
+function parseSettings(raw: string | null): AgentSettings {
   if (!raw) return { ...DEFAULT_SETTINGS };
   try {
     const parsed = JSON.parse(raw) as Partial<AgentSettings>;
@@ -63,7 +101,8 @@ export function loadSettings(): AgentSettings {
 export function saveSettings(patch: Partial<AgentSettings>): AgentSettings {
   const next: AgentSettings = { ...loadSettings(), ...patch, model: DEEPSEEK_DEFAULT_MODEL };
   next.apiKey = next.apiKey.trim();
-  gmSet(SETTINGS_KEY, JSON.stringify(next));
+  if (siteStore) writeSiteSettings(next);
+  else gmSet(SETTINGS_KEY, JSON.stringify(next));
   return next;
 }
 

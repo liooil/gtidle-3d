@@ -1,4 +1,5 @@
-import { installBar, stored } from './navigation-bar';
+import { installViewSettings } from './settings';
+import { installBar } from './navigation-bar';
 import { board, cancelled, check, emit, hasBoard, isRequest, key, listen, message, occupied, racing, stop, unavailable, yieldOthers, type Outcome, type Request } from '../gtidle/navigation';
 import { machineStatus } from '../core/industrial';
 import { layerPitch, modelFor, parts, type Blueprint, type Cut, type Inspection } from '../core/multiblock';
@@ -76,12 +77,6 @@ const MAX_ZOOM = 2.5;
 const DEFAULT_ZOOM = 0.5;
 const WHEEL_STEP = 1.15;
 const BTN_STEP = 1.25;
-const SHOW_NAMES_KEY = 'gtidle3d.showNames.v1';
-const SHOW_IDS_KEY = 'gtidle3d.showIds.v1';
-const SHOW_GROUPS_KEY = 'gtidle3d.showGroups.v1';
-const GLASS_ROOF_KEY = 'gtidle3d.showGlassRoof.v1';
-const OVERHEAD_TRANSLUCENT_KEY = 'gtidle3d.overheadTranslucent.v1';
-const MINIMAP_COLLAPSED_KEY = 'gtidle3d.minimapCollapsed.v1';
 
 type DiagTab = 'issues' | 'hubs' | 'network';
 
@@ -132,14 +127,8 @@ export class GtIdle3DWidget {
   private marqueeEl!: SVGSVGElement;
   private marqueePolyEl!: SVGPolygonElement;
   private toastsEl!: HTMLElement;
-  private showNamesBtnEl!: HTMLButtonElement;
-  private showIdsBtnEl!: HTMLButtonElement;
-  private showGroupsBtnEl!: HTMLButtonElement;
-  private glassRoofBtnEl!: HTMLButtonElement;
-  private overheadTransBtnEl!: HTMLButtonElement;
   private bagEl!: HTMLElement;
   private bagBtnEl!: HTMLButtonElement;
-  private themeBtnEl!: HTMLButtonElement;
   private currentTheme: RenderTheme = 'classic';
   private bagSearchEl!: HTMLInputElement;
   private bagSearchBadgeEl!: HTMLElement;
@@ -158,12 +147,13 @@ export class GtIdle3DWidget {
   changelogOpen = false;
   confirmOpen = false;
   diagTab: DiagTab = 'issues';
-  minimapCollapsed = false;
-  showNames = true;
-  showIds = false;
-  showGroups = true;
-  private showGlassRoof = false;
-  overheadTranslucent = true;
+  private readonly view: ReturnType<typeof installViewSettings>;
+  get minimapCollapsed() { return this.view.get('minimapCollapsed'); }
+  get showNames() { return this.view.get('showNames'); }
+  get showIds() { return this.view.get('showIds'); }
+  get showGroups() { return this.view.get('showGroups'); }
+  get showGlassRoof() { return this.view.get('showGlassRoof'); }
+  get overheadTranslucent() { return this.view.get('overheadTranslucent'); }
   private lastDiagSig = '';
   private lastBagSig = '';
   private lastItemQuery = '';
@@ -257,17 +247,12 @@ export class GtIdle3DWidget {
     registerStructures(bridge.STRUCTURES ?? []);
     this.drawerFaces = new DrawerFaceManager(bridge);
     this.fluidColors = new FluidColorCache(bridge);
-    this.showNames = stored(SHOW_NAMES_KEY) !== '0';
-    this.showIds = stored(SHOW_IDS_KEY) === '1';
-    this.showGroups = stored(SHOW_GROUPS_KEY) !== '0';
-    this.showGlassRoof = stored(GLASS_ROOF_KEY) === '1';
-    this.overheadTranslucent = stored(OVERHEAD_TRANSLUCENT_KEY) !== '0';
-    this.minimapCollapsed = stored(MINIMAP_COLLAPSED_KEY) === '1';
+    this.view = installViewSettings(bridge, id => this.applyViewPreference(id));
     this.mountStyles();
     this.mountDOM();
     this.bindNavigation();
     this.bindEvents();
-    this.syncLabelButtons();
+    this.applyViewPreference('init');
     this.currentDim = bridge.ui?.dim || 'overworld';
     this.getMpAdapter()?.onWidgetReady?.({
       bridge: this.bridge,
@@ -306,7 +291,6 @@ export class GtIdle3DWidget {
   private mountDOM(): void {
     // 清理旧版本插件可能残留的 2D 加速状态（现已合入游戏本体）
     document.documentElement.classList.remove('gt3d-boost2d', 'gt3d-on-2dboard');
-    try { localStorage.removeItem('gtidle3d.boost2d.enabled'); } catch {}
 
     // 联机客户端自行排列入口，独立油猴版在没有 GTOS 的旧页面保留浮栏。
     const dock = document.createElement('div');
@@ -377,7 +361,6 @@ export class GtIdle3DWidget {
         <button type="button" class="gt3d-btn" id="gt3d-btn-guide" title="机器全家福">机器图鉴</button>
         <button class="gt3d-btn" id="gt3d-btn-bag" title="打开/关闭随身背包抽屉（可拖到 3D 机器/箱子投放）">背包 <kbd>B</kbd></button>
         <button class="gt3d-btn" id="gt3d-btn-diag" title="打开工厂诊断面板（异常告警、高扇出枢纽、3D 管网状态）">诊断<span class="gt3d-diag-badge" id="gt3d-diag-badge"></span></button>
-        <button class="gt3d-btn" id="gt3d-btn-theme" title="切换界面风格（经典 / AE / 终末地，实时同步原版设置与存档）">风格：经典</button>
         <button class="gt3d-btn" id="gt3d-btn-sync" title="强制重新同步 GTIdle 状态">同步</button>
         <button class="gt3d-btn gt3d-mob-only" id="gt3d-btn-sheet" title="展开或收起底部属性/区块面板">面板</button>
         <button class="gt3d-btn danger" id="gt3d-btn-close">返回 2D <kbd>F9</kbd></button>
@@ -464,14 +447,6 @@ export class GtIdle3DWidget {
         <div class="gt3d-group" id="gt3d-dims"></div>
         <div class="gt3d-spacer"></div>
         <div class="gt3d-group">
-          <button class="gt3d-btn" id="gt3d-btn-names" title="在 3D 地图上显示已重命名（rename）的机器/存储名称">显示命名</button>
-          <button class="gt3d-btn" id="gt3d-btn-ids" title="在 3D 地图上显示每台机器/存储的唯一标识（如 d234、c908）">显示 ID</button>
-          <button class="gt3d-btn" id="gt3d-btn-groups" title="在 3D 地板上显示产线编组地坪分区框与标题标牌">显示编组</button>
-          <button type="button" class="gt3d-btn" id="gt3d-btn-glass-roof" title="显示或隐藏主世界机器上方的玻璃顶棚">玻璃顶棚</button>
-          <button class="gt3d-btn" id="gt3d-btn-overhead-trans" title="常规视图下将架空管廊（z >= 1）以干净半透明显示，避免遮挡下方机器（流体视图和选中高亮时仍实心）">架空半透</button>
-        </div>
-        <div class="gt3d-sep"></div>
-        <div class="gt3d-group">
           <button class="gt3d-btn ov-active" data-gt3d-ov="normal">常规</button>
           <button class="gt3d-btn" data-gt3d-ov="power">电力</button>
           <button class="gt3d-btn" data-gt3d-ov="fluid">流体</button>
@@ -509,16 +484,10 @@ export class GtIdle3DWidget {
     this.marqueeEl = shell.querySelector('#gt3d-marquee')!;
     this.marqueePolyEl = shell.querySelector('#gt3d-marquee-poly')!;
     this.toastsEl = shell.querySelector('#gt3d-toasts')!;
-    this.showNamesBtnEl = shell.querySelector('#gt3d-btn-names')!;
-    this.showIdsBtnEl = shell.querySelector('#gt3d-btn-ids')!;
-    this.showGroupsBtnEl = shell.querySelector('#gt3d-btn-groups')!;
-    this.glassRoofBtnEl = shell.querySelector('#gt3d-btn-glass-roof')!;
-    this.overheadTransBtnEl = shell.querySelector('#gt3d-btn-overhead-trans')!;
     this.dimsEl = shell.querySelector('#gt3d-dims')!;
     this.zoomLabelEl = shell.querySelector('#gt3d-zlabel')!;
     this.bagEl = shell.querySelector('#gt3d-bag')!;
     this.bagBtnEl = shell.querySelector('#gt3d-btn-bag')!;
-    this.themeBtnEl = shell.querySelector('#gt3d-btn-theme')!;
     this.bagSearchEl = shell.querySelector('#gt3d-bag-search')!;
     this.bagSearchBadgeEl = shell.querySelector('#gt3d-bag-search-cnt')!;
     this.machineSearchEl = shell.querySelector('#gt3d-machine-search')!;
@@ -613,7 +582,6 @@ export class GtIdle3DWidget {
       if (e.target === this.confirmMaskEl) this.closeConfirmDialog();
     });
     this.bagBtnEl.addEventListener('click', () => this.toggleBag());
-    this.themeBtnEl.addEventListener('click', () => this.cycleUITheme());
     this.rootEl.querySelector('#gt3d-bag-close')!.addEventListener('click', () => this.toggleBag(false));
     this.rootEl.querySelector('#gt3d-bag-qstack')!.addEventListener('click', () => this.runQuickStack());
     this.rootEl.querySelector('#gt3d-bag-sort')!.addEventListener('click', () => {
@@ -636,10 +604,7 @@ export class GtIdle3DWidget {
       this.applySyncedSearches(true);
     });
     this.mapToggleEl.addEventListener('click', () => {
-      this.minimapCollapsed = !this.minimapCollapsed;
-      this.mapCardEl.classList.toggle('collapsed', this.minimapCollapsed);
-      this.mapToggleEl.textContent = this.minimapCollapsed ? '展开' : '收起';
-      try { localStorage.setItem(MINIMAP_COLLAPSED_KEY, this.minimapCollapsed ? '1' : '0'); } catch {}
+      this.view.write('minimapCollapsed', !this.minimapCollapsed);
     });
     this.diagBtnEl.addEventListener('click', () => this.toggleDiag());
     this.rootEl.querySelector('#gt3d-diag-close')!.addEventListener('click', () => this.toggleDiag(false));
@@ -677,38 +642,6 @@ export class GtIdle3DWidget {
       }
     });
     this.bindItemTransferEvents();
-    this.showNamesBtnEl.addEventListener('click', () => {
-      this.showNames = !this.showNames;
-      try { localStorage.setItem(SHOW_NAMES_KEY, this.showNames ? '1' : '0'); } catch {}
-      this.syncLabelButtons();
-      this.updateMapLabels();
-    });
-    this.showIdsBtnEl.addEventListener('click', () => {
-      this.showIds = !this.showIds;
-      try { localStorage.setItem(SHOW_IDS_KEY, this.showIds ? '1' : '0'); } catch {}
-      this.syncLabelButtons();
-      this.updateMapLabels();
-    });
-    this.showGroupsBtnEl.addEventListener('click', () => {
-      this.showGroups = !this.showGroups;
-      try { localStorage.setItem(SHOW_GROUPS_KEY, this.showGroups ? '1' : '0'); } catch {}
-      this.syncLabelButtons();
-      this.syncGroupZones();
-      this.updateMapLabels();
-      this.needsRebuild = true;
-    });
-    this.glassRoofBtnEl.addEventListener('click', () => {
-      this.showGlassRoof = !this.showGlassRoof;
-      try { localStorage.setItem(GLASS_ROOF_KEY, this.showGlassRoof ? '1' : '0'); } catch {}
-      if (this.renderer) this.renderer.showGlassRoof = this.showGlassRoof;
-      this.syncLabelButtons();
-    });
-    this.overheadTransBtnEl.addEventListener('click', () => {
-      this.overheadTranslucent = !this.overheadTranslucent;
-      try { localStorage.setItem(OVERHEAD_TRANSLUCENT_KEY, this.overheadTranslucent ? '1' : '0'); } catch {}
-      if (this.renderer) this.renderer.overheadTranslucent = this.overheadTranslucent;
-      this.syncLabelButtons();
-    });
     this.rootEl.querySelector('#gt3d-btn-sync')!.addEventListener('click', () => {
       this.routeCache.delete(this.currentDim);
       this.rebuildFromLive(false);
@@ -892,7 +825,7 @@ export class GtIdle3DWidget {
         event.preventDefault();event.stopImmediatePropagation();
       }
     },true);
-    this.bar=installBar(this.rootEl,this.dockEl,()=>this.preparePanel());
+    this.bar=installBar(this.rootEl,()=>this.preparePanel());
     listen('native-exit',(_,e)=>{
       if (!this.open || e.defaultPrevented || !this.preparePanel()) return;
       e.preventDefault();
@@ -962,7 +895,7 @@ export class GtIdle3DWidget {
     r.dim=dim;
     r.expectedType=node.type as string;
     const explicit=r.intent==='entity' || r.intent==='board2d';
-    if (explicit || (!this.open && !this.bar.enabled() && r.intent==='auto')) {
+    if (explicit || (!this.open && !this.view.get('prefer') && r.intent==='auto')) {
       if (this.open) this.close();
       if (state!==b.Game.state) return cancelled();
       return board(b,r);
@@ -1151,8 +1084,6 @@ export class GtIdle3DWidget {
       if (this.stageEl.dataset.skyWeather !== activeWeather) this.stageEl.dataset.skyWeather = activeWeather;
       this.renderer?.setWeather(activeWeather, typeof env?.rainAngle === 'number' ? env.rainAngle : 0);
     }
-    const labels: Record<RenderTheme, string> = { classic: '经典', ae: 'AE', endfield: '终末地' };
-    setText(this.themeBtnEl, `风格：${labels[next]}`);
     if (next !== this.currentTheme) {
       this.currentTheme = next;
       if (this.renderer) {
@@ -1165,28 +1096,17 @@ export class GtIdle3DWidget {
     }
   }
 
-  private cycleUITheme(): void {
-    const order: RenderTheme[] = ['classic', 'ae', 'endfield'];
-    const cur = this.detectHostTheme();
-    const next = order[(order.indexOf(cur) + 1) % order.length];
-    const st = this.bridge.Game.state as { settings?: { uiTheme?: string } };
-    this.bridge.attempt(() => {
-      st.settings ??= {};
-      st.settings.uiTheme = next;
-      document.documentElement.dataset.uiTheme = next;
-    });
-    this.syncUITheme();
-    const labels: Record<RenderTheme, string> = { classic: '经典深色', ae: 'AE 灰紫终端', endfield: '终末地黑白工业风' };
-    this.toast(`已切换风格：${labels[next]}（已同步原版设置）`, 'ok');
-  }
-
-  private syncLabelButtons(): void {
-    this.showNamesBtnEl.classList.toggle('ov-active', this.showNames);
-    this.showIdsBtnEl.classList.toggle('ov-active', this.showIds);
-    this.showGroupsBtnEl.classList.toggle('ov-active', this.showGroups);
-    this.glassRoofBtnEl.classList.toggle('ov-active', this.showGlassRoof);
-    this.glassRoofBtnEl.setAttribute('aria-pressed', String(this.showGlassRoof));
-    this.overheadTransBtnEl.classList.toggle('ov-active', this.overheadTranslucent);
+  private applyViewPreference(id: string): void {
+    this.mapCardEl.classList.toggle('collapsed', this.minimapCollapsed);
+    this.mapToggleEl.textContent = this.minimapCollapsed ? '展开' : '收起';
+    this.mapToggleEl.setAttribute('aria-expanded', String(!this.minimapCollapsed));
+    if (!this.renderer) return;
+    this.renderer.showGlassRoof = this.showGlassRoof;
+    this.renderer.overheadTranslucent = this.overheadTranslucent;
+    if (!this.open || id === 'prefer') return;
+    if (id === 'showGroups') this.syncGroupZones();
+    this.updateMapLabels();
+    this.needsRebuild = true;
   }
 
   show(): Promise<void> {
@@ -1239,10 +1159,6 @@ export class GtIdle3DWidget {
     this.renderer.showGlassRoof = this.showGlassRoof;
     this.renderer.resize();
     if (window.innerWidth <= 820) {
-      // 手机端进入 3D 视图：默认收起小地图与底部属性抽屉，保证满屏视野
-      this.minimapCollapsed = true;
-      this.mapCardEl.classList.add('collapsed');
-      this.mapToggleEl.textContent = '展开';
       this.setMobileSheetOpen(false);
     }
     this.isTouchCursorMode = window.matchMedia?.('(pointer: coarse)')?.matches || ('ontouchstart' in window && window.innerWidth <= 960);
@@ -1355,7 +1271,6 @@ export class GtIdle3DWidget {
     const effectiveDim = visiting ? visiting.dim : this.currentDim;
     const biome = resolveDimBiome(effectiveDim);
     this.stageEl.dataset.dimBiome = biome;
-    this.glassRoofBtnEl.style.display = biome === 'overworld' ? '' : 'none';
     this.renderer?.setDimension(effectiveDim);
     if (mp) {
       const off = visiting ? { gx: 0, gy: 0 } : mp.getLocalOffset?.(effectiveDim);

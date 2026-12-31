@@ -1,4 +1,4 @@
-import { emit, listen, message, occupied, preferenceKey, prefer3D, yieldOthers, type Plugin } from '../gtidle/navigation';
+import { emit, listen, message, occupied, yieldOthers, type Plugin } from '../gtidle/navigation';
 
 const entries = {
   craft:['合成','Shift+C','#gtidle-craft-launch'],
@@ -8,14 +8,9 @@ const entries = {
 type Id=keyof typeof entries;
 const ids=Object.keys(entries) as Id[];
 
-export function stored(key:string) {
-  try {return localStorage.getItem(key);} catch {return null;}
-}
-
-export function installBar(shell:HTMLElement,dock:HTMLElement,prepare:()=>boolean) {
+export function installBar(shell:HTMLElement,prepare:()=>boolean) {
   shell.dataset.gtScene='1';
   const panels=new Map<Plugin,string>();
-  let enabled=prefer3D(stored(preferenceKey));
   const close=shell.querySelector<HTMLButtonElement>('#gt3d-btn-close')!;
 
   const make=(label:string)=>{
@@ -25,10 +20,7 @@ export function installBar(shell:HTMLElement,dock:HTMLElement,prepare:()=>boolea
     button.textContent=label;
     return button;
   };
-  const arrow=make('▾'), more=make('更多'), plugins=make('插件');
-  arrow.id='gt3d-options';
-  arrow.setAttribute('aria-label','3D 定位设置');
-  dock.append(arrow);
+  const more=make('更多'), plugins=make('插件');
   plugins.id='gt3d-plugins';
   more.id='gt3d-more';
   const strip=document.createElement('div');
@@ -39,27 +31,6 @@ export function installBar(shell:HTMLElement,dock:HTMLElement,prepare:()=>boolea
   popup.id='gt3d-popover';
   popup.hidden=true;
   popup.setAttribute('role','group');
-  const pref=make('');
-  pref.id='gt3d-prefer';
-  pref.setAttribute('role','switch');
-  pref.title='关闭时跟随当前画布，已在 3D 时仍在此定位';
-  function sync() {
-    pref.textContent='定位时优先打开 3D　'+(enabled?'开':'关');
-    pref.setAttribute('aria-checked',String(enabled));
-  }
-  sync();
-  pref.onclick=()=>{
-    enabled=!enabled;
-    try { localStorage.setItem(preferenceKey,enabled?'1':'0'); }
-    catch { message('本次页面有效'); }
-    sync();
-  };
-  window.addEventListener('storage',e=>{
-    if (e.key===null || e.key===preferenceKey) {
-      enabled=prefer3D(e.newValue);
-      sync();
-    }
-  });
   let opener:HTMLButtonElement|undefined;
   const hide=(restore=false)=>{
     if (!opener) return;
@@ -78,28 +49,25 @@ export function installBar(shell:HTMLElement,dock:HTMLElement,prepare:()=>boolea
     opener=btn;
     btn.setAttribute('aria-expanded','true');
     const rect=btn.getBoundingClientRect();
-    (btn===arrow?document.body:shell).append(popup);
+    shell.append(popup);
     popup.style.right=Math.max(6,Math.min(innerWidth-270,innerWidth-rect.right))+'px';
     popup.style.top=Math.min(innerHeight-85,rect.bottom+4)+'px';
     if (btn===plugins) {
       refresh();
     } else {
-      popup.append(pref);
-      if (btn===more) {
-        for (const [id,label] of [['sheet','面板'],['guide','机器图鉴'],['diag','诊断'],['bag','背包'],['theme','切换风格'],['sync','同步'],['ver','更新日志']]) {
-          const target=shell.querySelector<HTMLButtonElement>('#gt3d-btn-'+id)!;
-          if (target.offsetWidth || (id==='sheet' && innerWidth>820)) continue;
-          const proxy=make(label);
-          proxy.onclick=()=>{hide(true);target.click();};
-          popup.append(proxy);
-        }
+      for (const [id,label] of [['sheet','面板'],['guide','机器图鉴'],['diag','诊断'],['bag','背包'],['sync','同步'],['ver','更新日志']]) {
+        const target=shell.querySelector<HTMLButtonElement>('#gt3d-btn-'+id)!;
+        if (target.offsetWidth || (id==='sheet' && innerWidth>820)) continue;
+        const proxy=make(label);
+        proxy.onclick=()=>{hide(true);target.click();};
+        popup.append(proxy);
       }
     }
     refresh();
     popup.hidden=false;
     popup.querySelector('button')?.focus();
   }
-  for (const btn of [arrow,more,plugins]) {
+  for (const btn of [more,plugins]) {
     btn.setAttribute('aria-controls',popup.id);
     btn.setAttribute('aria-expanded','false');
     btn.onclick=()=>open(btn);
@@ -193,5 +161,5 @@ export function installBar(shell:HTMLElement,dock:HTMLElement,prepare:()=>boolea
   observe();
   emit('probe');
   window.addEventListener('resize',()=>hide());
-  return {enabled:()=>enabled,hide,refresh};
+  return {hide,refresh};
 }

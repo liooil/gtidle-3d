@@ -137,7 +137,7 @@ async function checkLayout(page, width) {
     const messages = document.querySelector('.gtag-messages');
     return {
       host: rect('#host-control').height,
-      buttons: ['.gtag-launch-btn', '[data-act=settings]', '.gtag-send-btn', '.gtag-turn-head'].map(s => rect(s).height),
+      buttons: ['.gtag-launch-btn', '[data-act=sessions]', '.gtag-send-btn', '.gtag-turn-head'].map(s => rect(s).height),
       heights: [group, ...rows].map(r => r.height),
       gaps: rows.map((r, i) => r.top - (rows[i - 1] ?? group).bottom),
       indent: rows[0].left - group.left,
@@ -146,7 +146,7 @@ async function checkLayout(page, width) {
   });
   console.log(width + 'px', JSON.stringify(metrics));
   assert.deepEqual(metrics, {
-    host: 43, buttons: [34, 28, 32, 24], heights: [24, 24, 24, 24, 24], gaps: [4, 4, 4, 4], indent: 22, overflow: 0,
+    host: 43, buttons: [34, width <= 820 ? 44 : 28, 32, 24], heights: [24, 24, 24, 24, 24], gaps: [4, 4, 4, 4], indent: 22, overflow: 0,
   });
   const detail = group.locator('.gtag-process').nth(1);
   const replies = await group.locator('.gtag-tool-call .gtag-tool-pre:last-child').allTextContents();
@@ -234,6 +234,7 @@ async function checkCleanup(page, mp, original, open, action, role) {
     await page.reload();
     if (mp) await page.evaluate(() => window.setScope('demo:A'));
     await open();
+    await action('sessions').click();
     await page.waitForSelector('[data-act=cleanup]:enabled');
   };
   const before = await sessionSnapshot(page, mp, true);
@@ -262,7 +263,7 @@ async function checkCleanup(page, mp, original, open, action, role) {
   assert.deepEqual(await boxes.evaluateAll(nodes => nodes.map(node => node.value)), ['oldest', 'older', 'keep', original]);
   assert.match(await page.locator('.gtag-session-row').nth(2).textContent(), /当前 · .*KiB/);
   assert.equal(await action('delete-selected').isDisabled(), true);
-  assert.deepEqual(await page.locator('.gtag-head,.gtag-settings-overlay,.gtag-settings-card,.gtag-cleanup,.gtag-session-list,.gtag-session-row')
+  assert.deepEqual(await page.locator('.gtag-head,.gtag-sessions-overlay,.gtag-sessions-card,.gtag-cleanup,.gtag-session-list,.gtag-session-row')
     .evaluateAll(nodes => nodes.filter(el => el.scrollWidth > el.clientWidth).map(el => el.className)), []);
   await all.check();
   assert.equal(await page.locator('.gtag-session-row input:checked').count(), 4);
@@ -376,8 +377,10 @@ async function checkScroll(page, mp, action, role, send) {
   assert.equal(await port.evaluate(el => el.clientHeight), 0);
   if (mp) await page.keyboard.press('F8');
   else await page.locator('.gtag-launch-btn').click();
+  await action('open-settings').click();
   await role('api-key').fill('test-only');
-  await action('save-settings').click();
+  await action('save-key').click();
+  await page.keyboard.press('F8');
   const initial = await expectTail(port);
   assert.ok(initial > 3 * (await scrollMetrics(port)).height);
   assert.equal(await turns.count(), 24);
@@ -385,13 +388,13 @@ async function checkScroll(page, mp, action, role, send) {
   console.log('Hidden history opened at tail', await scrollMetrics(port));
 
   // Full exports must include turns which have never been mounted.
-  await action('settings').click();
+  await action('sessions').click();
   const download = page.waitForEvent('download');
   await action('export-json').click();
   const bundle = JSON.parse(readFileSync(await (await download).path()));
   assert.equal(bundle.messages.length, 116);
   assert.equal(bundle.messages[0].content, 'history-1');
-  await action('close-settings').click();
+  await action('close-sessions').click();
 
   const wheel = async dy => {
     const box = await port.boundingBox();
@@ -460,10 +463,14 @@ async function checkScroll(page, mp, action, role, send) {
   await expectTail(port);
   await turns.last().locator('.gtag-turn-head').click();
   await expectTail(port);
-  await action('dock').click();
+  await action('open-settings').click();
+  await role('docked').click();
+  await page.keyboard.press('F8');
   await page.setViewportSize({ width: 1000, height: 640 });
   await expectTail(port);
-  await action('dock').click();
+  await action('open-settings').click();
+  await role('docked').click();
+  await page.keyboard.press('F8');
   await expectTail(port);
   const handle = await page.locator('.gtag-resizer').boundingBox();
   await page.mouse.move(handle.x + handle.width - 1, handle.y + 100);
@@ -559,7 +566,9 @@ try {
       // Without a charset Chromium can decode the UTF-8 script as Windows-1252 before main().
       return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html>
         <meta charset="utf-8"><link rel="stylesheet" href="/style.css">
-        <main id="app"><div class="topbar"><button class="gtos-launch">GTOS</button></div></main>
+        <div id="app"><div class="topbar"><button class="gtos-launch">GTOS</button></div>
+        <button data-action="tab" data-id="settings" onclick="this.classList.add('active')">设置</button>
+        <main><div class="subtabs"><button data-action="settings-sub" class="active">存档</button></div></main></div>
         <button id="host-control">原版</button><script src="/${script}"></script>
         ${mp ? '<script src="/mp-client.js"></script><script src="/gtidle-agent.js"></script>' : ''}
         <script src="/agent.user.js"></script>` });
@@ -593,20 +602,20 @@ try {
     assert.equal(await page.evaluate(() => document.characterSet), 'UTF-8');
     assert.equal(await page.evaluate(() => !!window.__GTIDLE_AGENT_WIDGET__), !mp, 'userscript mount guard');
     assert.ok(await page.evaluate(() => window.__GTIDLE_3D_BRIDGE__?.__agentPatched && !!window.__GTIDLE_3D_BRIDGE__.Game.state));
-    const panel = page.locator('.gtag-panel'); const action = a => panel.locator(`[data-act=${a}]`).first();
-    const role = r => panel.locator(`[data-role=${r}]`);
+    const panel = page.locator('.gtag-panel'); const action = a => page.locator(`[data-act=${a}]`).first();
+    const role = r => page.locator(`[data-role=${r}]`);
     if (mp) {assert.equal(await panel.count(),0); await page.evaluate(()=>window.setScope('demo:A'));}
     const launcher = page.locator('.gtag-launch-btn');
     assert.equal(await launcher.locator('kbd').count(), 0, 'F8 must not be a visible keycap');
     assert.equal((await launcher.innerText()).trim(), 'AI', 'launcher label stays icon + AI');
     assert.match(await launcher.getAttribute('title') ?? '', /F8/, 'F8 belongs in the hover hint');
     assert.equal(await launcher.getAttribute('aria-keyshortcuts'), 'F8');
-    const open = async()=>{await page.locator('.gtag-launch-btn').click();await page.waitForSelector('[data-role=notes]:enabled');};
+    const open = async()=>{await page.locator('.gtag-launch-btn').click();await page.waitForSelector('.gtag-panel.open');};
     await open();
     assert.equal(await role('max-rounds').count(), 0);
     await action('close').click();
     await page.keyboard.press('F8');
-    await page.waitForSelector('[data-role=notes]:enabled');
+    await page.waitForSelector('.gtag-panel.open');
     assert.ok(await page.locator('.gtag-panel').evaluate(el => el.classList.contains('open')), 'F8 global hotkey still opens the panel');
     const send = async (query, reply) => {
       requests.length = 0;
@@ -614,10 +623,13 @@ try {
       await role('textarea').fill(query);
       await action('send').click();
     };
-    await action('close-settings').click(); await role('textarea').fill('超频'); await action('lookup').click();
+    await role('textarea').fill('超频'); await action('lookup').click();
     await panel.locator('.gtag-notice .gtag-disc-head').first().waitFor({timeout:5000}); assert.equal(requests.length,0);
-    await action('settings').click(); await role('notes').fill('*花园只发电'); await role('recall').check();
-    await role('api-key').fill('test-only');await action('save-settings').click();
+    await action('open-settings').click(); await role('notes').fill('*花园只发电'); await role('recall').check();
+    await action('save-notes').click();
+    await role('notes-state').filter({hasText:'已保存'}).waitFor();
+    await role('api-key').fill('test-only');await action('save-key').click();
+    await page.keyboard.press('F8');
     if (!mp) assert.ok(await page.evaluate(() => !('maxToolRounds' in JSON.parse(window.gtidle_agent_settings_v1))));
     // A provider can reuse the same ID on a later step. Each row must show its own reply.
     const total = role('session-cost');
@@ -656,13 +668,13 @@ try {
     await expectCost('0.0568');
     await sessions.selectOption(empty);
     await expectCost('0.0000');
-    await action('settings').click();
+    await action('sessions').click();
     await action('cleanup').click();
     await panel.locator(`.gtag-session-row input[value="${empty}"]`).check();
     assert.match(await deleteSelection(page, action), /永久删除 1 个会话（含当前会话）/);
     await expectCost('0.0568');
     assert.equal(await sessions.inputValue(), original);
-    await action('close-settings').click();
+    await action('close-sessions').click();
 
     await send('溢出恢复', i => {
       if (i === 1) return sse({ tool_calls: [call('before')] });
@@ -717,9 +729,9 @@ try {
     assert.equal(requests.length, 1);
     assert.equal(await page.evaluate(() => window.executions), 0);
 
-    await action('settings').click();
+    await action('open-settings').click();
     await role('auto-ro').uncheck();
-    await action('save-settings').click();
+    await page.keyboard.press('F8');
     // No reasoning in this step. The first visible row must be commentary,
     // followed by the pending batch and its approval, even when stopped.
     const beforeApproval = '先确认一下要执行的查询。';
@@ -744,10 +756,10 @@ try {
     assert.ok(resumed.some(m => m.tool_call_id === 'find2' && m.content.includes('执行状态未知')));
     if (mp) {
       await page.evaluate(()=>window.setScope(null)); assert.equal(await panel.count(),0);
-      await page.evaluate(()=>window.setScope('demo:B')); await open(); assert.equal(await role('notes').inputValue(),'');
+      await page.evaluate(()=>window.setScope('demo:B')); await open(); await action('open-settings').click(); await page.waitForSelector('[data-role=notes]:enabled'); assert.equal(await role('notes').inputValue(),'');
       delayed.resolve(sse({ content: '过期响应' }));
       assert.equal(await panel.locator('.gtag-bubble').count(),0);
-      await page.evaluate(()=>window.setScope('demo:A')); await open(); assert.equal(await role('notes').inputValue(),'*花园只发电');
+      await page.evaluate(()=>window.setScope('demo:A')); await open(); await action('open-settings').click(); await page.waitForSelector('[data-role=notes]:enabled'); assert.equal(await role('notes').inputValue(),'*花园只发电');
       assert.equal(await role('key-mask').textContent(),'未配置'); assert.equal(await panel.count(),1);
     } else {
       await action('stop').click();

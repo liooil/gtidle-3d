@@ -449,7 +449,9 @@ export async function testDeepSeekBalance(apiKey: string): Promise<{ ok: boolean
         is_available?: boolean;
         balance_infos?: Array<{ currency: string; total_balance: string }>;
       };
-      const parts = (data.balance_infos ?? []).map(b => `${b.total_balance} ${b.currency}`);
+      const parts = (data.balance_infos ?? [])
+        .filter(b => /^-?\d{1,12}(?:\.\d{1,12})?$/.test(b.total_balance) && /^[A-Z]{3}$/.test(b.currency))
+        .map(b => `${b.total_balance} ${b.currency}`);
       return {
         ok: true,
         msg: `连接成功${data.is_available === false ? '（余额不足）' : ''}：${parts.join(' / ') || '账号可用'}`,

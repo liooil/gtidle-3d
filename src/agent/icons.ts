@@ -6,6 +6,7 @@ export const ICON = {
   sparkle: wrap('<path d="M10 2.8l1.55 4.15L15.7 8.5l-4.15 1.55L10 14.2l-1.55-4.15L4.3 8.5l4.15-1.55L10 2.8z"/><path d="M15.6 13.4l.55 1.45 1.45.55-1.45.55-.55 1.45-.55-1.45-1.45-.55 1.45-.55.55-1.45z"/>'),
   plus: wrap('<path d="M10 4.5v11M4.5 10h11"/>'),
   settings: wrap('<path d="M4 6h7M15 6h1M4 14h1M9 14h7"/><circle cx="13" cy="6" r="1.7"/><circle cx="7" cy="14" r="1.7"/>'),
+  sessions: wrap('<path d="M5 4h11M5 9h11M5 14h7"/><path d="M2 4h.1M2 9h.1M2 14h.1"/>'),
   dock: wrap('<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M12.5 4v12"/>'),
   float: wrap('<rect x="3" y="6" width="10" height="9" rx="1.8"/><path d="M6.5 3.8h7.7A2 2 0 0 1 16.2 5.8v7.4"/>'),
   close: wrap('<path d="M5 5l10 10M15 5L5 15"/>'),

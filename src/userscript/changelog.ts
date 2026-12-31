@@ -5,9 +5,13 @@ export interface ChangelogEntry {
 }
 
 /** 当前插件版本号（与 package.json 及油猴 @version 同步） */
-export const PLUGIN_VERSION = '0.21.0';
+export const PLUGIN_VERSION = '0.22.0';
 
 export const PLUGIN_CHANGELOG: ChangelogEntry[] = [
+  {version:'0.22.0',date:'2026-12-31',highlights:[
+    '定位偏好与场景显示统一移至游戏「设置 → 插件」。返回 2D 后可调整，原有选择保留。',
+    '小地图收起与设置页同步，手机首次默认收起。界面风格请在「设置 → 画面」调整。'
+  ]},
   {version:'0.21.0',date:'2026-12-31',highlights:[
     'AI 与合成定位默认进入 3D。可在更多或 2D 入口旁关闭自动打开，明确指定 2D 的按钮仍前往原页面。',
     '顶栏可打开合成、GTOS 和 AI，手机请点插件。定位同维附近机器时短距离平移，关闭动效时直接到达。'

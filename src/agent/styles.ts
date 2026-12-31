@@ -284,7 +284,7 @@ html[data-ui-theme='endfield'] .gtag-fab-fallback {
 .gtag-icon-btn:focus-visible { outline: 1.5px solid var(--gtag-accent); outline-offset: 1px; }
 .gtag-icon-btn svg { width: 17px; height: 17px; display: block; }
 
-/* ---- body / running strip / settings overlay ---- */
+/* ---- body / running strip / session manager ---- */
 .gtag-body-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .gtag-live-strip {
   display: none;
@@ -361,7 +361,9 @@ html[data-ui-theme='endfield'] .gtag-fab-fallback {
 .gtag-to-bottom svg { width: 16px; height: 16px; display: block; }
 .gtag-rollback-btn { height: 24px; padding: 0 8px; font-size: 11.5px; }
 .gtag-rollback-btn svg { width: 13px; height: 13px; }
-.gtag-settings-overlay {
+.gtag-key-guide[hidden] { display:none!important; }
+.gtag-key-guide { flex:none; margin:6px 12px; min-height:40px; }
+.gtag-sessions-overlay {
   position: absolute;
   inset: 0;
   z-index: 6;
@@ -371,10 +373,10 @@ html[data-ui-theme='endfield'] .gtag-fab-fallback {
   backdrop-filter: blur(2px);
   overflow-y: auto;
 }
-.gtag-settings-overlay.open { display: block; animation: gtag-fade-in 160ms ease; }
-html[data-ui-theme='ae'] .gtag-settings-overlay,
-html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0.2); }
-.gtag-settings-card {
+.gtag-sessions-overlay.open { display: block; animation: gtag-fade-in 160ms ease; }
+html[data-ui-theme='ae'] .gtag-sessions-overlay,
+html[data-ui-theme='endfield'] .gtag-sessions-overlay { background: rgba(0,0,0,0.2); }
+.gtag-sessions-card {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -385,12 +387,10 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
   box-shadow: var(--gtag-shadow-panel);
   animation: gtag-pop-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.gtag-settings-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.gtag-settings-head > div { display: flex; align-items: baseline; gap: 8px; }
-.gtag-settings-head strong { font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--gtag-text); }
-.gtag-settings-sub { font-family: var(--gtag-mono); font-size: 11.5px; color: var(--gtag-text-3); }
-.gtag-settings-sec { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 0.5px solid var(--gtag-border-soft); }
-.gtag-settings-head + .gtag-settings-sec { padding-top: 0; border-top: none; }
+.gtag-sessions-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gtag-sessions-head strong { font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--gtag-text); }
+.gtag-sessions-sec { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 0.5px solid var(--gtag-border-soft); }
+.gtag-sessions-head + .gtag-sessions-sec { padding-top: 0; border-top: none; }
 .gtag-session-manager { font-size: 13px; overflow-wrap: anywhere; }
 .gtag-cleanup:not([hidden]) { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
 .gtag-cleanup { scroll-margin-block: 16px; }
@@ -419,26 +419,7 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
 .gtag-cleanup input { width: 16px; height: 16px; cursor: pointer; }
 .gtag-cleanup [data-role=cleanup-summary] { font-variant-numeric: tabular-nums; }
 .gtag-sec-title { font-size: 12px; font-weight: 600; line-height: 1.5; color: var(--gtag-text-3); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.gtag-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: 12px; color: var(--gtag-text-3); line-height: 1.4; }
 .gtag-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.gtag-input, .gtag-select {
-  width: 100%;
-  height: 34px;
-  min-width: 0;
-  padding: 0 10px;
-  border-radius: var(--gtag-radius-md);
-  border: 0.5px solid var(--gtag-border);
-  background: var(--gtag-bg);
-  color: var(--gtag-text);
-  font-family: inherit;
-  font-size: 13px;
-  line-height: 1.4;
-  outline: none;
-  transition: border-color 100ms ease, background-color 100ms ease;
-}
-.gtag-input.mono { font-family: var(--gtag-mono); }
-.gtag-input:hover, .gtag-select:hover { background: var(--gtag-bg-hover); }
-.gtag-input:focus, .gtag-select:focus { border-color: var(--gtag-accent); }
 .gtag-check { display: inline-flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.6; color: var(--gtag-text-2); cursor: pointer; }
 .gtag-check input { margin: 3px 0 0; accent-color: var(--gtag-accent); }
 .gtag-note { font-size: 12px; line-height: 1.6; color: var(--gtag-text-3); }
@@ -786,7 +767,7 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
 @keyframes gtag-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 @keyframes gtag-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .gtag-panel.open, .gtag-msg, .gtag-notice, .gtag-approval-card, .gtag-settings-card, .gtag-settings-overlay.open { animation: none; }
+  .gtag-panel.open, .gtag-msg, .gtag-notice, .gtag-approval-card, .gtag-sessions-card, .gtag-sessions-overlay.open { animation: none; }
   .gtag-disc-body, .gtag-disc-chevron, .gtag-btn, .gtag-icon-btn, .gtag-round-btn, .gtag-send-btn, .gtag-session-picker, .gtag-launch-btn, .gtag-msg-meta { transition: none; }
   .gtag-disclosure[data-streaming='true'] .gtag-disc-summary, .gtag-running-text { animation: none; background: none; color: var(--gtag-accent); -webkit-text-fill-color: currentColor; }
   .gtag-running-spinner { animation: none; }
@@ -826,7 +807,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
     padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     border-radius:0;transform:none !important;
   }
-  .gtag-panel [data-act="dock"],.gtag-panel .gtag-resizer {display:none}
+  .gtag-panel .gtag-resizer {display:none}
   .gtag-panel :is(input,textarea,select){font-size:16px}
   .gtag-panel .gtag-icon-btn{min-width:44px;min-height:44px}
 }

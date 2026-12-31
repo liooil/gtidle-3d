@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle 3D 工厂视图 & 交互编辑器
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.21.0
+// @version      0.22.0
 // @description  为《放置格雷 GTIdle》提供实时 3D 等距工厂渲染、真 3D 体积立交布线、夹层透视、移动排布、双击详情弹窗与连线编辑（通过 @resource 离线缓存完整 GT5U+MC 原版三面贴图，未知新机器自动复用页面贴图）
 // @author       liooil
 // @license      MIT
@@ -1238,23 +1238,681 @@
     }, options?.preview);
     return result.ok ? { ok: true, result: result.value } : result;
   }
+  const rootId = "gt-plugin-settings";
+  const css = `
+#gt-plugin-tab {min-width:62px;min-height:44px}
+.gt-show-plugins > .card { display:none !important }
+#gt-plugin-settings {display:grid;gap:16px;min-width:0}
+#gt-plugin-settings .card {display:grid;gap:14px;margin:0;min-width:0;overflow-wrap:anywhere}
+#gt-plugin-settings h2,#gt-plugin-settings h3,#gt-plugin-settings p {margin:0}
+#gt-plugin-settings h2 {font-size:19px;scroll-margin-block:90px}
+#gt-plugin-settings h3 {font-size:15px}
+#gt-plugin-settings small {font-size:13px;font-weight:400}
+#gt-plugin-settings p,#gt-plugin-settings [role=status] {font-size:14px;line-height:1.6}
+#gt-plugin-settings .gt-fields {display:grid;gap:6px 20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr))}
+#gt-plugin-settings label,#gt-plugin-settings .gt-actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-height:42px}
+#gt-plugin-settings label {font-size:15px}
+#gt-plugin-settings .gt-fields label {flex-wrap:nowrap}
+#gt-plugin-settings input[type=checkbox] {appearance:auto;flex:none;width:20px;height:20px;min-width:0;margin:0}
+#gt-plugin-settings :is(textarea,input:not([type=checkbox]),select) {font:inherit;min-width:0;max-width:100%;box-sizing:border-box}
+#gt-plugin-settings :is(textarea,input[type=password]) {width:100%;padding:10px}
+#gt-plugin-settings textarea {resize:vertical;min-height:96px}
+#gt-plugin-settings input[type=number] {width:100px}
+#gt-plugin-settings button,#gt-plugin-settings select {min-height:42px}
+#gt-plugin-settings :focus-visible,#gt-plugin-tab:focus-visible {outline:2px solid currentColor;outline-offset:2px}
+#gt-plugin-settings .gt-part {display:grid;gap:10px;min-width:0;border-top:1px solid color-mix(in srgb,currentColor 22%,transparent);padding-top:14px}
+#gt-plugin-settings [hidden],#gt-plugin-settings [role=status]:empty {display:none!important}
+@media(max-width:600px){#gt-plugin-settings :is(label,button,select){min-height:44px}}
+`;
+  function installCoordinator(app) {
+    if (document.getElementById("gt-plugin-style")) return;
+    const style = document.createElement("style");
+    style.id = "gt-plugin-style";
+    style.textContent = css;
+    document.head.append(style);
+    const root = document.createElement("div");
+    root.id = rootId;
+    const tab = document.createElement("button");
+    tab.id = "gt-plugin-tab";
+    tab.type = "button";
+    tab.textContent = "插件";
+    tab.setAttribute("aria-controls", rootId);
+    let selected = false;
+    let previous = null;
+    let focus = null;
+    document.addEventListener("focusin", (event) => {
+      const target = event.target;
+      focus = root.contains(target) || target === tab ? target : null;
+    });
+    window.addEventListener("click", (event) => {
+      if (event.target.closest("[data-action=settings-sub],[data-action=tab]")) selected = false;
+    }, true);
+    function sync() {
+      const host = app.querySelector("[data-action=tab][data-id=settings].active");
+      const main2 = app.querySelector("main");
+      const tabs = main2?.querySelector("[data-action=settings-sub]")?.parentElement;
+      if (!host || !main2) selected = false;
+      const show = !!host && !!main2 && (selected || !tabs);
+      if (show && !root.isConnected) main2.insertBefore(root, main2.querySelector(":scope > .footer"));
+      if (show) emit("settings-mount");
+      const available = !!host && !!main2 && emit("settings-available");
+      if (available && tabs) {
+        if (tab.parentElement !== tabs) {
+          const anchor = tabs.querySelector('[data-id="存档"]');
+          if (anchor) anchor.after(tab);
+          else tabs.append(tab);
+        }
+      } else tab.remove();
+      const active = show && available;
+      if (!active) {
+        if (root.childElementCount) emit("settings-leave");
+        root.remove();
+        root.replaceChildren();
+        selected = false;
+      }
+      if (previous && !active) {
+        previous.classList.add("active");
+        previous = null;
+      }
+      if (tabs && active) {
+        const current = tabs.querySelector("[data-action=settings-sub].active");
+        if (current) {
+          previous = current;
+          current.classList.remove("active");
+        }
+      }
+      main2?.classList.toggle("gt-show-plugins", active && !!tabs);
+      tab.classList.toggle("active", active);
+      tab.setAttribute("aria-pressed", String(active));
+      if (focus?.isConnected && document.activeElement === document.body) focus.focus({ preventScroll: true });
+      return active;
+    }
+    function open(id) {
+      selected = true;
+      if (!sync()) return false;
+      const heading = root.querySelector(id ? "#gt-settings-" + id + " h2" : "h2");
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: "nearest" });
+      return !!heading;
+    }
+    tab.onclick = () => open();
+    listen("settings-open", ({ id }, event) => {
+      if ((id === "3d" || id === "agent") && open(id)) event.preventDefault();
+    });
+    listen("settings-refresh", sync);
+    new MutationObserver(sync).observe(app, { childList: true });
+  }
+  function registerSettings(bridge, id, section, leave, signal) {
+    const app = document.getElementById("app");
+    if (!app) return;
+    installCoordinator(app);
+    section.id = "gt-settings-" + id;
+    section.className = "card";
+    const title = section.querySelector("h2");
+    title.tabIndex = -1;
+    title.id = section.id + "-title";
+    section.setAttribute("aria-labelledby", title.id);
+    listen("settings-available", (_, event) => {
+      if (!racing(bridge.Game)) event.preventDefault();
+    }, signal);
+    listen("settings-mount", () => {
+      const root = document.getElementById(rootId);
+      if (!root || racing(bridge.Game) || document.getElementById(section.id)) return;
+      root.prepend(section);
+    }, signal);
+    listen("settings-leave", () => leave?.(), signal);
+    emit("settings-refresh");
+  }
+  const PLUGIN_VERSION = "0.22.0";
+  const PLUGIN_CHANGELOG = [
+    { version: "0.22.0", date: "2026-12-31", highlights: [
+      "定位偏好与场景显示统一移至游戏「设置 → 插件」。返回 2D 后可调整，原有选择保留。",
+      "小地图收起与设置页同步，手机首次默认收起。界面风格请在「设置 → 画面」调整。"
+    ] },
+    { version: "0.21.0", date: "2026-12-31", highlights: [
+      "AI 与合成定位默认进入 3D。可在更多或 2D 入口旁关闭自动打开，明确指定 2D 的按钮仍前往原页面。",
+      "顶栏可打开合成、GTOS 和 AI，手机请点插件。定位同维附近机器时短距离平移，关闭动效时直接到达。"
+    ] },
+    {
+      version: "0.20.16",
+      date: "2026-12-30",
+      highlights: ["修复透明、透空模型下方的黑色矩形。主视图和机器全家福的接触阴影沿桌腿、锅脚、储罐底框和机器底座柔和渐隐。"]
+    },
+    {
+      version: "0.20.15",
+      date: "2026-12-30",
+      highlights: ["手机端 3D 顶栏新增「搜机器」入口；背包与机器搜索支持中文输入法组合选词，不再在拼音组合期间打断输入，并继续与 2D 搜索及 3D 箱子高亮同步。"]
+    },
+    {
+      version: "0.20.14",
+      date: "2026-12-26",
+      highlights: ["优化 3D 布线和地表计算，按主题和维度生态复用地表纹理，首次出图后空闲时预热主世界或花园地表。"]
+    },
+    {
+      version: "0.20.13",
+      date: "2026-12-26",
+      highlights: ["按 GTNH 原版重绘匠魂工坊、炼药锅、蜂箱、箱子与玻璃储罐。全家福新增 12 个独立收藏位置，大箱、模具箱、九种特殊箱与玻璃储罐分别点亮。"]
+    },
+    {
+      version: "0.20.12",
+      date: "2026-12-26",
+      highlights: ["3D 工厂中的匠魂冶炼炉现在只显示本炉实际最顶层的熔液。暂停时仍可看到液面，空炉露出炉底。"]
+    },
+    {
+      version: "0.20.11",
+      date: "2026-12-26",
+      highlights: ["全家福中的匠魂冶炼炉按炉内分层顺序只显示最顶层的熔液，不再并排显示多种熔液。空炉时演示银灰色熔融钢。"]
+    },
+    {
+      version: "0.20.10",
+      date: "2026-12-26",
+      highlights: ["修复全家福中匠魂冶炼炉误显示岩浆的问题。炉内按实际熔液显示最多四种颜色，空炉时演示锡、钴、铝和金的熔液。"]
+    },
+    {
+      version: "0.20.9",
+      date: "2026-12-26",
+      highlights: ["机器全家福改为夜港群像。大型结构围绕中央主岛展开，单方块分布在栈桥相连的小码头上，取代逐排展台。横屏和竖屏都能一屏看全 90 项收藏。"]
+    },
+    {
+      version: "0.20.8",
+      date: "2026-12-26",
+      highlights: ["重新编排机器全家福。多方块结构按体量分层居中展示，消除宽屏上的孤立短排。单方块阵列统一间距与行高，展台两侧保留对称边距。"]
+    },
+    {
+      version: "0.20.7",
+      date: "2026-12-26",
+      highlights: ["全家福按统一方块比例展示，多方块结构保留真实大小。新增九档无线充电器和 HV 微波能量发射机，十台设备分别收集点亮。"]
+    },
+    {
+      version: "0.20.6",
+      date: "2026-12-26",
+      highlights: ["全家福中大多数已收集机器可演示工作效果，使用 GTNH 和 MC 原版多帧材质、机械加工与复位动作。补齐激光蚀刻机 8 帧动画及机器侧面和发光层，工厂视图仍按实际运行状态显示。"]
+    },
+    {
+      version: "0.20.5",
+      date: "2026-12-25",
+      highlights: ["移除全家福平台两侧的黄色装饰点。机器底部的阴影按实际占地尺寸绘制，与主视图使用相同的等距投影，紧贴各自的底座。"]
+    },
+    {
+      version: "0.20.4",
+      date: "2026-12-25",
+      highlights: ["移除全家福底部的绿色运行指示灯；运行中的机器只由自身 3D 运行动效表现。"]
+    },
+    {
+      version: "0.20.3",
+      date: "2026-12-25",
+      highlights: ["全家福改用与 3D 工厂相同的模型和渲染器，展示已部署机器的实际运行状态。移除标题栏和底部计数，全屏展示，点击任意位置即可关闭。"]
+    },
+    {
+      version: "0.20.2",
+      date: "2026-12-25",
+      highlights: [
+        "3D 机器浮窗新增可折叠订单队列：查看当前配方与排队订单，直接添加、修改配方、下一批优先、取消、移除和改送机器。",
+        "重新设计端口过滤区：输入/输出分组并用图标区分物品和流体，紧凑布局展示全部端口。",
+        "容器物品过滤候选优先列出库存已有物品；压缩抽屉与多格抽屉的顶部储量条按原版容量口径计算，物流视图显示最满一格。"
+      ]
+    },
+    {
+      version: "0.20.1",
+      date: "2026-12-24",
+      highlights: ["统一 3D 视图、合成、GTOS 与 AI 顶栏入口的高度、内边距、字距和主题配色。"]
+    },
+    {
+      version: "0.20.0",
+      date: "2026-12-24",
+      highlights: [
+        "合成中心已拆为独立插件，原清单可继续使用。双击工作台打开详情窗。",
+        "机器图鉴直接展示全家福。整图自动适配窗口，同系列任一规格即可点亮。"
+      ]
+    },
+    {
+      version: "0.19.1",
+      date: "2026-12-22",
+      highlights: [
+        "机器图鉴改为一张可缩放的全家福：26 座结构和 54 个单方块及配套设备。",
+        "同系列任一规格即可点亮，未拥有时原位显示黑色剪影。搜索定位后点击可看结构或配方。"
+      ]
+    },
+    {
+      version: "0.19.0",
+      date: "2026-12-22",
+      highlights: [
+        "新增机器全家福图鉴：已拥有的机器显示彩色模型，未拥有的显示黑色剪影。",
+        "可按名称、ID、类型和拥有状态筛选。点击多方块看结构，点击单方块或配套设备查配方。"
+      ]
+    },
+    {
+      version: "0.18.5",
+      date: "2026-12-22",
+      highlights: ["补齐匠魂冶炼炉底座外圈和炉墙四角，进度条两端贴合炉沿。保留 3×3 敞口，建造用料不变。"]
+    },
+    {
+      version: "0.18.4",
+      date: "2026-12-21",
+      highlights: [
+        "校正匠魂冶炼炉的敞口和内底、洁净室顶置过滤器及双格门，补齐工业高炉双能源仓。",
+        "校正蒸汽设备、真空冷冻机、内爆压缩机、石油裂化装置、蒸馏塔和农场的部件示意。"
+      ]
+    },
+    {
+      version: "0.18.3",
+      date: "2026-12-21",
+      highlights: ["建造和合成中心的材料统一显示已有量/需求量，保留缺料颜色，不再重复标注差额。"]
+    },
+    {
+      version: "0.18.2",
+      date: "2026-12-21",
+      highlights: ["RC 集水器顶部改为敞口，水面随实际储量升降，图鉴与全息投影同步显示槽沿。"]
+    },
+    {
+      version: "0.18.1",
+      date: "2026-12-21",
+      highlights: ["普通与高压蒸汽设备各自独立列出，直接预览选址。RC 锅炉、工业高炉、多方块农场和 RC 蓄水器保留规格选择。"]
+    },
+    {
+      version: "0.17.0",
+      date: "2026-12-21",
+      highlights: ["结构图鉴覆盖宿主 144 项多方块，支持搜索、材料清单、四种结构视图与缺料预览。", "RC 蓄水器统一入口，支持铁、钢、铝、不锈钢与底面、高度、仪表玻璃选择，沿用原版造价。", "下界门和花园门使用连续传送面，罐体加载原版材质。"]
+    },
+    {
+      version: "0.16.0",
+      date: "2026-12-21",
+      highlights: [
+        "全息建造：有结构蓝图的多方块可先预览再选址。绿色可建，黄色提示缺料，红色提示位置冲突。",
+        "点击地面调整投影，确认后逐层组装；取消或按 Esc 不消耗材料。"
+      ]
+    },
+    {
+      version: "0.15.0",
+      date: "2026-12-20",
+      highlights: [
+        "工业动力：RC 锅炉增加管束、炉排和蒸汽，蒸汽轮机增加旋转叶片，焦炉运行时显示炉火。",
+        "大型化学反应釜显示外露铜管、观察窗和代表流体槽液位。暂停和堵塞时停止动态效果。"
+      ]
+    },
+    {
+      version: "0.14.0",
+      date: "2026-12-20",
+      highlights: [
+        "逐方块结构：MV 坎塔尔电力高炉、砖高炉、焦炉。线圈随运行状态变色。",
+        "在设备面板选择完整、剖视、分层或展开。仓位是结构示意，不影响接线、占地与存档。"
+      ]
+    },
+    {
+      version: "0.13.0",
+      date: "2026-12-19",
+      highlights: [
+        "合成中心统一配方图鉴、合成清单与 3D 工作台；按 Shift+C 打开，双击工作台直达手工配方。",
+        "按物品搜索、查看用途、收藏和批量合成。缺料时可带着配方与数量加入清单，点击原料回查配方，支持手机布局。"
+      ]
+    },
+    {
+      version: "0.12.3",
+      date: "2026-12-19",
+      highlights: ["每个主世界区块的玻璃顶棚嵌入 4×4 排列的萤石，随顶棚开关一起显示或隐藏。"]
+    },
+    {
+      version: "0.12.2",
+      date: "2026-12-19",
+      highlights: ["主世界草地恢复平整，移除区块内的地面火把和褐色光斑，保留围栏上的火把。"]
+    },
+    {
+      version: "0.12.1",
+      date: "2026-12-19",
+      highlights: ["主世界玻璃顶棚默认隐藏，可在 3D 底栏切换显示，自动记住本机选择。"]
+    },
+    {
+      version: "0.12.0",
+      date: "2026-12-19",
+      highlights: [
+        "3D 视图与合成清单移入 GTOS 左侧，适配手机窄屏；旧版游戏没有 GTOS 时保留悬浮入口。",
+        "可在 3D 视图中按 G 部署设备及建造多方块，双击工作台查看手工配方。",
+        "同步移动端面板、框选与整组拖拽、机器及背包增量刷新优化。"
+      ]
+    },
+    {
+      version: "0.11.7",
+      date: "2026-12-14",
+      highlights: [
+        "底栏维度切换按钮全面对齐 GTIdle 原版顺序（主世界 → 下界 → 花园 → 末地 → 月球）并接入对应原版方块/传送门图标，同时同步显示自定义花园名称"
+      ]
+    },
+    {
+      version: "0.11.6",
+      date: "2026-12-14",
+      highlights: [
+        "为模具桌（stencilTable）、部件加工台（partBuilder）、工具装配台（toolStation）与林业木工机（forestry_carpenter）补齐独立三面贴图，彻底区分于原版工作台并更新内容哈希图集"
+      ]
+    },
+    {
+      version: "0.11.5",
+      date: "2026-12-14",
+      highlights: [
+        "合成清单全区域接入 NEI 快捷键（R 查合成配方 / U 查材料用途）：覆盖目标行、原料总览、工序项、喂料清单、副产物、搜索下拉、换配方浮层与多机流体标签，在 2D 任意页面与 3D 视图下均全局生效"
+      ]
+    },
+    {
+      version: "0.11.4",
+      date: "2026-12-14",
+      highlights: [
+        "将随身背包的拖拽垃圾桶缩小并移至右上角标题栏「快速归仓」左侧（🗑 丢弃），释放背包底部空间且拖动丢弃更顺手"
+      ]
+    },
+    {
+      version: "0.11.3",
+      date: "2026-12-14",
+      highlights: [
+        "合成清单库存统计现已计入本维度机器内部缓存（流体槽与机器输出格），直连产线里堆满的熔融 PE / 冷却液 / 焊锡等不再误报缺料（并带「含机缓」标记与找料定位）",
+        "多台同类机器选机时展示每台机器内部的流体与 mB 储量、电路号、自定义名称及订单数，含配方所需流体的机器自动置顶标绿（同步增强原版 2D「选择加工设备」弹窗）"
+      ]
+    },
+    {
+      version: "0.11.2",
+      date: "2026-12-14",
+      highlights: [
+        "大幅优化「合成清单」空间利用率：修复被宿主全局 button/input min-height:43px 撑高导致的巨大按钮和迷你模式顶栏挤压溢出问题",
+        "原料卡片改为单行紧凑布局（高密度一屏直览），默认优先聚焦显示缺料项并一键折叠/展开「已备齐」原料，打开清单无需滚屏就能同时看到目标、缺料与自底向上工序表"
+      ]
+    },
+    {
+      version: "0.11.1",
+      date: "2026-12-14",
+      highlights: [
+        "液体容器（金储罐 / 玻璃储罐 / RC 蓄水器等）的双击悬浮窗体与右侧属性栏新增「丢弃<流体名>」按钮，直接复用原版流体丢弃二次确认弹窗（支持输入 mB 数量与「全部（含余液）」）",
+        "随身背包底部新增「🗑 拖到此处丢弃（二次确认）」垃圾桶区域，支持从背包/箱子/机器拖入整组、半组或单件物品，弹出可调整数量的二次确认框后再永久销毁"
+      ]
+    },
+    {
+      version: "0.11.0",
+      date: "2026-12-14",
+      highlights: [
+        "新增全局 AE2 风格「手工合成清单（Checklist）」悬浮窗（2D 原版页与 3D 视图全程可用，快捷键 Shift+C / 右下角「✓ 合成清单」/ 3D 顶栏入口）",
+        "优先沿用原版收藏配方（bookmarks.recipes）自动展开多目标合成树，支持「扣库存」开关、原地切换任意配方路线、将已自动化中间品「视为底层原料」、多份命名计划持久化与迷你悬浮模式",
+        "自底向上拓扑排序工序：手工步骤支持原地一键「手搓此步」与「一键手搓就绪步骤」；机器步骤支持一键「定位机器（3D 飞跃 / 2D 居中）」、打开原版下单窗、展开「喂料清单」并点击原料高亮含料箱子；原版 2D「制造-配方」卡片右上角自动注入「+ 清单」快捷按钮"
+      ]
+    },
+    {
+      version: "0.10.4",
+      date: "2026-12-14",
+      highlights: [
+        "2D 连接画布加速优化已合入游戏本体，隐藏右下角与 3D 顶栏的「2D 加速」入口并自动停用旧版外挂钩子，避免与游戏原生实现冲突"
+      ]
+    },
+    {
+      version: "0.10.3",
+      date: "2026-12-13",
+      highlights: [
+        "深度重构 3D 布线引擎为扁平 TypedArray 内存池 + 世代印记（彻底消除百万级 Map/Set 哈希与对象 GC），实测全量布线提速 5–7×（花园 1 257 管线从 350–1200ms 降至 ~48ms）",
+        "新增按维度拓扑签名缓存的 3D 路由结果：按 F9 开关 3D 或来回切换主世界 / 花园 / 下界时若拓扑未变，0ms 秒开不再重复布线",
+        "顺手消除每帧 render() 中重复查询 canvas.clientWidth/Height 造成的强制同步回流（110ms/Trace）"
+      ]
+    },
+    {
+      version: "0.10.2",
+      date: "2026-12-13",
+      highlights: [
+        "底栏新增「架空半透」独立开关（默认开启，持久化到 localStorage），可一键在半透明透视与实心架空管廊之间切换"
+      ]
+    },
+    {
+      version: "0.10.1",
+      date: "2026-12-13",
+      highlights: [
+        "架空管廊（z >= 1）常规视图升级为 Depth Prepass 干净半透明透视（无管壁自重叠发脏），清晰看穿下方机器正脸、抽屉图标与顶部进度条",
+        "选中机器关联连线或切到「流体」Overlay 时架空管自动恢复 100% 实心显示，不牺牲流体排查体验",
+        "布线新增走廊软偏好：流体管优先从机器侧面出管并沿机器间过道架空走线，大幅减少直接横穿机器头顶的情况"
+      ]
+    },
+    {
+      version: "0.10.0",
+      date: "2026-12-13",
+      highlights: [
+        "完整接入 GTIdle 原生编组（boardGroups）：3D 地板绘制彩色工业分区框与实线安全标线，配可点击悬浮标牌、小地图分区色块与底栏「显示编组」开关",
+        "支持 Shift + 单击 / Shift + 拖拽矩形框选多台机器，右侧面板支持创建编组、改名换色、增减成员、解散、一键「全部启动 / 全部暂停」并高亮整组关联 3D 管线",
+        "支持整组 3D 拖拽移动预览与原子写回（复用原版 Game.createNodeMovePreview + Game.moveNodes），顶栏搜索框与空选态目录支持一键飞跃整条产线编组"
+      ]
+    },
+    {
+      version: "0.9.6",
+      date: "2026-12-13",
+      highlights: [
+        "3D 布线引擎升级工业介质分层管廊：电缆默认走地下夹层 z = -1、物品管走地面 z = 0、流体管走低架桥 z = 1",
+        "修复异种流体混管与端点传递膨胀：改为严格同源分组 + 流体带具体流体 ID 区分（异种流体 0 混管），同目标同流体汇入储罐自动并干线",
+        "引入 Rip-up & Reroute（拆线重布 + 历史拥堵成本）与可采纳步长权重，并新增渲染层共享管段/法兰去重（消除 Z-fighting 并显著降顶点数）"
+      ]
+    },
+    {
+      version: "0.9.5",
+      date: "2026-12-13",
+      highlights: [
+        "管道流向指示升级为独立 60fps 丝滑方向箭头层，彻底告别原先 5Hz 跳闪白点",
+        "接入 GTIdle 活体实时边流量（edge.flow / reverse）：空闲管道保持安静整洁，仅正在真实传输物品/流体（及选中高亮连线）时按实际流向流动，流体箭头自动按流体着色"
+      ]
+    },
+    {
+      version: "0.9.4",
+      date: "2026-12-13",
+      highlights: [
+        "流体 Overlay 升级：所有带流体槽的机器（化学反应器、蒸馏室、电解机、锅炉、涡轮等）与储罐统一在顶部显示流体储量/输出堆积比例及对应流体色",
+        "物流 Overlay 升级：所有带物品槽的机器（按输出槽堆积度优先，无输出槽回退输入槽）与箱子/抽屉统一显示物品堆积进度条（≥80% 黄橙预警、≥95% 橙红满载）",
+        "同步优化电力 / 流体 / 物流 Overlay 下的机器高亮判定，改为直接使用真实储能/流体槽/物品槽能力判断"
+      ]
+    },
+    {
+      version: "0.9.3",
+      date: "2026-12-13",
+      highlights: [
+        "左上角品牌旁新增当前版本号徽标，点击即可弹出版本更新日志（Changelog）窗口",
+        "更新日志弹窗支持经典 / AE / 终末地三套界面风格，并支持点击遮罩或按 Esc 快速关闭"
+      ]
+    },
+    {
+      version: "0.9.2",
+      date: "2026-12-13",
+      highlights: [
+        "顶部状态灯升级为真实迷你进度 / 电量 / 储量 / 流体液位条（深色底槽 + 按比例彩色填充）",
+        "常规视图按设备主职责显示（加工机看进度、电池箱/发电机看电量、箱子/抽屉看占用率、储罐/锅炉看对应流体色液位，工具/传送门/变压器保持顶面干净）",
+        "切换到「电力 Overlay」时，全部具备内部电容的电动加工机与发电/储能设备统一自动切换为电量百分比条"
+      ]
+    },
+    {
+      version: "0.9.1",
+      date: "2026-12-13",
+      highlights: [
+        "机器窗体与右侧属性栏接入图文配方条（显示原料/产物图标、EU/t、耗时、电路号与高炉热量）",
+        "点击配方条任意原料/产物一键高亮 3D 地图中存有该物品的箱子与机器",
+        "3D 视图内支持原生 R / U 查配方快捷键，跳转前保留镜头与已开窗体，按 F9 瞬回原位"
+      ]
+    },
+    {
+      version: "0.9.0",
+      date: "2026-12-13",
+      highlights: [
+        "完整适配 GTIdle 经典 / AE / 终末地三套界面风格，支持顶栏一键循环切换并同步原版设置",
+        "WebGL2 3D 场景背景、预烘焙单 Quad 区块地砖与悬浮小地图随主题实时换装"
+      ]
+    },
+    {
+      version: "0.8.0",
+      date: "2026-12-13",
+      highlights: [
+        "MC Storage Drawers 风格 3D 抽屉正面实时绘制所存物品图标与数量（支持 1×1 / 1×2 / 2×2 抽屉）"
+      ]
+    },
+    {
+      version: "0.7.2",
+      date: "2026-12-13",
+      highlights: [
+        "右侧属性栏与悬浮节点窗体支持直接内联修改或清空机器与箱子的自定义名称（自动校验并同步存档）"
+      ]
+    },
+    {
+      version: "0.7.1",
+      date: "2026-12-13",
+      highlights: [
+        "修复木工机等多槽位机器的输入/输出网格塌缩为单列的问题，并拆分右侧属性栏的输入与输出槽位"
+      ]
+    },
+    {
+      version: "0.7.0",
+      date: "2026-12-13",
+      highlights: [
+        "双击详情窗升级为非遮罩、可自由拖拽的多窗口工作台（可同时打开多个箱子/机器互相拖拽物品）",
+        "打开任意节点窗体时自动联动展开 B 键随身背包，移除窗内重复背包区"
+      ]
+    },
+    {
+      version: "0.6.2",
+      date: "2026-12-13",
+      highlights: [
+        "窗体与属性栏流体槽接入 GTIdle 原生流体贴图与着色填充条"
+      ]
+    },
+    {
+      version: "0.6.1",
+      date: "2026-12-13",
+      highlights: [
+        "移除 230px 固定左栏释放 3D 视野，改为左上角可折叠悬浮小地图 + 顶栏机器搜索 + 「诊断」二级面板"
+      ]
+    },
+    {
+      version: "0.6.0",
+      date: "2026-12-13",
+      highlights: [
+        "MC MouseTweaks 风格精准分堆搬运（左拖整组、右拖半组、Alt/中键拖 1 个、Shift/Alt+滚轮逐个转移）",
+        "3D ↔ 2D 双向同步机器搜索与物品搜索（支持中文/英文/拼音），同步高亮 3D 含料容器",
+        "0 延迟增强悬浮提示（显示物品全名与快速归仓目标箱），修复背包横向滚动条"
+      ]
+    },
+    {
+      version: "0.5.1",
+      date: "2026-12-13",
+      highlights: [
+        "新增一键「快速归仓」（Quick-Stack），自动按本维度库存最多的同类箱子归类背包物品并支持满箱顺延"
+      ]
+    },
+    {
+      version: "0.5.0",
+      date: "2026-12-12",
+      highlights: [
+        "3D 模式支持手动搬运物品：B 键可拖动悬浮背包、MC 风格双栏搬运窗、直接拖拽投放到 3D 建筑与桶/单元装卸液"
+      ]
+    },
+    {
+      version: "0.4.3",
+      date: "2026-12-12",
+      highlights: [
+        "同步读取 GTIdle/GTOS 自定义重命名，底栏新增「显示命名」与「显示 ID」独立悬浮气泡开关"
+      ]
+    },
+    {
+      version: "0.4.1",
+      date: "2026-12-12",
+      highlights: [
+        "以 GTIdle Game.state.positions 为唯一数据源（160×320 固定步距双向同步，无需独立位置存储）",
+        "3D 移动升级为按住直接拖拽 + 半透明 3D 虚影与简化连线预览；新增 Railcraft 木桶风格 RC 集水器材质",
+        "修复开启 2D 加速后流体/气体/电量条被背景遮挡的问题，图集文件名改用不可变内容哈希（v0.4.2）"
+      ]
+    },
+    {
+      version: "0.3.4",
+      date: "2026-12-11",
+      highlights: [
+        "新增「2D 加速」开关并基于 Chrome Trace 深度优化（消除 300+ 合成层爆炸、SVG 滤镜与全画布闪烁 + 离屏裁剪，Layerize 提速 14.7×）",
+        "优化 3D 缩放手感为 20%–250% 细腻对数缩放（v0.3.2），离线缓存完整 GT5U+MC 原版三面图集（v0.3.0）"
+      ]
+    }
+  ];
+  const labels = {
+    prefer: "定位时优先打开 3D",
+    showNames: "显示自定义名称",
+    showIds: "显示机器和容器 ID",
+    showGroups: "显示产线编组和地坪",
+    showGlassRoof: "显示主世界玻璃顶棚",
+    overheadTranslucent: "架空管廊半透明",
+    minimapCollapsed: "收起小地图"
+  };
+  const fields = Object.keys(labels);
+  const storageKey = (id) => id === "prefer" ? preferenceKey : "gtidle3d." + id + ".v1";
+  function viewPreference(id, value, mobile) {
+    if (id === "prefer") return prefer3D(value);
+    if (id === "minimapCollapsed" && value === null) return mobile;
+    if (id === "showNames" || id === "showGroups" || id === "overheadTranslucent") return value !== "0";
+    return value === "1";
+  }
+  function installViewSettings(bridge, changed) {
+    const section = document.createElement("section");
+    const row = (id) => `<label><input type="checkbox" data-view="${id}">${labels[id]}</label>`;
+    section.innerHTML = `
+    <h2>3D 工厂 <small>v${PLUGIN_VERSION}</small></h2>
+    <div>
+      ${row("prefer")}
+      <p>从 AI 或合成清单、星图定位时自动进入 3D。关闭后跟随当前画布，已在 3D 时仍在场景内定位。</p>
+    </div>
+    <div class="gt-part">
+      <h3>场景显示</h3>
+      <div class="gt-fields">${fields.slice(1).map(row).join("")}</div>
+    </div>
+    <p role="status"></p>`;
+    const status = section.querySelector("[role=status]");
+    const inputs = /* @__PURE__ */ new Map();
+    const state = {};
+    const temporary = /* @__PURE__ */ new Set();
+    const mobile = matchMedia("(max-width:820px)");
+    let autoMap = false;
+    function read(id, value) {
+      if (id === "minimapCollapsed") autoMap = value === null;
+      inputs.get(id).checked = state[id] = viewPreference(id, value, mobile.matches);
+    }
+    function apply(id, value) {
+      read(id, value);
+      status.textContent = temporary.size ? "无法保存到浏览器，部分更改仅本页有效。" : "";
+      changed(id);
+    }
+    function write(id, enabled) {
+      const value = enabled ? "1" : "0";
+      try {
+        localStorage.setItem(storageKey(id), value);
+        temporary.delete(id);
+      } catch {
+        temporary.add(id);
+      }
+      apply(id, value);
+    }
+    for (const id of fields) {
+      const input = section.querySelector("[data-view=" + id + "]");
+      inputs.set(id, input);
+      let value = null;
+      try {
+        value = localStorage.getItem(storageKey(id));
+      } catch {
+      }
+      read(id, value);
+      input.onchange = () => write(id, input.checked);
+    }
+    mobile.addEventListener("change", () => {
+      if (autoMap) apply("minimapCollapsed", null);
+    });
+    window.addEventListener("storage", (event) => {
+      if (event.storageArea && event.storageArea !== localStorage) return;
+      for (const id of fields) {
+        if (event.key !== null && event.key !== storageKey(id)) continue;
+        temporary.delete(id);
+        apply(id, event.newValue);
+      }
+    });
+    registerSettings(bridge, "3d", section);
+    return { get: (id) => state[id], write };
+  }
   const entries = {
     craft: ["合成", "Shift+C", "#gtidle-craft-launch"],
     gtos: ["GTOS", "~", "#app .topbar .gtos-launch"],
     agent: ["AI", "F8", '#app .topbar .gtag-launch-btn,.gtag-fab-fallback:not([style*="display: none"])']
   };
   const ids = Object.keys(entries);
-  function stored(key2) {
-    try {
-      return localStorage.getItem(key2);
-    } catch {
-      return null;
-    }
-  }
-  function installBar(shell, dock, prepare) {
+  function installBar(shell, prepare) {
     shell.dataset.gtScene = "1";
     const panels = /* @__PURE__ */ new Map();
-    let enabled = prefer3D(stored(preferenceKey));
     const close = shell.querySelector("#gt3d-btn-close");
     const make = (label) => {
       const button = document.createElement("button");
@@ -1263,10 +1921,7 @@
       button.textContent = label;
       return button;
     };
-    const arrow = make("▾"), more = make("更多"), plugins = make("插件");
-    arrow.id = "gt3d-options";
-    arrow.setAttribute("aria-label", "3D 定位设置");
-    dock.append(arrow);
+    const more = make("更多"), plugins = make("插件");
     plugins.id = "gt3d-plugins";
     more.id = "gt3d-more";
     const strip = document.createElement("div");
@@ -1277,30 +1932,6 @@
     popup.id = "gt3d-popover";
     popup.hidden = true;
     popup.setAttribute("role", "group");
-    const pref = make("");
-    pref.id = "gt3d-prefer";
-    pref.setAttribute("role", "switch");
-    pref.title = "关闭时跟随当前画布，已在 3D 时仍在此定位";
-    function sync() {
-      pref.textContent = "定位时优先打开 3D　" + (enabled ? "开" : "关");
-      pref.setAttribute("aria-checked", String(enabled));
-    }
-    sync();
-    pref.onclick = () => {
-      enabled = !enabled;
-      try {
-        localStorage.setItem(preferenceKey, enabled ? "1" : "0");
-      } catch {
-        message("本次页面有效");
-      }
-      sync();
-    };
-    window.addEventListener("storage", (e) => {
-      if (e.key === null || e.key === preferenceKey) {
-        enabled = prefer3D(e.newValue);
-        sync();
-      }
-    });
     let opener;
     const hide = (restore = false) => {
       if (!opener) return;
@@ -1319,31 +1950,28 @@
       opener = btn;
       btn.setAttribute("aria-expanded", "true");
       const rect = btn.getBoundingClientRect();
-      (btn === arrow ? document.body : shell).append(popup);
+      shell.append(popup);
       popup.style.right = Math.max(6, Math.min(innerWidth - 270, innerWidth - rect.right)) + "px";
       popup.style.top = Math.min(innerHeight - 85, rect.bottom + 4) + "px";
       if (btn === plugins) {
         refresh();
       } else {
-        popup.append(pref);
-        if (btn === more) {
-          for (const [id, label] of [["sheet", "面板"], ["guide", "机器图鉴"], ["diag", "诊断"], ["bag", "背包"], ["theme", "切换风格"], ["sync", "同步"], ["ver", "更新日志"]]) {
-            const target = shell.querySelector("#gt3d-btn-" + id);
-            if (target.offsetWidth || id === "sheet" && innerWidth > 820) continue;
-            const proxy = make(label);
-            proxy.onclick = () => {
-              hide(true);
-              target.click();
-            };
-            popup.append(proxy);
-          }
+        for (const [id, label] of [["sheet", "面板"], ["guide", "机器图鉴"], ["diag", "诊断"], ["bag", "背包"], ["sync", "同步"], ["ver", "更新日志"]]) {
+          const target = shell.querySelector("#gt3d-btn-" + id);
+          if (target.offsetWidth || id === "sheet" && innerWidth > 820) continue;
+          const proxy = make(label);
+          proxy.onclick = () => {
+            hide(true);
+            target.click();
+          };
+          popup.append(proxy);
         }
       }
       refresh();
       popup.hidden = false;
       popup.querySelector("button")?.focus();
     }
-    for (const btn of [arrow, more, plugins]) {
+    for (const btn of [more, plugins]) {
       btn.setAttribute("aria-controls", popup.id);
       btn.setAttribute("aria-expanded", "false");
       btn.onclick = () => open(btn);
@@ -1444,7 +2072,7 @@
     observe();
     emit("probe");
     window.addEventListener("resize", () => hide());
-    return { enabled: () => enabled, hide, refresh };
+    return { hide, refresh };
   }
   const parts = {
     c: "机壳",
@@ -2273,7 +2901,7 @@
     return { axes, row: remaining[0] };
   }
   function mountOptions(host, rows2, initial, changed) {
-    const fields = familyOf(initial).axes.map((name) => {
+    const fields2 = familyOf(initial).axes.map((name) => {
       const label = document.createElement("label");
       const field = document.createElement("select");
       label.append(name, field);
@@ -2283,13 +2911,13 @@
     const sync = (choices) => {
       const { axes, row } = selectVariant(rows2, choices);
       axes.forEach(({ values, value }, i) => {
-        fields[i].replaceChildren(...values.map((v) => new Option(v, v)));
-        fields[i].value = value;
+        fields2[i].replaceChildren(...values.map((v) => new Option(v, v)));
+        fields2[i].value = value;
       });
       return row;
     };
     sync(familyOf(initial).choices);
-    for (const field of fields) field.onchange = () => changed(sync(fields.map((f) => f.value)));
+    for (const field of fields2) field.onchange = () => changed(sync(fields2.map((f) => f.value)));
   }
   const excluded = /* @__PURE__ */ new Set([
     "bucket",
@@ -6550,462 +7178,6 @@ void main() {
       }
     };
   }
-  const PLUGIN_VERSION = "0.21.0";
-  const PLUGIN_CHANGELOG = [
-    { version: "0.21.0", date: "2026-12-31", highlights: [
-      "AI 与合成定位默认进入 3D。可在更多或 2D 入口旁关闭自动打开，明确指定 2D 的按钮仍前往原页面。",
-      "顶栏可打开合成、GTOS 和 AI，手机请点插件。定位同维附近机器时短距离平移，关闭动效时直接到达。"
-    ] },
-    {
-      version: "0.20.16",
-      date: "2026-12-30",
-      highlights: ["修复透明、透空模型下方的黑色矩形。主视图和机器全家福的接触阴影沿桌腿、锅脚、储罐底框和机器底座柔和渐隐。"]
-    },
-    {
-      version: "0.20.15",
-      date: "2026-12-30",
-      highlights: ["手机端 3D 顶栏新增「搜机器」入口；背包与机器搜索支持中文输入法组合选词，不再在拼音组合期间打断输入，并继续与 2D 搜索及 3D 箱子高亮同步。"]
-    },
-    {
-      version: "0.20.14",
-      date: "2026-12-26",
-      highlights: ["优化 3D 布线和地表计算，按主题和维度生态复用地表纹理，首次出图后空闲时预热主世界或花园地表。"]
-    },
-    {
-      version: "0.20.13",
-      date: "2026-12-26",
-      highlights: ["按 GTNH 原版重绘匠魂工坊、炼药锅、蜂箱、箱子与玻璃储罐。全家福新增 12 个独立收藏位置，大箱、模具箱、九种特殊箱与玻璃储罐分别点亮。"]
-    },
-    {
-      version: "0.20.12",
-      date: "2026-12-26",
-      highlights: ["3D 工厂中的匠魂冶炼炉现在只显示本炉实际最顶层的熔液。暂停时仍可看到液面，空炉露出炉底。"]
-    },
-    {
-      version: "0.20.11",
-      date: "2026-12-26",
-      highlights: ["全家福中的匠魂冶炼炉按炉内分层顺序只显示最顶层的熔液，不再并排显示多种熔液。空炉时演示银灰色熔融钢。"]
-    },
-    {
-      version: "0.20.10",
-      date: "2026-12-26",
-      highlights: ["修复全家福中匠魂冶炼炉误显示岩浆的问题。炉内按实际熔液显示最多四种颜色，空炉时演示锡、钴、铝和金的熔液。"]
-    },
-    {
-      version: "0.20.9",
-      date: "2026-12-26",
-      highlights: ["机器全家福改为夜港群像。大型结构围绕中央主岛展开，单方块分布在栈桥相连的小码头上，取代逐排展台。横屏和竖屏都能一屏看全 90 项收藏。"]
-    },
-    {
-      version: "0.20.8",
-      date: "2026-12-26",
-      highlights: ["重新编排机器全家福。多方块结构按体量分层居中展示，消除宽屏上的孤立短排。单方块阵列统一间距与行高，展台两侧保留对称边距。"]
-    },
-    {
-      version: "0.20.7",
-      date: "2026-12-26",
-      highlights: ["全家福按统一方块比例展示，多方块结构保留真实大小。新增九档无线充电器和 HV 微波能量发射机，十台设备分别收集点亮。"]
-    },
-    {
-      version: "0.20.6",
-      date: "2026-12-26",
-      highlights: ["全家福中大多数已收集机器可演示工作效果，使用 GTNH 和 MC 原版多帧材质、机械加工与复位动作。补齐激光蚀刻机 8 帧动画及机器侧面和发光层，工厂视图仍按实际运行状态显示。"]
-    },
-    {
-      version: "0.20.5",
-      date: "2026-12-25",
-      highlights: ["移除全家福平台两侧的黄色装饰点。机器底部的阴影按实际占地尺寸绘制，与主视图使用相同的等距投影，紧贴各自的底座。"]
-    },
-    {
-      version: "0.20.4",
-      date: "2026-12-25",
-      highlights: ["移除全家福底部的绿色运行指示灯；运行中的机器只由自身 3D 运行动效表现。"]
-    },
-    {
-      version: "0.20.3",
-      date: "2026-12-25",
-      highlights: ["全家福改用与 3D 工厂相同的模型和渲染器，展示已部署机器的实际运行状态。移除标题栏和底部计数，全屏展示，点击任意位置即可关闭。"]
-    },
-    {
-      version: "0.20.2",
-      date: "2026-12-25",
-      highlights: [
-        "3D 机器浮窗新增可折叠订单队列：查看当前配方与排队订单，直接添加、修改配方、下一批优先、取消、移除和改送机器。",
-        "重新设计端口过滤区：输入/输出分组并用图标区分物品和流体，紧凑布局展示全部端口。",
-        "容器物品过滤候选优先列出库存已有物品；压缩抽屉与多格抽屉的顶部储量条按原版容量口径计算，物流视图显示最满一格。"
-      ]
-    },
-    {
-      version: "0.20.1",
-      date: "2026-12-24",
-      highlights: ["统一 3D 视图、合成、GTOS 与 AI 顶栏入口的高度、内边距、字距和主题配色。"]
-    },
-    {
-      version: "0.20.0",
-      date: "2026-12-24",
-      highlights: [
-        "合成中心已拆为独立插件，原清单可继续使用。双击工作台打开详情窗。",
-        "机器图鉴直接展示全家福。整图自动适配窗口，同系列任一规格即可点亮。"
-      ]
-    },
-    {
-      version: "0.19.1",
-      date: "2026-12-22",
-      highlights: [
-        "机器图鉴改为一张可缩放的全家福：26 座结构和 54 个单方块及配套设备。",
-        "同系列任一规格即可点亮，未拥有时原位显示黑色剪影。搜索定位后点击可看结构或配方。"
-      ]
-    },
-    {
-      version: "0.19.0",
-      date: "2026-12-22",
-      highlights: [
-        "新增机器全家福图鉴：已拥有的机器显示彩色模型，未拥有的显示黑色剪影。",
-        "可按名称、ID、类型和拥有状态筛选。点击多方块看结构，点击单方块或配套设备查配方。"
-      ]
-    },
-    {
-      version: "0.18.5",
-      date: "2026-12-22",
-      highlights: ["补齐匠魂冶炼炉底座外圈和炉墙四角，进度条两端贴合炉沿。保留 3×3 敞口，建造用料不变。"]
-    },
-    {
-      version: "0.18.4",
-      date: "2026-12-21",
-      highlights: [
-        "校正匠魂冶炼炉的敞口和内底、洁净室顶置过滤器及双格门，补齐工业高炉双能源仓。",
-        "校正蒸汽设备、真空冷冻机、内爆压缩机、石油裂化装置、蒸馏塔和农场的部件示意。"
-      ]
-    },
-    {
-      version: "0.18.3",
-      date: "2026-12-21",
-      highlights: ["建造和合成中心的材料统一显示已有量/需求量，保留缺料颜色，不再重复标注差额。"]
-    },
-    {
-      version: "0.18.2",
-      date: "2026-12-21",
-      highlights: ["RC 集水器顶部改为敞口，水面随实际储量升降，图鉴与全息投影同步显示槽沿。"]
-    },
-    {
-      version: "0.18.1",
-      date: "2026-12-21",
-      highlights: ["普通与高压蒸汽设备各自独立列出，直接预览选址。RC 锅炉、工业高炉、多方块农场和 RC 蓄水器保留规格选择。"]
-    },
-    {
-      version: "0.17.0",
-      date: "2026-12-21",
-      highlights: ["结构图鉴覆盖宿主 144 项多方块，支持搜索、材料清单、四种结构视图与缺料预览。", "RC 蓄水器统一入口，支持铁、钢、铝、不锈钢与底面、高度、仪表玻璃选择，沿用原版造价。", "下界门和花园门使用连续传送面，罐体加载原版材质。"]
-    },
-    {
-      version: "0.16.0",
-      date: "2026-12-21",
-      highlights: [
-        "全息建造：有结构蓝图的多方块可先预览再选址。绿色可建，黄色提示缺料，红色提示位置冲突。",
-        "点击地面调整投影，确认后逐层组装；取消或按 Esc 不消耗材料。"
-      ]
-    },
-    {
-      version: "0.15.0",
-      date: "2026-12-20",
-      highlights: [
-        "工业动力：RC 锅炉增加管束、炉排和蒸汽，蒸汽轮机增加旋转叶片，焦炉运行时显示炉火。",
-        "大型化学反应釜显示外露铜管、观察窗和代表流体槽液位。暂停和堵塞时停止动态效果。"
-      ]
-    },
-    {
-      version: "0.14.0",
-      date: "2026-12-20",
-      highlights: [
-        "逐方块结构：MV 坎塔尔电力高炉、砖高炉、焦炉。线圈随运行状态变色。",
-        "在设备面板选择完整、剖视、分层或展开。仓位是结构示意，不影响接线、占地与存档。"
-      ]
-    },
-    {
-      version: "0.13.0",
-      date: "2026-12-19",
-      highlights: [
-        "合成中心统一配方图鉴、合成清单与 3D 工作台；按 Shift+C 打开，双击工作台直达手工配方。",
-        "按物品搜索、查看用途、收藏和批量合成。缺料时可带着配方与数量加入清单，点击原料回查配方，支持手机布局。"
-      ]
-    },
-    {
-      version: "0.12.3",
-      date: "2026-12-19",
-      highlights: ["每个主世界区块的玻璃顶棚嵌入 4×4 排列的萤石，随顶棚开关一起显示或隐藏。"]
-    },
-    {
-      version: "0.12.2",
-      date: "2026-12-19",
-      highlights: ["主世界草地恢复平整，移除区块内的地面火把和褐色光斑，保留围栏上的火把。"]
-    },
-    {
-      version: "0.12.1",
-      date: "2026-12-19",
-      highlights: ["主世界玻璃顶棚默认隐藏，可在 3D 底栏切换显示，自动记住本机选择。"]
-    },
-    {
-      version: "0.12.0",
-      date: "2026-12-19",
-      highlights: [
-        "3D 视图与合成清单移入 GTOS 左侧，适配手机窄屏；旧版游戏没有 GTOS 时保留悬浮入口。",
-        "可在 3D 视图中按 G 部署设备及建造多方块，双击工作台查看手工配方。",
-        "同步移动端面板、框选与整组拖拽、机器及背包增量刷新优化。"
-      ]
-    },
-    {
-      version: "0.11.7",
-      date: "2026-12-14",
-      highlights: [
-        "底栏维度切换按钮全面对齐 GTIdle 原版顺序（主世界 → 下界 → 花园 → 末地 → 月球）并接入对应原版方块/传送门图标，同时同步显示自定义花园名称"
-      ]
-    },
-    {
-      version: "0.11.6",
-      date: "2026-12-14",
-      highlights: [
-        "为模具桌（stencilTable）、部件加工台（partBuilder）、工具装配台（toolStation）与林业木工机（forestry_carpenter）补齐独立三面贴图，彻底区分于原版工作台并更新内容哈希图集"
-      ]
-    },
-    {
-      version: "0.11.5",
-      date: "2026-12-14",
-      highlights: [
-        "合成清单全区域接入 NEI 快捷键（R 查合成配方 / U 查材料用途）：覆盖目标行、原料总览、工序项、喂料清单、副产物、搜索下拉、换配方浮层与多机流体标签，在 2D 任意页面与 3D 视图下均全局生效"
-      ]
-    },
-    {
-      version: "0.11.4",
-      date: "2026-12-14",
-      highlights: [
-        "将随身背包的拖拽垃圾桶缩小并移至右上角标题栏「快速归仓」左侧（🗑 丢弃），释放背包底部空间且拖动丢弃更顺手"
-      ]
-    },
-    {
-      version: "0.11.3",
-      date: "2026-12-14",
-      highlights: [
-        "合成清单库存统计现已计入本维度机器内部缓存（流体槽与机器输出格），直连产线里堆满的熔融 PE / 冷却液 / 焊锡等不再误报缺料（并带「含机缓」标记与找料定位）",
-        "多台同类机器选机时展示每台机器内部的流体与 mB 储量、电路号、自定义名称及订单数，含配方所需流体的机器自动置顶标绿（同步增强原版 2D「选择加工设备」弹窗）"
-      ]
-    },
-    {
-      version: "0.11.2",
-      date: "2026-12-14",
-      highlights: [
-        "大幅优化「合成清单」空间利用率：修复被宿主全局 button/input min-height:43px 撑高导致的巨大按钮和迷你模式顶栏挤压溢出问题",
-        "原料卡片改为单行紧凑布局（高密度一屏直览），默认优先聚焦显示缺料项并一键折叠/展开「已备齐」原料，打开清单无需滚屏就能同时看到目标、缺料与自底向上工序表"
-      ]
-    },
-    {
-      version: "0.11.1",
-      date: "2026-12-14",
-      highlights: [
-        "液体容器（金储罐 / 玻璃储罐 / RC 蓄水器等）的双击悬浮窗体与右侧属性栏新增「丢弃<流体名>」按钮，直接复用原版流体丢弃二次确认弹窗（支持输入 mB 数量与「全部（含余液）」）",
-        "随身背包底部新增「🗑 拖到此处丢弃（二次确认）」垃圾桶区域，支持从背包/箱子/机器拖入整组、半组或单件物品，弹出可调整数量的二次确认框后再永久销毁"
-      ]
-    },
-    {
-      version: "0.11.0",
-      date: "2026-12-14",
-      highlights: [
-        "新增全局 AE2 风格「手工合成清单（Checklist）」悬浮窗（2D 原版页与 3D 视图全程可用，快捷键 Shift+C / 右下角「✓ 合成清单」/ 3D 顶栏入口）",
-        "优先沿用原版收藏配方（bookmarks.recipes）自动展开多目标合成树，支持「扣库存」开关、原地切换任意配方路线、将已自动化中间品「视为底层原料」、多份命名计划持久化与迷你悬浮模式",
-        "自底向上拓扑排序工序：手工步骤支持原地一键「手搓此步」与「一键手搓就绪步骤」；机器步骤支持一键「定位机器（3D 飞跃 / 2D 居中）」、打开原版下单窗、展开「喂料清单」并点击原料高亮含料箱子；原版 2D「制造-配方」卡片右上角自动注入「+ 清单」快捷按钮"
-      ]
-    },
-    {
-      version: "0.10.4",
-      date: "2026-12-14",
-      highlights: [
-        "2D 连接画布加速优化已合入游戏本体，隐藏右下角与 3D 顶栏的「2D 加速」入口并自动停用旧版外挂钩子，避免与游戏原生实现冲突"
-      ]
-    },
-    {
-      version: "0.10.3",
-      date: "2026-12-13",
-      highlights: [
-        "深度重构 3D 布线引擎为扁平 TypedArray 内存池 + 世代印记（彻底消除百万级 Map/Set 哈希与对象 GC），实测全量布线提速 5–7×（花园 1 257 管线从 350–1200ms 降至 ~48ms）",
-        "新增按维度拓扑签名缓存的 3D 路由结果：按 F9 开关 3D 或来回切换主世界 / 花园 / 下界时若拓扑未变，0ms 秒开不再重复布线",
-        "顺手消除每帧 render() 中重复查询 canvas.clientWidth/Height 造成的强制同步回流（110ms/Trace）"
-      ]
-    },
-    {
-      version: "0.10.2",
-      date: "2026-12-13",
-      highlights: [
-        "底栏新增「架空半透」独立开关（默认开启，持久化到 localStorage），可一键在半透明透视与实心架空管廊之间切换"
-      ]
-    },
-    {
-      version: "0.10.1",
-      date: "2026-12-13",
-      highlights: [
-        "架空管廊（z >= 1）常规视图升级为 Depth Prepass 干净半透明透视（无管壁自重叠发脏），清晰看穿下方机器正脸、抽屉图标与顶部进度条",
-        "选中机器关联连线或切到「流体」Overlay 时架空管自动恢复 100% 实心显示，不牺牲流体排查体验",
-        "布线新增走廊软偏好：流体管优先从机器侧面出管并沿机器间过道架空走线，大幅减少直接横穿机器头顶的情况"
-      ]
-    },
-    {
-      version: "0.10.0",
-      date: "2026-12-13",
-      highlights: [
-        "完整接入 GTIdle 原生编组（boardGroups）：3D 地板绘制彩色工业分区框与实线安全标线，配可点击悬浮标牌、小地图分区色块与底栏「显示编组」开关",
-        "支持 Shift + 单击 / Shift + 拖拽矩形框选多台机器，右侧面板支持创建编组、改名换色、增减成员、解散、一键「全部启动 / 全部暂停」并高亮整组关联 3D 管线",
-        "支持整组 3D 拖拽移动预览与原子写回（复用原版 Game.createNodeMovePreview + Game.moveNodes），顶栏搜索框与空选态目录支持一键飞跃整条产线编组"
-      ]
-    },
-    {
-      version: "0.9.6",
-      date: "2026-12-13",
-      highlights: [
-        "3D 布线引擎升级工业介质分层管廊：电缆默认走地下夹层 z = -1、物品管走地面 z = 0、流体管走低架桥 z = 1",
-        "修复异种流体混管与端点传递膨胀：改为严格同源分组 + 流体带具体流体 ID 区分（异种流体 0 混管），同目标同流体汇入储罐自动并干线",
-        "引入 Rip-up & Reroute（拆线重布 + 历史拥堵成本）与可采纳步长权重，并新增渲染层共享管段/法兰去重（消除 Z-fighting 并显著降顶点数）"
-      ]
-    },
-    {
-      version: "0.9.5",
-      date: "2026-12-13",
-      highlights: [
-        "管道流向指示升级为独立 60fps 丝滑方向箭头层，彻底告别原先 5Hz 跳闪白点",
-        "接入 GTIdle 活体实时边流量（edge.flow / reverse）：空闲管道保持安静整洁，仅正在真实传输物品/流体（及选中高亮连线）时按实际流向流动，流体箭头自动按流体着色"
-      ]
-    },
-    {
-      version: "0.9.4",
-      date: "2026-12-13",
-      highlights: [
-        "流体 Overlay 升级：所有带流体槽的机器（化学反应器、蒸馏室、电解机、锅炉、涡轮等）与储罐统一在顶部显示流体储量/输出堆积比例及对应流体色",
-        "物流 Overlay 升级：所有带物品槽的机器（按输出槽堆积度优先，无输出槽回退输入槽）与箱子/抽屉统一显示物品堆积进度条（≥80% 黄橙预警、≥95% 橙红满载）",
-        "同步优化电力 / 流体 / 物流 Overlay 下的机器高亮判定，改为直接使用真实储能/流体槽/物品槽能力判断"
-      ]
-    },
-    {
-      version: "0.9.3",
-      date: "2026-12-13",
-      highlights: [
-        "左上角品牌旁新增当前版本号徽标，点击即可弹出版本更新日志（Changelog）窗口",
-        "更新日志弹窗支持经典 / AE / 终末地三套界面风格，并支持点击遮罩或按 Esc 快速关闭"
-      ]
-    },
-    {
-      version: "0.9.2",
-      date: "2026-12-13",
-      highlights: [
-        "顶部状态灯升级为真实迷你进度 / 电量 / 储量 / 流体液位条（深色底槽 + 按比例彩色填充）",
-        "常规视图按设备主职责显示（加工机看进度、电池箱/发电机看电量、箱子/抽屉看占用率、储罐/锅炉看对应流体色液位，工具/传送门/变压器保持顶面干净）",
-        "切换到「电力 Overlay」时，全部具备内部电容的电动加工机与发电/储能设备统一自动切换为电量百分比条"
-      ]
-    },
-    {
-      version: "0.9.1",
-      date: "2026-12-13",
-      highlights: [
-        "机器窗体与右侧属性栏接入图文配方条（显示原料/产物图标、EU/t、耗时、电路号与高炉热量）",
-        "点击配方条任意原料/产物一键高亮 3D 地图中存有该物品的箱子与机器",
-        "3D 视图内支持原生 R / U 查配方快捷键，跳转前保留镜头与已开窗体，按 F9 瞬回原位"
-      ]
-    },
-    {
-      version: "0.9.0",
-      date: "2026-12-13",
-      highlights: [
-        "完整适配 GTIdle 经典 / AE / 终末地三套界面风格，支持顶栏一键循环切换并同步原版设置",
-        "WebGL2 3D 场景背景、预烘焙单 Quad 区块地砖与悬浮小地图随主题实时换装"
-      ]
-    },
-    {
-      version: "0.8.0",
-      date: "2026-12-13",
-      highlights: [
-        "MC Storage Drawers 风格 3D 抽屉正面实时绘制所存物品图标与数量（支持 1×1 / 1×2 / 2×2 抽屉）"
-      ]
-    },
-    {
-      version: "0.7.2",
-      date: "2026-12-13",
-      highlights: [
-        "右侧属性栏与悬浮节点窗体支持直接内联修改或清空机器与箱子的自定义名称（自动校验并同步存档）"
-      ]
-    },
-    {
-      version: "0.7.1",
-      date: "2026-12-13",
-      highlights: [
-        "修复木工机等多槽位机器的输入/输出网格塌缩为单列的问题，并拆分右侧属性栏的输入与输出槽位"
-      ]
-    },
-    {
-      version: "0.7.0",
-      date: "2026-12-13",
-      highlights: [
-        "双击详情窗升级为非遮罩、可自由拖拽的多窗口工作台（可同时打开多个箱子/机器互相拖拽物品）",
-        "打开任意节点窗体时自动联动展开 B 键随身背包，移除窗内重复背包区"
-      ]
-    },
-    {
-      version: "0.6.2",
-      date: "2026-12-13",
-      highlights: [
-        "窗体与属性栏流体槽接入 GTIdle 原生流体贴图与着色填充条"
-      ]
-    },
-    {
-      version: "0.6.1",
-      date: "2026-12-13",
-      highlights: [
-        "移除 230px 固定左栏释放 3D 视野，改为左上角可折叠悬浮小地图 + 顶栏机器搜索 + 「诊断」二级面板"
-      ]
-    },
-    {
-      version: "0.6.0",
-      date: "2026-12-13",
-      highlights: [
-        "MC MouseTweaks 风格精准分堆搬运（左拖整组、右拖半组、Alt/中键拖 1 个、Shift/Alt+滚轮逐个转移）",
-        "3D ↔ 2D 双向同步机器搜索与物品搜索（支持中文/英文/拼音），同步高亮 3D 含料容器",
-        "0 延迟增强悬浮提示（显示物品全名与快速归仓目标箱），修复背包横向滚动条"
-      ]
-    },
-    {
-      version: "0.5.1",
-      date: "2026-12-13",
-      highlights: [
-        "新增一键「快速归仓」（Quick-Stack），自动按本维度库存最多的同类箱子归类背包物品并支持满箱顺延"
-      ]
-    },
-    {
-      version: "0.5.0",
-      date: "2026-12-12",
-      highlights: [
-        "3D 模式支持手动搬运物品：B 键可拖动悬浮背包、MC 风格双栏搬运窗、直接拖拽投放到 3D 建筑与桶/单元装卸液"
-      ]
-    },
-    {
-      version: "0.4.3",
-      date: "2026-12-12",
-      highlights: [
-        "同步读取 GTIdle/GTOS 自定义重命名，底栏新增「显示命名」与「显示 ID」独立悬浮气泡开关"
-      ]
-    },
-    {
-      version: "0.4.1",
-      date: "2026-12-12",
-      highlights: [
-        "以 GTIdle Game.state.positions 为唯一数据源（160×320 固定步距双向同步，无需独立位置存储）",
-        "3D 移动升级为按住直接拖拽 + 半透明 3D 虚影与简化连线预览；新增 Railcraft 木桶风格 RC 集水器材质",
-        "修复开启 2D 加速后流体/气体/电量条被背景遮挡的问题，图集文件名改用不可变内容哈希（v0.4.2）"
-      ]
-    },
-    {
-      version: "0.3.4",
-      date: "2026-12-11",
-      highlights: [
-        "新增「2D 加速」开关并基于 Chrome Trace 深度优化（消除 300+ 合成层爆炸、SVG 滤镜与全画布闪烁 + 离屏裁剪，Layerize 提速 14.7×）",
-        "优化 3D 缩放手感为 20%–250% 细腻对数缩放（v0.3.2），离线缓存完整 GT5U+MC 原版三面图集（v0.3.0）"
-      ]
-    }
-  ];
   function tankChoices({ Game, ITEMS, STRUCTURES }) {
     const tanks = [];
     for (const row of STRUCTURES ?? []) {
@@ -7164,9 +7336,9 @@ void main() {
     action;
     open(rows2, initial) {
       this.dialog.querySelector("#gt3d-family-title").textContent = `${familyOf(initial).title} · 选择规格`;
-      const fields = this.dialog.querySelector(".gt3d-variant-fields");
-      fields.replaceChildren();
-      mountOptions(fields, rows2, initial, (row) => {
+      const fields2 = this.dialog.querySelector(".gt3d-variant-fields");
+      fields2.replaceChildren();
+      mountOptions(fields2, rows2, initial, (row) => {
         this.selected = row;
         this.refresh();
       });
@@ -10689,7 +10861,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
   }
   .gt3d-top::-webkit-scrollbar, .gt3d-bottom::-webkit-scrollbar { display: none; }
   .gt3d-brand { font-size: 12px; letter-spacing: 0.2px; flex: none; }
-  .gt3d-ver-btn, .gt3d-stat, .gt3d-top-search, .gt3d-top .gt3d-spacer, #gt3d-btn-theme, #gt3d-btn-sync { display: none !important; }
+  .gt3d-ver-btn, .gt3d-stat, .gt3d-top-search, .gt3d-top .gt3d-spacer, #gt3d-btn-sync { display: none !important; }
   .gt3d-top .gt3d-btn { padding: 4px 8px; font-size: 11.5px; flex: none; height: 28px; min-height: 28px; display: inline-flex; align-items: center; }
   #gt3d-btn-close { margin-left: auto; }
   /* 底栏：强制单行紧凑横滑，仅占 42px */
@@ -10900,11 +11072,11 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
 #gt3d-popover button {min-height:48px; text-align:left;font-size:14px}
 html[data-ui-theme=ae] #gt3d-popover {background:#d4d6e2;border-radius:0}
 html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fffa00;border-radius:0}
-#gt3d-options {min-width:30px;align-self:stretch;padding:3px}
 [data-gt-launch][data-paused]::after {content:' •'}
 #gt3d-popover button:focus-visible,.gt3d-top button:focus-visible {outline:2px solid #36b5ff;outline-offset:-2px}
+@media(width > 1650px){#gt3d-more {display:none}}
 @media(max-width:1650px){
-  #gt3d-btn-theme,#gt3d-btn-ver,#gt3d-btn-sync {display:none !important}
+  #gt3d-btn-ver,#gt3d-btn-sync {display:none !important}
   .gt3d-top {gap:5px;padding-inline:8px}
 }
 @media(max-width:1320px){
@@ -10922,7 +11094,6 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
   .gt3d-shell .gt3d-top #gt3d-btn-sheet {display:none !important}
   #gt3d-btn-close {font-size:0 !important}
   #gt3d-btn-close::after {content:'2D';font-size:14px}
-  #gt3d-options {min-width:36px}
 }
 @media(max-width:360px){.gt3d-shell .gt3d-top #gt3d-btn-bag {display:none !important}}
 .gt3d-loading {position:fixed;z-index:100012;top:80px;left:50%;transform:translateX(-50%);min-height:44px}
@@ -10934,29 +11105,18 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
   const DEFAULT_ZOOM = 0.5;
   const WHEEL_STEP = 1.15;
   const BTN_STEP = 1.25;
-  const SHOW_NAMES_KEY = "gtidle3d.showNames.v1";
-  const SHOW_IDS_KEY = "gtidle3d.showIds.v1";
-  const SHOW_GROUPS_KEY = "gtidle3d.showGroups.v1";
-  const GLASS_ROOF_KEY = "gtidle3d.showGlassRoof.v1";
-  const OVERHEAD_TRANSLUCENT_KEY = "gtidle3d.overheadTranslucent.v1";
-  const MINIMAP_COLLAPSED_KEY = "gtidle3d.minimapCollapsed.v1";
   class GtIdle3DWidget {
     constructor(bridge) {
       this.bridge = bridge;
       registerStructures(bridge.STRUCTURES ?? []);
       this.drawerFaces = new DrawerFaceManager(bridge);
       this.fluidColors = new FluidColorCache(bridge);
-      this.showNames = stored(SHOW_NAMES_KEY) !== "0";
-      this.showIds = stored(SHOW_IDS_KEY) === "1";
-      this.showGroups = stored(SHOW_GROUPS_KEY) !== "0";
-      this.showGlassRoof = stored(GLASS_ROOF_KEY) === "1";
-      this.overheadTranslucent = stored(OVERHEAD_TRANSLUCENT_KEY) !== "0";
-      this.minimapCollapsed = stored(MINIMAP_COLLAPSED_KEY) === "1";
+      this.view = installViewSettings(bridge, (id) => this.applyViewPreference(id));
       this.mountStyles();
       this.mountDOM();
       this.bindNavigation();
       this.bindEvents();
-      this.syncLabelButtons();
+      this.applyViewPreference("init");
       this.currentDim = bridge.ui?.dim || "overworld";
       this.getMpAdapter()?.onWidgetReady?.({
         bridge: this.bridge,
@@ -11025,14 +11185,8 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
     marqueeEl;
     marqueePolyEl;
     toastsEl;
-    showNamesBtnEl;
-    showIdsBtnEl;
-    showGroupsBtnEl;
-    glassRoofBtnEl;
-    overheadTransBtnEl;
     bagEl;
     bagBtnEl;
-    themeBtnEl;
     currentTheme = "classic";
     bagSearchEl;
     bagSearchBadgeEl;
@@ -11050,12 +11204,25 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
     changelogOpen = false;
     confirmOpen = false;
     diagTab = "issues";
-    minimapCollapsed = false;
-    showNames = true;
-    showIds = false;
-    showGroups = true;
-    showGlassRoof = false;
-    overheadTranslucent = true;
+    view;
+    get minimapCollapsed() {
+      return this.view.get("minimapCollapsed");
+    }
+    get showNames() {
+      return this.view.get("showNames");
+    }
+    get showIds() {
+      return this.view.get("showIds");
+    }
+    get showGroups() {
+      return this.view.get("showGroups");
+    }
+    get showGlassRoof() {
+      return this.view.get("showGlassRoof");
+    }
+    get overheadTranslucent() {
+      return this.view.get("overheadTranslucent");
+    }
     lastDiagSig = "";
     lastBagSig = "";
     lastItemQuery = "";
@@ -11131,10 +11298,6 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
     }
     mountDOM() {
       document.documentElement.classList.remove("gt3d-boost2d", "gt3d-on-2dboard");
-      try {
-        localStorage.removeItem("gtidle3d.boost2d.enabled");
-      } catch {
-      }
       const dock = document.createElement("div");
       dock.className = "gt3d-dock";
       dock.id = "gt3d-dock";
@@ -11196,7 +11359,6 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
         <button type="button" class="gt3d-btn" id="gt3d-btn-guide" title="机器全家福">机器图鉴</button>
         <button class="gt3d-btn" id="gt3d-btn-bag" title="打开/关闭随身背包抽屉（可拖到 3D 机器/箱子投放）">背包 <kbd>B</kbd></button>
         <button class="gt3d-btn" id="gt3d-btn-diag" title="打开工厂诊断面板（异常告警、高扇出枢纽、3D 管网状态）">诊断<span class="gt3d-diag-badge" id="gt3d-diag-badge"></span></button>
-        <button class="gt3d-btn" id="gt3d-btn-theme" title="切换界面风格（经典 / AE / 终末地，实时同步原版设置与存档）">风格：经典</button>
         <button class="gt3d-btn" id="gt3d-btn-sync" title="强制重新同步 GTIdle 状态">同步</button>
         <button class="gt3d-btn gt3d-mob-only" id="gt3d-btn-sheet" title="展开或收起底部属性/区块面板">面板</button>
         <button class="gt3d-btn danger" id="gt3d-btn-close">返回 2D <kbd>F9</kbd></button>
@@ -11283,14 +11445,6 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
         <div class="gt3d-group" id="gt3d-dims"></div>
         <div class="gt3d-spacer"></div>
         <div class="gt3d-group">
-          <button class="gt3d-btn" id="gt3d-btn-names" title="在 3D 地图上显示已重命名（rename）的机器/存储名称">显示命名</button>
-          <button class="gt3d-btn" id="gt3d-btn-ids" title="在 3D 地图上显示每台机器/存储的唯一标识（如 d234、c908）">显示 ID</button>
-          <button class="gt3d-btn" id="gt3d-btn-groups" title="在 3D 地板上显示产线编组地坪分区框与标题标牌">显示编组</button>
-          <button type="button" class="gt3d-btn" id="gt3d-btn-glass-roof" title="显示或隐藏主世界机器上方的玻璃顶棚">玻璃顶棚</button>
-          <button class="gt3d-btn" id="gt3d-btn-overhead-trans" title="常规视图下将架空管廊（z >= 1）以干净半透明显示，避免遮挡下方机器（流体视图和选中高亮时仍实心）">架空半透</button>
-        </div>
-        <div class="gt3d-sep"></div>
-        <div class="gt3d-group">
           <button class="gt3d-btn ov-active" data-gt3d-ov="normal">常规</button>
           <button class="gt3d-btn" data-gt3d-ov="power">电力</button>
           <button class="gt3d-btn" data-gt3d-ov="fluid">流体</button>
@@ -11327,16 +11481,10 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
       this.marqueeEl = shell.querySelector("#gt3d-marquee");
       this.marqueePolyEl = shell.querySelector("#gt3d-marquee-poly");
       this.toastsEl = shell.querySelector("#gt3d-toasts");
-      this.showNamesBtnEl = shell.querySelector("#gt3d-btn-names");
-      this.showIdsBtnEl = shell.querySelector("#gt3d-btn-ids");
-      this.showGroupsBtnEl = shell.querySelector("#gt3d-btn-groups");
-      this.glassRoofBtnEl = shell.querySelector("#gt3d-btn-glass-roof");
-      this.overheadTransBtnEl = shell.querySelector("#gt3d-btn-overhead-trans");
       this.dimsEl = shell.querySelector("#gt3d-dims");
       this.zoomLabelEl = shell.querySelector("#gt3d-zlabel");
       this.bagEl = shell.querySelector("#gt3d-bag");
       this.bagBtnEl = shell.querySelector("#gt3d-btn-bag");
-      this.themeBtnEl = shell.querySelector("#gt3d-btn-theme");
       this.bagSearchEl = shell.querySelector("#gt3d-bag-search");
       this.bagSearchBadgeEl = shell.querySelector("#gt3d-bag-search-cnt");
       this.machineSearchEl = shell.querySelector("#gt3d-machine-search");
@@ -11449,7 +11597,6 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
         if (e.target === this.confirmMaskEl) this.closeConfirmDialog();
       });
       this.bagBtnEl.addEventListener("click", () => this.toggleBag());
-      this.themeBtnEl.addEventListener("click", () => this.cycleUITheme());
       this.rootEl.querySelector("#gt3d-bag-close").addEventListener("click", () => this.toggleBag(false));
       this.rootEl.querySelector("#gt3d-bag-qstack").addEventListener("click", () => this.runQuickStack());
       this.rootEl.querySelector("#gt3d-bag-sort").addEventListener("click", () => {
@@ -11475,13 +11622,7 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
         this.applySyncedSearches(true);
       });
       this.mapToggleEl.addEventListener("click", () => {
-        this.minimapCollapsed = !this.minimapCollapsed;
-        this.mapCardEl.classList.toggle("collapsed", this.minimapCollapsed);
-        this.mapToggleEl.textContent = this.minimapCollapsed ? "展开" : "收起";
-        try {
-          localStorage.setItem(MINIMAP_COLLAPSED_KEY, this.minimapCollapsed ? "1" : "0");
-        } catch {
-        }
+        this.view.write("minimapCollapsed", !this.minimapCollapsed);
       });
       this.diagBtnEl.addEventListener("click", () => this.toggleDiag());
       this.rootEl.querySelector("#gt3d-diag-close").addEventListener("click", () => this.toggleDiag(false));
@@ -11518,53 +11659,6 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
         }
       });
       this.bindItemTransferEvents();
-      this.showNamesBtnEl.addEventListener("click", () => {
-        this.showNames = !this.showNames;
-        try {
-          localStorage.setItem(SHOW_NAMES_KEY, this.showNames ? "1" : "0");
-        } catch {
-        }
-        this.syncLabelButtons();
-        this.updateMapLabels();
-      });
-      this.showIdsBtnEl.addEventListener("click", () => {
-        this.showIds = !this.showIds;
-        try {
-          localStorage.setItem(SHOW_IDS_KEY, this.showIds ? "1" : "0");
-        } catch {
-        }
-        this.syncLabelButtons();
-        this.updateMapLabels();
-      });
-      this.showGroupsBtnEl.addEventListener("click", () => {
-        this.showGroups = !this.showGroups;
-        try {
-          localStorage.setItem(SHOW_GROUPS_KEY, this.showGroups ? "1" : "0");
-        } catch {
-        }
-        this.syncLabelButtons();
-        this.syncGroupZones();
-        this.updateMapLabels();
-        this.needsRebuild = true;
-      });
-      this.glassRoofBtnEl.addEventListener("click", () => {
-        this.showGlassRoof = !this.showGlassRoof;
-        try {
-          localStorage.setItem(GLASS_ROOF_KEY, this.showGlassRoof ? "1" : "0");
-        } catch {
-        }
-        if (this.renderer) this.renderer.showGlassRoof = this.showGlassRoof;
-        this.syncLabelButtons();
-      });
-      this.overheadTransBtnEl.addEventListener("click", () => {
-        this.overheadTranslucent = !this.overheadTranslucent;
-        try {
-          localStorage.setItem(OVERHEAD_TRANSLUCENT_KEY, this.overheadTranslucent ? "1" : "0");
-        } catch {
-        }
-        if (this.renderer) this.renderer.overheadTranslucent = this.overheadTranslucent;
-        this.syncLabelButtons();
-      });
       this.rootEl.querySelector("#gt3d-btn-sync").addEventListener("click", () => {
         this.routeCache.delete(this.currentDim);
         this.rebuildFromLive(false);
@@ -11749,7 +11843,7 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
           event.stopImmediatePropagation();
         }
       }, true);
-      this.bar = installBar(this.rootEl, this.dockEl, () => this.preparePanel());
+      this.bar = installBar(this.rootEl, () => this.preparePanel());
       listen("native-exit", (_, e) => {
         if (!this.open || e.defaultPrevented || !this.preparePanel()) return;
         e.preventDefault();
@@ -11822,7 +11916,7 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
       r.dim = dim;
       r.expectedType = node.type;
       const explicit = r.intent === "entity" || r.intent === "board2d";
-      if (explicit || !this.open && !this.bar.enabled() && r.intent === "auto") {
+      if (explicit || !this.open && !this.view.get("prefer") && r.intent === "auto") {
         if (this.open) this.close();
         if (state !== b.Game.state) return cancelled();
         return board(b, r);
@@ -12010,8 +12104,6 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
         if (this.stageEl.dataset.skyWeather !== activeWeather) this.stageEl.dataset.skyWeather = activeWeather;
         this.renderer?.setWeather(activeWeather, typeof env?.rainAngle === "number" ? env.rainAngle : 0);
       }
-      const labels = { classic: "经典", ae: "AE", endfield: "终末地" };
-      text(this.themeBtnEl, `风格：${labels[next]}`);
       if (next !== this.currentTheme) {
         this.currentTheme = next;
         if (this.renderer) {
@@ -12023,27 +12115,17 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
         this.needsRebuild = true;
       }
     }
-    cycleUITheme() {
-      const order = ["classic", "ae", "endfield"];
-      const cur = this.detectHostTheme();
-      const next = order[(order.indexOf(cur) + 1) % order.length];
-      const st = this.bridge.Game.state;
-      this.bridge.attempt(() => {
-        st.settings ??= {};
-        st.settings.uiTheme = next;
-        document.documentElement.dataset.uiTheme = next;
-      });
-      this.syncUITheme();
-      const labels = { classic: "经典深色", ae: "AE 灰紫终端", endfield: "终末地黑白工业风" };
-      this.toast(`已切换风格：${labels[next]}（已同步原版设置）`, "ok");
-    }
-    syncLabelButtons() {
-      this.showNamesBtnEl.classList.toggle("ov-active", this.showNames);
-      this.showIdsBtnEl.classList.toggle("ov-active", this.showIds);
-      this.showGroupsBtnEl.classList.toggle("ov-active", this.showGroups);
-      this.glassRoofBtnEl.classList.toggle("ov-active", this.showGlassRoof);
-      this.glassRoofBtnEl.setAttribute("aria-pressed", String(this.showGlassRoof));
-      this.overheadTransBtnEl.classList.toggle("ov-active", this.overheadTranslucent);
+    applyViewPreference(id) {
+      this.mapCardEl.classList.toggle("collapsed", this.minimapCollapsed);
+      this.mapToggleEl.textContent = this.minimapCollapsed ? "展开" : "收起";
+      this.mapToggleEl.setAttribute("aria-expanded", String(!this.minimapCollapsed));
+      if (!this.renderer) return;
+      this.renderer.showGlassRoof = this.showGlassRoof;
+      this.renderer.overheadTranslucent = this.overheadTranslucent;
+      if (!this.open || id === "prefer") return;
+      if (id === "showGroups") this.syncGroupZones();
+      this.updateMapLabels();
+      this.needsRebuild = true;
     }
     show() {
       if (this.opening) return this.opening;
@@ -12095,9 +12177,6 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
       this.renderer.showGlassRoof = this.showGlassRoof;
       this.renderer.resize();
       if (window.innerWidth <= 820) {
-        this.minimapCollapsed = true;
-        this.mapCardEl.classList.add("collapsed");
-        this.mapToggleEl.textContent = "展开";
         this.setMobileSheetOpen(false);
       }
       this.isTouchCursorMode = window.matchMedia?.("(pointer: coarse)")?.matches || "ontouchstart" in window && window.innerWidth <= 960;
@@ -12203,7 +12282,6 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
       const effectiveDim = visiting ? visiting.dim : this.currentDim;
       const biome = resolveDimBiome(effectiveDim);
       this.stageEl.dataset.dimBiome = biome;
-      this.glassRoofBtnEl.style.display = biome === "overworld" ? "" : "none";
       this.renderer?.setDimension(effectiveDim);
       if (mp) {
         const off = visiting ? { gx: 0, gy: 0 } : mp.getLocalOffset?.(effectiveDim);
@@ -12559,13 +12637,13 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
       });
       const wk = this.rootEl.querySelector("#gt3d-wire-kinds");
       wk.style.display = m === "wire" ? "flex" : "none";
-      const labels = {
+      const labels2 = {
         select: "选择模式（点选/框选机器；拖拽已选中的机器或整组可直接移动）",
         move: "移动模式（按住机器拖拽；已多选/选编组时支持整组同步拖拽 · 右键/Esc 取消）",
         wire: "连线模式（点出口机器 → 点入口机器，调用原版 Game.connect）",
         chunk: "区块模式（点击己方区块单选 / Shift+点击多选；点击栅栏「+」建造新区块；右侧移除或批量移动区块）"
       };
-      this.badgeEl.textContent = labels[m];
+      this.badgeEl.textContent = labels2[m];
       if (m === "chunk") {
         this.selectedId = null;
         this.selectedIds.clear();

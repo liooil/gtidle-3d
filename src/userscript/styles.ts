@@ -1966,7 +1966,7 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
   }
   .gt3d-top::-webkit-scrollbar, .gt3d-bottom::-webkit-scrollbar { display: none; }
   .gt3d-brand { font-size: 12px; letter-spacing: 0.2px; flex: none; }
-  .gt3d-ver-btn, .gt3d-stat, .gt3d-top-search, .gt3d-top .gt3d-spacer, #gt3d-btn-theme, #gt3d-btn-sync { display: none !important; }
+  .gt3d-ver-btn, .gt3d-stat, .gt3d-top-search, .gt3d-top .gt3d-spacer, #gt3d-btn-sync { display: none !important; }
   .gt3d-top .gt3d-btn { padding: 4px 8px; font-size: 11.5px; flex: none; height: 28px; min-height: 28px; display: inline-flex; align-items: center; }
   #gt3d-btn-close { margin-left: auto; }
   /* 底栏：强制单行紧凑横滑，仅占 42px */
@@ -2177,11 +2177,11 @@ html[data-ui-theme="endfield"] .gt3d-confirm-box p { color: #4a4a46; }
 #gt3d-popover button {min-height:48px; text-align:left;font-size:14px}
 html[data-ui-theme=ae] #gt3d-popover {background:#d4d6e2;border-radius:0}
 html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fffa00;border-radius:0}
-#gt3d-options {min-width:30px;align-self:stretch;padding:3px}
 [data-gt-launch][data-paused]::after {content:' •'}
 #gt3d-popover button:focus-visible,.gt3d-top button:focus-visible {outline:2px solid #36b5ff;outline-offset:-2px}
+@media(width > 1650px){#gt3d-more {display:none}}
 @media(max-width:1650px){
-  #gt3d-btn-theme,#gt3d-btn-ver,#gt3d-btn-sync {display:none !important}
+  #gt3d-btn-ver,#gt3d-btn-sync {display:none !important}
   .gt3d-top {gap:5px;padding-inline:8px}
 }
 @media(max-width:1320px){
@@ -2199,7 +2199,6 @@ html[data-ui-theme=endfield] #gt3d-popover {background:#22221e;border-color:#fff
   .gt3d-shell .gt3d-top #gt3d-btn-sheet {display:none !important}
   #gt3d-btn-close {font-size:0 !important}
   #gt3d-btn-close::after {content:'2D';font-size:14px}
-  #gt3d-options {min-width:36px}
 }
 @media(max-width:360px){.gt3d-shell .gt3d-top #gt3d-btn-bag {display:none !important}}
 .gt3d-loading {position:fixed;z-index:100012;top:80px;left:50%;transform:translateX(-50%);min-height:44px}

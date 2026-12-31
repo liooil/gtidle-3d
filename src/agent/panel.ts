@@ -1,6 +1,8 @@
 import { fromPanel, message, mobilePanel, nativeExit, occupied, racing, registerPanel, unavailable, yieldOthers } from '../gtidle/navigation';
 import { type GtIdleLiveBridge } from '../userscript/bridge';
-import { AGENT_VERSION, DEFAULT_SETTINGS, DEEPSEEK_DEFAULT_MODEL, loadSettings, maskApiKey, saveSettings } from './config';
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, SETTINGS_KEY, siteStore } from './config';
+import { openPluginSettings } from '../gtidle/settings';
+import { installAgentSettings } from './settings';
 import { ChatScroll } from './chat-scroll';
 import { formatCostCny, requestCostCny, sessionCostCny } from './cost';
 import { LocalEmbeddings } from './embeddings';
@@ -9,7 +11,7 @@ import { searchSource } from './retrieval';
 import { formatSessionUpdatedAt } from './session-format';
 import { SessionManager } from './session-manager';
 import { GtosSnapshotManager } from './gtos';
-import { requestDeepSeekStep, testDeepSeekBalance } from './llm';
+import { requestDeepSeekStep } from './llm';
 import { escapeHtml, renderAgentMarkdown } from './markdown';
 import { LiveSourceIndexLoader } from './source-index';
 import {
@@ -33,7 +35,6 @@ import type {
   GtosApprovalDecision,
   GtosApprovalRequest,
   StoredMessage,
-  ThinkingMode,
   ToolCallItem,
 } from './types';
 
@@ -126,11 +127,11 @@ export class GtIdleAgentWidget {
   private sessionManager!: SessionManager;
   private sessionClock?: number;
   private usageTimer?: number;
-  private thinkingSelectEl!: HTMLSelectElement;
+  private readonly preferences: ReturnType<typeof installAgentSettings>;
   private liveStripEl!: HTMLDivElement;
   private liveStatusEl!: HTMLSpanElement;
   private rollbackBtnEl!: HTMLButtonElement;
-  private settingsOverlayEl!: HTMLDivElement;
+  private sessionsOverlayEl!: HTMLDivElement;
   private pendingThumbsEl!: HTMLDivElement;
   private composerEl!: HTMLDivElement;
   private toBottomBtnEl!: HTMLButtonElement;
@@ -162,8 +163,28 @@ export class GtIdleAgentWidget {
   private get active(): boolean { return !this.lifetime.signal.aborted && (!this.mp || this.mp.isActive()) && !racing(this.bridge.Game); }
   private get embed() { return this.model.enabled ? (texts: string[]) => this.model.embed(texts) : undefined; }
 
-  private configure(patch: Partial<AgentSettings>): AgentSettings {
-    return this.mp ? { ...this.settings, ...patch } : saveSettings(patch);
+  private siteWriteFailed = false;
+
+  private configure(patch: Partial<AgentSettings>): boolean {
+    const next = { ...this.settings, ...patch };
+    if (this.mp) {
+      this.applySettings(next);
+      return true;
+    }
+    let saved: AgentSettings;
+    try {
+      // Retry pending page-only edits, including explicit clears. Otherwise
+      // merge against durable storage so resize cannot resurrect another tab's key.
+      saved = saveSettings(this.siteWriteFailed ? next : patch);
+    } catch (error) {
+      if (!siteStore) throw error;
+      this.siteWriteFailed = true;
+      this.applySettings(next);
+      return false;
+    }
+    this.siteWriteFailed = false;
+    this.applySettings(saved);
+    return true;
   }
 
   dispose(): void {
@@ -196,6 +217,21 @@ export class GtIdleAgentWidget {
     );
     this.injectStyles();
     this.buildPanel();
+    this.preferences = installAgentSettings(bridge, !!mp, this.storage, this.model,
+      () => this.settings, patch => this.configure(patch), this.lifetime.signal);
+    if (!mp) {
+      const reload = () => {
+        if (!this.active) return;
+        this.siteWriteFailed = false;
+        const next = loadSettings();
+        if (next.apiKey !== this.settings.apiKey) this.preferences.resetKey();
+        this.applySettings(next);
+      };
+      if (siteStore) window.addEventListener('storage', event => {
+        if (event.key === SETTINGS_KEY || event.key === null) reload();
+      }, {signal:this.lifetime.signal});
+      else window.addEventListener('focus', reload, {signal:this.lifetime.signal});
+    }
     this.mountTopbarEntry();
     const refreshViewport=()=>{
       const v=window.visualViewport;
@@ -273,7 +309,8 @@ export class GtIdleAgentWidget {
         const active = document.activeElement;
         if ((active && this.panelEl.contains(active)) || !occupied()) {
           e.stopPropagation();
-          this.close();
+          if (this.sessionsOverlayEl.classList.contains('open')) this.setSessionsOpen(false);
+          else this.close();
         }
       }
     }, { capture: true, signal: this.lifetime.signal });
@@ -312,17 +349,18 @@ export class GtIdleAgentWidget {
     window.clearInterval(this.sessionClock);
     this.sessionClock = window.setInterval(() => this.updateSessionTimes(), 30_000);
     this.updateStatusBar();
-    if (!this.settings.apiKey || this.settingsOverlayEl.classList.contains('open')) {
-      this.setSettingsOpen(true);
-    }
-    setTimeout(() => this.isOpen && (this.settingsOverlayEl.classList.contains('open') ? this.panelEl.querySelector<HTMLInputElement>('[data-role="api-key"]')?.focus() : this.textareaEl.focus()), 40);
+    setTimeout(() => {
+      if (!this.isOpen) return;
+      if (this.sessionsOverlayEl.classList.contains('open')) this.setSessionsOpen(true);
+      else this.textareaEl.focus();
+    }, 40);
   }
 
   close(): void {
     if (this.panelEl.querySelector('.gtag-approval-card button:not(:disabled)')) return message('请先处理待确认命令');
     this.isOpen = false;
     window.clearInterval(this.sessionClock);
-    this.sessionManager.reset();
+    this.setSessionsOpen(false);
     this.panelEl.classList.remove('open');
   }
 
@@ -331,17 +369,25 @@ export class GtIdleAgentWidget {
     else this.open();
   }
 
-  private setSettingsOpen(open: boolean): void {
-    this.settingsOverlayEl.classList.toggle('open', open);
-    this.panelEl.querySelector<HTMLElement>('[data-act="settings"]')?.classList.toggle('active', open);
-    if (open) this.refreshSessionUsage();
-    else this.sessionManager.reset();
+  private setSessionsOpen(open: boolean): void {
+    const trigger = this.panelEl.querySelector<HTMLButtonElement>('[data-act=sessions]')!;
+    const restore = !open && this.isOpen && this.sessionsOverlayEl.contains(document.activeElement);
+    this.sessionsOverlayEl.classList.toggle('open', open);
+    trigger.classList.toggle('active', open);
+    trigger.setAttribute('aria-expanded', String(open));
+    if (open) {
+      this.refreshSessionUsage();
+      this.panelEl.querySelector<HTMLElement>('[data-act=close-sessions]')?.focus();
+    } else {
+      this.sessionManager.reset();
+      if (restore) trigger.focus();
+    }
   }
 
   private refreshSessionUsage(): void {
     window.clearTimeout(this.usageTimer);
     this.usageTimer = undefined;
-    if (this.active && this.isOpen && this.settingsOverlayEl.classList.contains('open')) {
+    if (this.active && this.isOpen && this.sessionsOverlayEl.classList.contains('open')) {
       void this.sessionManager.refresh(this.preparing || this.isRunning || !this.currentSession);
     }
   }
@@ -352,7 +398,6 @@ export class GtIdleAgentWidget {
     if (!this.settings.panelDocked) panel.classList.add('floating');
     panel.style.width = `${this.settings.panelWidth}px`;
 
-    const hasGtos = typeof this.bridge.runGTOS === 'function';
     panel.innerHTML = `
       <div class="gtag-resizer" title="拖拽调整宽度"></div>
       <div class="gtag-head">
@@ -368,8 +413,8 @@ export class GtIdleAgentWidget {
         </div>
         <div class="gtag-head-actions">
           <button type="button" class="gtag-icon-btn" data-act="new-session" title="新建会话（当前会话自动保留）">${ICON.plus}</button>
-          <button type="button" class="gtag-icon-btn" data-act="settings" title="设置 / 工具选项 / 会话管理">${ICON.settings}</button>
-          <button type="button" class="gtag-icon-btn" data-act="dock" title="切换停靠侧栏 / 悬浮窗">${this.settings.panelDocked ? ICON.dock : ICON.float}</button>
+          <button type="button" class="gtag-icon-btn" data-act="sessions" aria-label="会话管理" title="会话管理" aria-expanded="false">${ICON.sessions}</button>
+          <button type="button" class="gtag-icon-btn" data-act="open-settings" aria-label="前往插件设置" title="前往游戏设置 → 插件">${ICON.settings}</button>
           <button type="button" class="gtag-icon-btn" data-act="close" title="关闭 [F8]">${ICON.close}</button>
         </div>
       </div>
@@ -378,59 +423,14 @@ export class GtIdleAgentWidget {
           <span class="gtag-live-status" data-role="live-status"></span>
           <button type="button" class="gtag-btn warn gtag-rollback-btn" data-act="rollback" style="display:none;" title="回滚最近一次 GTOS 写操作前的存档快照">${ICON.rollback}<span>回滚快照</span></button>
         </div>
-        <div class="gtag-settings-overlay" data-role="settings-overlay">
-          <div class="gtag-settings-card">
-            <div class="gtag-settings-head">
-              <div><strong>设置</strong><span class="gtag-settings-sub">${DEEPSEEK_DEFAULT_MODEL}</span></div>
-              <button type="button" class="gtag-icon-btn" data-act="close-settings" title="关闭设置">${ICON.close}</button>
+        <button class="gtag-btn gtag-key-guide" type="button" data-act="open-settings" ${this.settings.apiKey ? 'hidden' : ''}>未配置 Key，可直接本地查 · 前往设置</button>
+        <div class="gtag-sessions-overlay" data-role="sessions-overlay">
+          <div class="gtag-sessions-card">
+            <div class="gtag-sessions-head">
+              <strong>会话管理</strong>
+              <button type="button" class="gtag-icon-btn" data-act="close-sessions" aria-label="关闭会话管理">${ICON.close}</button>
             </div>
-            <div class="gtag-settings-sec">
-              <div class="gtag-sec-title">模型与思考</div>
-              <label class="gtag-field">思考模式
-                <select class="gtag-select" data-role="thinking-select" title="DeepSeek 思考模式">
-                  <option value="high">深度思考</option>
-                  <option value="low">轻思考</option>
-                  <option value="off">快速直答</option>
-                </select>
-              </label>
-              <div class="gtag-note">助手会根据工具结果继续分析，长对话会自动压缩。每次请求都可能产生费用，可随时点击停止。</div>
-            </div>
-            <div class="gtag-settings-sec">
-              <div class="gtag-sec-title">DeepSeek 官方 API Key（BYOK） <span data-role="key-mask">${escapeHtml(maskApiKey(this.settings.apiKey))}</span></div>
-              <input type="password" class="gtag-input mono" data-role="api-key" placeholder="输入新 Key，留空保留当前值" autocomplete="off" />
-              <div class="gtag-note">${this.mp ? '联机版仅在当前连接内存中保留 Key，断线或切换账号后需重新输入。' : 'Key 保存到油猴隔离存储。'} 发送时对话、附图、相关记忆及工具证据会直传 DeepSeek；本地搜索无需 Key。</div>
-              <div class="gtag-row">
-                <button type="button" class="gtag-btn primary" data-act="save-settings">保存并关闭</button>
-                <button type="button" class="gtag-btn outline" data-act="test-key">测试连接 / 查余额</button>
-                <button type="button" class="gtag-btn danger" data-act="clear-key">清除 Key</button>
-                <span class="gtag-note" data-role="test-result"></span>
-              </div>
-            </div>
-            <div class="gtag-settings-sec gtag-session-manager"></div>
-            <div class="gtag-settings-sec">
-              <div class="gtag-sec-title">审批与安全</div>
-              <label class="gtag-check">
-                <input type="checkbox" data-role="auto-ro" ${this.settings.autoApproveReadOnlyGtos ? 'checked' : ''} />
-                只读 GTOS 命令自动执行
-              </label>
-              <div class="gtag-note">${this.mp ? '联机模式仅查询本人存档，禁止 GTOS 写入和整档回滚。' : '写入操作需审批。回滚会覆盖快照后的全部游戏进度。'}</div>
-            </div>
-            <div class="gtag-settings-sec">
-              <label class="gtag-check"><input type="checkbox" data-role="recall" disabled>跨会话引用我的偏好和工程计划</label>
-              <textarea class="gtag-input" style="height:84px" data-role="notes" disabled maxlength="6000" placeholder="每行一条，例如：花园只规划发电。以 * 开头固定引用。"></textarea>
-              <div class="gtag-note">只记你在这里写的内容。最多引用 4 条，清空后保存可删除。已发送的引用仍在原会话中。</div>
-              <button class="gtag-btn outline" type="button" data-act="save-settings">保存并关闭</button>
-            </div>
-            <div class="gtag-settings-sec">
-              <div class="gtag-sec-title">本地语义增强 · 可选</div>
-              <div class="gtag-note">默认关键词检索。选择 BGE 中文离线包的全部 7 个文件（约 47 MB），校验后仅本次加载。</div>
-              <input type="file" multiple accept=".js,.mjs,.wasm,.json,.onnx" data-role="model-files" style="display:none">
-              <div class="gtag-row"><button type="button" class="gtag-btn outline" data-act="model-on">载入离线包</button><button type="button" class="gtag-btn" data-act="model-off">卸载</button></div>
-              <span class="gtag-note" role="status" data-role="model-state">关键词检索</span>
-            </div>
-            <div class="gtag-note">
-              v${AGENT_VERSION} · ${hasGtos ? 'GTOS 可用' : 'GTOS 不可用'} · 本地 IndexedDB${this.mp ? '（按世界与玩家分开）' : ''}
-            </div>
+            <div class="gtag-sessions-sec gtag-session-manager"></div>
           </div>
         </div>
         <div class="gtag-messages" data-role="messages" tabindex="0">
@@ -463,12 +463,10 @@ export class GtIdleAgentWidget {
     this.sessionTitleEl = panel.querySelector('.gtag-session-title')!;
     this.sessionTimeEl = panel.querySelector('.gtag-session-time')!;
     this.sessionCostEl = panel.querySelector('[data-role="session-cost"]')!;
-    this.thinkingSelectEl = panel.querySelector('[data-role="thinking-select"]')!;
-    this.thinkingSelectEl.value = this.settings.thinkingMode;
     this.liveStripEl = panel.querySelector('[data-role="live-strip"]')!;
     this.liveStatusEl = panel.querySelector('[data-role="live-status"]')!;
     this.rollbackBtnEl = panel.querySelector('[data-act="rollback"]')!;
-    this.settingsOverlayEl = panel.querySelector('[data-role="settings-overlay"]')!;
+    this.sessionsOverlayEl = panel.querySelector('[data-role="sessions-overlay"]')!;
     this.sessionManager = new SessionManager(panel.querySelector('.gtag-session-manager')!, this.storage,
       () => this.currentSession?.id, selected => this.handleDeleteSessions(selected));
     this.pendingThumbsEl = panel.querySelector('[data-role="pending-thumbs"]')!;
@@ -503,21 +501,10 @@ export class GtIdleAgentWidget {
     const imageInput = panel.querySelector('[data-role="image-input"]') as HTMLInputElement;
     const jsonInput = panel.querySelector('[data-role="json-input"]') as HTMLInputElement;
     const composer = this.composerEl;
-    const files = panel.querySelector<HTMLInputElement>('[data-role=model-files]')!;
-    const info = panel.querySelector<HTMLElement>('[data-role=model-state]')!;
-    files.addEventListener('change', async () => {
-      const selected = Array.from(files.files ?? []);
-      files.value = '';
-      if (!selected.length || !this.active) return;
-      info.textContent = '校验与加载中…';
-      try { await this.model.enable(selected); info.textContent = 'BGE 中文 · WASM q8 已启用'; }
-      catch (err) { info.textContent = `已回退到关键词检索：${String(err)}`; }
-    });
-
     panel.addEventListener('click', e => {
       const target = e.target as HTMLElement;
-      if (target === this.settingsOverlayEl) {
-        this.setSettingsOpen(false);
+      if (target === this.sessionsOverlayEl) {
+        this.setSessionsOpen(false);
         return;
       }
       const copyBtn = target.closest('[data-gtag-copy]') as HTMLElement | null;
@@ -597,19 +584,10 @@ export class GtIdleAgentWidget {
       if (!actBtn) return;
       switch (actBtn.dataset.act) {
         case 'close': this.close(); break;
-        case 'dock': this.toggleDockMode(actBtn); break;
-        case 'settings': this.setSettingsOpen(!this.settingsOverlayEl.classList.contains('open')); break;
-        case 'close-settings': this.setSettingsOpen(false); break;
-        case 'model-on': files.click(); break;
-        case 'model-off': this.model.dispose(); info.textContent = '关键词检索'; break;
+        case 'sessions': this.setSessionsOpen(!this.sessionsOverlayEl.classList.contains('open')); break;
+        case 'close-sessions': this.setSessionsOpen(false); break;
+        case 'open-settings': openPluginSettings(this.bridge, 'agent'); break;
         case 'lookup': void this.lookup(this.textareaEl.value); break;
-        case 'clear-key':
-          this.settings = this.configure({ apiKey: '' });
-          panel.querySelector<HTMLInputElement>('[data-role=api-key]')!.value = '';
-          panel.querySelector<HTMLElement>('[data-role=key-mask]')!.textContent = '未配置';
-          break;
-        case 'save-settings': this.handleSaveSettings(true); break;
-        case 'test-key': void this.handleTestKey(); break;
         case 'new-session': void this.createAndSwitchSession(); break;
         case 'export-md': void this.handleExportMarkdown(); break;
         case 'export-json': void this.handleExportJson(); break;
@@ -628,12 +606,6 @@ export class GtIdleAgentWidget {
     this.sessionSelectEl.addEventListener('change', () => {
       const id = this.sessionSelectEl.value;
       if (id) void this.switchSession(id);
-    });
-
-    this.thinkingSelectEl.addEventListener('change', () => {
-      const mode = this.thinkingSelectEl.value as ThinkingMode;
-      this.settings = this.configure({ thinkingMode: mode });
-      this.updateStatusBar();
     });
 
     this.textareaEl.addEventListener('keydown', e => {
@@ -703,7 +675,10 @@ export class GtIdleAgentWidget {
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
         const w = Math.round(this.panelEl.getBoundingClientRect().width);
-        this.settings = this.configure({ panelWidth: w });
+        try {
+          if (!this.configure({panelWidth: w})) message('窗口宽度仅本页有效');
+        }
+        catch { this.applySettings(this.settings); message('无法保存窗口宽度'); }
       };
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
@@ -735,53 +710,22 @@ export class GtIdleAgentWidget {
     });
   }
 
-  private toggleDockMode(btn: HTMLElement): void {
-    const docked = !this.settings.panelDocked;
-    this.settings = this.configure({ panelDocked: docked });
-    this.panelEl.classList.toggle('floating', !docked);
-    if (docked) {
+  private applySettings(next: AgentSettings): void {
+    this.settings = next;
+    this.panelEl.classList.toggle('floating', !next.panelDocked);
+    this.panelEl.style.width = next.panelWidth + 'px';
+    if (next.panelDocked) {
       this.panelEl.style.left = '';
       this.panelEl.style.top = '';
       this.panelEl.style.right = '0';
     }
-    btn.innerHTML = docked ? ICON.dock : ICON.float;
-    btn.title = docked ? '切换为悬浮窗' : '切换为停靠侧栏';
-  }
-
-  private handleSaveSettings(closeAfter = false): void {
-    const keyInput = this.panelEl.querySelector('[data-role="api-key"]') as HTMLInputElement;
-    const autoRo = this.panelEl.querySelector('[data-role="auto-ro"]') as HTMLInputElement;
-    const maskEl = this.panelEl.querySelector('[data-role="key-mask"]') as HTMLElement;
-    const testEl = this.panelEl.querySelector('[data-role="test-result"]') as HTMLElement;
-    const thinking = this.thinkingSelectEl.value as ThinkingMode;
-    this.settings = this.configure({
-      apiKey: keyInput.value.trim() || this.settings.apiKey,
-      autoApproveReadOnlyGtos: autoRo.checked,
-      thinkingMode: thinking,
-    });
-    maskEl.textContent = maskApiKey(this.settings.apiKey);
-    keyInput.value = '';
-    const notes = this.panelEl.querySelector<HTMLTextAreaElement>('[data-role=notes]')!;
-    const enabled = this.panelEl.querySelector<HTMLInputElement>('[data-role=recall]')!.checked;
-    if (!notes.disabled) void this.storage.saveNotes({ text: notes.value, enabled }).catch(err => this.appendSystemNotice(String(err), true));
-    testEl.textContent = '已保存';
+    this.panelEl.querySelector<HTMLElement>('.gtag-key-guide')!.hidden = !!next.apiKey;
+    this.preferences.refresh();
     this.updateStatusBar();
-    if (closeAfter) this.setSettingsOpen(false);
-  }
-
-  private async handleTestKey(): Promise<void> {
-    this.handleSaveSettings(false);
-    const testEl = this.panelEl.querySelector('[data-role="test-result"]') as HTMLElement;
-    testEl.textContent = '检测中…';
-    const res = await testDeepSeekBalance(this.settings.apiKey);
-    testEl.textContent = res.msg;
   }
 
   private async initSessions(): Promise<void> {
     try {
-      const saved = await this.storage.readNotes();
-      Object.assign(this.panelEl.querySelector('[data-role=notes]')!, { value: saved.text, disabled: false });
-      Object.assign(this.panelEl.querySelector('[data-role=recall]')!, { checked: saved.enabled, disabled: false });
       this.sessions = await this.storage.listSessions();
       if (!this.sessions.length) {
         const s = await this.storage.createSession('新对话', this.bridge.EDITION?.version);
@@ -1555,8 +1499,8 @@ export class GtIdleAgentWidget {
     if (/^[/]查\s/.test(text)) return this.lookup(text);
     if (!text && this.pendingAttachments.length === 0) return;
     if (!this.settings.apiKey) {
-      this.setSettingsOpen(true);
-      this.appendSystemNotice('请先在设置中填写你的 DeepSeek API Key。', true);
+      this.panelEl.querySelector<HTMLElement>('.gtag-key-guide')?.focus();
+      this.appendSystemNotice('请在游戏设置 → 插件 → AI 助手中填写 DeepSeek API Key，或使用本地查。', true);
       return;
     }
 
@@ -1609,7 +1553,7 @@ export class GtIdleAgentWidget {
     const session = await this.storage.appendMessage(message);
     this.messages.push(message);
     if (this.currentSession?.id === session.id) Object.assign(this.currentSession, session);
-    if (this.isOpen && this.settingsOverlayEl.classList.contains('open') && this.usageTimer === undefined) {
+    if (this.isOpen && this.sessionsOverlayEl.classList.contains('open') && this.usageTimer === undefined) {
       this.usageTimer = window.setTimeout(() => this.refreshSessionUsage(), 1000);
     }
   }

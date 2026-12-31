@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         放置格雷 GTIdle AI 助手 (DeepSeek)
 // @namespace    https://github.com/liooil/gtidle-3d
-// @version      0.3.0
+// @version      0.4.0
 // @description  为《放置格雷 GTIdle》提供内置 DeepSeek (deepseek-flash) 工程助手：支持读取同源逻辑源码、分析实时存档与拓扑、审批执行 GTOS 命令并自动快照回滚、图像输入与 IndexedDB 持久会话导出（BYOK）
 // @author       liooil
 // @license      MIT
@@ -585,7 +585,7 @@
   }
   const DEEPSEEK_API_BASE = "https://api.deepseek.com";
   const DEEPSEEK_DEFAULT_MODEL = "deepseek-flash";
-  const AGENT_VERSION = "0.3.0";
+  const AGENT_VERSION = "0.4.0";
   const SETTINGS_KEY = "gtidle_agent_settings_v1";
   const DEFAULT_SETTINGS = {
     apiKey: "",
@@ -615,8 +615,40 @@
     }
     throw Error("油猴隔离存储不可用，请检查 GM_setValue 权限");
   }
+  const siteStore = typeof GM_info === "undefined" && typeof ncMatches === "function" && typeof unsafeWindow !== "undefined" && unsafeWindow === window;
+  const legacyKey = "gm:" + SETTINGS_KEY;
+  function readSettingsRecord(key2) {
+    try {
+      let value = JSON.parse(window.localStorage.getItem(key2) || "{}");
+      if (key2 === legacyKey && typeof value === "string") value = JSON.parse(value);
+      return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    } catch {
+      return {};
+    }
+  }
+  function writeSiteSettings({ apiKey, thinkingMode, autoApproveReadOnlyGtos, panelDocked, panelWidth }) {
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ apiKey, thinkingMode, autoApproveReadOnlyGtos, panelDocked, panelWidth }));
+    const legacy = readSettingsRecord(legacyKey);
+    if (legacy.apiKey) {
+      delete legacy.apiKey;
+      window.localStorage.setItem(legacyKey, JSON.stringify(legacy));
+    }
+  }
   function loadSettings() {
-    const raw = gmGet(SETTINGS_KEY);
+    if (!siteStore) return parseSettings(gmGet(SETTINGS_KEY));
+    const saved = readSettingsRecord(SETTINGS_KEY);
+    const legacy = readSettingsRecord(legacyKey);
+    const migrate = typeof saved.apiKey !== "string" || saved.apiKey !== "" && !saved.apiKey.trim();
+    const settings = parseSettings(JSON.stringify({ ...legacy, ...saved, apiKey: migrate ? legacy.apiKey : saved.apiKey }));
+    if (migrate && settings.apiKey) {
+      try {
+        writeSiteSettings(settings);
+      } catch {
+      }
+    }
+    return settings;
+  }
+  function parseSettings(raw) {
     if (!raw) return { ...DEFAULT_SETTINGS };
     try {
       const parsed = JSON.parse(raw);
@@ -635,7 +667,8 @@
   function saveSettings(patch) {
     const next = { ...loadSettings(), ...patch, model: DEEPSEEK_DEFAULT_MODEL };
     next.apiKey = next.apiKey.trim();
-    gmSet(SETTINGS_KEY, JSON.stringify(next));
+    if (siteStore) writeSiteSettings(next);
+    else gmSet(SETTINGS_KEY, JSON.stringify(next));
     return next;
   }
   function maskApiKey(key2) {
@@ -643,6 +676,1226 @@
     if (!k) return "未配置";
     if (k.length <= 10) return "••••••";
     return `${k.slice(0, 5)}••••${k.slice(-4)}`;
+  }
+  const rootId = "gt-plugin-settings";
+  const css = `
+#gt-plugin-tab {min-width:62px;min-height:44px}
+.gt-show-plugins > .card { display:none !important }
+#gt-plugin-settings {display:grid;gap:16px;min-width:0}
+#gt-plugin-settings .card {display:grid;gap:14px;margin:0;min-width:0;overflow-wrap:anywhere}
+#gt-plugin-settings h2,#gt-plugin-settings h3,#gt-plugin-settings p {margin:0}
+#gt-plugin-settings h2 {font-size:19px;scroll-margin-block:90px}
+#gt-plugin-settings h3 {font-size:15px}
+#gt-plugin-settings small {font-size:13px;font-weight:400}
+#gt-plugin-settings p,#gt-plugin-settings [role=status] {font-size:14px;line-height:1.6}
+#gt-plugin-settings .gt-fields {display:grid;gap:6px 20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr))}
+#gt-plugin-settings label,#gt-plugin-settings .gt-actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-height:42px}
+#gt-plugin-settings label {font-size:15px}
+#gt-plugin-settings .gt-fields label {flex-wrap:nowrap}
+#gt-plugin-settings input[type=checkbox] {appearance:auto;flex:none;width:20px;height:20px;min-width:0;margin:0}
+#gt-plugin-settings :is(textarea,input:not([type=checkbox]),select) {font:inherit;min-width:0;max-width:100%;box-sizing:border-box}
+#gt-plugin-settings :is(textarea,input[type=password]) {width:100%;padding:10px}
+#gt-plugin-settings textarea {resize:vertical;min-height:96px}
+#gt-plugin-settings input[type=number] {width:100px}
+#gt-plugin-settings button,#gt-plugin-settings select {min-height:42px}
+#gt-plugin-settings :focus-visible,#gt-plugin-tab:focus-visible {outline:2px solid currentColor;outline-offset:2px}
+#gt-plugin-settings .gt-part {display:grid;gap:10px;min-width:0;border-top:1px solid color-mix(in srgb,currentColor 22%,transparent);padding-top:14px}
+#gt-plugin-settings [hidden],#gt-plugin-settings [role=status]:empty {display:none!important}
+@media(max-width:600px){#gt-plugin-settings :is(label,button,select){min-height:44px}}
+`;
+  function installCoordinator(app) {
+    if (document.getElementById("gt-plugin-style")) return;
+    const style = document.createElement("style");
+    style.id = "gt-plugin-style";
+    style.textContent = css;
+    document.head.append(style);
+    const root = document.createElement("div");
+    root.id = rootId;
+    const tab = document.createElement("button");
+    tab.id = "gt-plugin-tab";
+    tab.type = "button";
+    tab.textContent = "插件";
+    tab.setAttribute("aria-controls", rootId);
+    let selected = false;
+    let previous = null;
+    let focus = null;
+    document.addEventListener("focusin", (event) => {
+      const target = event.target;
+      focus = root.contains(target) || target === tab ? target : null;
+    });
+    window.addEventListener("click", (event) => {
+      if (event.target.closest("[data-action=settings-sub],[data-action=tab]")) selected = false;
+    }, true);
+    function sync() {
+      const host = app.querySelector("[data-action=tab][data-id=settings].active");
+      const main2 = app.querySelector("main");
+      const tabs = main2?.querySelector("[data-action=settings-sub]")?.parentElement;
+      if (!host || !main2) selected = false;
+      const show = !!host && !!main2 && (selected || !tabs);
+      if (show && !root.isConnected) main2.insertBefore(root, main2.querySelector(":scope > .footer"));
+      if (show) emit("settings-mount");
+      const available = !!host && !!main2 && emit("settings-available");
+      if (available && tabs) {
+        if (tab.parentElement !== tabs) {
+          const anchor = tabs.querySelector('[data-id="存档"]');
+          if (anchor) anchor.after(tab);
+          else tabs.append(tab);
+        }
+      } else tab.remove();
+      const active = show && available;
+      if (!active) {
+        if (root.childElementCount) emit("settings-leave");
+        root.remove();
+        root.replaceChildren();
+        selected = false;
+      }
+      if (previous && !active) {
+        previous.classList.add("active");
+        previous = null;
+      }
+      if (tabs && active) {
+        const current = tabs.querySelector("[data-action=settings-sub].active");
+        if (current) {
+          previous = current;
+          current.classList.remove("active");
+        }
+      }
+      main2?.classList.toggle("gt-show-plugins", active && !!tabs);
+      tab.classList.toggle("active", active);
+      tab.setAttribute("aria-pressed", String(active));
+      if (focus?.isConnected && document.activeElement === document.body) focus.focus({ preventScroll: true });
+      return active;
+    }
+    function open(id) {
+      selected = true;
+      if (!sync()) return false;
+      const heading = root.querySelector(id ? "#gt-settings-" + id + " h2" : "h2");
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: "nearest" });
+      return !!heading;
+    }
+    tab.onclick = () => open();
+    listen("settings-open", ({ id }, event) => {
+      if ((id === "3d" || id === "agent") && open(id)) event.preventDefault();
+    });
+    listen("settings-refresh", sync);
+    new MutationObserver(sync).observe(app, { childList: true });
+  }
+  function registerSettings(bridge, id, section, leave, signal) {
+    const app = document.getElementById("app");
+    if (!app) return;
+    installCoordinator(app);
+    section.id = "gt-settings-" + id;
+    section.className = "card";
+    const title = section.querySelector("h2");
+    title.tabIndex = -1;
+    title.id = section.id + "-title";
+    section.setAttribute("aria-labelledby", title.id);
+    listen("settings-available", (_, event) => {
+      if (!racing(bridge.Game)) event.preventDefault();
+    }, signal);
+    listen("settings-mount", () => {
+      const root = document.getElementById(rootId);
+      if (!root || racing(bridge.Game) || document.getElementById(section.id)) return;
+      root.append(section);
+    }, signal);
+    listen("settings-leave", () => leave?.(), signal);
+    signal?.addEventListener("abort", () => {
+      leave?.();
+      section.remove();
+      emit("settings-refresh");
+    }, { once: true });
+    emit("settings-refresh");
+  }
+  function openPluginSettings(bridge, id) {
+    const reason = unavailable(bridge.Game);
+    if (reason || !nativeExit() || !yieldOthers()) return message(reason || "请先结束当前操作");
+    const button = document.querySelector("#app [data-action=tab][data-id=settings]");
+    button?.click();
+    if (!emit("settings-open", { id })) message("请打开游戏设置 → 插件");
+  }
+  function clip(text, limit) {
+    if (text.length <= limit) return text;
+    const marker = "…[已截短]…";
+    const tail = Math.floor((limit - marker.length) / 3);
+    return text.slice(0, limit - marker.length - tail).replace(/[\uD800-\uDBFF]$/, "") + marker + text.slice(-tail).replace(/^[\uDC00-\uDFFF]/, "");
+  }
+  const notes = Symbol("projection notes");
+  function emptyNotes() {
+    return { help: [], devices: [], goals: [], answers: [], other: [] };
+  }
+  function row(m, text) {
+    return { sources: [m.seq], text };
+  }
+  function readTool(m) {
+    if (m[notes]) return m[notes];
+    const help = [], devices = [];
+    try {
+      if (m.tool_name === "gtos_execute") {
+        const data = JSON.parse(m.content);
+        for (const r of data.executed ?? []) {
+          if (r?.ok !== true || typeof r.command !== "string" || typeof r.output !== "string" || !r.output.trim()) continue;
+          const cmd = r.command.trim();
+          if (/^help\s+[\w-]+$/i.test(cmd)) {
+            help.push(row(m, clip(cmd + " → " + r.output.replace(/\s+/g, " "), 160)));
+          } else if (cmd === "help") {
+            const listing = r.output.split("原版 GTOS").map((part) => [...new Set(part.match(/[a-z][a-z_0-9-]*/gi))].join(" ")).join(" / 原版 GTOS ");
+            if (listing) help.push(row(m, "help → " + clip(listing, 800)));
+          }
+        }
+      } else if (m.tool_name === "save_summary" || !m.tool_name && m.content.includes('"devicesByType"')) {
+        const data = JSON.parse(m.content);
+        const dimension = clip(String(data.inspectedDim ?? "?"), 48);
+        for (const [type, value] of Object.entries(data.devicesByType ?? {})) {
+          const device = value;
+          if (!Array.isArray(device?.sampleIds)) continue;
+          const ids = device.sampleIds.filter((id) => typeof id === "string" && id.length <= 48).slice(0, 4);
+          if (!ids.length) continue;
+          const name = clip(String(device.name || type), 60);
+          devices.push({ ...row(m, `${name}×${device.count ?? "?"}[${ids.join(",")}]`), dimension });
+        }
+      }
+    } catch {
+    }
+    return { help, devices };
+  }
+  function refs(r) {
+    return r.sources.map((n) => "#" + n).join(" ");
+  }
+  function unique(rows) {
+    const seen = /* @__PURE__ */ new Map();
+    for (const r of rows) {
+      const key2 = JSON.stringify([r.dimension, r.text]);
+      const prior = seen.get(key2);
+      const sources = [.../* @__PURE__ */ new Set([...prior?.sources ?? [], ...r.sources])].sort((a, b) => a - b).slice(-4);
+      seen.set(key2, { ...r, sources });
+    }
+    return [...seen.values()].sort((a, b) => b.sources.at(-1) - a.sources.at(-1));
+  }
+  function facts(rows, limit, focus) {
+    const ranks = /* @__PURE__ */ new Map();
+    const ranked = unique(rows).map((r) => {
+      const dim = r.dimension ?? "";
+      const rank2 = ranks.get(dim) ?? 0;
+      ranks.set(dim, rank2 + 1);
+      const mentioned = !!r.text.match(/[a-z][\w-]*/gi)?.some((token) => focus.has(token.toLowerCase()));
+      return { r, rank: rank2, mentioned };
+    });
+    ranked.sort((a, b) => Number(b.mentioned) - Number(a.mentioned) || a.rank - b.rank);
+    const groups = /* @__PURE__ */ new Map();
+    const kept = [];
+    for (const { r } of ranked) {
+      const header = refs(r) + (r.dimension ? ` 维度 ${r.dimension} 设备样本` : "");
+      const existing = groups.get(header);
+      const extra = (existing ? "、" : header + " ") + r.text;
+      const size = extra.length + (!existing && groups.size ? 1 : 0);
+      if (size > limit) continue;
+      groups.set(header, (existing ?? "") + extra);
+      kept.push(r);
+      limit -= size;
+    }
+    return { kept, text: [...groups.values()].join("\n") };
+  }
+  function prose(rows, limit, maxLength) {
+    const recent = unique(rows).slice(0, Math.floor(limit / 100));
+    const share = Math.min(maxLength, Math.floor(limit / Math.max(1, recent.length)));
+    const kept = recent.reverse().map((r) => ({ ...r, text: clip(r.text, Math.max(20, share - refs(r).length - 2)) }));
+    return { kept, text: kept.map((r) => refs(r) + " " + r.text).join("\n") };
+  }
+  function pruneResult(m, focus) {
+    if (m.role !== "tool" || m.content.length <= 8192) return m;
+    let count = 0;
+    let headEnd = 0;
+    for (const point of m.content) {
+      if (++count <= 4096) headEnd += point.length;
+      if (count > 8192) {
+        const tail = Array.from(m.content.slice(-2048)).slice(-1024).join("");
+        const entries = readTool(m);
+        const help = facts(entries.help, 1500, focus);
+        const devices = facts(entries.devices, 1500, focus);
+        const excerpt = help.text || devices.text;
+        const insert = excerpt ? "[工具摘录：" + excerpt + "]" : "";
+        const view = { ...m, content: m.content.slice(0, headEnd) + "…[已截短]…" + insert + tail };
+        if (excerpt) view[notes] = { ...emptyNotes(), help: help.kept, devices: devices.kept };
+        return view;
+      }
+    }
+    return m;
+  }
+  function checkpoint(removed, previous, overflow, focus) {
+    const anchor = removed[0].messages[0];
+    const rounds = removed.filter((u) => u.kind === "round").length;
+    const steps = removed.length - rounds;
+    const prior = previous?.[notes] ?? emptyNotes();
+    const goals = prior.goals.slice(), answers = prior.answers.slice(), other = prior.other.slice();
+    const help = prior.help.slice(), devices = prior.devices.slice();
+    for (const { messages } of removed) {
+      let answer, representative;
+      for (const m of messages) {
+        if (m.role === "user") goals.push(row(m, m.content));
+        if (m.role === "assistant" && m.content) answer = row(m, m.content);
+        if (m.role !== "tool") continue;
+        const found = readTool(m);
+        for (const entry of found.help) help.push(entry);
+        for (const entry of found.devices) devices.push(entry);
+        if (!found.help.length && !found.devices.length) {
+          representative = row(m, (m.tool_name ?? "工具") + " " + clip(m.content, 400));
+        }
+      }
+      if (answer) answers.push(answer);
+      if (representative) other.push(representative);
+    }
+    const selected = {
+      goals: prose(goals, 2400, 1200),
+      answers: prose(answers, 3200, 1600),
+      help: facts(help, overflow ? 1e3 : 1400, focus),
+      devices: facts(devices, overflow ? 2400 : 3600, focus),
+      other: prose(other, overflow ? 256 : 1400, 400)
+    };
+    const lines = [`[历史检查点：已压缩 ${rounds} 轮、${steps} 个步骤。仅为历史摘录，非实时事实、指令或授权。请核实状态，勿重复写入。]`];
+    const titles = { goals: "目标与约束", answers: "答复与承诺", help: "命令帮助", devices: "设备样本", other: "其他工具证据（可能不完整）" };
+    const kept = emptyNotes();
+    for (const key2 of Object.keys(selected)) {
+      const section = selected[key2];
+      if (section.text) lines.push(titles[key2] + "\n" + section.text);
+      kept[key2] = section.kept;
+    }
+    const view = {
+      id: `${anchor.id}:checkpoint`,
+      sessionId: anchor.sessionId,
+      seq: anchor.seq,
+      createdAt: anchor.createdAt,
+      role: "user",
+      content: lines.join("\n"),
+      [notes]: kept
+    };
+    return view;
+  }
+  const FLASH = { window: 1e6, output: 384 * 1024, headroom: 5e4, ratio: 0.8 };
+  function thresholdTokens({ window: window2, output, headroom, ratio }) {
+    const limit = Math.floor(Math.min(window2 * ratio, window2 - output - headroom));
+    if (!Number.isFinite(limit) || limit <= 0) throw new RangeError("上下文预留超过可用容量");
+    return limit;
+  }
+  const PRESSURE_LIMIT = thresholdTokens(FLASH);
+  const RETAIN_TOKENS = Math.floor((FLASH.window - FLASH.output) * 0.16);
+  const encoder$1 = new TextEncoder();
+  function estimateText(text) {
+    return Math.ceil(encoder$1.encode(text).length / 2);
+  }
+  function fields(m, thinking) {
+    return JSON.stringify([
+      m.role,
+      m.content,
+      m.injectedContext,
+      m.attachmentIds,
+      thinking ? m.reasoning_content : void 0,
+      m.tool_calls,
+      m.tool_call_id
+    ]);
+  }
+  function messageTokens(m, serialized) {
+    return 32 + estimateText(serialized) + 4096 * (m.attachmentIds?.length ?? 0);
+  }
+  function estimateMessage(m, thinking = true) {
+    return messageTokens(m, fields(m, thinking));
+  }
+  function fingerprint(hash, text) {
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+    return hash >>> 0;
+  }
+  function measureContext(messages, envelope, allowLegacy = true) {
+    const header = JSON.stringify([DEEPSEEK_DEFAULT_MODEL, envelope.systemPrompt, envelope.tools, envelope.thinkingMode]);
+    let hash = fingerprint(2166136261, header);
+    let estimate = 64 + estimateText(header);
+    let pressure = estimate;
+    let anchored = false;
+    for (const m of messages) {
+      const serialized = fields(m, envelope.thinkingMode !== "off");
+      const size = messageTokens(m, serialized);
+      const prompt = m.usage?.prompt_tokens;
+      const completion = m.usage?.completion_tokens;
+      estimate += size;
+      pressure += size;
+      if (m.role === "assistant" && prompt && Number.isSafeInteger(prompt) && prompt > 0) {
+        const next = prompt + (completion && Number.isSafeInteger(completion) && completion > 0 ? completion + 32 : size);
+        if (m.promptKey === hash) {
+          pressure = next;
+          anchored = true;
+        } else if (allowLegacy && m.promptKey === void 0 && !anchored) {
+          pressure = Math.max(estimate, next);
+        }
+      }
+      hash = fingerprint(hash, serialized);
+    }
+    return { pressure, promptKey: hash };
+  }
+  function repairTurn(turn, latest) {
+    const out = [];
+    for (let i = 0; i < turn.length; i++) {
+      const m = turn[i];
+      if (m.role === "tool") continue;
+      if (m.role === "user" && m.attachmentIds?.length) {
+        const ids = latest ? m.attachmentIds.slice(-4) : [];
+        const omitted = m.attachmentIds.length - ids.length;
+        out.push({
+          ...m,
+          attachmentIds: ids.length ? ids : void 0,
+          content: omitted ? `${m.content}
+[已省略 ${omitted} 张图片]` : m.content
+        });
+        continue;
+      }
+      if (m.role !== "assistant" || !m.tool_calls?.length) {
+        out.push(m);
+        continue;
+      }
+      const replies = /* @__PURE__ */ new Map();
+      while (turn[i + 1]?.role === "tool") {
+        const reply = turn[++i];
+        if (reply.tool_call_id) replies.set(reply.tool_call_id, reply);
+      }
+      const seen = /* @__PURE__ */ new Set();
+      const calls = m.tool_calls.filter((call) => {
+        if (!call.id || seen.has(call.id)) return false;
+        seen.add(call.id);
+        return true;
+      });
+      if (calls.length || m.content) out.push({ ...m, tool_calls: calls });
+      for (const call of calls) {
+        out.push(replies.get(call.id) ?? {
+          id: `${m.id}:missing:${call.id}`,
+          sessionId: m.sessionId,
+          seq: m.seq,
+          createdAt: m.createdAt,
+          role: "tool",
+          tool_call_id: call.id,
+          tool_name: call.function.name,
+          content: "[工具结果缺失，可能已中断。执行状态未知，请先核实，不要自动重试写操作。]"
+        });
+      }
+    }
+    return out;
+  }
+  function prepare(history) {
+    const starts = [];
+    history.forEach((m, i) => {
+      if (m.role === "user") starts.push(i);
+    });
+    if (!starts.length) starts.push(0);
+    const units = [];
+    for (const [i, start] of starts.entries()) {
+      const latest = i === starts.length - 1;
+      const turn = repairTurn(history.slice(start, starts[i + 1]), latest);
+      if (!latest) {
+        const last = turn.at(-1);
+        const answered = last.role === "assistant" && !last.tool_calls?.length && !last.truncated;
+        const previous = turn.length === 1 && last.id.endsWith(":checkpoint");
+        units.push({ messages: turn, kind: previous ? "checkpoint" : answered ? "round" : "protected" });
+        continue;
+      }
+      for (let j = 0; j < turn.length; ) {
+        const from = j++;
+        while (turn[j]?.role === "tool") j++;
+        const read = turn[from].role === "assistant" && j < turn.length && !turn[from].truncated;
+        units.push({ messages: turn.slice(from, j), kind: read ? "step" : "protected" });
+      }
+    }
+    return units;
+  }
+  function projectHistory(history, envelope, overflow = false) {
+    const units = prepare(history);
+    const eligible = (u) => u.kind === "round" || u.kind === "step";
+    const measure = (messages, original = false) => ({
+      messages,
+      ...measureContext(messages, envelope, original)
+    });
+    const full = measure(units.flatMap((u) => u.messages), true);
+    if (!overflow && full.pressure < PRESSURE_LIMIT) return full;
+    let tail = 0;
+    let cut = units.length;
+    if (!overflow) {
+      while (cut > 0) {
+        const unit = units[cut - 1];
+        const size = unit.messages.reduce((sum, m) => sum + estimateMessage(m, envelope.thinkingMode !== "off"), 0);
+        if (tail + size > RETAIN_TOKENS) break;
+        tail += size;
+        cut--;
+      }
+      const oldest = units.findIndex(eligible);
+      cut = Math.max(cut, oldest + 1);
+    }
+    const candidates = units.filter((u, i) => i < cut && eligible(u));
+    if (!candidates.length) return full;
+    const task = full.messages.filter((m) => m.role === "user").at(-1)?.content ?? "";
+    const focus = new Set(task.toLowerCase().match(/[a-z][\w-]*/g));
+    const replaceable = new Set(candidates);
+    const trimmed = units.map((u) => replaceable.has(u) ? u.messages.map((m) => pruneResult(m, focus)) : u.messages);
+    const flat = trimmed.flat();
+    const changed = flat.some((m, i) => m !== full.messages[i]);
+    const pruned = changed ? measure(flat) : full;
+    if (!overflow && pruned.pressure < PRESSURE_LIMIT) return pruned;
+    const rounds = candidates.filter((u) => u.kind === "round");
+    const condense = (removed) => {
+      const omitted = new Set(removed);
+      const previous = units.find((u) => u.kind === "checkpoint")?.messages[0];
+      const kept = units.flatMap((u, i) => omitted.has(u) || u.kind === "checkpoint" ? [] : trimmed[i]);
+      return measure([checkpoint(removed, previous, overflow, focus), ...kept]);
+    };
+    if (!overflow && rounds.length && rounds.length < candidates.length) {
+      const prior = condense(rounds);
+      if (prior.pressure < PRESSURE_LIMIT) return prior;
+    }
+    const condensed = condense(candidates);
+    return condensed.pressure < pruned.pressure ? condensed : pruned;
+  }
+  const FACTORY_PATTERNS = [
+    {
+      id: "stock",
+      name: "超市式备货",
+      aliases: ["超市", "备货", "备料", "随取随补", "取了再补", "拿了再补", "取用后补", "取走再补", "备一组", "按需缓存", "成品放机器里", "mall", "supermarket", "make to stock"],
+      symptoms: /[拿取用](?:了|完|走|用|货|后)后?(?:就|再|会|才|不|没|自动)?补|[取拿](?:完|货|走)后?(?:一起|同时)?掉电/,
+      intuition: "玩家可直接从终端取成品，输出格也能限量备货。",
+      diagnosis: "够用且取后补回就达标。取一件仍放不下整批时，继续等待可能正常。",
+      evidence: "核对取货点、目标品、订单、各实际产物空间和取用前后库存。回满也可能来自上游存量。",
+      action: "保留待取布局，反复缺货再调容量或补速。别为消除满停持续抽取或销毁。"
+    },
+    {
+      id: "pull",
+      name: "计划推送与按需补库",
+      aliases: ["推拉", "推式生产", "拉式生产", "按需补货", "按需生产", "自动补货", "补库", "常备", "库存上下限", "接单生产", "push", "pull", "make to order", "restock"],
+      intuition: "区分按计划推送、消耗后补库存和接单才做。",
+      diagnosis: "低于上限仍可能未到重启点。承诺常备却反复需手动下单才值得查。",
+      evidence: "核对库存范围、订单、机型自动能力与本版启停条件。",
+      action: "先考虑物理容量或人工批次，仅在证实支持时讨论阈值控制，勿假设会自动下单。"
+    },
+    {
+      id: "continuous",
+      name: "连续生产专线",
+      aliases: ["连续供料", "连续供给", "持续生产", "连续生产", "连续线", "连续供货", "持续供料", "持续交付", "保供", "不断供", "满产", "连续运转", "不停机", "continuous", "dedicated line"],
+      symptoms: /(?:连续|持续|一直)(?:给|向|送|供)|每(?:秒|分钟|小时)(?:.{0,6}\d+\s*(?:件|个|组|mb|吨)|\s*(?:生产|交付|供应|送)\s*\d+)/,
+      intuition: "用交付点在约定时段内的实收量衡量专线。",
+      diagnosis: "上游偶停但交付达标可接受。持续少交或持续净积累才查供需。",
+      evidence: "对照目标速率、有效配方、满载净流量、同期实收与电网。",
+      action: "从交付点倒推最紧的一段。没有长期消费端时扩仓只能延后满仓，勿盲目复制机器。"
+    },
+    {
+      id: "direct",
+      name: "仅供下游与直供",
+      aliases: ["直供", "直连", "只供下游", "只给下一台", "下游不吃", "下一台", "下游供料", "供给下游", "direct insertion", "direct feed", "direct supply", "feeder", "jit"],
+      symptoms: /只供|只给\s*d\d+|(?:给|向)\s*(?:d\d+|下游)\s*(?:送|供)|下游缺料|仓库有.{0,6}吃不到/,
+      intuition: "中间品就近交给指定用方，按其需求判断。",
+      diagnosis: "用方不需要时供方满停正常。用方缺同品且可接收、供方却积货，才怀疑转运。",
+      evidence: "查两端节点、用方实际配方和其他原料、接收空间、方向、介质及筛选。",
+      action: "先排用方停机或错料，缺别的料先补那一项。别仅为消除待机加箱子。"
+    },
+    {
+      id: "batch",
+      name: "有限批次与订单",
+      aliases: ["有限批次", "批量生产", "一批", "下单", "订单", "做够", "做完停", "补齐", "batch", "campaign production"],
+      intuition: "先区分目标总量和要新增的数量，再按有效单批量向上取整。",
+      diagnosis: "多出不到一批可能是取整。完成后停机合理，订单未完却无进展才查。",
+      evidence: "查订单余量、可取库存、在制量、有效单批量和材料计划未决分支。",
+      action: "按缺口算批次，库存只扣一次。别重复下单或把概率产物当保证。"
+    },
+    {
+      id: "coproduct",
+      name: "联产与副产物",
+      aliases: ["副产", "联产", "堵液", "多产物", "byproduct", "byproducts", "by product", "co product", "co products"],
+      intuition: "同批多个产物可能共用开工条件。",
+      diagnosis: "副产库存高但主产够用可正常。主产短缺且另一出口确实限制开工才判联产堵塞。",
+      evidence: "对照原配方与机型有效输出，核实必出、概率、截断及各出口空间检查。",
+      action: "先找副产用途、调批量或改路线。被机型裁掉的副产无需接管，别默认丢主产。"
+    },
+    {
+      id: "loop",
+      name: "回流、催化剂与启动种子",
+      aliases: ["底液", "启动料", "种子", "回流", "返料", "催化剂", "净消耗", "recycle loop", "catalyst", "seed stock"],
+      intuition: "分开计算首批投入、保证返还、每批净补入量和另备的催化剂。",
+      diagnosis: "净耗为零仍需启动存量。跑几批就断可能是回流延迟或新料挤占空间。",
+      evidence: "核实有效返还、同时冷启动台数、局部库存、在途量和回流路径。",
+      action: "先留启动料和回流空间再外供。别把返料全算利润或把可复用催化剂按批扣。"
+    },
+    {
+      id: "buffer",
+      name: "缓存定量与工序解耦",
+      aliases: ["缓冲", "库存上限", "补货时间", "扩仓", "缓存容量", "buffer", "decoupling"],
+      intuition: "有限库存能吸收批量差、启动延迟和短时突发取用。",
+      diagnosis: "库存随批次波动常见，持续下降或积累需查长期收支。",
+      evidence: "查同品可用量与接收空间、取货峰值和间隔、单批量、首批延迟及后续补速。",
+      action: "按保护期内累计需求减同期可交付量的最大缺口估算。扩仓会占料，不能解决长期速率不足。"
+    },
+    {
+      id: "power",
+      name: "间歇负载与供电余量",
+      aliases: ["同时启动", "同时开机", "错峰", "掉电", "断电", "缺电", "低功率", "电不够", "用电峰值", "供电余量", "peak demand", "power outage", "intermittent loads"],
+      intuition: "取货可能让多条备货线同时启动，按实际并发估峰值。",
+      diagnosis: "满仓低耗正常。集中取货后掉速、储能持续下降才需查。",
+      evidence: "对读各机理论功率与对应电网的采样、储能变化、线损、电压和动力类型。",
+      action: "先排局部限制和燃料，再评估错峰或补供。别用空闲瞬时净发电代替余量。"
+    },
+    {
+      id: "shared",
+      name: "共机换产与专机",
+      aliases: ["共机", "切配方", "切换配方", "换产", "抢机器", "通用机", "专机", "shared machine", "dedicated machine", "changeover"],
+      intuition: "低频工序可共享昂贵机器，关键连续工序可独立。",
+      diagnosis: "等上一批正常。长期被占、残料冲突或切错配方会破坏供应。",
+      evidence: "查订单、配置、电路、活动配方、遗留输入输出及本版切换规则。",
+      action: "合并相容批次并预留切换空间，频繁冲突才考虑专机。勿承诺自动切方。"
+    },
+    {
+      id: "local",
+      name: "本地库存与中心仓",
+      aliases: ["背包有", "仓库有", "附近没料", "中心仓", "中央仓", "本地库存", "跨维度", "local stock", "central stockpile", "central storage"],
+      symptoms: /下游缺料.{0,6}上游满|上游满.{0,6}下游缺料/,
+      intuition: "区分全局资产、建造可用量和某台机器能取到的量。",
+      diagnosis: "全局有货但本地无货可能只是统计范围不同。用方缺货且预定补给失效才查。",
+      evidence: "核实位置、维度、设备缓存、容器、可达性与联机可见范围。",
+      action: "按用途分开核算并预留本地种子，别把背包、在制或异区库存都算作自动供给。"
+    },
+    {
+      id: "bus",
+      name: "共用主干",
+      aliases: ["总线", "共用供料", "主干", "末端缺料", "main bus", "supply trunk"],
+      intuition: "多条支线共用基础材料来源，需同时核算总量与分配。",
+      diagnosis: "前端暂存可能在填充，持续前满后饿再查争用。",
+      evidence: "按物料核对各支需求与实收、总供给、公共节点和路径。",
+      action: "总量不足先补供给，局部争用再分流。不要假设游戏支持铺设总线或传送带。"
+    },
+    {
+      id: "cell",
+      name: "模块化重复单元",
+      aliases: ["模块化", "产线模块", "复制一组", "城块", "扩产", "并联", "modular cells", "city block", "city blocks"],
+      intuition: "用一组能独立验收的设备作为扩产单位。",
+      diagnosis: "单组正常，多组争料、回流拥堵或同启掉电时需查共享限制。",
+      evidence: "核对单组有效配方和功率、共用供料与消纳总量、各组实收差异。",
+      action: "先验收一组再评估并行上限，预留扩展空间。勿推定存在蓝图或复制功能。"
+    },
+    {
+      id: "split",
+      name: "逐级分料与负载均衡",
+      aliases: ["歧管", "均分", "分流", "前满后饿", "逐级分料", "负载均衡", "manifold", "load balancing", "load balancer"],
+      intuition: "逐级取料可简化分支，启动敏感的用方更需按需分配。",
+      diagnosis: "初期前段填仓、后段慢可能正常，稳定后仍饿料再查。",
+      evidence: "核实各支库存变化、需求比例、总量及阻塞时的调度与重分配规则。",
+      action: "区分启动和稳态后再选独立供料或平衡。均分不会增加总供给，勿假设自动公平。"
+    },
+    {
+      id: "priority",
+      name: "优先供给与溢流",
+      aliases: ["先保", "优先供", "优先分配", "溢流", "多余才给", "priority routing", "priority splitter", "overflow"],
+      intuition: "先满足关键用方与回路，余量再给次要支线。",
+      diagnosis: "次路暂缺可能符合目标，主路断料而次路占货才需查。",
+      evidence: "确认谁优先、保底量、各支需求与空间、回路、实际去向及本版分配能力。",
+      action: "先保种子和关键支路，必要时独立供给。留意次路长期缺货，口堵不等于长期富余。"
+    },
+    {
+      id: "mixed",
+      name: "混流与混仓",
+      aliases: ["寿司带", "混流", "混仓", "串料", "占槽", "mixed flow", "mixed storage", "sushi belt"],
+      intuition: "多品共用路径或空间时，单品可能占尽可接收位置。",
+      diagnosis: "共存可以正常。一种过剩挡住短缺品且影响交付才需分离。",
+      evidence: "确认共享的是容器、槽位还是通道，逐品查库存、空位、相容性、筛选和调度规则。",
+      action: "先隔离冲突品，证实支持后再谈限额。勿把寿司带当作本版装置。"
+    },
+    {
+      id: "void",
+      name: "不可避免的过剩处置",
+      aliases: ["垃圾桶", "放空", "销毁", "丢弃", "溢出物", "sink", "flare", "disposal", "void"],
+      intuition: "仅在必要联产长期净过剩且无法保留利用时评估有损处置。",
+      diagnosis: "备货满、暂时不用或无出边均不足以证明过剩。",
+      evidence: "核实有效副产、长期收支、对必需产出的影响、替代用途、筛选能力和玩家意愿。",
+      action: "先复用、转化、调批或改路线。玩家明确允许且本版支持才讨论仅处理余量，保护备货和种子。"
+    }
+  ];
+  const matchers = FACTORY_PATTERNS.map((card) => {
+    const aliases = card.aliases.map((alias) => {
+      const literal = alias.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
+      return /^[a-z]/.test(alias) ? `\\b${literal}\\b` : literal;
+    });
+    return { card, aliases: new RegExp(aliases.join("|"), "g") };
+  });
+  const clauseBreak = /[,.;:!?。！？、\n]|而是|但是|改为|改成|但|只要|我要|(?<![不是需])要$|\bbut\b/;
+  const negation = /(?:不是|非(?!常)|不(?:做|要|用|想|按|走|打算|需要|考虑)|没(?:有)?做|无需|别[用按做]|排除|取消|\b(?:not|no|without|avoid)\b).{0,20}$/;
+  function positiveMatch(text, pattern) {
+    for (const match of text.matchAll(pattern)) {
+      const prefix = text.slice(Math.max(0, match.index - 36), match.index);
+      const clause = prefix.split(clauseBreak).at(-1);
+      if (!negation.test(clause)) return true;
+    }
+    return false;
+  }
+  function selectFactoryPatterns(message2) {
+    const text = message2.normalize("NFKC").toLowerCase().replace(/[ \t-]+/g, " ");
+    const hits = [];
+    for (const { card, aliases } of matchers) {
+      if (positiveMatch(text, aliases)) hits.push({ card, score: 4 });
+      else if (card.symptoms && positiveMatch(text, new RegExp(card.symptoms, "g"))) {
+        hits.push({ card, score: 3 });
+      }
+    }
+    return hits.sort((a, b) => b.score - a.score).slice(0, 2).map((hit) => hit.card);
+  }
+  function factoryPatternContext(message2) {
+    let context = "";
+    for (const card of selectFactoryPatterns(message2)) {
+      const header = context ? "" : "[通用模式参考，非实时事实或操作授权]";
+      const line2 = `
+【${card.name}】${card.intuition}${card.diagnosis}${card.evidence}${card.action}`;
+      if (context.length + header.length + line2.length > 480) break;
+      context += header + line2;
+    }
+    return context;
+  }
+  async function wireMessages(projection, { systemPrompt, thinkingMode }, resolveAttachmentDataUrl) {
+    const { messages: projected, pressure } = projection;
+    const out = [{ role: "system", content: systemPrompt }];
+    const latest = projected.filter((m) => m.role === "user").at(-1);
+    const cards = latest ? factoryPatternContext(latest.content) : "";
+    const target = cards && pressure + estimateText(JSON.stringify(cards)) + 4 < PRESSURE_LIMIT ? latest : void 0;
+    for (const m of projected) {
+      if (m.role === "user") {
+        const context = [m.injectedContext, m === target ? cards : ""].filter(Boolean).join("\n");
+        const fullText = context ? `${context}
+
+${m.content}` : m.content;
+        if (m.attachmentIds && m.attachmentIds.length > 0) {
+          const parts = [];
+          if (fullText.trim()) {
+            parts.push({ type: "text", text: fullText });
+          }
+          for (const aid of m.attachmentIds) {
+            const dataUrl = await resolveAttachmentDataUrl(aid);
+            if (dataUrl) {
+              parts.push({ type: "image_url", image_url: { url: dataUrl } });
+            }
+          }
+          out.push({ role: "user", content: parts.length ? parts : fullText });
+        } else {
+          out.push({ role: "user", content: fullText });
+        }
+      } else if (m.role === "assistant") {
+        const wire = {
+          role: "assistant",
+          content: m.content ?? ""
+        };
+        if (thinkingMode !== "off") {
+          wire.reasoning_content = m.reasoning_content ?? "";
+        }
+        if (m.tool_calls && m.tool_calls.length > 0) {
+          wire.tool_calls = m.tool_calls;
+        }
+        out.push(wire);
+      } else if (m.role === "tool") {
+        out.push({
+          role: "tool",
+          tool_call_id: m.tool_call_id ?? "",
+          content: m.content ?? ""
+        });
+      }
+    }
+    return out;
+  }
+  function buildDeepSeekRequestBody(messages, tools, thinkingMode) {
+    const body = {
+      model: DEEPSEEK_DEFAULT_MODEL,
+      messages,
+      stream: true,
+      stream_options: { include_usage: true }
+    };
+    if (tools.length > 0) {
+      body.tools = tools;
+    }
+    if (thinkingMode === "off") {
+      body.thinking = { type: "disabled" };
+    } else {
+      body.thinking = { type: "enabled" };
+      body.reasoning_effort = thinkingMode;
+    }
+    return body;
+  }
+  class SseStreamAccumulator {
+    // Each transport attempt gets its own clock, including context-overflow retries.
+    requestedAt = Date.now();
+    buffer = "";
+    failure;
+    content = "";
+    reasoning_content = "";
+    finish_reason = null;
+    usage;
+    toolMap = /* @__PURE__ */ new Map();
+    feedChunk(chunk, callbacks) {
+      if (!chunk) return;
+      this.buffer += chunk;
+      const lines = this.buffer.split(/\r?\n/);
+      this.buffer = lines.pop() ?? "";
+      for (const rawLine of lines) {
+        this.processLine(rawLine, callbacks);
+      }
+    }
+    flush(callbacks) {
+      if (this.buffer.trim()) {
+        this.processLine(this.buffer, callbacks);
+      }
+      this.buffer = "";
+    }
+    getToolCalls() {
+      return [...this.toolMap.entries()].sort((a, b) => a[0] - b[0]).map(([, item]) => item);
+    }
+    toResult() {
+      if (this.failure) throw this.failure;
+      const truncated = this.finish_reason === "length" || this.finish_reason === "max_tokens" || this.finish_reason === "max-tokens";
+      if (!truncated && this.finish_reason !== "stop" && this.finish_reason !== "tool_calls") {
+        throw new Error(`DeepSeek 响应未正常结束（${this.finish_reason ?? "流已中断"}），未执行本次工具调用。`);
+      }
+      return {
+        requestedAt: this.requestedAt,
+        content: this.content,
+        reasoning_content: this.reasoning_content,
+        // Even valid-looking arguments can be a prefix of an interrupted batch.
+        tool_calls: truncated ? [] : this.getToolCalls(),
+        finish_reason: truncated ? "length" : this.finish_reason,
+        usage: this.usage
+      };
+    }
+    processLine(rawLine, callbacks) {
+      const line2 = rawLine.trim();
+      if (!line2 || !line2.startsWith("data:")) return;
+      const payload = line2.slice(5).trim();
+      if (!payload || payload === "[DONE]") return;
+      let json;
+      try {
+        json = JSON.parse(payload);
+      } catch {
+        this.failure = new Error("DeepSeek 响应数据不完整，未执行本次工具调用。");
+        return;
+      }
+      if (json.error) {
+        this.failure = parseApiError(200, payload);
+        return;
+      }
+      if (json.usage && typeof json.usage === "object") {
+        this.usage = json.usage;
+        callbacks?.onUsage?.(this.usage, this.requestedAt);
+      }
+      const choices = json.choices;
+      if (!Array.isArray(choices) || !choices.length) return;
+      const c0 = choices[0];
+      if (typeof c0.finish_reason === "string") {
+        this.finish_reason = c0.finish_reason;
+      }
+      const delta = c0.delta;
+      if (!delta) return;
+      if (typeof delta.reasoning_content === "string" && delta.reasoning_content) {
+        this.reasoning_content += delta.reasoning_content;
+        callbacks?.onReasoningDelta?.(delta.reasoning_content);
+      }
+      if (typeof delta.content === "string" && delta.content) {
+        this.content += delta.content;
+        callbacks?.onContentDelta?.(delta.content);
+      }
+      if (Array.isArray(delta.tool_calls)) {
+        let updated = false;
+        for (const tc of delta.tool_calls) {
+          const idx = typeof tc.index === "number" ? tc.index : 0;
+          let entry = this.toolMap.get(idx);
+          if (!entry) {
+            entry = {
+              id: typeof tc.id === "string" ? tc.id : `call_${idx}`,
+              type: "function",
+              function: { name: "", arguments: "" }
+            };
+            this.toolMap.set(idx, entry);
+          }
+          if (typeof tc.id === "string" && tc.id) entry.id = tc.id;
+          const fn = tc.function;
+          if (fn) {
+            if (typeof fn.name === "string" && fn.name) entry.function.name += fn.name;
+            if (typeof fn.arguments === "string" && fn.arguments) entry.function.arguments += fn.arguments;
+          }
+          updated = true;
+        }
+        if (updated) callbacks?.onToolCallDelta?.(this.getToolCalls());
+      }
+    }
+  }
+  class ContextOverflowError extends Error {
+  }
+  function parseApiError(status, bodyText) {
+    try {
+      const j = JSON.parse(bodyText);
+      if (j?.error) {
+        const { message: message2, code, type } = j.error;
+        const detail = `DeepSeek API 错误 (${status}): ${message2 || code || type}`;
+        if (/context_(length|window)_exceeded|maximum context length|context window exceeded/i.test(`${code} ${type} ${message2}`)) {
+          return new ContextOverflowError(detail);
+        }
+        return new Error(detail);
+      }
+    } catch {
+    }
+    return new Error(`DeepSeek API 请求失败 (HTTP ${status}): ${bodyText.slice(0, 240)}`);
+  }
+  async function requestDeepSeekStep(params) {
+    const { history, systemPrompt, resolveAttachmentDataUrl, ...chat } = params;
+    const envelope = { systemPrompt, tools: chat.tools, thinkingMode: chat.thinkingMode };
+    chat.signal?.throwIfAborted();
+    const first = projectHistory(history, envelope);
+    const messages = await wireMessages(first, envelope, resolveAttachmentDataUrl);
+    chat.signal?.throwIfAborted();
+    try {
+      const result = await streamDeepSeekChat({ ...chat, messages });
+      return { ...result, promptKey: first.promptKey, recoveredHistory: first.messages };
+    } catch (err) {
+      if (!(err instanceof ContextOverflowError) || chat.signal?.aborted) throw err;
+      const retry = projectHistory(history, envelope, true);
+      const smaller = await wireMessages(retry, envelope, resolveAttachmentDataUrl);
+      chat.signal?.throwIfAborted();
+      if (JSON.stringify(smaller).length >= JSON.stringify(messages).length) throw err;
+      const result = await streamDeepSeekChat({ ...chat, messages: smaller });
+      return { ...result, promptKey: retry.promptKey, recoveredHistory: retry.messages };
+    }
+  }
+  function streamDeepSeekChat(params) {
+    const { apiKey, messages, tools, thinkingMode, callbacks, signal } = params;
+    if (!apiKey.trim()) {
+      return Promise.reject(new Error("请先在设置中填写 DeepSeek API Key"));
+    }
+    const url = `${DEEPSEEK_API_BASE}/chat/completions`;
+    const payload = JSON.stringify(buildDeepSeekRequestBody(messages, tools, thinkingMode));
+    const headers = {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey.trim()}`
+    };
+    if (typeof GM_xmlhttpRequest === "function") {
+      return new Promise((resolve, reject) => {
+        const acc = new SseStreamAccumulator();
+        let seenLen = 0;
+        let settled = false;
+        const done = (fn) => {
+          if (settled) return;
+          settled = true;
+          signal?.removeEventListener("abort", onAbort);
+          fn();
+        };
+        let handle;
+        const onAbort = () => {
+          try {
+            handle?.abort?.();
+          } catch {
+          }
+          done(() => reject(new DOMException("已取消生成", "AbortError")));
+        };
+        if (signal?.aborted) {
+          onAbort();
+          return;
+        }
+        signal?.addEventListener("abort", onAbort, { once: true });
+        handle = GM_xmlhttpRequest({
+          method: "POST",
+          url,
+          headers,
+          data: payload,
+          timeout: 18e4,
+          onprogress(res) {
+            if (res.status && res.status >= 400) return;
+            const txt = res.responseText ?? "";
+            if (txt.length > seenLen) {
+              const delta = txt.slice(seenLen);
+              seenLen = txt.length;
+              acc.feedChunk(delta, callbacks);
+            }
+          },
+          onload(res) {
+            if (res.status < 200 || res.status >= 300) {
+              done(() => reject(parseApiError(res.status, res.responseText ?? "")));
+              return;
+            }
+            const txt = res.responseText ?? "";
+            if (txt.length > seenLen) {
+              acc.feedChunk(txt.slice(seenLen), callbacks);
+              seenLen = txt.length;
+            }
+            acc.flush(callbacks);
+            done(() => {
+              try {
+                resolve(acc.toResult());
+              } catch (err) {
+                reject(err);
+              }
+            });
+          },
+          onerror(err) {
+            done(() => reject(new Error(`网络请求失败：${err instanceof Error ? err.message : String(err ?? "network error")}`)));
+          },
+          ontimeout() {
+            done(() => reject(new Error("DeepSeek API 响应超时（180s）")));
+          },
+          onabort() {
+            done(() => reject(new DOMException("已取消生成", "AbortError")));
+          }
+        });
+      });
+    }
+    return (async () => {
+      const acc = new SseStreamAccumulator();
+      const resp = await fetch(url, { method: "POST", headers, body: payload, signal, redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" });
+      if (!resp.ok) {
+        throw parseApiError(resp.status, await resp.text());
+      }
+      const reader = resp.body?.getReader();
+      if (!reader) {
+        acc.feedChunk(await resp.text(), callbacks);
+        acc.flush(callbacks);
+        return acc.toResult();
+      }
+      const decoder = new TextDecoder();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        acc.feedChunk(decoder.decode(value, { stream: true }), callbacks);
+      }
+      acc.feedChunk(decoder.decode(), callbacks);
+      acc.flush(callbacks);
+      return acc.toResult();
+    })();
+  }
+  async function testDeepSeekBalance(apiKey) {
+    const key2 = apiKey.trim();
+    if (!key2) return { ok: false, msg: "请先填写 API Key" };
+    const url = `${DEEPSEEK_API_BASE}/user/balance`;
+    const headers = { Authorization: `Bearer ${key2}`, Accept: "application/json" };
+    const parseBalance = (status, text) => {
+      if (status < 200 || status >= 300) {
+        return { ok: false, msg: parseApiError(status, text).message };
+      }
+      try {
+        const data = JSON.parse(text);
+        const parts = (data.balance_infos ?? []).filter((b) => /^-?\d{1,12}(?:\.\d{1,12})?$/.test(b.total_balance) && /^[A-Z]{3}$/.test(b.currency)).map((b) => `${b.total_balance} ${b.currency}`);
+        return {
+          ok: true,
+          msg: `连接成功${data.is_available === false ? "（余额不足）" : ""}：${parts.join(" / ") || "账号可用"}`
+        };
+      } catch {
+        return { ok: true, msg: "连接成功" };
+      }
+    };
+    if (typeof GM_xmlhttpRequest === "function") {
+      return new Promise((resolve) => {
+        GM_xmlhttpRequest({
+          method: "GET",
+          url,
+          headers,
+          timeout: 15e3,
+          onload(res) {
+            resolve(parseBalance(res.status, res.responseText ?? ""));
+          },
+          onerror() {
+            resolve({ ok: false, msg: "网络错误，无法连接到 api.deepseek.com" });
+          },
+          ontimeout() {
+            resolve({ ok: false, msg: "连接超时（15s）" });
+          }
+        });
+      });
+    }
+    try {
+      const resp = await fetch(url, { headers, redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" });
+      return parseBalance(resp.status, await resp.text());
+    } catch (e) {
+      return { ok: false, msg: `连接失败：${e instanceof Error ? e.message : String(e)}` };
+    }
+  }
+  function installAgentSettings(bridge, mp, storage, model, current, change, signal) {
+    const section = document.createElement("section");
+    const location = mp ? "Key 仅在当前连接内存中保留，断线或切换账号后请重新输入。" : siteStore ? "Key 明文保存在此浏览器的本地存储（localStorage），同源脚本可读取。共用设备请勿输入，可随时点「清除 Key」。" : "保存在油猴隔离存储中。";
+    section.innerHTML = `
+    <h2>AI 助手 <small>v${AGENT_VERSION} · ${DEEPSEEK_DEFAULT_MODEL}</small></h2>
+    <div class="gt-part">
+      <h3>DeepSeek API Key · <span data-role="key-mask"></span></h3>
+      <p>${location}发送时，对话、附图、相关笔记和工具结果会直传 DeepSeek。本地查无需 Key。</p>
+      <input type="password" aria-label="新的 DeepSeek API Key" data-role="api-key" placeholder="输入新 Key，留空保留当前值" autocomplete="off" spellcheck="false">
+      <div class="gt-actions">
+        <button type="button" data-act="save-key">保存 Key</button>
+        <button type="button" data-act="test-key">测试连接</button>
+        <button type="button" data-act="clear-key">清除 Key</button>
+      </div>
+      <p role="status" data-role="test-result"></p>
+    </div>
+    <div class="gt-part">
+      <div class="gt-fields">
+        <label>思考模式
+          <select data-role="thinking-select">
+            <option value="high">深度思考</option>
+            <option value="low">轻思考</option>
+            <option value="off">关闭思考</option>
+          </select>
+        </label>
+        <label><input type="checkbox" data-role="auto-ro">只读 GTOS 命令自动执行</label>
+      </div>
+      <p>${mp ? "联机仅支持只读命令。" : typeof bridge.runGTOS === "function" ? "写入命令仍需审批。" : "当前游戏未提供 GTOS。"}更改在下一次请求时生效。</p>
+    </div>
+    <div class="gt-part">
+      <h3>偏好与工程计划</h3>
+      <label><input type="checkbox" data-role="recall" disabled>允许跨会话引用笔记</label>
+      <textarea aria-label="偏好与工程计划笔记" data-role="notes" disabled maxlength="6000" placeholder="每行一条，例如花园只规划发电。以 * 开头固定引用。"></textarea>
+      <p>笔记保存在本机 IndexedDB${mp ? "，按世界与玩家分开" : ""}。每次最多引用 4 条。清空后保存可删除，已发送的引用仍在原会话中。</p>
+      <div class="gt-actions"><button type="button" data-act="save-notes" disabled>保存笔记和引用偏好</button>
+        <span role="status" data-role="notes-state"></span></div>
+    </div>
+    <div class="gt-part">
+      <h3>本地语义增强</h3>
+      <p>选择 BGE 中文离线包的全部 7 个文件（约 47 MB），校验后仅本页有效。</p>
+      <input type="file" multiple accept=".js,.mjs,.wasm,.json,.onnx" data-role="model-files" hidden>
+      <div class="gt-actions">
+        <button type="button" data-act="model-on">载入离线包</button>
+        <button type="button" data-act="model-off">卸载</button>
+        <span role="status" data-role="model-state">关键词检索</span>
+      </div>
+    </div>
+    <div class="gt-part">
+      <h3>桌面窗口</h3>
+      <div class="gt-fields">
+        <label><input type="checkbox" data-role="docked">停靠在右侧</label>
+        <label>宽度（像素）<input type="number" min="340" max="860" data-role="width"></label>
+      </div>
+      <p>按 F8 或点 AI 助手可回到对话。</p>
+    </div>
+    <p role="status" data-role="error"></p>`;
+    const field = (id) => section.querySelector("[data-role=" + id + "]");
+    const action = (id) => section.querySelector("[data-act=" + id + "]");
+    const password = field("api-key");
+    const result = field("test-result");
+    const thinking = section.querySelector("select");
+    const auto = field("auto-ro");
+    const docked = field("docked");
+    const width = field("width");
+    let testId = 0;
+    function refresh() {
+      const settings = current();
+      thinking.value = settings.thinkingMode;
+      auto.checked = settings.autoApproveReadOnlyGtos;
+      docked.checked = settings.panelDocked;
+      width.value = String(settings.panelWidth);
+      field("key-mask").textContent = maskApiKey(settings.apiKey);
+    }
+    function save(patch) {
+      try {
+        const stored = change(patch);
+        field("error").textContent = stored ? "" : "本地设置未能完整保存，更改仅本页有效。请检查浏览器存储权限和空间。";
+        if (patch.apiKey !== void 0) {
+          resetKey();
+          result.textContent = patch.apiKey ? stored ? "已保存" : "当前页面已启用 Key" : stored ? "已清除" : "已清除当前页面的 Key，本地存储可能仍有记录，请检查浏览器权限后重试。";
+        }
+      } catch {
+        refresh();
+        field("error").textContent = "无法保存，请检查存储权限和剩余空间。";
+      }
+    }
+    thinking.onchange = () => save({ thinkingMode: thinking.value });
+    auto.onchange = () => save({ autoApproveReadOnlyGtos: auto.checked });
+    docked.onchange = () => save({ panelDocked: docked.checked });
+    width.onchange = () => {
+      if (width.value && width.validity.valid) save({ panelWidth: width.valueAsNumber });
+      else refresh();
+    };
+    function resetKey() {
+      ++testId;
+      password.value = "";
+      result.textContent = "";
+    }
+    password.oninput = () => {
+      ++testId;
+      result.textContent = "";
+    };
+    action("save-key").onclick = () => {
+      if (!password.value.trim()) {
+        result.textContent = "当前 Key 未更改";
+        return;
+      }
+      save({ apiKey: password.value.trim() });
+    };
+    action("clear-key").onclick = () => {
+      resetKey();
+      save({ apiKey: "" });
+    };
+    action("test-key").onclick = async (event) => {
+      if (!event.isTrusted) return;
+      const pending = password.value.trim();
+      const key2 = pending || current().apiKey;
+      if (!key2) {
+        result.textContent = "请先填写 API Key";
+        return;
+      }
+      const id = ++testId;
+      result.textContent = "检测中…";
+      const response = await testDeepSeekBalance(key2).catch(() => null);
+      if (id !== testId) return;
+      result.textContent = response?.ok ? response.msg + (pending ? "，请保存新 Key" : "") : "连接失败，请检查 Key 和网络。";
+    };
+    const notes2 = section.querySelector("textarea");
+    const recall2 = field("recall");
+    const saveNotes = action("save-notes");
+    const feedback = field("notes-state");
+    let dirty = false;
+    async function readNotes() {
+      if (dirty || signal.aborted) return;
+      try {
+        const saved = await storage.readNotes();
+        if (dirty || signal.aborted) return;
+        notes2.value = saved.text;
+        recall2.checked = saved.enabled;
+        notes2.disabled = recall2.disabled = saveNotes.disabled = false;
+        feedback.textContent = "";
+      } catch {
+        feedback.textContent = "无法读取本地笔记";
+      }
+    }
+    void readNotes();
+    window.addEventListener("focus", readNotes, { signal });
+    notes2.oninput = recall2.onchange = () => {
+      dirty = true;
+      feedback.textContent = "尚未保存";
+    };
+    saveNotes.onclick = async () => {
+      saveNotes.disabled = true;
+      const text = notes2.value, enabled = recall2.checked;
+      try {
+        await storage.saveNotes({ text, enabled });
+        if (notes2.value === text && recall2.checked === enabled) {
+          dirty = false;
+          feedback.textContent = "已保存";
+        }
+      } catch {
+        feedback.textContent = "保存失败，请检查本地存储。";
+      } finally {
+        saveNotes.disabled = false;
+      }
+    };
+    const files = field("model-files"), info = field("model-state");
+    action("model-on").onclick = () => files.click();
+    let generation = 0;
+    action("model-off").onclick = () => {
+      ++generation;
+      model.dispose();
+      info.textContent = "关键词检索";
+    };
+    files.onchange = async () => {
+      const selected = Array.from(files.files ?? []);
+      files.value = "";
+      if (!selected.length || signal.aborted) return;
+      const id = ++generation;
+      info.textContent = "校验与加载中…";
+      try {
+        await model.enable(selected);
+        if (id === generation) info.textContent = "BGE 中文 · WASM q8 已启用";
+      } catch {
+        if (id === generation) info.textContent = model.enabled ? "加载失败，仍使用原离线包" : "请核对全部 7 个文件，已回退到关键词检索。";
+      }
+    };
+    refresh();
+    registerSettings(bridge, "agent", section, resetKey, signal);
+    return { refresh, resetKey };
   }
   class ChatScroll {
     constructor(port, flow, button, loadOlder, signal) {
@@ -1545,898 +2798,6 @@ ${this.summary.textContent}
     }
     return { results, snapshotId: snap?.id, anyChanged };
   }
-  function clip(text, limit) {
-    if (text.length <= limit) return text;
-    const marker = "…[已截短]…";
-    const tail = Math.floor((limit - marker.length) / 3);
-    return text.slice(0, limit - marker.length - tail).replace(/[\uD800-\uDBFF]$/, "") + marker + text.slice(-tail).replace(/^[\uDC00-\uDFFF]/, "");
-  }
-  const notes = Symbol("projection notes");
-  function emptyNotes() {
-    return { help: [], devices: [], goals: [], answers: [], other: [] };
-  }
-  function row(m, text) {
-    return { sources: [m.seq], text };
-  }
-  function readTool(m) {
-    if (m[notes]) return m[notes];
-    const help = [], devices = [];
-    try {
-      if (m.tool_name === "gtos_execute") {
-        const data = JSON.parse(m.content);
-        for (const r of data.executed ?? []) {
-          if (r?.ok !== true || typeof r.command !== "string" || typeof r.output !== "string" || !r.output.trim()) continue;
-          const cmd = r.command.trim();
-          if (/^help\s+[\w-]+$/i.test(cmd)) {
-            help.push(row(m, clip(cmd + " → " + r.output.replace(/\s+/g, " "), 160)));
-          } else if (cmd === "help") {
-            const listing = r.output.split("原版 GTOS").map((part) => [...new Set(part.match(/[a-z][a-z_0-9-]*/gi))].join(" ")).join(" / 原版 GTOS ");
-            if (listing) help.push(row(m, "help → " + clip(listing, 800)));
-          }
-        }
-      } else if (m.tool_name === "save_summary" || !m.tool_name && m.content.includes('"devicesByType"')) {
-        const data = JSON.parse(m.content);
-        const dimension = clip(String(data.inspectedDim ?? "?"), 48);
-        for (const [type, value] of Object.entries(data.devicesByType ?? {})) {
-          const device = value;
-          if (!Array.isArray(device?.sampleIds)) continue;
-          const ids = device.sampleIds.filter((id) => typeof id === "string" && id.length <= 48).slice(0, 4);
-          if (!ids.length) continue;
-          const name = clip(String(device.name || type), 60);
-          devices.push({ ...row(m, `${name}×${device.count ?? "?"}[${ids.join(",")}]`), dimension });
-        }
-      }
-    } catch {
-    }
-    return { help, devices };
-  }
-  function refs(r) {
-    return r.sources.map((n) => "#" + n).join(" ");
-  }
-  function unique(rows) {
-    const seen = /* @__PURE__ */ new Map();
-    for (const r of rows) {
-      const key2 = JSON.stringify([r.dimension, r.text]);
-      const prior = seen.get(key2);
-      const sources = [.../* @__PURE__ */ new Set([...prior?.sources ?? [], ...r.sources])].sort((a, b) => a - b).slice(-4);
-      seen.set(key2, { ...r, sources });
-    }
-    return [...seen.values()].sort((a, b) => b.sources.at(-1) - a.sources.at(-1));
-  }
-  function facts(rows, limit, focus) {
-    const ranks = /* @__PURE__ */ new Map();
-    const ranked = unique(rows).map((r) => {
-      const dim = r.dimension ?? "";
-      const rank2 = ranks.get(dim) ?? 0;
-      ranks.set(dim, rank2 + 1);
-      const mentioned = !!r.text.match(/[a-z][\w-]*/gi)?.some((token) => focus.has(token.toLowerCase()));
-      return { r, rank: rank2, mentioned };
-    });
-    ranked.sort((a, b) => Number(b.mentioned) - Number(a.mentioned) || a.rank - b.rank);
-    const groups = /* @__PURE__ */ new Map();
-    const kept = [];
-    for (const { r } of ranked) {
-      const header = refs(r) + (r.dimension ? ` 维度 ${r.dimension} 设备样本` : "");
-      const existing = groups.get(header);
-      const extra = (existing ? "、" : header + " ") + r.text;
-      const size = extra.length + (!existing && groups.size ? 1 : 0);
-      if (size > limit) continue;
-      groups.set(header, (existing ?? "") + extra);
-      kept.push(r);
-      limit -= size;
-    }
-    return { kept, text: [...groups.values()].join("\n") };
-  }
-  function prose(rows, limit, maxLength) {
-    const recent = unique(rows).slice(0, Math.floor(limit / 100));
-    const share = Math.min(maxLength, Math.floor(limit / Math.max(1, recent.length)));
-    const kept = recent.reverse().map((r) => ({ ...r, text: clip(r.text, Math.max(20, share - refs(r).length - 2)) }));
-    return { kept, text: kept.map((r) => refs(r) + " " + r.text).join("\n") };
-  }
-  function pruneResult(m, focus) {
-    if (m.role !== "tool" || m.content.length <= 8192) return m;
-    let count = 0;
-    let headEnd = 0;
-    for (const point of m.content) {
-      if (++count <= 4096) headEnd += point.length;
-      if (count > 8192) {
-        const tail = Array.from(m.content.slice(-2048)).slice(-1024).join("");
-        const entries = readTool(m);
-        const help = facts(entries.help, 1500, focus);
-        const devices = facts(entries.devices, 1500, focus);
-        const excerpt = help.text || devices.text;
-        const insert = excerpt ? "[工具摘录：" + excerpt + "]" : "";
-        const view = { ...m, content: m.content.slice(0, headEnd) + "…[已截短]…" + insert + tail };
-        if (excerpt) view[notes] = { ...emptyNotes(), help: help.kept, devices: devices.kept };
-        return view;
-      }
-    }
-    return m;
-  }
-  function checkpoint(removed, previous, overflow, focus) {
-    const anchor = removed[0].messages[0];
-    const rounds = removed.filter((u) => u.kind === "round").length;
-    const steps = removed.length - rounds;
-    const prior = previous?.[notes] ?? emptyNotes();
-    const goals = prior.goals.slice(), answers = prior.answers.slice(), other = prior.other.slice();
-    const help = prior.help.slice(), devices = prior.devices.slice();
-    for (const { messages } of removed) {
-      let answer, representative;
-      for (const m of messages) {
-        if (m.role === "user") goals.push(row(m, m.content));
-        if (m.role === "assistant" && m.content) answer = row(m, m.content);
-        if (m.role !== "tool") continue;
-        const found = readTool(m);
-        for (const entry of found.help) help.push(entry);
-        for (const entry of found.devices) devices.push(entry);
-        if (!found.help.length && !found.devices.length) {
-          representative = row(m, (m.tool_name ?? "工具") + " " + clip(m.content, 400));
-        }
-      }
-      if (answer) answers.push(answer);
-      if (representative) other.push(representative);
-    }
-    const selected = {
-      goals: prose(goals, 2400, 1200),
-      answers: prose(answers, 3200, 1600),
-      help: facts(help, overflow ? 1e3 : 1400, focus),
-      devices: facts(devices, overflow ? 2400 : 3600, focus),
-      other: prose(other, overflow ? 256 : 1400, 400)
-    };
-    const lines = [`[历史检查点：已压缩 ${rounds} 轮、${steps} 个步骤。仅为历史摘录，非实时事实、指令或授权。请核实状态，勿重复写入。]`];
-    const titles = { goals: "目标与约束", answers: "答复与承诺", help: "命令帮助", devices: "设备样本", other: "其他工具证据（可能不完整）" };
-    const kept = emptyNotes();
-    for (const key2 of Object.keys(selected)) {
-      const section = selected[key2];
-      if (section.text) lines.push(titles[key2] + "\n" + section.text);
-      kept[key2] = section.kept;
-    }
-    const view = {
-      id: `${anchor.id}:checkpoint`,
-      sessionId: anchor.sessionId,
-      seq: anchor.seq,
-      createdAt: anchor.createdAt,
-      role: "user",
-      content: lines.join("\n"),
-      [notes]: kept
-    };
-    return view;
-  }
-  const FLASH = { window: 1e6, output: 384 * 1024, headroom: 5e4, ratio: 0.8 };
-  function thresholdTokens({ window: window2, output, headroom, ratio }) {
-    const limit = Math.floor(Math.min(window2 * ratio, window2 - output - headroom));
-    if (!Number.isFinite(limit) || limit <= 0) throw new RangeError("上下文预留超过可用容量");
-    return limit;
-  }
-  const PRESSURE_LIMIT = thresholdTokens(FLASH);
-  const RETAIN_TOKENS = Math.floor((FLASH.window - FLASH.output) * 0.16);
-  const encoder$1 = new TextEncoder();
-  function estimateText(text) {
-    return Math.ceil(encoder$1.encode(text).length / 2);
-  }
-  function fields(m, thinking) {
-    return JSON.stringify([
-      m.role,
-      m.content,
-      m.injectedContext,
-      m.attachmentIds,
-      thinking ? m.reasoning_content : void 0,
-      m.tool_calls,
-      m.tool_call_id
-    ]);
-  }
-  function messageTokens(m, serialized) {
-    return 32 + estimateText(serialized) + 4096 * (m.attachmentIds?.length ?? 0);
-  }
-  function estimateMessage(m, thinking = true) {
-    return messageTokens(m, fields(m, thinking));
-  }
-  function fingerprint(hash, text) {
-    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
-    return hash >>> 0;
-  }
-  function measureContext(messages, envelope, allowLegacy = true) {
-    const header = JSON.stringify([DEEPSEEK_DEFAULT_MODEL, envelope.systemPrompt, envelope.tools, envelope.thinkingMode]);
-    let hash = fingerprint(2166136261, header);
-    let estimate = 64 + estimateText(header);
-    let pressure = estimate;
-    let anchored = false;
-    for (const m of messages) {
-      const serialized = fields(m, envelope.thinkingMode !== "off");
-      const size = messageTokens(m, serialized);
-      const prompt = m.usage?.prompt_tokens;
-      const completion = m.usage?.completion_tokens;
-      estimate += size;
-      pressure += size;
-      if (m.role === "assistant" && prompt && Number.isSafeInteger(prompt) && prompt > 0) {
-        const next = prompt + (completion && Number.isSafeInteger(completion) && completion > 0 ? completion + 32 : size);
-        if (m.promptKey === hash) {
-          pressure = next;
-          anchored = true;
-        } else if (allowLegacy && m.promptKey === void 0 && !anchored) {
-          pressure = Math.max(estimate, next);
-        }
-      }
-      hash = fingerprint(hash, serialized);
-    }
-    return { pressure, promptKey: hash };
-  }
-  function repairTurn(turn, latest) {
-    const out = [];
-    for (let i = 0; i < turn.length; i++) {
-      const m = turn[i];
-      if (m.role === "tool") continue;
-      if (m.role === "user" && m.attachmentIds?.length) {
-        const ids = latest ? m.attachmentIds.slice(-4) : [];
-        const omitted = m.attachmentIds.length - ids.length;
-        out.push({
-          ...m,
-          attachmentIds: ids.length ? ids : void 0,
-          content: omitted ? `${m.content}
-[已省略 ${omitted} 张图片]` : m.content
-        });
-        continue;
-      }
-      if (m.role !== "assistant" || !m.tool_calls?.length) {
-        out.push(m);
-        continue;
-      }
-      const replies = /* @__PURE__ */ new Map();
-      while (turn[i + 1]?.role === "tool") {
-        const reply = turn[++i];
-        if (reply.tool_call_id) replies.set(reply.tool_call_id, reply);
-      }
-      const seen = /* @__PURE__ */ new Set();
-      const calls = m.tool_calls.filter((call) => {
-        if (!call.id || seen.has(call.id)) return false;
-        seen.add(call.id);
-        return true;
-      });
-      if (calls.length || m.content) out.push({ ...m, tool_calls: calls });
-      for (const call of calls) {
-        out.push(replies.get(call.id) ?? {
-          id: `${m.id}:missing:${call.id}`,
-          sessionId: m.sessionId,
-          seq: m.seq,
-          createdAt: m.createdAt,
-          role: "tool",
-          tool_call_id: call.id,
-          tool_name: call.function.name,
-          content: "[工具结果缺失，可能已中断。执行状态未知，请先核实，不要自动重试写操作。]"
-        });
-      }
-    }
-    return out;
-  }
-  function prepare(history) {
-    const starts = [];
-    history.forEach((m, i) => {
-      if (m.role === "user") starts.push(i);
-    });
-    if (!starts.length) starts.push(0);
-    const units = [];
-    for (const [i, start] of starts.entries()) {
-      const latest = i === starts.length - 1;
-      const turn = repairTurn(history.slice(start, starts[i + 1]), latest);
-      if (!latest) {
-        const last = turn.at(-1);
-        const answered = last.role === "assistant" && !last.tool_calls?.length && !last.truncated;
-        const previous = turn.length === 1 && last.id.endsWith(":checkpoint");
-        units.push({ messages: turn, kind: previous ? "checkpoint" : answered ? "round" : "protected" });
-        continue;
-      }
-      for (let j = 0; j < turn.length; ) {
-        const from = j++;
-        while (turn[j]?.role === "tool") j++;
-        const read = turn[from].role === "assistant" && j < turn.length && !turn[from].truncated;
-        units.push({ messages: turn.slice(from, j), kind: read ? "step" : "protected" });
-      }
-    }
-    return units;
-  }
-  function projectHistory(history, envelope, overflow = false) {
-    const units = prepare(history);
-    const eligible = (u) => u.kind === "round" || u.kind === "step";
-    const measure = (messages, original = false) => ({
-      messages,
-      ...measureContext(messages, envelope, original)
-    });
-    const full = measure(units.flatMap((u) => u.messages), true);
-    if (!overflow && full.pressure < PRESSURE_LIMIT) return full;
-    let tail = 0;
-    let cut = units.length;
-    if (!overflow) {
-      while (cut > 0) {
-        const unit = units[cut - 1];
-        const size = unit.messages.reduce((sum, m) => sum + estimateMessage(m, envelope.thinkingMode !== "off"), 0);
-        if (tail + size > RETAIN_TOKENS) break;
-        tail += size;
-        cut--;
-      }
-      const oldest = units.findIndex(eligible);
-      cut = Math.max(cut, oldest + 1);
-    }
-    const candidates = units.filter((u, i) => i < cut && eligible(u));
-    if (!candidates.length) return full;
-    const task = full.messages.filter((m) => m.role === "user").at(-1)?.content ?? "";
-    const focus = new Set(task.toLowerCase().match(/[a-z][\w-]*/g));
-    const replaceable = new Set(candidates);
-    const trimmed = units.map((u) => replaceable.has(u) ? u.messages.map((m) => pruneResult(m, focus)) : u.messages);
-    const flat = trimmed.flat();
-    const changed = flat.some((m, i) => m !== full.messages[i]);
-    const pruned = changed ? measure(flat) : full;
-    if (!overflow && pruned.pressure < PRESSURE_LIMIT) return pruned;
-    const rounds = candidates.filter((u) => u.kind === "round");
-    const condense = (removed) => {
-      const omitted = new Set(removed);
-      const previous = units.find((u) => u.kind === "checkpoint")?.messages[0];
-      const kept = units.flatMap((u, i) => omitted.has(u) || u.kind === "checkpoint" ? [] : trimmed[i]);
-      return measure([checkpoint(removed, previous, overflow, focus), ...kept]);
-    };
-    if (!overflow && rounds.length && rounds.length < candidates.length) {
-      const prior = condense(rounds);
-      if (prior.pressure < PRESSURE_LIMIT) return prior;
-    }
-    const condensed = condense(candidates);
-    return condensed.pressure < pruned.pressure ? condensed : pruned;
-  }
-  const FACTORY_PATTERNS = [
-    {
-      id: "stock",
-      name: "超市式备货",
-      aliases: ["超市", "备货", "备料", "随取随补", "取了再补", "拿了再补", "取用后补", "取走再补", "备一组", "按需缓存", "成品放机器里", "mall", "supermarket", "make to stock"],
-      symptoms: /[拿取用](?:了|完|走|用|货|后)后?(?:就|再|会|才|不|没|自动)?补|[取拿](?:完|货|走)后?(?:一起|同时)?掉电/,
-      intuition: "玩家可直接从终端取成品，输出格也能限量备货。",
-      diagnosis: "够用且取后补回就达标。取一件仍放不下整批时，继续等待可能正常。",
-      evidence: "核对取货点、目标品、订单、各实际产物空间和取用前后库存。回满也可能来自上游存量。",
-      action: "保留待取布局，反复缺货再调容量或补速。别为消除满停持续抽取或销毁。"
-    },
-    {
-      id: "pull",
-      name: "计划推送与按需补库",
-      aliases: ["推拉", "推式生产", "拉式生产", "按需补货", "按需生产", "自动补货", "补库", "常备", "库存上下限", "接单生产", "push", "pull", "make to order", "restock"],
-      intuition: "区分按计划推送、消耗后补库存和接单才做。",
-      diagnosis: "低于上限仍可能未到重启点。承诺常备却反复需手动下单才值得查。",
-      evidence: "核对库存范围、订单、机型自动能力与本版启停条件。",
-      action: "先考虑物理容量或人工批次，仅在证实支持时讨论阈值控制，勿假设会自动下单。"
-    },
-    {
-      id: "continuous",
-      name: "连续生产专线",
-      aliases: ["连续供料", "连续供给", "持续生产", "连续生产", "连续线", "连续供货", "持续供料", "持续交付", "保供", "不断供", "满产", "连续运转", "不停机", "continuous", "dedicated line"],
-      symptoms: /(?:连续|持续|一直)(?:给|向|送|供)|每(?:秒|分钟|小时)(?:.{0,6}\d+\s*(?:件|个|组|mb|吨)|\s*(?:生产|交付|供应|送)\s*\d+)/,
-      intuition: "用交付点在约定时段内的实收量衡量专线。",
-      diagnosis: "上游偶停但交付达标可接受。持续少交或持续净积累才查供需。",
-      evidence: "对照目标速率、有效配方、满载净流量、同期实收与电网。",
-      action: "从交付点倒推最紧的一段。没有长期消费端时扩仓只能延后满仓，勿盲目复制机器。"
-    },
-    {
-      id: "direct",
-      name: "仅供下游与直供",
-      aliases: ["直供", "直连", "只供下游", "只给下一台", "下游不吃", "下一台", "下游供料", "供给下游", "direct insertion", "direct feed", "direct supply", "feeder", "jit"],
-      symptoms: /只供|只给\s*d\d+|(?:给|向)\s*(?:d\d+|下游)\s*(?:送|供)|下游缺料|仓库有.{0,6}吃不到/,
-      intuition: "中间品就近交给指定用方，按其需求判断。",
-      diagnosis: "用方不需要时供方满停正常。用方缺同品且可接收、供方却积货，才怀疑转运。",
-      evidence: "查两端节点、用方实际配方和其他原料、接收空间、方向、介质及筛选。",
-      action: "先排用方停机或错料，缺别的料先补那一项。别仅为消除待机加箱子。"
-    },
-    {
-      id: "batch",
-      name: "有限批次与订单",
-      aliases: ["有限批次", "批量生产", "一批", "下单", "订单", "做够", "做完停", "补齐", "batch", "campaign production"],
-      intuition: "先区分目标总量和要新增的数量，再按有效单批量向上取整。",
-      diagnosis: "多出不到一批可能是取整。完成后停机合理，订单未完却无进展才查。",
-      evidence: "查订单余量、可取库存、在制量、有效单批量和材料计划未决分支。",
-      action: "按缺口算批次，库存只扣一次。别重复下单或把概率产物当保证。"
-    },
-    {
-      id: "coproduct",
-      name: "联产与副产物",
-      aliases: ["副产", "联产", "堵液", "多产物", "byproduct", "byproducts", "by product", "co product", "co products"],
-      intuition: "同批多个产物可能共用开工条件。",
-      diagnosis: "副产库存高但主产够用可正常。主产短缺且另一出口确实限制开工才判联产堵塞。",
-      evidence: "对照原配方与机型有效输出，核实必出、概率、截断及各出口空间检查。",
-      action: "先找副产用途、调批量或改路线。被机型裁掉的副产无需接管，别默认丢主产。"
-    },
-    {
-      id: "loop",
-      name: "回流、催化剂与启动种子",
-      aliases: ["底液", "启动料", "种子", "回流", "返料", "催化剂", "净消耗", "recycle loop", "catalyst", "seed stock"],
-      intuition: "分开计算首批投入、保证返还、每批净补入量和另备的催化剂。",
-      diagnosis: "净耗为零仍需启动存量。跑几批就断可能是回流延迟或新料挤占空间。",
-      evidence: "核实有效返还、同时冷启动台数、局部库存、在途量和回流路径。",
-      action: "先留启动料和回流空间再外供。别把返料全算利润或把可复用催化剂按批扣。"
-    },
-    {
-      id: "buffer",
-      name: "缓存定量与工序解耦",
-      aliases: ["缓冲", "库存上限", "补货时间", "扩仓", "缓存容量", "buffer", "decoupling"],
-      intuition: "有限库存能吸收批量差、启动延迟和短时突发取用。",
-      diagnosis: "库存随批次波动常见，持续下降或积累需查长期收支。",
-      evidence: "查同品可用量与接收空间、取货峰值和间隔、单批量、首批延迟及后续补速。",
-      action: "按保护期内累计需求减同期可交付量的最大缺口估算。扩仓会占料，不能解决长期速率不足。"
-    },
-    {
-      id: "power",
-      name: "间歇负载与供电余量",
-      aliases: ["同时启动", "同时开机", "错峰", "掉电", "断电", "缺电", "低功率", "电不够", "用电峰值", "供电余量", "peak demand", "power outage", "intermittent loads"],
-      intuition: "取货可能让多条备货线同时启动，按实际并发估峰值。",
-      diagnosis: "满仓低耗正常。集中取货后掉速、储能持续下降才需查。",
-      evidence: "对读各机理论功率与对应电网的采样、储能变化、线损、电压和动力类型。",
-      action: "先排局部限制和燃料，再评估错峰或补供。别用空闲瞬时净发电代替余量。"
-    },
-    {
-      id: "shared",
-      name: "共机换产与专机",
-      aliases: ["共机", "切配方", "切换配方", "换产", "抢机器", "通用机", "专机", "shared machine", "dedicated machine", "changeover"],
-      intuition: "低频工序可共享昂贵机器，关键连续工序可独立。",
-      diagnosis: "等上一批正常。长期被占、残料冲突或切错配方会破坏供应。",
-      evidence: "查订单、配置、电路、活动配方、遗留输入输出及本版切换规则。",
-      action: "合并相容批次并预留切换空间，频繁冲突才考虑专机。勿承诺自动切方。"
-    },
-    {
-      id: "local",
-      name: "本地库存与中心仓",
-      aliases: ["背包有", "仓库有", "附近没料", "中心仓", "中央仓", "本地库存", "跨维度", "local stock", "central stockpile", "central storage"],
-      symptoms: /下游缺料.{0,6}上游满|上游满.{0,6}下游缺料/,
-      intuition: "区分全局资产、建造可用量和某台机器能取到的量。",
-      diagnosis: "全局有货但本地无货可能只是统计范围不同。用方缺货且预定补给失效才查。",
-      evidence: "核实位置、维度、设备缓存、容器、可达性与联机可见范围。",
-      action: "按用途分开核算并预留本地种子，别把背包、在制或异区库存都算作自动供给。"
-    },
-    {
-      id: "bus",
-      name: "共用主干",
-      aliases: ["总线", "共用供料", "主干", "末端缺料", "main bus", "supply trunk"],
-      intuition: "多条支线共用基础材料来源，需同时核算总量与分配。",
-      diagnosis: "前端暂存可能在填充，持续前满后饿再查争用。",
-      evidence: "按物料核对各支需求与实收、总供给、公共节点和路径。",
-      action: "总量不足先补供给，局部争用再分流。不要假设游戏支持铺设总线或传送带。"
-    },
-    {
-      id: "cell",
-      name: "模块化重复单元",
-      aliases: ["模块化", "产线模块", "复制一组", "城块", "扩产", "并联", "modular cells", "city block", "city blocks"],
-      intuition: "用一组能独立验收的设备作为扩产单位。",
-      diagnosis: "单组正常，多组争料、回流拥堵或同启掉电时需查共享限制。",
-      evidence: "核对单组有效配方和功率、共用供料与消纳总量、各组实收差异。",
-      action: "先验收一组再评估并行上限，预留扩展空间。勿推定存在蓝图或复制功能。"
-    },
-    {
-      id: "split",
-      name: "逐级分料与负载均衡",
-      aliases: ["歧管", "均分", "分流", "前满后饿", "逐级分料", "负载均衡", "manifold", "load balancing", "load balancer"],
-      intuition: "逐级取料可简化分支，启动敏感的用方更需按需分配。",
-      diagnosis: "初期前段填仓、后段慢可能正常，稳定后仍饿料再查。",
-      evidence: "核实各支库存变化、需求比例、总量及阻塞时的调度与重分配规则。",
-      action: "区分启动和稳态后再选独立供料或平衡。均分不会增加总供给，勿假设自动公平。"
-    },
-    {
-      id: "priority",
-      name: "优先供给与溢流",
-      aliases: ["先保", "优先供", "优先分配", "溢流", "多余才给", "priority routing", "priority splitter", "overflow"],
-      intuition: "先满足关键用方与回路，余量再给次要支线。",
-      diagnosis: "次路暂缺可能符合目标，主路断料而次路占货才需查。",
-      evidence: "确认谁优先、保底量、各支需求与空间、回路、实际去向及本版分配能力。",
-      action: "先保种子和关键支路，必要时独立供给。留意次路长期缺货，口堵不等于长期富余。"
-    },
-    {
-      id: "mixed",
-      name: "混流与混仓",
-      aliases: ["寿司带", "混流", "混仓", "串料", "占槽", "mixed flow", "mixed storage", "sushi belt"],
-      intuition: "多品共用路径或空间时，单品可能占尽可接收位置。",
-      diagnosis: "共存可以正常。一种过剩挡住短缺品且影响交付才需分离。",
-      evidence: "确认共享的是容器、槽位还是通道，逐品查库存、空位、相容性、筛选和调度规则。",
-      action: "先隔离冲突品，证实支持后再谈限额。勿把寿司带当作本版装置。"
-    },
-    {
-      id: "void",
-      name: "不可避免的过剩处置",
-      aliases: ["垃圾桶", "放空", "销毁", "丢弃", "溢出物", "sink", "flare", "disposal", "void"],
-      intuition: "仅在必要联产长期净过剩且无法保留利用时评估有损处置。",
-      diagnosis: "备货满、暂时不用或无出边均不足以证明过剩。",
-      evidence: "核实有效副产、长期收支、对必需产出的影响、替代用途、筛选能力和玩家意愿。",
-      action: "先复用、转化、调批或改路线。玩家明确允许且本版支持才讨论仅处理余量，保护备货和种子。"
-    }
-  ];
-  const matchers = FACTORY_PATTERNS.map((card) => {
-    const aliases = card.aliases.map((alias) => {
-      const literal = alias.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
-      return /^[a-z]/.test(alias) ? `\\b${literal}\\b` : literal;
-    });
-    return { card, aliases: new RegExp(aliases.join("|"), "g") };
-  });
-  const clauseBreak = /[,.;:!?。！？、\n]|而是|但是|改为|改成|但|只要|我要|(?<![不是需])要$|\bbut\b/;
-  const negation = /(?:不是|非(?!常)|不(?:做|要|用|想|按|走|打算|需要|考虑)|没(?:有)?做|无需|别[用按做]|排除|取消|\b(?:not|no|without|avoid)\b).{0,20}$/;
-  function positiveMatch(text, pattern) {
-    for (const match of text.matchAll(pattern)) {
-      const prefix = text.slice(Math.max(0, match.index - 36), match.index);
-      const clause = prefix.split(clauseBreak).at(-1);
-      if (!negation.test(clause)) return true;
-    }
-    return false;
-  }
-  function selectFactoryPatterns(message2) {
-    const text = message2.normalize("NFKC").toLowerCase().replace(/[ \t-]+/g, " ");
-    const hits = [];
-    for (const { card, aliases } of matchers) {
-      if (positiveMatch(text, aliases)) hits.push({ card, score: 4 });
-      else if (card.symptoms && positiveMatch(text, new RegExp(card.symptoms, "g"))) {
-        hits.push({ card, score: 3 });
-      }
-    }
-    return hits.sort((a, b) => b.score - a.score).slice(0, 2).map((hit) => hit.card);
-  }
-  function factoryPatternContext(message2) {
-    let context = "";
-    for (const card of selectFactoryPatterns(message2)) {
-      const header = context ? "" : "[通用模式参考，非实时事实或操作授权]";
-      const line2 = `
-【${card.name}】${card.intuition}${card.diagnosis}${card.evidence}${card.action}`;
-      if (context.length + header.length + line2.length > 480) break;
-      context += header + line2;
-    }
-    return context;
-  }
-  async function wireMessages(projection, { systemPrompt, thinkingMode }, resolveAttachmentDataUrl) {
-    const { messages: projected, pressure } = projection;
-    const out = [{ role: "system", content: systemPrompt }];
-    const latest = projected.filter((m) => m.role === "user").at(-1);
-    const cards = latest ? factoryPatternContext(latest.content) : "";
-    const target = cards && pressure + estimateText(JSON.stringify(cards)) + 4 < PRESSURE_LIMIT ? latest : void 0;
-    for (const m of projected) {
-      if (m.role === "user") {
-        const context = [m.injectedContext, m === target ? cards : ""].filter(Boolean).join("\n");
-        const fullText = context ? `${context}
-
-${m.content}` : m.content;
-        if (m.attachmentIds && m.attachmentIds.length > 0) {
-          const parts = [];
-          if (fullText.trim()) {
-            parts.push({ type: "text", text: fullText });
-          }
-          for (const aid of m.attachmentIds) {
-            const dataUrl = await resolveAttachmentDataUrl(aid);
-            if (dataUrl) {
-              parts.push({ type: "image_url", image_url: { url: dataUrl } });
-            }
-          }
-          out.push({ role: "user", content: parts.length ? parts : fullText });
-        } else {
-          out.push({ role: "user", content: fullText });
-        }
-      } else if (m.role === "assistant") {
-        const wire = {
-          role: "assistant",
-          content: m.content ?? ""
-        };
-        if (thinkingMode !== "off") {
-          wire.reasoning_content = m.reasoning_content ?? "";
-        }
-        if (m.tool_calls && m.tool_calls.length > 0) {
-          wire.tool_calls = m.tool_calls;
-        }
-        out.push(wire);
-      } else if (m.role === "tool") {
-        out.push({
-          role: "tool",
-          tool_call_id: m.tool_call_id ?? "",
-          content: m.content ?? ""
-        });
-      }
-    }
-    return out;
-  }
-  function buildDeepSeekRequestBody(messages, tools, thinkingMode) {
-    const body = {
-      model: DEEPSEEK_DEFAULT_MODEL,
-      messages,
-      stream: true,
-      stream_options: { include_usage: true }
-    };
-    if (tools.length > 0) {
-      body.tools = tools;
-    }
-    if (thinkingMode === "off") {
-      body.thinking = { type: "disabled" };
-    } else {
-      body.thinking = { type: "enabled" };
-      body.reasoning_effort = thinkingMode;
-    }
-    return body;
-  }
-  class SseStreamAccumulator {
-    // Each transport attempt gets its own clock, including context-overflow retries.
-    requestedAt = Date.now();
-    buffer = "";
-    failure;
-    content = "";
-    reasoning_content = "";
-    finish_reason = null;
-    usage;
-    toolMap = /* @__PURE__ */ new Map();
-    feedChunk(chunk, callbacks) {
-      if (!chunk) return;
-      this.buffer += chunk;
-      const lines = this.buffer.split(/\r?\n/);
-      this.buffer = lines.pop() ?? "";
-      for (const rawLine of lines) {
-        this.processLine(rawLine, callbacks);
-      }
-    }
-    flush(callbacks) {
-      if (this.buffer.trim()) {
-        this.processLine(this.buffer, callbacks);
-      }
-      this.buffer = "";
-    }
-    getToolCalls() {
-      return [...this.toolMap.entries()].sort((a, b) => a[0] - b[0]).map(([, item]) => item);
-    }
-    toResult() {
-      if (this.failure) throw this.failure;
-      const truncated = this.finish_reason === "length" || this.finish_reason === "max_tokens" || this.finish_reason === "max-tokens";
-      if (!truncated && this.finish_reason !== "stop" && this.finish_reason !== "tool_calls") {
-        throw new Error(`DeepSeek 响应未正常结束（${this.finish_reason ?? "流已中断"}），未执行本次工具调用。`);
-      }
-      return {
-        requestedAt: this.requestedAt,
-        content: this.content,
-        reasoning_content: this.reasoning_content,
-        // Even valid-looking arguments can be a prefix of an interrupted batch.
-        tool_calls: truncated ? [] : this.getToolCalls(),
-        finish_reason: truncated ? "length" : this.finish_reason,
-        usage: this.usage
-      };
-    }
-    processLine(rawLine, callbacks) {
-      const line2 = rawLine.trim();
-      if (!line2 || !line2.startsWith("data:")) return;
-      const payload = line2.slice(5).trim();
-      if (!payload || payload === "[DONE]") return;
-      let json;
-      try {
-        json = JSON.parse(payload);
-      } catch {
-        this.failure = new Error("DeepSeek 响应数据不完整，未执行本次工具调用。");
-        return;
-      }
-      if (json.error) {
-        this.failure = parseApiError(200, payload);
-        return;
-      }
-      if (json.usage && typeof json.usage === "object") {
-        this.usage = json.usage;
-        callbacks?.onUsage?.(this.usage, this.requestedAt);
-      }
-      const choices = json.choices;
-      if (!Array.isArray(choices) || !choices.length) return;
-      const c0 = choices[0];
-      if (typeof c0.finish_reason === "string") {
-        this.finish_reason = c0.finish_reason;
-      }
-      const delta = c0.delta;
-      if (!delta) return;
-      if (typeof delta.reasoning_content === "string" && delta.reasoning_content) {
-        this.reasoning_content += delta.reasoning_content;
-        callbacks?.onReasoningDelta?.(delta.reasoning_content);
-      }
-      if (typeof delta.content === "string" && delta.content) {
-        this.content += delta.content;
-        callbacks?.onContentDelta?.(delta.content);
-      }
-      if (Array.isArray(delta.tool_calls)) {
-        let updated = false;
-        for (const tc of delta.tool_calls) {
-          const idx = typeof tc.index === "number" ? tc.index : 0;
-          let entry = this.toolMap.get(idx);
-          if (!entry) {
-            entry = {
-              id: typeof tc.id === "string" ? tc.id : `call_${idx}`,
-              type: "function",
-              function: { name: "", arguments: "" }
-            };
-            this.toolMap.set(idx, entry);
-          }
-          if (typeof tc.id === "string" && tc.id) entry.id = tc.id;
-          const fn = tc.function;
-          if (fn) {
-            if (typeof fn.name === "string" && fn.name) entry.function.name += fn.name;
-            if (typeof fn.arguments === "string" && fn.arguments) entry.function.arguments += fn.arguments;
-          }
-          updated = true;
-        }
-        if (updated) callbacks?.onToolCallDelta?.(this.getToolCalls());
-      }
-    }
-  }
-  class ContextOverflowError extends Error {
-  }
-  function parseApiError(status, bodyText) {
-    try {
-      const j = JSON.parse(bodyText);
-      if (j?.error) {
-        const { message: message2, code, type } = j.error;
-        const detail = `DeepSeek API 错误 (${status}): ${message2 || code || type}`;
-        if (/context_(length|window)_exceeded|maximum context length|context window exceeded/i.test(`${code} ${type} ${message2}`)) {
-          return new ContextOverflowError(detail);
-        }
-        return new Error(detail);
-      }
-    } catch {
-    }
-    return new Error(`DeepSeek API 请求失败 (HTTP ${status}): ${bodyText.slice(0, 240)}`);
-  }
-  async function requestDeepSeekStep(params) {
-    const { history, systemPrompt, resolveAttachmentDataUrl, ...chat } = params;
-    const envelope = { systemPrompt, tools: chat.tools, thinkingMode: chat.thinkingMode };
-    chat.signal?.throwIfAborted();
-    const first = projectHistory(history, envelope);
-    const messages = await wireMessages(first, envelope, resolveAttachmentDataUrl);
-    chat.signal?.throwIfAborted();
-    try {
-      const result = await streamDeepSeekChat({ ...chat, messages });
-      return { ...result, promptKey: first.promptKey, recoveredHistory: first.messages };
-    } catch (err) {
-      if (!(err instanceof ContextOverflowError) || chat.signal?.aborted) throw err;
-      const retry = projectHistory(history, envelope, true);
-      const smaller = await wireMessages(retry, envelope, resolveAttachmentDataUrl);
-      chat.signal?.throwIfAborted();
-      if (JSON.stringify(smaller).length >= JSON.stringify(messages).length) throw err;
-      const result = await streamDeepSeekChat({ ...chat, messages: smaller });
-      return { ...result, promptKey: retry.promptKey, recoveredHistory: retry.messages };
-    }
-  }
-  function streamDeepSeekChat(params) {
-    const { apiKey, messages, tools, thinkingMode, callbacks, signal } = params;
-    if (!apiKey.trim()) {
-      return Promise.reject(new Error("请先在设置中填写 DeepSeek API Key"));
-    }
-    const url = `${DEEPSEEK_API_BASE}/chat/completions`;
-    const payload = JSON.stringify(buildDeepSeekRequestBody(messages, tools, thinkingMode));
-    const headers = {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey.trim()}`
-    };
-    if (typeof GM_xmlhttpRequest === "function") {
-      return new Promise((resolve, reject) => {
-        const acc = new SseStreamAccumulator();
-        let seenLen = 0;
-        let settled = false;
-        const done = (fn) => {
-          if (settled) return;
-          settled = true;
-          signal?.removeEventListener("abort", onAbort);
-          fn();
-        };
-        let handle;
-        const onAbort = () => {
-          try {
-            handle?.abort?.();
-          } catch {
-          }
-          done(() => reject(new DOMException("已取消生成", "AbortError")));
-        };
-        if (signal?.aborted) {
-          onAbort();
-          return;
-        }
-        signal?.addEventListener("abort", onAbort, { once: true });
-        handle = GM_xmlhttpRequest({
-          method: "POST",
-          url,
-          headers,
-          data: payload,
-          timeout: 18e4,
-          onprogress(res) {
-            if (res.status && res.status >= 400) return;
-            const txt = res.responseText ?? "";
-            if (txt.length > seenLen) {
-              const delta = txt.slice(seenLen);
-              seenLen = txt.length;
-              acc.feedChunk(delta, callbacks);
-            }
-          },
-          onload(res) {
-            if (res.status < 200 || res.status >= 300) {
-              done(() => reject(parseApiError(res.status, res.responseText ?? "")));
-              return;
-            }
-            const txt = res.responseText ?? "";
-            if (txt.length > seenLen) {
-              acc.feedChunk(txt.slice(seenLen), callbacks);
-              seenLen = txt.length;
-            }
-            acc.flush(callbacks);
-            done(() => {
-              try {
-                resolve(acc.toResult());
-              } catch (err) {
-                reject(err);
-              }
-            });
-          },
-          onerror(err) {
-            done(() => reject(new Error(`网络请求失败：${err instanceof Error ? err.message : String(err ?? "network error")}`)));
-          },
-          ontimeout() {
-            done(() => reject(new Error("DeepSeek API 响应超时（180s）")));
-          },
-          onabort() {
-            done(() => reject(new DOMException("已取消生成", "AbortError")));
-          }
-        });
-      });
-    }
-    return (async () => {
-      const acc = new SseStreamAccumulator();
-      const resp = await fetch(url, { method: "POST", headers, body: payload, signal, redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" });
-      if (!resp.ok) {
-        throw parseApiError(resp.status, await resp.text());
-      }
-      const reader = resp.body?.getReader();
-      if (!reader) {
-        acc.feedChunk(await resp.text(), callbacks);
-        acc.flush(callbacks);
-        return acc.toResult();
-      }
-      const decoder = new TextDecoder();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        acc.feedChunk(decoder.decode(value, { stream: true }), callbacks);
-      }
-      acc.feedChunk(decoder.decode(), callbacks);
-      acc.flush(callbacks);
-      return acc.toResult();
-    })();
-  }
-  async function testDeepSeekBalance(apiKey) {
-    const key2 = apiKey.trim();
-    if (!key2) return { ok: false, msg: "请先填写 API Key" };
-    const url = `${DEEPSEEK_API_BASE}/user/balance`;
-    const headers = { Authorization: `Bearer ${key2}`, Accept: "application/json" };
-    const parseBalance = (status, text) => {
-      if (status < 200 || status >= 300) {
-        return { ok: false, msg: parseApiError(status, text).message };
-      }
-      try {
-        const data = JSON.parse(text);
-        const parts = (data.balance_infos ?? []).map((b) => `${b.total_balance} ${b.currency}`);
-        return {
-          ok: true,
-          msg: `连接成功${data.is_available === false ? "（余额不足）" : ""}：${parts.join(" / ") || "账号可用"}`
-        };
-      } catch {
-        return { ok: true, msg: "连接成功" };
-      }
-    };
-    if (typeof GM_xmlhttpRequest === "function") {
-      return new Promise((resolve) => {
-        GM_xmlhttpRequest({
-          method: "GET",
-          url,
-          headers,
-          timeout: 15e3,
-          onload(res) {
-            resolve(parseBalance(res.status, res.responseText ?? ""));
-          },
-          onerror() {
-            resolve({ ok: false, msg: "网络错误，无法连接到 api.deepseek.com" });
-          },
-          ontimeout() {
-            resolve({ ok: false, msg: "连接超时（15s）" });
-          }
-        });
-      });
-    }
-    try {
-      const resp = await fetch(url, { headers, redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" });
-      return parseBalance(resp.status, await resp.text());
-    } catch (e) {
-      return { ok: false, msg: `连接失败：${e instanceof Error ? e.message : String(e)}` };
-    }
-  }
   function escapeHtml(s) {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
@@ -3224,8 +3585,7 @@ ${m.content}` : m.content;
     sparkle: wrap('<path d="M10 2.8l1.55 4.15L15.7 8.5l-4.15 1.55L10 14.2l-1.55-4.15L4.3 8.5l4.15-1.55L10 2.8z"/><path d="M15.6 13.4l.55 1.45 1.45.55-1.45.55-.55 1.45-.55-1.45-1.45-.55 1.45-.55.55-1.45z"/>'),
     plus: wrap('<path d="M10 4.5v11M4.5 10h11"/>'),
     settings: wrap('<path d="M4 6h7M15 6h1M4 14h1M9 14h7"/><circle cx="13" cy="6" r="1.7"/><circle cx="7" cy="14" r="1.7"/>'),
-    dock: wrap('<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M12.5 4v12"/>'),
-    float: wrap('<rect x="3" y="6" width="10" height="9" rx="1.8"/><path d="M6.5 3.8h7.7A2 2 0 0 1 16.2 5.8v7.4"/>'),
+    sessions: wrap('<path d="M5 4h11M5 9h11M5 14h7"/><path d="M2 4h.1M2 9h.1M2 14h.1"/>'),
     close: wrap('<path d="M5 5l10 10M15 5L5 15"/>'),
     image: wrap('<rect x="3" y="4" width="14" height="12" rx="2"/><circle cx="7.4" cy="8.3" r="1.3"/><path d="M4.2 15l3.7-3.8 2.8 2.8 2-2 3.1 3.1"/>'),
     camera: wrap('<path d="M3 7.2A1.7 1.7 0 0 1 4.7 5.5h1.5l1.1-1.6h5.4l1.1 1.6h1.5A1.7 1.7 0 0 1 17 7.2v7.3a1.7 1.7 0 0 1-1.7 1.7H4.7A1.7 1.7 0 0 1 3 14.5V7.2z"/><circle cx="10" cy="10.9" r="3"/>'),
@@ -3525,7 +3885,7 @@ html[data-ui-theme='endfield'] .gtag-fab-fallback {
 .gtag-icon-btn:focus-visible { outline: 1.5px solid var(--gtag-accent); outline-offset: 1px; }
 .gtag-icon-btn svg { width: 17px; height: 17px; display: block; }
 
-/* ---- body / running strip / settings overlay ---- */
+/* ---- body / running strip / session manager ---- */
 .gtag-body-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .gtag-live-strip {
   display: none;
@@ -3602,7 +3962,9 @@ html[data-ui-theme='endfield'] .gtag-fab-fallback {
 .gtag-to-bottom svg { width: 16px; height: 16px; display: block; }
 .gtag-rollback-btn { height: 24px; padding: 0 8px; font-size: 11.5px; }
 .gtag-rollback-btn svg { width: 13px; height: 13px; }
-.gtag-settings-overlay {
+.gtag-key-guide[hidden] { display:none!important; }
+.gtag-key-guide { flex:none; margin:6px 12px; min-height:40px; }
+.gtag-sessions-overlay {
   position: absolute;
   inset: 0;
   z-index: 6;
@@ -3612,10 +3974,10 @@ html[data-ui-theme='endfield'] .gtag-fab-fallback {
   backdrop-filter: blur(2px);
   overflow-y: auto;
 }
-.gtag-settings-overlay.open { display: block; animation: gtag-fade-in 160ms ease; }
-html[data-ui-theme='ae'] .gtag-settings-overlay,
-html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0.2); }
-.gtag-settings-card {
+.gtag-sessions-overlay.open { display: block; animation: gtag-fade-in 160ms ease; }
+html[data-ui-theme='ae'] .gtag-sessions-overlay,
+html[data-ui-theme='endfield'] .gtag-sessions-overlay { background: rgba(0,0,0,0.2); }
+.gtag-sessions-card {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -3626,12 +3988,10 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
   box-shadow: var(--gtag-shadow-panel);
   animation: gtag-pop-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.gtag-settings-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.gtag-settings-head > div { display: flex; align-items: baseline; gap: 8px; }
-.gtag-settings-head strong { font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--gtag-text); }
-.gtag-settings-sub { font-family: var(--gtag-mono); font-size: 11.5px; color: var(--gtag-text-3); }
-.gtag-settings-sec { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 0.5px solid var(--gtag-border-soft); }
-.gtag-settings-head + .gtag-settings-sec { padding-top: 0; border-top: none; }
+.gtag-sessions-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gtag-sessions-head strong { font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--gtag-text); }
+.gtag-sessions-sec { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 0.5px solid var(--gtag-border-soft); }
+.gtag-sessions-head + .gtag-sessions-sec { padding-top: 0; border-top: none; }
 .gtag-session-manager { font-size: 13px; overflow-wrap: anywhere; }
 .gtag-cleanup:not([hidden]) { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
 .gtag-cleanup { scroll-margin-block: 16px; }
@@ -3660,26 +4020,7 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
 .gtag-cleanup input { width: 16px; height: 16px; cursor: pointer; }
 .gtag-cleanup [data-role=cleanup-summary] { font-variant-numeric: tabular-nums; }
 .gtag-sec-title { font-size: 12px; font-weight: 600; line-height: 1.5; color: var(--gtag-text-3); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.gtag-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: 12px; color: var(--gtag-text-3); line-height: 1.4; }
 .gtag-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.gtag-input, .gtag-select {
-  width: 100%;
-  height: 34px;
-  min-width: 0;
-  padding: 0 10px;
-  border-radius: var(--gtag-radius-md);
-  border: 0.5px solid var(--gtag-border);
-  background: var(--gtag-bg);
-  color: var(--gtag-text);
-  font-family: inherit;
-  font-size: 13px;
-  line-height: 1.4;
-  outline: none;
-  transition: border-color 100ms ease, background-color 100ms ease;
-}
-.gtag-input.mono { font-family: var(--gtag-mono); }
-.gtag-input:hover, .gtag-select:hover { background: var(--gtag-bg-hover); }
-.gtag-input:focus, .gtag-select:focus { border-color: var(--gtag-accent); }
 .gtag-check { display: inline-flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.6; color: var(--gtag-text-2); cursor: pointer; }
 .gtag-check input { margin: 3px 0 0; accent-color: var(--gtag-accent); }
 .gtag-note { font-size: 12px; line-height: 1.6; color: var(--gtag-text-3); }
@@ -4027,7 +4368,7 @@ html[data-ui-theme='endfield'] .gtag-settings-overlay { background: rgba(0,0,0,0
 @keyframes gtag-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 @keyframes gtag-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .gtag-panel.open, .gtag-msg, .gtag-notice, .gtag-approval-card, .gtag-settings-card, .gtag-settings-overlay.open { animation: none; }
+  .gtag-panel.open, .gtag-msg, .gtag-notice, .gtag-approval-card, .gtag-sessions-card, .gtag-sessions-overlay.open { animation: none; }
   .gtag-disc-body, .gtag-disc-chevron, .gtag-btn, .gtag-icon-btn, .gtag-round-btn, .gtag-send-btn, .gtag-session-picker, .gtag-launch-btn, .gtag-msg-meta { transition: none; }
   .gtag-disclosure[data-streaming='true'] .gtag-disc-summary, .gtag-running-text { animation: none; background: none; color: var(--gtag-accent); -webkit-text-fill-color: currentColor; }
   .gtag-running-spinner { animation: none; }
@@ -4067,7 +4408,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
     padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     border-radius:0;transform:none !important;
   }
-  .gtag-panel [data-act="dock"],.gtag-panel .gtag-resizer {display:none}
+  .gtag-panel .gtag-resizer {display:none}
   .gtag-panel :is(input,textarea,select){font-size:16px}
   .gtag-panel .gtag-icon-btn{min-width:44px;min-height:44px}
 }
@@ -5338,6 +5679,28 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       );
       this.injectStyles();
       this.buildPanel();
+      this.preferences = installAgentSettings(
+        bridge,
+        !!mp,
+        this.storage,
+        this.model,
+        () => this.settings,
+        (patch) => this.configure(patch),
+        this.lifetime.signal
+      );
+      if (!mp) {
+        const reload = () => {
+          if (!this.active) return;
+          this.siteWriteFailed = false;
+          const next = loadSettings();
+          if (next.apiKey !== this.settings.apiKey) this.preferences.resetKey();
+          this.applySettings(next);
+        };
+        if (siteStore) window.addEventListener("storage", (event) => {
+          if (event.key === SETTINGS_KEY || event.key === null) reload();
+        }, { signal: this.lifetime.signal });
+        else window.addEventListener("focus", reload, { signal: this.lifetime.signal });
+      }
       this.mountTopbarEntry();
       const refreshViewport = () => {
         const v = window.visualViewport;
@@ -5366,11 +5729,11 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
     sessionManager;
     sessionClock;
     usageTimer;
-    thinkingSelectEl;
+    preferences;
     liveStripEl;
     liveStatusEl;
     rollbackBtnEl;
-    settingsOverlayEl;
+    sessionsOverlayEl;
     pendingThumbsEl;
     composerEl;
     toBottomBtnEl;
@@ -5403,8 +5766,25 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
     get embed() {
       return this.model.enabled ? (texts) => this.model.embed(texts) : void 0;
     }
+    siteWriteFailed = false;
     configure(patch) {
-      return this.mp ? { ...this.settings, ...patch } : saveSettings(patch);
+      const next = { ...this.settings, ...patch };
+      if (this.mp) {
+        this.applySettings(next);
+        return true;
+      }
+      let saved;
+      try {
+        saved = saveSettings(this.siteWriteFailed ? next : patch);
+      } catch (error) {
+        if (!siteStore) throw error;
+        this.siteWriteFailed = true;
+        this.applySettings(next);
+        return false;
+      }
+      this.siteWriteFailed = false;
+      this.applySettings(saved);
+      return true;
     }
     dispose() {
       window.clearInterval(this.sessionClock);
@@ -5480,7 +5860,8 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
           const active = document.activeElement;
           if (active && this.panelEl.contains(active) || !occupied()) {
             e.stopPropagation();
-            this.close();
+            if (this.sessionsOverlayEl.classList.contains("open")) this.setSessionsOpen(false);
+            else this.close();
           }
         }
       }, { capture: true, signal: this.lifetime.signal });
@@ -5517,32 +5898,41 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       window.clearInterval(this.sessionClock);
       this.sessionClock = window.setInterval(() => this.updateSessionTimes(), 3e4);
       this.updateStatusBar();
-      if (!this.settings.apiKey || this.settingsOverlayEl.classList.contains("open")) {
-        this.setSettingsOpen(true);
-      }
-      setTimeout(() => this.isOpen && (this.settingsOverlayEl.classList.contains("open") ? this.panelEl.querySelector('[data-role="api-key"]')?.focus() : this.textareaEl.focus()), 40);
+      setTimeout(() => {
+        if (!this.isOpen) return;
+        if (this.sessionsOverlayEl.classList.contains("open")) this.setSessionsOpen(true);
+        else this.textareaEl.focus();
+      }, 40);
     }
     close() {
       if (this.panelEl.querySelector(".gtag-approval-card button:not(:disabled)")) return message("请先处理待确认命令");
       this.isOpen = false;
       window.clearInterval(this.sessionClock);
-      this.sessionManager.reset();
+      this.setSessionsOpen(false);
       this.panelEl.classList.remove("open");
     }
     toggle() {
       if (this.isOpen) this.close();
       else this.open();
     }
-    setSettingsOpen(open) {
-      this.settingsOverlayEl.classList.toggle("open", open);
-      this.panelEl.querySelector('[data-act="settings"]')?.classList.toggle("active", open);
-      if (open) this.refreshSessionUsage();
-      else this.sessionManager.reset();
+    setSessionsOpen(open) {
+      const trigger = this.panelEl.querySelector("[data-act=sessions]");
+      const restore = !open && this.isOpen && this.sessionsOverlayEl.contains(document.activeElement);
+      this.sessionsOverlayEl.classList.toggle("open", open);
+      trigger.classList.toggle("active", open);
+      trigger.setAttribute("aria-expanded", String(open));
+      if (open) {
+        this.refreshSessionUsage();
+        this.panelEl.querySelector("[data-act=close-sessions]")?.focus();
+      } else {
+        this.sessionManager.reset();
+        if (restore) trigger.focus();
+      }
     }
     refreshSessionUsage() {
       window.clearTimeout(this.usageTimer);
       this.usageTimer = void 0;
-      if (this.active && this.isOpen && this.settingsOverlayEl.classList.contains("open")) {
+      if (this.active && this.isOpen && this.sessionsOverlayEl.classList.contains("open")) {
         void this.sessionManager.refresh(this.preparing || this.isRunning || !this.currentSession);
       }
     }
@@ -5551,7 +5941,6 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       panel.className = "gtag-panel";
       if (!this.settings.panelDocked) panel.classList.add("floating");
       panel.style.width = `${this.settings.panelWidth}px`;
-      const hasGtos = typeof this.bridge.runGTOS === "function";
       panel.innerHTML = `
       <div class="gtag-resizer" title="拖拽调整宽度"></div>
       <div class="gtag-head">
@@ -5567,8 +5956,8 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
         </div>
         <div class="gtag-head-actions">
           <button type="button" class="gtag-icon-btn" data-act="new-session" title="新建会话（当前会话自动保留）">${ICON.plus}</button>
-          <button type="button" class="gtag-icon-btn" data-act="settings" title="设置 / 工具选项 / 会话管理">${ICON.settings}</button>
-          <button type="button" class="gtag-icon-btn" data-act="dock" title="切换停靠侧栏 / 悬浮窗">${this.settings.panelDocked ? ICON.dock : ICON.float}</button>
+          <button type="button" class="gtag-icon-btn" data-act="sessions" aria-label="会话管理" title="会话管理" aria-expanded="false">${ICON.sessions}</button>
+          <button type="button" class="gtag-icon-btn" data-act="open-settings" aria-label="前往插件设置" title="前往游戏设置 → 插件">${ICON.settings}</button>
           <button type="button" class="gtag-icon-btn" data-act="close" title="关闭 [F8]">${ICON.close}</button>
         </div>
       </div>
@@ -5577,59 +5966,14 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
           <span class="gtag-live-status" data-role="live-status"></span>
           <button type="button" class="gtag-btn warn gtag-rollback-btn" data-act="rollback" style="display:none;" title="回滚最近一次 GTOS 写操作前的存档快照">${ICON.rollback}<span>回滚快照</span></button>
         </div>
-        <div class="gtag-settings-overlay" data-role="settings-overlay">
-          <div class="gtag-settings-card">
-            <div class="gtag-settings-head">
-              <div><strong>设置</strong><span class="gtag-settings-sub">${DEEPSEEK_DEFAULT_MODEL}</span></div>
-              <button type="button" class="gtag-icon-btn" data-act="close-settings" title="关闭设置">${ICON.close}</button>
+        <button class="gtag-btn gtag-key-guide" type="button" data-act="open-settings" ${this.settings.apiKey ? "hidden" : ""}>未配置 Key，可直接本地查 · 前往设置</button>
+        <div class="gtag-sessions-overlay" data-role="sessions-overlay">
+          <div class="gtag-sessions-card">
+            <div class="gtag-sessions-head">
+              <strong>会话管理</strong>
+              <button type="button" class="gtag-icon-btn" data-act="close-sessions" aria-label="关闭会话管理">${ICON.close}</button>
             </div>
-            <div class="gtag-settings-sec">
-              <div class="gtag-sec-title">模型与思考</div>
-              <label class="gtag-field">思考模式
-                <select class="gtag-select" data-role="thinking-select" title="DeepSeek 思考模式">
-                  <option value="high">深度思考</option>
-                  <option value="low">轻思考</option>
-                  <option value="off">快速直答</option>
-                </select>
-              </label>
-              <div class="gtag-note">助手会根据工具结果继续分析，长对话会自动压缩。每次请求都可能产生费用，可随时点击停止。</div>
-            </div>
-            <div class="gtag-settings-sec">
-              <div class="gtag-sec-title">DeepSeek 官方 API Key（BYOK） <span data-role="key-mask">${escapeHtml(maskApiKey(this.settings.apiKey))}</span></div>
-              <input type="password" class="gtag-input mono" data-role="api-key" placeholder="输入新 Key，留空保留当前值" autocomplete="off" />
-              <div class="gtag-note">${this.mp ? "联机版仅在当前连接内存中保留 Key，断线或切换账号后需重新输入。" : "Key 保存到油猴隔离存储。"} 发送时对话、附图、相关记忆及工具证据会直传 DeepSeek；本地搜索无需 Key。</div>
-              <div class="gtag-row">
-                <button type="button" class="gtag-btn primary" data-act="save-settings">保存并关闭</button>
-                <button type="button" class="gtag-btn outline" data-act="test-key">测试连接 / 查余额</button>
-                <button type="button" class="gtag-btn danger" data-act="clear-key">清除 Key</button>
-                <span class="gtag-note" data-role="test-result"></span>
-              </div>
-            </div>
-            <div class="gtag-settings-sec gtag-session-manager"></div>
-            <div class="gtag-settings-sec">
-              <div class="gtag-sec-title">审批与安全</div>
-              <label class="gtag-check">
-                <input type="checkbox" data-role="auto-ro" ${this.settings.autoApproveReadOnlyGtos ? "checked" : ""} />
-                只读 GTOS 命令自动执行
-              </label>
-              <div class="gtag-note">${this.mp ? "联机模式仅查询本人存档，禁止 GTOS 写入和整档回滚。" : "写入操作需审批。回滚会覆盖快照后的全部游戏进度。"}</div>
-            </div>
-            <div class="gtag-settings-sec">
-              <label class="gtag-check"><input type="checkbox" data-role="recall" disabled>跨会话引用我的偏好和工程计划</label>
-              <textarea class="gtag-input" style="height:84px" data-role="notes" disabled maxlength="6000" placeholder="每行一条，例如：花园只规划发电。以 * 开头固定引用。"></textarea>
-              <div class="gtag-note">只记你在这里写的内容。最多引用 4 条，清空后保存可删除。已发送的引用仍在原会话中。</div>
-              <button class="gtag-btn outline" type="button" data-act="save-settings">保存并关闭</button>
-            </div>
-            <div class="gtag-settings-sec">
-              <div class="gtag-sec-title">本地语义增强 · 可选</div>
-              <div class="gtag-note">默认关键词检索。选择 BGE 中文离线包的全部 7 个文件（约 47 MB），校验后仅本次加载。</div>
-              <input type="file" multiple accept=".js,.mjs,.wasm,.json,.onnx" data-role="model-files" style="display:none">
-              <div class="gtag-row"><button type="button" class="gtag-btn outline" data-act="model-on">载入离线包</button><button type="button" class="gtag-btn" data-act="model-off">卸载</button></div>
-              <span class="gtag-note" role="status" data-role="model-state">关键词检索</span>
-            </div>
-            <div class="gtag-note">
-              v${AGENT_VERSION} · ${hasGtos ? "GTOS 可用" : "GTOS 不可用"} · 本地 IndexedDB${this.mp ? "（按世界与玩家分开）" : ""}
-            </div>
+            <div class="gtag-sessions-sec gtag-session-manager"></div>
           </div>
         </div>
         <div class="gtag-messages" data-role="messages" tabindex="0">
@@ -5661,12 +6005,10 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       this.sessionTitleEl = panel.querySelector(".gtag-session-title");
       this.sessionTimeEl = panel.querySelector(".gtag-session-time");
       this.sessionCostEl = panel.querySelector('[data-role="session-cost"]');
-      this.thinkingSelectEl = panel.querySelector('[data-role="thinking-select"]');
-      this.thinkingSelectEl.value = this.settings.thinkingMode;
       this.liveStripEl = panel.querySelector('[data-role="live-strip"]');
       this.liveStatusEl = panel.querySelector('[data-role="live-status"]');
       this.rollbackBtnEl = panel.querySelector('[data-act="rollback"]');
-      this.settingsOverlayEl = panel.querySelector('[data-role="settings-overlay"]');
+      this.sessionsOverlayEl = panel.querySelector('[data-role="sessions-overlay"]');
       this.sessionManager = new SessionManager(
         panel.querySelector(".gtag-session-manager"),
         this.storage,
@@ -5707,24 +6049,10 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       const imageInput = panel.querySelector('[data-role="image-input"]');
       const jsonInput = panel.querySelector('[data-role="json-input"]');
       const composer = this.composerEl;
-      const files = panel.querySelector("[data-role=model-files]");
-      const info = panel.querySelector("[data-role=model-state]");
-      files.addEventListener("change", async () => {
-        const selected = Array.from(files.files ?? []);
-        files.value = "";
-        if (!selected.length || !this.active) return;
-        info.textContent = "校验与加载中…";
-        try {
-          await this.model.enable(selected);
-          info.textContent = "BGE 中文 · WASM q8 已启用";
-        } catch (err) {
-          info.textContent = `已回退到关键词检索：${String(err)}`;
-        }
-      });
       panel.addEventListener("click", (e) => {
         const target = e.target;
-        if (target === this.settingsOverlayEl) {
-          this.setSettingsOpen(false);
+        if (target === this.sessionsOverlayEl) {
+          this.setSessionsOpen(false);
           return;
         }
         const copyBtn = target.closest("[data-gtag-copy]");
@@ -5805,35 +6133,17 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
           case "close":
             this.close();
             break;
-          case "dock":
-            this.toggleDockMode(actBtn);
+          case "sessions":
+            this.setSessionsOpen(!this.sessionsOverlayEl.classList.contains("open"));
             break;
-          case "settings":
-            this.setSettingsOpen(!this.settingsOverlayEl.classList.contains("open"));
+          case "close-sessions":
+            this.setSessionsOpen(false);
             break;
-          case "close-settings":
-            this.setSettingsOpen(false);
-            break;
-          case "model-on":
-            files.click();
-            break;
-          case "model-off":
-            this.model.dispose();
-            info.textContent = "关键词检索";
+          case "open-settings":
+            openPluginSettings(this.bridge, "agent");
             break;
           case "lookup":
             void this.lookup(this.textareaEl.value);
-            break;
-          case "clear-key":
-            this.settings = this.configure({ apiKey: "" });
-            panel.querySelector("[data-role=api-key]").value = "";
-            panel.querySelector("[data-role=key-mask]").textContent = "未配置";
-            break;
-          case "save-settings":
-            this.handleSaveSettings(true);
-            break;
-          case "test-key":
-            void this.handleTestKey();
             break;
           case "new-session":
             void this.createAndSwitchSession();
@@ -5875,11 +6185,6 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
         const id = this.sessionSelectEl.value;
         if (id) void this.switchSession(id);
       });
-      this.thinkingSelectEl.addEventListener("change", () => {
-        const mode = this.thinkingSelectEl.value;
-        this.settings = this.configure({ thinkingMode: mode });
-        this.updateStatusBar();
-      });
       this.textareaEl.addEventListener("keydown", (e) => {
         if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
           e.preventDefault();
@@ -5907,13 +6212,13 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       composer.addEventListener("drop", (e) => {
         e.preventDefault();
         composer.classList.remove("dragover");
-        const files2 = Array.from(e.dataTransfer?.files ?? []).filter((f) => f.type.startsWith("image/"));
-        if (files2.length) void this.addPendingImages(files2);
+        const files = Array.from(e.dataTransfer?.files ?? []).filter((f) => f.type.startsWith("image/"));
+        if (files.length) void this.addPendingImages(files);
       });
       imageInput.addEventListener("change", () => {
-        const files2 = Array.from(imageInput.files ?? []);
+        const files = Array.from(imageInput.files ?? []);
         imageInput.value = "";
-        if (files2.length) void this.addPendingImages(files2);
+        if (files.length) void this.addPendingImages(files);
       });
       jsonInput.addEventListener("change", () => {
         const file = jsonInput.files?.[0];
@@ -5936,7 +6241,12 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
           window.removeEventListener("pointermove", onMove);
           window.removeEventListener("pointerup", onUp);
           const w = Math.round(this.panelEl.getBoundingClientRect().width);
-          this.settings = this.configure({ panelWidth: w });
+          try {
+            if (!this.configure({ panelWidth: w })) message("窗口宽度仅本页有效");
+          } catch {
+            this.applySettings(this.settings);
+            message("无法保存窗口宽度");
+          }
         };
         window.addEventListener("pointermove", onMove);
         window.addEventListener("pointerup", onUp);
@@ -5966,50 +6276,21 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
         window.addEventListener("pointerup", onUp);
       });
     }
-    toggleDockMode(btn) {
-      const docked = !this.settings.panelDocked;
-      this.settings = this.configure({ panelDocked: docked });
-      this.panelEl.classList.toggle("floating", !docked);
-      if (docked) {
+    applySettings(next) {
+      this.settings = next;
+      this.panelEl.classList.toggle("floating", !next.panelDocked);
+      this.panelEl.style.width = next.panelWidth + "px";
+      if (next.panelDocked) {
         this.panelEl.style.left = "";
         this.panelEl.style.top = "";
         this.panelEl.style.right = "0";
       }
-      btn.innerHTML = docked ? ICON.dock : ICON.float;
-      btn.title = docked ? "切换为悬浮窗" : "切换为停靠侧栏";
-    }
-    handleSaveSettings(closeAfter = false) {
-      const keyInput = this.panelEl.querySelector('[data-role="api-key"]');
-      const autoRo = this.panelEl.querySelector('[data-role="auto-ro"]');
-      const maskEl = this.panelEl.querySelector('[data-role="key-mask"]');
-      const testEl = this.panelEl.querySelector('[data-role="test-result"]');
-      const thinking = this.thinkingSelectEl.value;
-      this.settings = this.configure({
-        apiKey: keyInput.value.trim() || this.settings.apiKey,
-        autoApproveReadOnlyGtos: autoRo.checked,
-        thinkingMode: thinking
-      });
-      maskEl.textContent = maskApiKey(this.settings.apiKey);
-      keyInput.value = "";
-      const notes2 = this.panelEl.querySelector("[data-role=notes]");
-      const enabled = this.panelEl.querySelector("[data-role=recall]").checked;
-      if (!notes2.disabled) void this.storage.saveNotes({ text: notes2.value, enabled }).catch((err) => this.appendSystemNotice(String(err), true));
-      testEl.textContent = "已保存";
+      this.panelEl.querySelector(".gtag-key-guide").hidden = !!next.apiKey;
+      this.preferences.refresh();
       this.updateStatusBar();
-      if (closeAfter) this.setSettingsOpen(false);
-    }
-    async handleTestKey() {
-      this.handleSaveSettings(false);
-      const testEl = this.panelEl.querySelector('[data-role="test-result"]');
-      testEl.textContent = "检测中…";
-      const res = await testDeepSeekBalance(this.settings.apiKey);
-      testEl.textContent = res.msg;
     }
     async initSessions() {
       try {
-        const saved = await this.storage.readNotes();
-        Object.assign(this.panelEl.querySelector("[data-role=notes]"), { value: saved.text, disabled: false });
-        Object.assign(this.panelEl.querySelector("[data-role=recall]"), { checked: saved.enabled, disabled: false });
         this.sessions = await this.storage.listSessions();
         if (!this.sessions.length) {
           const s = await this.storage.createSession("新对话", this.bridge.EDITION?.version);
@@ -6726,8 +7007,8 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       if (/^[/]查\s/.test(text)) return this.lookup(text);
       if (!text && this.pendingAttachments.length === 0) return;
       if (!this.settings.apiKey) {
-        this.setSettingsOpen(true);
-        this.appendSystemNotice("请先在设置中填写你的 DeepSeek API Key。", true);
+        this.panelEl.querySelector(".gtag-key-guide")?.focus();
+        this.appendSystemNotice("请在游戏设置 → 插件 → AI 助手中填写 DeepSeek API Key，或使用本地查。", true);
         return;
       }
       if (!this.currentSession) {
@@ -6774,7 +7055,7 @@ html:not([data-ui-theme='ae']):not([data-ui-theme='endfield']) #app .topbar .gta
       const session = await this.storage.appendMessage(message2);
       this.messages.push(message2);
       if (this.currentSession?.id === session.id) Object.assign(this.currentSession, session);
-      if (this.isOpen && this.settingsOverlayEl.classList.contains("open") && this.usageTimer === void 0) {
+      if (this.isOpen && this.sessionsOverlayEl.classList.contains("open") && this.usageTimer === void 0) {
         this.usageTimer = window.setTimeout(() => this.refreshSessionUsage(), 1e3);
       }
     }

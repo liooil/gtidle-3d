@@ -156,7 +156,7 @@ async function measureOpen(page, cdp, fixture, original) {
   assert.ok(metrics.count && metrics.sumMs > 0, 'missing opening layouts');
   assert.equal(await page.evaluate(() => window.foldTransitions), 0, 'initial folds must not animate');
   assert.equal(await gap(port), 0);
-  assert.equal(await page.locator('.gtag-settings-overlay.open').count(), 0);
+  assert.equal(await page.locator('.gtag-sessions-overlay.open').count(), 0);
   assert.ok(await port.locator('.gtag-turn').last().locator('.gtag-md').evaluate(el => {
     const view = el.closest('.gtag-messages').getBoundingClientRect();
     const rect = el.getBoundingClientRect();
