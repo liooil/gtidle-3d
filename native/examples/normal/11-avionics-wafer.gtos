@@ -1,0 +1,32 @@
+config EBF circuit=2
+order EBF lv_gt_BlastFurnaceRecipes_385 1
+order mvCutter mv_cutSilicon_water 1
+@after 2260
+config EBF circuit=1
+order EBF lv_core_BlastFurnaceRecipes_657 14
+order mvChemicalBath lv_core_ChemicalBathRecipes_88 14
+config lvBender circuit=1
+order lvBender mv_plate_SiliconSG 14
+config assembler circuit=2
+order assembler lv_core_AssemblerRecipes_4395 14
+order mvLaserEngraver mv_wafer_ILC 4
+order mvCutter lv_core_CuttingMachineRecipes_31 4
+@after 5140
+take mvLaserEngraver rubyLens 1 in
+stash parts
+order mvLaserEngraver mv_wafer_Ram 2
+order mvCutter lv_core_CuttingMachineRecipes_34 2
+@after 2640
+info EBF
+info mvChemicalBath
+info lvBender
+info assembler
+info mvCutter
+info mvLaserEngraver
+info dig
+inventory circuitPartsTransistor
+inventory circuitChipILC
+inventory circuitChipRam
+flows
+status
+speed

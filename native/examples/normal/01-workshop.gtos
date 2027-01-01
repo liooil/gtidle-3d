@@ -1,0 +1,58 @@
+# After collecting offline credit for the second mortar and eleven buckets.
+collect cave stone 5
+collect cave coal 1
+collect river gravel 33
+craft flint 11
+smelt smoothStone 5
+@after 50
+take furnace smoothStone 5
+craft mortar
+collect forest log 44
+craft woodDustMortar 44
+collect ocean water 1000
+craft paperWoodWater
+collect ocean water 1000
+craft paperWoodWater
+collect ocean water 1000
+craft paperWoodWater
+collect ocean water 1000
+craft paperWoodWater
+collect ocean water 1000
+craft paperWoodWater
+collect ocean water 1000
+craft paperWoodWater
+collect ocean water 1000
+craft paperWoodWater
+collect ocean water 1000
+craft paperWoodWater
+collect ocean water 1000
+craft paperWoodWater
+collect ocean water 1000
+craft paperWoodWater
+collect ocean water 1000
+craft paperWoodWater
+craft blankPattern 6
+collect forest log 29
+craft plank 19
+craft sticks 12
+craft softMallet
+craft fence 2
+collect encounter string 2
+craft barricade 2
+craft bench
+craft stencilTable
+deploy stencilTable
+craft partBuilder
+deploy partBuilder
+craft toolStation
+deploy toolStation
+craft pickPattern
+craft rodPattern
+craft bindingPattern
+craft woodBinding
+craft woodToolRod
+craft flintHead
+craft pick
+craft flintHammer
+status
+speed

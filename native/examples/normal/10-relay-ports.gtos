@@ -1,0 +1,42 @@
+craft strengthGlass
+craft ironRod 12
+craft ironBolt 8
+craft ironScrew 8
+craft ironRing 4
+craft glassTank 2
+craft sawPlank 3
+craft flint 2
+craft chest 2
+craft lv_craft_MTERecipeLoader_2355
+config assembler circuit=1
+order assembler lv_gt_AssemblerRecipes_3371 1
+put assembler chest 1
+order lvMacerator lv_grindGem_Lapis 8
+config mvMixer circuit=4
+order mvMixer lv_gt_MixerRecipes_698 8
+config lvBender circuit=1
+order lvBender mv_plate_StainlessSteel 18
+@after 670
+order assembler lv_gt_AssemblerRecipes_3967 1
+put assembler glassTank 1
+config lvWiremill circuit=1
+order lvWiremill mv_wire_Electrum 2
+@after 480
+config assembler circuit=2
+order assembler lv_gt_AssemblerRecipes_3657 1
+put assembler chest 1
+@after 520
+order assembler lv_gt_AssemblerRecipes_4262 1
+put assembler glassTank 1
+@after 650
+info assembler
+info mvMixer
+info lvBender
+info lvMacerator
+info lvWiremill
+info dig
+inventory hatch
+inventory stainlessSteelPlate
+flows
+status
+speed

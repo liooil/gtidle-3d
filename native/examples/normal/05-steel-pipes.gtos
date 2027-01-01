@@ -1,0 +1,21 @@
+# Convert copper and zinc from the first mining chest to six additional brass pipes.
+smelt copper 24
+@after 240
+take furnace copper 24
+smelt zinc 8
+@after 80
+take furnace zinc 8
+disconnect e141
+put boiler coal 4 warehouse
+put smelter copper 24
+put smelter zinc 8
+order smelter brass 8
+@after 2440
+take smelter brass 32
+craft brassPlate 18
+craft itemPipe 3
+flows
+info dig
+info brickBlast
+status
+speed

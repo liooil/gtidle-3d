@@ -1,0 +1,9 @@
+# The first five ores are already exposed. Use the new iron pick.
+collect cave ironOre 5 tconIronPick
+collect cave coal 1 tconIronPick
+smelt iron 5
+@after 50
+take furnace iron 5
+craft hammer
+status
+speed

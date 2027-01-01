@@ -1,0 +1,23 @@
+order lvWiremill lv_wire_Tin 26
+@after 330
+order lvWiremill lv_wire_RedAlloy 9
+@after 150
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Copper 6
+@after 120
+craft ironPlate 4
+craft file 2
+craft steelRod 44
+craft steelPlate 40
+craft steelCasing 6
+craft lvCasing 2
+craft lv_hand_smallGear_Steel 4
+craft redAlloyRod 6
+craft redAlloyBolt 6
+craft ironRod 42
+craft magneticIronRod 14
+flows
+info dig
+info stockA
+status
+speed

@@ -1,0 +1,212 @@
+# batch 0 guidance-workstations
+disconnect e2066
+disconnect e2067
+disconnect e2068
+disconnect e2069
+disconnect e2070
+disconnect e2071
+disconnect e2072
+disconnect e2073
+disconnect e2074
+disconnect e2075
+disconnect e2076
+order lvFluidExtractor lv_melt_SolderingAlloy 3
+order mvCircuitAssembler hv_lv_core_CircuitAssemblerRecipes_736 3
+connect parts lvFluidExtractor item
+connect lvFluidExtractor mvCircuitAssembler pipe fluid=moltenSolderingAlloy
+connect parts mvCircuitAssembler item
+connect warehouse mvCircuitAssembler item
+connect lab mvCircuitAssembler item
+connect ingots mvCircuitAssembler item
+connect mvCircuitAssembler store item
+enable clean
+wait 1270
+info clean
+info mvCircuitAssembler
+disable clean
+flows
+inventory circuitEV
+status
+# batch 0 optics-chrome
+craft tool_steelWrench
+disconnect e2077
+disconnect e2078
+disconnect e2079
+disconnect e2080
+disconnect e2081
+disconnect e2082
+disconnect e2083
+stash parts reinforcedGlassPLate
+stash parts alloyGlass
+stash parts rubyLens
+stash parts shapeMoldBlock
+stash parts moldBall
+take lvAlloySmelter moldIngot 1 in
+stash store moldIngot
+order EBF hv_form_blastChrome 4
+order mvExtruder nativeParts_extrude_stick_ingot_Chrome 4
+connect lab EBF item
+connect EBF mvExtruder item
+connect mvExtruder parts item
+order lvMacerator mv_gemCrush_Ruby 6
+order lvForgeHammer nativeOre_hammer_Ruby_crushed 12
+order lvCentrifuge mv_cleanImpure_Ruby 12
+order mvElectrolyzer lv_core_ElectrolyzerRecipes_199 2
+connect lunarJ lvMacerator item
+connect lvMacerator lvForgeHammer item
+connect lvForgeHammer lvCentrifuge item
+connect lvCentrifuge mvElectrolyzer item
+connect mvElectrolyzer lab item
+wait 2320
+flows
+inventory chrome
+info EBF
+status
+# batch 0 optics-inox
+disconnect e2084
+disconnect e2085
+disconnect e2086
+disconnect e2087
+disconnect e2088
+disconnect e2089
+disconnect e2090
+disconnect e2091
+config mvMixer circuit=2
+order mvMixer lv_core_MixerRecipes_739 2
+order EBF lv_core_BlastFurnaceRecipes_920 18
+connect lab mvMixer item
+connect feed mvMixer item
+connect mvMixer EBF item
+connect EBF crushed item
+order lvAlloySmelter lv_nativeAlloy_16ingotingot 4
+config lvWiremill circuit=1
+order lvWiremill mv_wire_Electrum 8
+connect feed lvAlloySmelter item
+connect lvAlloySmelter lvWiremill item
+connect lvWiremill parts item
+wait 20800
+flows
+info steam12
+info EBF
+inventory stainlessSteel
+status
+# batch 0 optics-shafts
+disconnect e2092
+disconnect e2093
+disconnect e2094
+disconnect e2095
+disconnect e2096
+disconnect e2097
+disconnect e2098
+craft mv_packWire_Electrum4 4
+order mvExtruder mv_extrude_stickSteel 1
+order lvPolarizer lv_polarize_Steelstick 2
+config lvBender circuit=1
+order lvBender mv_plate_StainlessSteel 7
+connect crushed mvExtruder item
+connect mvExtruder lvPolarizer item
+connect lvPolarizer warehouse item
+connect crushed lvBender item
+connect lvBender parts item
+order lvWiremill lv_wire_Silver 4
+connect feed lvWiremill item
+connect lvWiremill parts item
+wait 275
+craft lv_wirePack_Silver2 4
+stash parts silverWire2
+order lvWiremill lv_wire_Gold 7
+connect mvExtruder parts item
+order mvExtruder mv_extrude_stickStainlessSteel 5
+wait 225
+take mvExtruder shapeExtruderRod 1 in
+refill mvExtruder shapeExtruderSmallGear 1
+order mvExtruder mv_extrude_gearGtSmallStainlessSteel 2
+wait 180
+flows
+inventory silverWire2
+inventory goldWire1
+inventory stainless
+status
+# batch 0 optics-cables
+disconnect e2099
+disconnect e2100
+disconnect e2101
+disconnect e2102
+disconnect e2103
+disconnect e2104
+disconnect e2105
+disconnect e2106
+pour c39 assembler glue
+pour c39 assembler glue
+config assembler circuit=24
+order assembler lv_cable_Silver2 4
+order lvChemicalReactor lv_gt_ChemicalRecipes_745 2
+connect bulk lvChemicalReactor item
+connect lab lvChemicalReactor item
+connect lvChemicalReactor assembler pipe fluid=moltenRubber
+connect parts assembler item
+connect assembler warehouse item
+order lvCompressor lv_gt_CompressorRecipes_75 2
+order mvChemicalReactor lv_polymer_airCell 2
+order lvFluidSolidifier nativePlate_Plastic_117_moltenPlastic 2
+connect parts lvCompressor item
+connect lvCompressor mvChemicalReactor item
+connect mvChemicalReactor parts item
+connect mvChemicalReactor lvFluidSolidifier pipe fluid=moltenPlastic
+connect lvFluidSolidifier parts item
+wait 350
+order assembler lv_cable_Gold1 14
+wait 290
+flows
+info assembler
+inventory goldCable
+inventory plasticPlate
+status
+# batch 3600 optics-laser
+disconnect e2107
+disconnect e2108
+disconnect e2109
+disconnect e2110
+disconnect e2111
+disconnect e2112
+disconnect e2113
+disconnect e2114
+disconnect e2115
+disconnect e2116
+craft hv_lv_craft_MetaGeneratedItem01_4147 1
+craft hv_lv_craft_MetaGeneratedItem01_4183 2
+craft hv_lv_craft_MTERecipeLoader_1875
+craft hv_lv_craft_MTERecipeLoader_2170
+collect encounter ender 2
+collect encounter blazePowder 2
+stash feed ender
+stash feed blazePowder
+order hvChemicalReactor hv_lv_gt_ChemicalRecipes_801 2
+connect feed hvChemicalReactor item
+connect hvChemicalReactor parts item
+wait 890
+craft hv_lv_craft_MetaGeneratedItem01_4330 2
+craft hv_lv_craft_MTERecipeLoader_1145
+deploy hvLaserEngraver
+connect hvSteamTurbine hvLaserEngraver wire goldCable1
+config hvLaserEngraver feed=order
+refill hvLaserEngraver reinforcedGlassLense 1
+order hvLaserEngraver hv_lv_core_LaserEngraverRecipes_206 2
+connect lab hvLaserEngraver item
+connect hvLaserEngraver parts item
+wait 650
+flows
+info hvLaserEngraver
+inventory mod_GalacticraftCore_item_basicItem_13
+status
+# batch 0 optics-arms
+take hvLaserEngraver reinforcedGlassLense 1 in
+craft hv_lv_craft_MetaGeneratedItem01_4294 3
+craft hv_shape_ScriptGalacticraft_571 3
+craft hv_shape_ScriptGalaxySpace_765 3
+stash parts mod_GalaxySpace_item_RobotArm_0
+stash parts emitterHV
+inventory mod_GalaxySpace_item_RobotArm_0
+inventory circuitIV
+inventory advancedCircuit
+status

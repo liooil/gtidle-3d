@@ -1,0 +1,964 @@
+# batch 0 freezer-copper
+disable mine
+disable deepmine
+cancel lvMacerator
+cancel lvOreWasher
+cancel lvSifter
+disconnect e987
+disconnect e988
+disconnect e989
+disconnect e990
+disconnect e991
+disconnect e992
+disconnect e993
+order lvMacerator lv_upgrade_maceratecopper 48
+order lvForgeHammer lv_upgrade_hammerCrushedcopper 96
+order lvElectricFurnace lv_upgrade_steam_smeltImpurecopper 96
+connect ingots lvMacerator item
+connect lvMacerator lvForgeHammer item
+connect lvForgeHammer lvElectricFurnace item
+connect lvElectricFurnace feed item
+wait 1090
+flows
+info steam12
+inventory copper
+status
+# batch 0 freezer-oxygen
+disconnect e994
+disconnect e995
+disconnect e996
+disconnect e997
+config lvCentrifuge feed=order
+order lvMacerator lv_crush_Pyrolusite 15
+order lvForgeHammer lv_dirtyHammer_Pyrolusite 30
+order lvCentrifuge lv_clean_pyrolusiteImpureDust 30
+order mvElectrolyzer nativeOre_electrolyze_Pyrolusite 10
+connect lunarD lvMacerator item
+connect lvMacerator lvForgeHammer item
+connect lvForgeHammer lvCentrifuge item
+connect lvCentrifuge mvElectrolyzer item
+connect mvElectrolyzer feed item
+config EBF circuit=11
+order EBF lv_core_BlastFurnaceRecipes_833 20
+connect mvElectrolyzer EBF pipe fluid=oxygen
+wait 480
+flows
+info mvElectrolyzer
+info EBF
+inventory manganese
+status
+# batch 0 freezer-anneal
+disconnect e998
+disconnect e999
+disconnect e1000
+disconnect e1001
+disconnect e1002
+order lvMacerator lv_grind_Copper 20
+config lvWiremill circuit=1
+order lvWiremill annealed_lv_wire_Copper 16
+connect feed lvMacerator item
+connect lvMacerator EBF item
+connect EBF lvWiremill item
+connect lvWiremill parts item
+wait 1530
+flows
+info EBF
+info steam12
+inventory annealed
+status
+# batch 0 freezer-refuel
+disconnect e1003
+disconnect e1004
+disconnect e1005
+config lvWiremill circuit=3
+order lvWiremill annealed_mv_fine_Copper 4
+order lvMacerator mv_gemCrush_Diamond infinite
+order lvOreWasher mv_gemWash_Diamond infinite
+order lvSifter mv_sift_Diamond infinite
+connect north lvMacerator item
+connect ingots lvMacerator item
+connect lvMacerator lvOreWasher item
+connect lvOreWasher bulk item
+connect bulk lvSifter item
+connect lvSifter bunker item
+enable mine
+enable deepmine
+wait 240
+disconnect e1006
+disconnect e1007
+connect mine lunarA item
+connect deepmine lunarA item
+wait 3670
+flows
+info steam12
+inventory annealed
+status
+# batch 300 freezer-resistors
+collect forest resin 4
+stash ingots resin
+config lvAlloySmelter feed=buffer
+config lvBender feed=buffer circuit=1
+process lvAlloySmelter lv_nativeAlloy_3ingotdust 6
+process lvBender lv_plate_Brass 24
+craft tool_steelWrench
+craft itemPipe 4
+craft lv_byJoin_GraphiteCarbondustTiny
+stash feed carbonDust
+config assembler circuit=5
+order lvCentrifuge lv_gt_CentrifugeRecipes_385 8
+order assembler lv_core_AssemblerRecipes_4214 6
+pour c39 assembler glue
+pour c221 assembler glue
+connect ingots lvCentrifuge item
+connect lvCentrifuge bulk item
+connect lvCentrifuge assembler pipe fluid=glue
+connect parts assembler item
+connect feed assembler item
+connect ingots assembler item
+connect assembler warehouse item
+wait 450
+flows
+info assembler
+info lvCentrifuge
+inventory resistor
+status
+# batch 0 freezer-stores
+disconnect e1016
+disconnect e1017
+disconnect e1018
+disconnect e1019
+disconnect e1020
+disconnect e1021
+disconnect e1022
+collect forest log 50
+craft sawPlank 10
+craft flint 10
+craft chest 10
+craft largeChest 5
+deploy largeChest name=lunarI
+deploy largeChest name=lunarJ
+deploy largeChest name=lunarK
+deploy largeChest name=lunarL
+deploy largeChest name=lunarM
+disconnect e917
+disconnect e918
+disconnect e919
+disconnect e937
+disconnect e966
+disconnect e967
+disconnect e984
+disconnect e985
+disconnect e1008
+disconnect e1009
+disconnect e1014
+disconnect e1015
+connect mine lunarI item
+connect deepmine lunarI item
+connect lunarI steam12 item
+connect lunarI lvMacerator item
+connect mine lunarJ item
+connect deepmine lunarJ item
+connect lunarJ steam12 item
+connect lunarJ lvMacerator item
+connect mine lunarK item
+connect deepmine lunarK item
+connect lunarK steam12 item
+connect lunarK lvMacerator item
+connect mine lunarL item
+connect deepmine lunarL item
+connect lunarL steam12 item
+connect lunarL lvMacerator item
+connect mine lunarM item
+connect deepmine lunarM item
+connect lunarM steam12 item
+connect lunarM lvMacerator item
+flows
+info steam12
+speed
+status
+# batch 0 freezer-shift
+wait 24000
+flows
+info steam12
+info mine
+info deepmine
+info lvSifter
+inventory diamond
+status
+# batch 0 freezer-glass
+disable mine
+disable deepmine
+cancel lvMacerator
+cancel lvOreWasher
+cancel lvSifter
+disconnect e1010
+disconnect e1011
+disconnect e1012
+disconnect e1013
+disconnect e1041
+disconnect e1045
+disconnect e1049
+disconnect e1053
+disconnect e1057
+disconnect e1054
+disconnect e1055
+disconnect e1056
+config lvMacerator feed=buffer
+config lvCentrifuge feed=buffer
+craft flint 2
+process lvMacerator lv_core_MaceratorRecipes_60 1
+process lvMacerator lv_grindGem_Quartzite 16
+config lvMixer circuit=4
+process lvMixer lv_core_MixerRecipes_714 1
+stash feed glassDust
+process mvExtruder mv_extrude_stickSteel 6
+take mvExtruder shapeExtruderRod 1 in
+stash parts steelRod
+config lvAlloySmelter feed=order
+refill lvAlloySmelter moldBall 1
+order lvAlloySmelter lv_core_AlloySmelterRecipes_144 12
+connect feed lvAlloySmelter item
+connect lvAlloySmelter parts item
+wait 400
+flows
+info steam12
+inventory glassTube
+status
+# batch 0 freezer-tubes
+disconnect e1059
+take lvAlloySmelter moldBall 1 in
+order lvAlloySmelter lv_nativeAlloy_5ingotingot 13
+order lvFluidExtractor lv_melt_RedAlloy 2
+pour c39 assembler glue
+config assembler circuit=5
+order assembler lv_core_AssemblerRecipes_4110 3
+connect ingots lvAlloySmelter item
+connect lvAlloySmelter lvFluidExtractor item
+connect lvFluidExtractor assembler pipe fluid=moltenRedAlloy
+connect parts assembler item
+connect assembler warehouse item
+wait 400
+config lvWiremill circuit=1
+order lvWiremill lv_wire_RedAlloy 11
+connect lvAlloySmelter lvWiremill item
+connect lvWiremill warehouse item
+wait 220
+flows
+info assembler
+inventory vacuumTube
+inventory redAlloy
+status
+# batch 0 freezer-gas
+disconnect e1058
+disconnect e1060
+disconnect e1061
+disconnect e1062
+disconnect e1063
+disconnect e1064
+disconnect e1065
+disconnect e1066
+pour c221 assembler moltenRedAlloy
+pour c222 lvChemicalReactor ironIIIChloride
+pour c222 lvChemicalReactor ironIIIChloride
+cancel oilwell
+disconnect e716
+disconnect e933
+config lvMacerator feed=order
+order lvMacerator hv_nickelCrush 9
+order lvOreWasher hv_nickelWash 18
+connect lunarH lvMacerator item
+connect lvMacerator lvOreWasher item
+connect lvOreWasher bulk item
+wait 600
+flows
+disconnect e1067
+disconnect e1068
+disconnect e1069
+disconnect e932
+config lvChemicalReactor feed=buffer circuit=4
+order lvChemicalReactor lv_gt_ChemicalRecipes_208 1
+transfer sulfuricGasCell 4 chem inventory
+cell sulfuricGasCell lvChemicalReactor sulfuricGas
+cell sulfuricGasCell lvChemicalReactor sulfuricGas
+cell sulfuricGasCell lvChemicalReactor sulfuricGas
+cell sulfuricGasCell lvChemicalReactor sulfuricGas
+order oilwell lv_pump_oil 10
+config lvDistillery circuit=4
+order lvDistillery lv_distill_658_4 200
+connect oilwell lvDistillery pipe fluid=oil
+connect lvDistillery lvChemicalReactor pipe fluid=sulfuricGas
+config lvBender circuit=10 feed=order
+order lvBender nativeParts_bend_foil_ingot_Copper 8
+connect feed lvBender item
+connect lvBender parts item
+wait 845
+unload lvChemicalReactor
+flows
+info lvChemicalReactor
+info oilwell
+inventory copperFoil
+status
+# batch 0 freezer-polymer
+disconnect e1070
+disconnect e1071
+disconnect e1072
+disconnect e1073
+order oilwell lv_pump_water infinite
+connect oilwell steam12 pipe fluid=water
+connect oilwell lvOreWasher pipe fluid=water
+connect collector lvOreWasher pipe fluid=water
+transfer emptyCell 10 parts inventory
+cell emptyCell steam12 steam
+cell emptyCell steam12 steam
+cell emptyCell steam12 steam
+cell emptyCell steam12 steam
+cell emptyCell steam12 steam
+cell emptyCell steam12 steam
+cell emptyCell steam12 steam
+cell emptyCell steam12 steam
+cell emptyCell steam12 steam
+cell emptyCell steam12 steam
+cell emptyCell steam12 steam
+cell emptyCell steam12 steam
+cell emptyCell steam12 steam
+cell emptyCell steam12 steam
+cell emptyCell steam12 steam
+cell emptyCell steam12 steam
+config lvChemicalReactor circuit=3
+process lvChemicalReactor lv_crack_GasSeverelySteam 16 1200
+config lvCompressor feed=buffer
+process lvCompressor lv_gt_CompressorRecipes_75 10
+config lvDistillery circuit=3
+order lvDistillery lv_distill_1029_3 5
+order mvChemicalReactor lv_polymer_airCell 10
+connect lvChemicalReactor lvDistillery pipe fluid=severelySteamCrackedGas
+connect lvDistillery mvChemicalReactor pipe fluid=ethylene
+config assembler circuit=6
+order assembler lv_core_AssemblerRecipes_4018 1
+connect mvChemicalReactor assembler pipe fluid=moltenPlastic
+connect warehouse assembler item
+connect parts assembler item
+connect assembler bulk item
+wait 490
+flows
+info assembler
+info mvChemicalReactor
+inventory circuitBoard
+status
+# batch 0 freezer-circuits
+disconnect e1077
+disconnect e1078
+disconnect e1079
+disconnect e1080
+disconnect e1082
+config lvCircuitAssembler feed=order
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_592 11
+connect warehouse lvCircuitAssembler item
+connect bulk lvCircuitAssembler item
+connect lvCircuitAssembler parts item
+config assembler circuit=4
+order assembler lv_core_AssemblerRecipes_4420 2
+connect chem assembler item
+connect assembler warehouse item
+wait 400
+order assembler lv_core_AssemblerRecipes_4331 2
+connect store assembler item
+wait 160
+flows
+info assembler
+info lvCircuitAssembler
+inventory circuit
+inventory diode
+status
+# batch 0 freezer-silicon
+disconnect e1081
+disconnect e1083
+disconnect e1084
+disconnect e1085
+disconnect e1086
+disconnect e1088
+config lvMacerator feed=buffer
+process lvMacerator lv_grindGem_Lapis 8
+config mvMixer circuit=4
+process mvMixer lv_gt_MixerRecipes_698 8
+config EBF circuit=1 feed=order
+order EBF lv_core_BlastFurnaceRecipes_657 4
+config mvChemicalBath feed=order
+order mvChemicalBath lv_core_ChemicalBathRecipes_88 4
+config lvBender circuit=1 feed=order
+order lvBender mv_plate_SiliconSG 4
+config lvWiremill circuit=3 feed=order
+order lvWiremill lv_fine_Tin 4
+config assembler circuit=2 feed=order
+order assembler lv_core_AssemblerRecipes_4395 4
+connect store EBF item
+connect EBF mvChemicalBath item
+connect mvChemicalBath lvBender item
+connect lvBender assembler item
+connect feed lvWiremill item
+connect lvWiremill assembler item
+wait 2010
+flows
+info EBF
+info assembler
+inventory transistor
+status
+# batch 0 freezer-bolts
+disconnect e1087
+disconnect e1089
+disconnect e1090
+disconnect e1091
+disconnect e1092
+disconnect e1093
+disconnect e1094
+disconnect e1038
+disconnect e1039
+disconnect e1040
+disconnect e1042
+disconnect e1043
+disconnect e1044
+disconnect e1046
+disconnect e1047
+config lvMacerator feed=order
+order lvMacerator mv_gemCrush_Diamond infinite
+order lvOreWasher mv_gemWash_Diamond infinite
+order lvSifter mv_sift_Diamond infinite
+connect lunarL lvMacerator item
+connect mine lunarM item
+connect deepmine lunarM item
+connect lunarM steam12 item
+connect lunarM lvMacerator item
+connect lvMacerator lvOreWasher item
+connect lvOreWasher bulk item
+connect bulk lvSifter item
+connect lvSifter bunker item
+enable mine
+enable deepmine
+config mvExtruder feed=order
+refill mvExtruder shapeExtruderRod 1
+order mvExtruder mv_extrude_stickSilver 3
+order mvCutter nativeParts_cut_bolt_Silver_lubricant 6
+connect feed mvExtruder item
+connect mvExtruder mvCutter item
+connect mvCutter store item
+wait 235
+order mvExtruder mv_extrude_stickCopper 6
+order mvCutter nativeParts_cut_bolt_Copper_lubricant 12
+order lvWiremill lv_fine_Gold 3
+connect feed lvWiremill item
+connect lvWiremill parts item
+wait 420
+flows
+info steam12
+inventory bolt
+inventory fineWire
+status
+# batch 0 freezer-advanced
+disconnect e1104
+disconnect e1105
+disconnect e1106
+disconnect e1107
+disconnect e1108
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_625 6
+connect parts lvCircuitAssembler item
+connect warehouse lvCircuitAssembler item
+connect ingots lvCircuitAssembler item
+connect store lvCircuitAssembler item
+connect lvCircuitAssembler feed item
+wait 560
+disconnect e1113
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_650 6
+connect lab lvCircuitAssembler item
+connect feed lvCircuitAssembler item
+connect lvCircuitAssembler parts item
+wait 950
+flows
+info steam12
+info lvCircuitAssembler
+inventory circuit
+status
+# batch 0 freezer-workstations
+disconnect e1109
+disconnect e1110
+disconnect e1111
+disconnect e1112
+disconnect e1114
+disconnect e1115
+disconnect e1116
+disconnect e986
+disconnect e1048
+order lvAlloySmelter lv_nativeAlloy_14ingotingot 1
+order lvFluidExtractor lv_melt_SolderingAlloy 3
+connect feed lvAlloySmelter item
+connect store lvAlloySmelter item
+connect lvAlloySmelter lvFluidExtractor item
+connect lvFluidExtractor mvCircuitAssembler pipe fluid=moltenSolderingAlloy
+order mvCircuitAssembler hv_lv_core_CircuitAssemblerRecipes_736 3
+connect parts mvCircuitAssembler item
+connect warehouse mvCircuitAssembler item
+connect lab mvCircuitAssembler item
+connect ingots mvCircuitAssembler item
+connect mvCircuitAssembler store item
+enable clean
+wait 1270
+info clean
+info mvCircuitAssembler
+disable clean
+flows
+inventory circuitEV
+status
+# batch 0 freezer-bins
+disconnect e1117
+disconnect e1118
+disconnect e1119
+disconnect e1120
+disconnect e1121
+disconnect e1122
+disconnect e1123
+disconnect e1124
+disconnect e1125
+disconnect e1050
+disconnect e1051
+disconnect e1052
+disconnect e1095
+unload lvAlloySmelter
+collect forest log 40
+craft sawPlank 8
+craft flint 8
+craft chest 8
+craft largeChest 4
+deploy largeChest name=lunarN
+deploy largeChest name=lunarO
+deploy largeChest name=lunarP
+deploy largeChest name=lunarQ
+connect mine lunarN item
+connect deepmine lunarN item
+connect lunarN steam12 item
+connect lunarN lvMacerator item
+connect mine lunarO item
+connect deepmine lunarO item
+connect lunarO steam12 item
+connect lunarO lvMacerator item
+connect mine lunarP item
+connect deepmine lunarP item
+connect lunarP steam12 item
+connect lunarP lvMacerator item
+connect mine lunarQ item
+connect deepmine lunarQ item
+connect lunarQ steam12 item
+connect lunarQ lvMacerator item
+flows
+speed
+status
+# batch 0 freezer-mining
+wait 24000
+flows
+info mine
+info deepmine
+info steam12
+info lvSifter
+status
+# batch 0 freezer-chrome
+disable mine
+disable deepmine
+cancel lvMacerator
+cancel lvOreWasher
+cancel lvSifter
+disconnect e1096
+disconnect e1097
+disconnect e1098
+disconnect e1099
+disconnect e1100
+disconnect e1101
+disconnect e1102
+disconnect e1103
+disconnect e1138
+disconnect e1139
+disconnect e1140
+disconnect e1141
+disconnect e1142
+disconnect e1143
+disconnect e1144
+disconnect e1145
+disconnect e1146
+disconnect e1147
+disconnect e1148
+disconnect e1149
+disconnect e1150
+disconnect e1151
+disconnect e1153
+order lvMacerator mv_grindRuby 30
+order mvElectrolyzer lv_core_ElectrolyzerRecipes_199 5
+connect lunarD lvMacerator item
+connect lvMacerator mvElectrolyzer item
+connect mvElectrolyzer feed item
+wait 300
+flows
+info mvElectrolyzer
+inventory chrome
+status
+# batch 0 freezer-inox
+disconnect e1154
+disconnect e1155
+disconnect e1156
+config mvMixer circuit=2 feed=order
+order lvMacerator lv_grind_Iron 30
+order mvMixer lv_core_MixerRecipes_739 5
+config EBF circuit=11
+order EBF lv_core_BlastFurnaceRecipes_928 45
+connect feed lvMacerator item
+connect lvMacerator mvMixer item
+connect feed mvMixer item
+connect bulk mvMixer item
+connect mvMixer EBF item
+connect EBF crushed item
+wait 120
+disconnect e1157
+disconnect e1158
+config lvCentrifuge feed=order
+order lvMacerator lv_crush_Pyrolusite 36
+order lvForgeHammer lv_dirtyHammer_Pyrolusite 72
+order lvCentrifuge lv_clean_pyrolusiteImpureDust 72
+order mvElectrolyzer nativeOre_electrolyze_Pyrolusite 24
+connect lunarD lvMacerator item
+connect lunarH lvMacerator item
+connect lvMacerator lvForgeHammer item
+connect lvForgeHammer lvCentrifuge item
+connect lvCentrifuge mvElectrolyzer item
+connect mvElectrolyzer feed item
+connect mvElectrolyzer EBF pipe fluid=oxygen
+wait 1750
+flows
+info EBF
+info mvElectrolyzer
+info steam12
+inventory stainless
+status
+# batch 1200 freezer-firing
+disconnect e1159
+disconnect e1160
+disconnect e1161
+disconnect e1163
+disconnect e1164
+disconnect e1165
+disconnect e1166
+disconnect e1167
+disconnect e1168
+probe deep diamond
+collect deep diamond 48 tconSteelPick
+probe deep off
+stash bunker diamond
+wait 32000
+flows
+info steam12
+info EBF
+inventory stainless
+speed
+status
+# batch 0 freezer-motors
+disconnect e1162
+order lvAlloySmelter lv_nativeAlloy_16ingotingot 20
+config lvWiremill circuit=1
+order lvWiremill mv_wire_Electrum 40
+connect feed lvAlloySmelter item
+connect lvAlloySmelter lvWiremill item
+connect lvWiremill parts item
+order mvExtruder mv_extrude_stickStainlessSteel 5
+connect crushed mvExtruder item
+connect mvExtruder parts item
+order lvBender mv_plate_StainlessSteel 18
+connect crushed lvBender item
+connect lvBender parts item
+wait 820
+craft mv_packWire_Electrum4 20
+take mvExtruder shapeExtruderRod 1 in
+refill mvExtruder shapeExtruderPipeMedium 1
+order mvExtruder mv_extrude_pipeMediumStainlessSteel 5
+order lvWiremill lv_wire_Silver 7
+connect feed lvWiremill item
+wait 200
+craft lv_wirePack_Silver2 7
+order lvWiremill lv_wire_Gold 5
+wait 150
+flows
+info steam12
+inventory stainless
+inventory wire
+status
+# batch 0 freezer-insulation
+disconnect e1170
+disconnect e1171
+disconnect e1172
+disconnect e1173
+disconnect e1174
+disconnect e1175
+disconnect e1176
+disconnect e1177
+take mvExtruder shapeExtruderPipeMedium 1 in
+stash parts silverWire2
+config assembler circuit=24
+config lvChemicalReactor feed=order
+order assembler lv_cable_Silver2 7
+order lvChemicalReactor lv_gt_ChemicalRecipes_745 1
+connect parts lvChemicalReactor item
+connect lab lvChemicalReactor item
+config lvFluidSolidifier feed=order
+order lvFluidSolidifier nativeRubber_solid_plate 9
+connect lvChemicalReactor lvFluidSolidifier pipe fluid=moltenRubber
+connect lvFluidSolidifier parts item
+wait 195
+disconnect e1180
+order lvChemicalReactor lv_gt_ChemicalRecipes_745 2
+connect lvChemicalReactor assembler pipe fluid=moltenRubber
+connect parts assembler item
+connect assembler warehouse item
+wait 160
+order assembler lv_cable_Gold1 9
+wait 170
+craft rubberRing 10
+flows
+info assembler
+info lvChemicalReactor
+inventory rubber
+inventory cable
+status
+# batch 0 freezer-iron
+disconnect e1178
+disconnect e1179
+disconnect e1181
+disconnect e1182
+disconnect e1183
+disconnect e1184
+disconnect e1152
+probe deep diamond
+collect deep diamond 52 tconSteelPick
+probe deep off
+stash bunker diamond
+order lvMacerator lv_crush_Pyrolusite 48
+order lvForgeHammer lv_dirtyHammer_Pyrolusite 96
+order lvCentrifuge lv_clean_pyrolusiteImpureDust 96
+order mvElectrolyzer nativeOre_electrolyze_Pyrolusite 32
+connect lunarI lvMacerator item
+connect lunarN lvMacerator item
+connect lvMacerator lvForgeHammer item
+connect lvForgeHammer lvCentrifuge item
+connect lvCentrifuge mvElectrolyzer item
+connect mvElectrolyzer feed item
+order EBF lv_core_BlastFurnaceRecipes_719 64
+connect EBF crushed item
+wait 1350
+flows
+info lvCentrifuge
+info mvElectrolyzer
+info steam12
+speed
+status
+# batch 0 freezer-steel
+disconnect e1185
+disconnect e1186
+disconnect e1189
+order lvMacerator lv_upgrade_macerateiron 32
+order lvForgeHammer lv_upgrade_hammerCrushediron 64
+order lvCentrifuge flowVerified_Iron_clean_dustImpure 64
+connect ingots lvMacerator item
+connect lvCentrifuge EBF item
+connect lvCentrifuge feed item
+wait 9500
+flows
+info steam12
+info lvCentrifuge
+info EBF
+inventory steel
+status
+# batch 0 freezer-rotors
+disconnect e1187
+disconnect e1188
+disconnect e1190
+disconnect e1191
+disconnect e1192
+disconnect e1193
+disconnect e1194
+refill mvExtruder shapeExtruderRod 1
+order mvExtruder mv_extrude_stickSteel 9
+order lvBender lv_plate_Steel 20
+connect crushed mvExtruder item
+connect mvExtruder parts item
+connect crushed lvBender item
+connect lvBender parts item
+wait 510
+craft hv_form_bolt_Steel 5
+process lvLathe lv_screw_Steel 10
+craft lv_hand_ring_Steel 5
+craft lv_hand_rotor_Steel 5
+process lvPolarizer lv_polarize_Steelstick 9
+craft hv_lv_craft_MetaGeneratedItem01_4147 5
+craft hv_lv_craft_MetaGeneratedItem01_4223 5
+craft hv_lv_craft_MTERecipeLoader_1875 2
+craft hv_lv_craft_MTERecipeLoader_2170 2
+craft hv_lv_craft_MTERecipeLoader_3073
+flows
+inventory pump
+inventory hull
+inventory freezer
+status
+# batch 0 freezer-coils
+disconnect e1195
+disconnect e1196
+disconnect e1197
+disconnect e1198
+config lvMacerator feed=buffer
+process lvMacerator lv_grind_Steel 3
+process lvMacerator lv_grind_Gold 3
+config lvMixer circuit=1
+process lvMixer lv_gt_MixerRecipes_170 1
+config lvMixer circuit=2
+process lvMixer lv_core_MixerRecipes_379 3
+stash feed energeticAlloyDust
+stash parts steelMagneticRod
+stash parts hullHV
+stash parts electricPumpHV
+config EBF circuit=1
+order EBF lv_core_BlastFurnaceRecipes_82 9
+config lvWiremill circuit=3
+order lvWiremill hv_form_fine_EnergeticAlloy 8
+config hvAssembler circuit=1 overclock=off feed=order
+order hvAssembler hv_lv_gt_AssemblerRecipes_2180 4
+connect feed EBF item
+connect EBF lvWiremill item
+connect lvWiremill hvAssembler item
+connect parts hvAssembler item
+connect hvAssembler warehouse item
+wait 5500
+flows
+info EBF
+info hvAssembler
+inventory hVCoil
+status
+# batch 0 freezer-hatches
+disconnect e1199
+disconnect e1200
+disconnect e1201
+disconnect e1203
+unload EBF
+order hvAssembler hv_lv_gt_AssemblerRecipes_995 2
+connect warehouse hvAssembler item
+connect hvAssembler feed item
+wait 960
+flows
+info hvAssembler
+inventory hatch
+status
+# batch 0 freezer-casings
+disconnect e1202
+disconnect e1204
+disconnect e1205
+disconnect e1169
+order lvElectricFurnace lv_upgrade_steam_iron 56
+order lvBender lv_plate_Iron 56
+config assembler circuit=8
+order assembler lv_gt_AssemblerRecipes_2556 7
+connect ingots lvElectricFurnace item
+connect lvElectricFurnace lvBender item
+connect lvBender assembler item
+connect assembler warehouse item
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Tin 9
+connect feed lvWiremill item
+connect lvWiremill parts item
+config lvMacerator feed=buffer
+config mvElectrolyzer feed=buffer
+process lvMacerator lv_crush_Pyrolusite 2
+process lvMacerator lv_dirty_Pyrolusite 4
+craft lv_cauldron_pyrolusiteImpureDust 3
+process mvElectrolyzer nativeOre_electrolyze_Pyrolusite 1
+cell emptyCell mvElectrolyzer oxygen
+cell emptyCell mvElectrolyzer oxygen
+unload mvChemicalReactor
+unload lvDistillery
+process lvCompressor lv_gt_CompressorRecipes_75 9
+wait 1200
+flows
+info assembler
+info steam12
+inventory lvCasing
+inventory tinWire
+status
+# batch 0 freezer-cables
+disconnect e1206
+disconnect e1207
+disconnect e1208
+disconnect e1210
+disconnect e1211
+config assembler circuit=24
+order assembler nativeRubber_tinCable1 18
+order lvChemicalReactor lv_gt_ChemicalRecipes_745 2
+connect bulk lvChemicalReactor item
+connect lab lvChemicalReactor item
+connect lvChemicalReactor assembler pipe fluid=moltenRubber
+connect parts assembler item
+order lvDistillery lv_distill_1029_3 7
+order mvChemicalReactor lv_polymer_oxygenCell 6
+connect lvDistillery mvChemicalReactor pipe fluid=ethylene
+wait 540
+order mvChemicalReactor lv_polymer_airCell 9
+wait 290
+flows
+info mvChemicalReactor
+info assembler
+inventory tinCable
+status
+# batch 0 freezer-buses
+disconnect e1209
+disconnect e1212
+disconnect e1213
+disconnect e1214
+disconnect e1215
+disconnect e1216
+collect forest log 20
+craft sawPlank 4
+craft flint 4
+craft chest 4
+order lvWiremill lv_wire_Tin 1
+order assembler nativeRubber_tinCable1 2
+connect feed lvWiremill item
+connect lvWiremill assembler item
+connect assembler warehouse item
+wait 110
+disconnect e1221
+disconnect e1222
+disconnect e1223
+order assembler lv_gt_AssemblerRecipes_2824 7
+connect warehouse assembler item
+connect mvChemicalReactor assembler pipe fluid=moltenPlastic
+connect assembler parts item
+wait 180
+disconnect e1226
+config assembler circuit=1
+order assembler lv_gt_AssemblerRecipes_3371 2
+put assembler chest 2
+connect parts assembler item
+connect assembler feed item
+wait 290
+config assembler circuit=2
+order assembler lv_gt_AssemblerRecipes_3657 2
+put assembler chest 2
+wait 290
+craft lv_craft_MTERecipeLoader_2355 2
+flows
+info assembler
+inventory hatch
+inventory lvHull
+status
+# batch 0 freezer-build
+disconnect e1224
+disconnect e1225
+disconnect e1227
+disconnect e1228
+parts build_vacuumFreezer
+build build_vacuumFreezer name=freezer
+connect hvSteamTurbine freezer wire goldCable1
+wait 80
+info freezer
+info EBF
+inventory hatch
+status

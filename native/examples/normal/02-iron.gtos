@@ -1,0 +1,11 @@
+# Make a second pair of wooden bindings and tool rods before using furnace fuel.
+craft plank
+craft woodBinding
+craft woodToolRod
+collect cave coal 1 pick
+collect cave ironOre 2 tconCopperPick
+smelt iron 2
+@after 20
+take furnace iron 2
+status
+speed

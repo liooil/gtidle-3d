@@ -1,0 +1,35 @@
+craft sawPlank 4
+craft flint 2
+craft chest 2
+craft largeChest
+deploy largeChest name=sumpAZ
+connect dig sumpAZ item
+connect deepmine sumpAZ item
+connect sumpAZ north item
+connect sumpAZ east item
+connect sumpAZ south item
+connect sumpAZ west item
+connect sumpAZ furnace item
+connect sumpA smeltery item
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 8
+order purifier lv_gt_ChemicalRecipes_208 7
+order lvAlloySmelter lv_nativeAlloy_3ingotdust 36
+config lvBender circuit=1
+order lvBender lv_plate_Brass 150
+order furnace tin 172
+enable deepmine
+@after 6910
+craft itemPipe 25
+info furnace
+info lvBender
+info lvAlloySmelter
+info lvElectrolyzer
+info purifier
+info dig
+info deepmine
+inventory coal
+inventory tin
+inventory itemPipe
+flows
+status
+speed

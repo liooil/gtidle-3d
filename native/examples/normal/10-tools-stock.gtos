@@ -1,0 +1,55 @@
+disconnect e1274
+disconnect e1275
+disconnect e1276
+connect mvElectrolyzer lvOreWasher pipe fluid=water
+connect washTower lvOreWasher pipe fluid=water
+connect washwater lvOreWasher pipe fluid=water
+connect rain lvOreWasher pipe fluid=water
+connect alloys lvOreWasher item
+connect sumpAK lvMacerator item
+connect sumpAK smelter item
+config EBF circuit=1
+order EBF lv_core_BlastFurnaceRecipes_684 1
+config mvElectrolyzer circuit=1
+order mvElectrolyzer lv_gt_ElectrolyzerRecipes_149 3
+order mvExtruder mv_extrude_stickAluminium 4
+order furnace copper 240
+order smelter brass 28
+config lvBender circuit=10
+order lvBender nativeParts_bend_foil_ingot_Copper 24
+collect forest log 72
+stash lab
+order lvMacerator lv_upgrade_woodDust 16
+connect alloys assembler item
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Copper 16
+craft bronzeRod 2
+craft hv_form_bolt_Bronze
+stash stockB bronzeBolt
+order lvLathe lv_screw_Bronze 2
+@after 3420
+order lvMacerator hv_nickelCrush 48
+order lvOreWasher hv_nickelWash 96
+order smelter redAlloy 32
+config lvBender circuit=1
+order lvBender lv_plate_Brass 108
+order mvExtruder mv_extrude_stickSteel 24
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Copper 48
+@after 5430
+info lvBender
+info lvWiremill
+info mvElectrolyzer
+info mvExtruder
+info furnace
+info smelter
+info EBF
+info dig
+inventory brassPlate
+inventory woodDust
+inventory aluminiumRod
+inventory bronzeScrew
+inventory copperFoil
+flows
+status
+speed

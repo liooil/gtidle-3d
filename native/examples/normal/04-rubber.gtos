@@ -1,0 +1,28 @@
+# A shared warehouse is not counted as automatic bulk feed.
+probe cave ironOre
+collect cave ironOre 40 tconIronPick
+probe cave off
+put smelter rawRubber 60
+put smelter sulfurDust 20
+order smelter rubber 20
+craft woodDustMortar 4
+stash warehouse
+order compressor woodPlate 1
+smelt iron 40
+@after 1180
+take furnace iron 40
+take smelter rubber 20
+put smelter moldPlate 1 all
+put smelter rubber 20
+order smelter rubberPlate 10
+@after 120
+take smelter rubberPlate 10
+take smelter moldPlate 1 in
+repair t3 full
+craft sawSticks 1
+craft ironPlate 4
+craft file 2
+craft hammer 2
+flows
+status
+speed

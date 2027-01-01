@@ -1,0 +1,22 @@
+craft ironNugget 7
+stash warehouse
+order furnace wroughtIron 54
+order compressor wroughtIronIngot 6
+order extractor rawRubber 64
+order smelter rubber 64
+order lvBender lv_plate_Steel 24
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Tin 14
+@after 1680
+order lvBender lv_plate_WroughtIron 6
+order lvWiremill lv_wire_Copper 40
+@after 3380
+order lvBender nativeParts_bend_plate_Rubber 72
+@after 1660
+inventory rubberPlate
+inventory wroughtIronPlate
+info dig
+info lvBender
+flows
+status
+speed

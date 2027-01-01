@@ -1,0 +1,21 @@
+craft wroughtIronPlate 2
+craft steelPlate 9
+craft lvCasing
+craft lvHull
+craft lv_craft_MTERecipeLoader_1812
+deploy lvWiremill
+connect turbine lvWiremill wire
+config lvWiremill circuit=1 feed=order
+disconnect e118
+disconnect e119
+connect warehouse lvWiremill item
+connect lvWiremill warehouse item
+order lvWiremill lv_wire_Copper 8
+put boiler coal 1 warehouse
+@after 180
+power lvWiremill
+info lvWiremill
+flows
+inventory wire
+status
+speed

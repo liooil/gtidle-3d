@@ -1,0 +1,12 @@
+craft lv_craft_MTERecipeLoader_1871 4
+craft lv_craft_MTERecipeLoader_2164
+inventory goodCircuit
+inventory mvHull
+inventory mvCasing
+info dig
+info oilwell
+info lvCircuitAssembler
+info EBF
+flows
+status
+speed

@@ -1,0 +1,14 @@
+# Reuse the idle blast-furnace inputs. First pipe brings ore, second pipe also has fuel.
+disconnect e189
+disconnect e190
+disconnect e191
+config furnace feed=order
+order furnace iron 96
+connect mineStock furnace item
+connect mineSpill furnace item
+connect furnace warehouse item
+@after 240
+info furnace
+flows
+status
+speed

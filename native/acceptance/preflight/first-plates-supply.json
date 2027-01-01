@@ -1,0 +1,8174 @@
+{
+  "clock": "synthetic",
+  "releaseEvidence": false,
+  "stages": {
+    "S07": {
+      "start": "06-mv-entry",
+      "end": "07-wafer",
+      "commands": 1031,
+      "fees": 5166,
+      "elapsed": 167325,
+      "common": {
+        "coal": {
+          "lower": 3412,
+          "total": 3498,
+          "minimumPercent": 97.54
+        },
+        "ironOre": {
+          "lower": 432,
+          "total": 432,
+          "minimumPercent": 100
+        },
+        "copperOre": {
+          "lower": 836,
+          "total": 836,
+          "minimumPercent": 100
+        },
+        "tinOre": {
+          "lower": 112,
+          "total": 112,
+          "minimumPercent": 100
+        }
+      },
+      "totals": {
+        "lower": 4792,
+        "total": 4878,
+        "minimumPercent": 98.23
+      },
+      "metals": {
+        "lower": 1380,
+        "total": 1380,
+        "minimumPercent": 100
+      },
+      "water": {
+        "lower": 557708,
+        "total": 573708,
+        "minimumPercent": 97.21
+      },
+      "oil": {
+        "lower": 19600,
+        "total": 19600,
+        "minimumPercent": 100
+      },
+      "isolated": {
+        "water": {
+          "lower": 493708,
+          "total": 573708,
+          "minimumPercent": 86.05
+        },
+        "oil": {
+          "lower": 0,
+          "total": 19600,
+          "minimumPercent": 0
+        }
+      },
+      "throughPipes": {
+        "refined": 19600,
+        "water": 573708
+      },
+      "solids": {
+        "lower": 6006,
+        "total": 10287,
+        "minimumPercent": 58.38
+      },
+      "heat": {
+        "d61": 246,
+        "d160": 894,
+        "d166": 894,
+        "d375": 248,
+        "d376": 31
+      },
+      "fired": 2281,
+      "inputs": {
+        "iron": {
+          "portions": 377,
+          "unit": 1,
+          "uncertain": 334,
+          "lower": 43
+        },
+        "coal": {
+          "portions": 252,
+          "unit": 4,
+          "uncertain": 86,
+          "lower": 230
+        },
+        "stone": {
+          "portions": 80,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 80
+        },
+        "ironOre": {
+          "portions": 432,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 432
+        },
+        "copper": {
+          "portions": 534,
+          "unit": 1,
+          "uncertain": 191,
+          "lower": 343
+        },
+        "redstone": {
+          "portions": 78,
+          "unit": 4,
+          "uncertain": 0,
+          "lower": 78
+        },
+        "redAlloy": {
+          "portions": 68,
+          "unit": 1,
+          "uncertain": 4,
+          "lower": 64
+        },
+        "rawRubber": {
+          "portions": 22,
+          "unit": 9,
+          "uncertain": 6,
+          "lower": 21
+        },
+        "redAlloyWire1": {
+          "portions": 60,
+          "unit": 1,
+          "uncertain": 1,
+          "lower": 59
+        },
+        "tin": {
+          "portions": 144,
+          "unit": 1,
+          "uncertain": 136,
+          "lower": 8
+        },
+        "tinWire": {
+          "portions": 105,
+          "unit": 1,
+          "uncertain": 6,
+          "lower": 99
+        },
+        "steel": {
+          "portions": 90,
+          "unit": 1,
+          "uncertain": 29,
+          "lower": 61
+        },
+        "copperOre": {
+          "portions": 836,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 836
+        },
+        "copperFineWire": {
+          "portions": 24,
+          "unit": 4,
+          "uncertain": 24,
+          "lower": 18
+        },
+        "wire": {
+          "portions": 119,
+          "unit": 1,
+          "uncertain": 26,
+          "lower": 93
+        },
+        "woodPlate": {
+          "portions": 6,
+          "unit": 8,
+          "uncertain": 0,
+          "lower": 6
+        },
+        "copperFoil": {
+          "portions": 6,
+          "unit": 32,
+          "uncertain": 0,
+          "lower": 6
+        },
+        "zincOre": {
+          "portions": 72,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 72
+        },
+        "zinc": {
+          "portions": 80,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 80
+        },
+        "stibniteOre": {
+          "portions": 4,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 4
+        },
+        "stibniteCrushed": {
+          "portions": 8,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 8
+        },
+        "antimony": {
+          "portions": 5,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 5
+        },
+        "glassTube": {
+          "portions": 24,
+          "unit": 4,
+          "uncertain": 0,
+          "lower": 24
+        },
+        "solderingAlloy": {
+          "portions": 28,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 28
+        },
+        "gold": {
+          "portions": 14,
+          "unit": 1,
+          "uncertain": 19,
+          "lower": 0
+        },
+        "diode": {
+          "portions": 8,
+          "unit": 2,
+          "uncertain": 14,
+          "lower": 1
+        },
+        "ironPlate": {
+          "portions": 11,
+          "unit": 8,
+          "uncertain": 5,
+          "lower": 10
+        },
+        "wroughtIronNugget": {
+          "portions": 32,
+          "unit": 9,
+          "uncertain": 0,
+          "lower": 32
+        },
+        "wroughtIron": {
+          "portions": 32,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 32
+        },
+        "nickelOre": {
+          "portions": 36,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 36
+        },
+        "bronze": {
+          "portions": 36,
+          "unit": 1,
+          "uncertain": 13,
+          "lower": 23
+        },
+        "aluminium": {
+          "portions": 24,
+          "unit": 1,
+          "uncertain": 8,
+          "lower": 16
+        },
+        "cryoliteOre": {
+          "portions": 10,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 10
+        },
+        "nickel": {
+          "portions": 36,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 36
+        },
+        "cryoliteCrushed": {
+          "portions": 20,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 20
+        },
+        "brickDust": {
+          "portions": 8,
+          "unit": 17,
+          "uncertain": 0,
+          "lower": 8
+        },
+        "aluminiumoxideDust": {
+          "portions": 4,
+          "unit": 10,
+          "uncertain": 0,
+          "lower": 4
+        },
+        "cupronickel": {
+          "portions": 72,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 72
+        },
+        "bronzePlate": {
+          "portions": 3,
+          "unit": 4,
+          "uncertain": 0,
+          "lower": 3
+        },
+        "darkAshDust": {
+          "portions": 64,
+          "unit": 1,
+          "uncertain": 239,
+          "lower": 0
+        },
+        "siliconDioxideDust": {
+          "portions": 32,
+          "unit": 3,
+          "uncertain": 48,
+          "lower": 16
+        },
+        "carbonDust": {
+          "portions": 32,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 32
+        },
+        "silicon": {
+          "portions": 32,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 32
+        },
+        "saltOre": {
+          "portions": 32,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 32
+        },
+        "saltCrushed": {
+          "portions": 64,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 64
+        },
+        "siliconDust": {
+          "portions": 32,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 32
+        },
+        "sodiumDust": {
+          "portions": 32,
+          "unit": 4,
+          "uncertain": 0,
+          "lower": 32
+        },
+        "cobaltiteOre": {
+          "portions": 20,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 20
+        },
+        "zincDust": {
+          "portions": 17,
+          "unit": 1,
+          "uncertain": 64,
+          "lower": 0
+        },
+        "cobaltiteCrushed": {
+          "portions": 40,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 40
+        },
+        "cobaltiteImpureDust": {
+          "portions": 40,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 40
+        },
+        "brass": {
+          "portions": 14,
+          "unit": 1,
+          "uncertain": 5,
+          "lower": 9
+        },
+        "cobaltBrassDust": {
+          "portions": 18,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 18
+        },
+        "cobaltBrass": {
+          "portions": 8,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 8
+        },
+        "tinOre": {
+          "portions": 112,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 112
+        },
+        "sulfur": {
+          "portions": 15,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 15
+        },
+        "sulfurCrushed": {
+          "portions": 30,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 30
+        },
+        "tinPlate": {
+          "portions": 20,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 20
+        },
+        "airCell": {
+          "portions": 8,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 8
+        },
+        "emeraldOre": {
+          "portions": 32,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 32
+        },
+        "emeraldCrushed": {
+          "portions": 64,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 64
+        },
+        "emeraldPurifiedCrushed": {
+          "portions": 64,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 64
+        },
+        "circuitWaferULPIC": {
+          "portions": 4,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 4
+        }
+      },
+      "lines": {
+        "brickBlast": {
+          "requested": 504,
+          "finished": 504,
+          "clean": 504
+        },
+        "furnace": {
+          "requested": 2400,
+          "finished": 2400,
+          "clean": 1568
+        },
+        "smelter": {
+          "requested": 428,
+          "finished": 428,
+          "clean": 320
+        },
+        "compressor": {
+          "requested": 89,
+          "finished": 89,
+          "clean": 37
+        },
+        "lvWiremill": {
+          "requested": 504,
+          "finished": 504,
+          "clean": 504
+        },
+        "lvCentrifuge": {
+          "requested": 189,
+          "finished": 187,
+          "clean": 104
+        },
+        "lvChemicalReactor": {
+          "requested": 82,
+          "finished": 81,
+          "clean": 54
+        },
+        "assembler": {
+          "requested": 365,
+          "finished": 353,
+          "clean": 302
+        },
+        "lvBender": {
+          "requested": 414,
+          "finished": 414,
+          "clean": 414
+        },
+        "lvMacerator": {
+          "requested": 460,
+          "finished": 457,
+          "clean": 321
+        },
+        "lvElectricFurnace": {
+          "requested": 38,
+          "finished": 38,
+          "clean": 30
+        },
+        "lvAlloySmelter": {
+          "requested": 92,
+          "finished": 92,
+          "clean": 92
+        },
+        "lvFluidExtractor": {
+          "requested": 40,
+          "finished": 40,
+          "clean": 40
+        },
+        "lvCircuitAssembler": {
+          "requested": 224,
+          "finished": 224,
+          "clean": 64
+        },
+        "lvExtruder": {
+          "requested": 24,
+          "finished": 24,
+          "clean": 24
+        },
+        "lvPolarizer": {
+          "requested": 18,
+          "finished": 18,
+          "clean": 0
+        },
+        "lvElectrolyzer": {
+          "requested": 137,
+          "finished": 136,
+          "clean": 8
+        },
+        "EBF": {
+          "requested": 76,
+          "finished": 72,
+          "clean": 68
+        },
+        "lvFluidSolidifier": {
+          "requested": 0,
+          "finished": 0,
+          "clean": 0
+        },
+        "mvChemicalReactor": {
+          "requested": 40,
+          "finished": 40,
+          "clean": 40
+        },
+        "lvForgeHammer": {
+          "requested": 1,
+          "finished": 0,
+          "clean": 0
+        },
+        "lvMixer": {
+          "requested": 6,
+          "finished": 0,
+          "clean": 0
+        },
+        "lvDistillery": {
+          "requested": 0,
+          "finished": 0,
+          "clean": 0
+        },
+        "lvCompressor": {
+          "requested": 8,
+          "finished": 8,
+          "clean": 0
+        },
+        "mvCutter": {
+          "requested": 5,
+          "finished": 4,
+          "clean": 4
+        },
+        "lvOreWasher": {
+          "requested": 64,
+          "finished": 64,
+          "clean": 64
+        },
+        "lvSifter": {
+          "requested": 64,
+          "finished": 64,
+          "clean": 64
+        },
+        "lvLathe": {
+          "requested": 1,
+          "finished": 0,
+          "clean": 0
+        },
+        "lvLaserEngraver": {
+          "requested": 2,
+          "finished": 0,
+          "clean": 0
+        }
+      },
+      "excludedKeys": [
+        "aluminiumSmallGear",
+        "anvil",
+        "brassPlate",
+        "brassRod",
+        "brickBlock",
+        "bronzePipeMedium",
+        "bronzeRing",
+        "bronzeRod",
+        "bucket",
+        "cellUniversalFluid",
+        "chest",
+        "circuit",
+        "circuitBoard",
+        "clay",
+        "coalDust",
+        "coatedBoard",
+        "cobaltBrassGear",
+        "cobaltBrassRod",
+        "conveyorModuleMV",
+        "copperWire2",
+        "copperWire4",
+        "cryoliteDust",
+        "cupronickelWire2",
+        "dirt",
+        "electricMotorMV",
+        "electricPistonLV",
+        "electricPistonMV",
+        "electricPumpLV",
+        "emitterLV",
+        "emptyCell",
+        "ender",
+        "file",
+        "flint",
+        "glassDust",
+        "glassTank",
+        "goodCircuitBoard",
+        "hammer",
+        "ironBolt",
+        "ironNugget",
+        "ironRing",
+        "ironRod",
+        "ironScrew",
+        "itemPipe",
+        "largeChest",
+        "lava",
+        "log",
+        "lvCompressor",
+        "lvElectricFurnace",
+        "lvExtruder",
+        "lvFluidExtractor",
+        "lvForgeHammer",
+        "lvHull",
+        "lvLaserEngraver",
+        "lvLathe",
+        "lvMixer",
+        "lvOreWasher",
+        "lvPolarizer",
+        "lvSifter",
+        "magneticIronRod",
+        "moldBall",
+        "mortar",
+        "motor",
+        "mvAssembler",
+        "mvChemicalReactor",
+        "mvCutter",
+        "mvHull",
+        "mvSteamTurbine",
+        "oxygenCell",
+        "pipe",
+        "plank",
+        "quartzSandDust",
+        "redAlloyBolt",
+        "redAlloyRod",
+        "resin",
+        "resistor",
+        "robotArmMV",
+        "rubberRing",
+        "saltDust",
+        "sand",
+        "shapeExtruderRod",
+        "shapeRod",
+        "steamCell",
+        "steelCasing",
+        "steelPipeMedium",
+        "steelRod",
+        "steelSmallGear",
+        "stibniteDust",
+        "sulfurDust",
+        "tconSteelPickHead",
+        "tinBolt",
+        "tinDust",
+        "tinRing",
+        "tinRod",
+        "tinRotor",
+        "tinScrew",
+        "tinWire2",
+        "tinyFlintDust",
+        "trashGas",
+        "trashItem",
+        "unfiredBrick",
+        "vacuumTube",
+        "woodDust"
+      ],
+      "upper": 6275,
+      "fuelUpper": 3961,
+      "smeltery": 51,
+      "transfers": [
+        [
+          "07-tube-circuits",
+          "take smelter moldBall 1 in"
+        ],
+        [
+          "07-vacuum",
+          "pour c524 assembler glue"
+        ],
+        [
+          "07-precision-hulls",
+          "pour c470 assembler moltenGlass"
+        ],
+        [
+          "07-bronze-rotors",
+          "pour c289 assembler moltenTin"
+        ],
+        [
+          "07-bronze-rotors",
+          "pour c289 assembler moltenTin"
+        ],
+        [
+          "07-exhaust",
+          "put assembler trashItem 1"
+        ],
+        [
+          "07-exhaust",
+          "put assembler glassTank 1"
+        ],
+        [
+          "07-refinery",
+          "transfer emptyCell 6 stockA inventory"
+        ],
+        [
+          "07-refinery",
+          "cell emptyCell lvElectrolyzer oxygen"
+        ],
+        [
+          "07-refinery",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "07-refinery",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "07-refinery",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "07-refinery",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "07-refinery",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "07-polymer",
+          "pour c607 lvChemicalReactor sulfuricGas"
+        ]
+      ]
+    },
+    "S08": {
+      "start": "07-wafer",
+      "end": "08-advanced",
+      "commands": 1327,
+      "fees": 4032,
+      "elapsed": 203905,
+      "common": {
+        "coal": {
+          "lower": 3115,
+          "total": 3141,
+          "minimumPercent": 99.17
+        },
+        "ironOre": {
+          "lower": 110,
+          "total": 110,
+          "minimumPercent": 100
+        },
+        "copperOre": {
+          "lower": 736,
+          "total": 736,
+          "minimumPercent": 100
+        },
+        "tinOre": {
+          "lower": 210,
+          "total": 210,
+          "minimumPercent": 100
+        }
+      },
+      "totals": {
+        "lower": 4171,
+        "total": 4197,
+        "minimumPercent": 99.38
+      },
+      "metals": {
+        "lower": 1056,
+        "total": 1056,
+        "minimumPercent": 100
+      },
+      "water": {
+        "lower": 393955,
+        "total": 409955,
+        "minimumPercent": 96.09
+      },
+      "oil": {
+        "lower": 2777754,
+        "total": 2777754,
+        "minimumPercent": 100
+      },
+      "isolated": {
+        "water": {
+          "lower": 329956,
+          "total": 409955,
+          "minimumPercent": 80.48
+        },
+        "oil": {
+          "lower": 2730358,
+          "total": 2777754,
+          "minimumPercent": 98.29
+        }
+      },
+      "throughPipes": {
+        "refined": 2777754,
+        "water": 409955
+      },
+      "solids": {
+        "lower": 8867,
+        "total": 12454,
+        "minimumPercent": 71.19
+      },
+      "heat": {
+        "d61": 320,
+        "d160": 975,
+        "d166": 148,
+        "d375": 1053,
+        "d376": 3
+      },
+      "fired": 2469,
+      "inputs": {
+        "bronze": {
+          "portions": 28,
+          "unit": 1,
+          "uncertain": 30,
+          "lower": 0
+        },
+        "zincOre": {
+          "portions": 124,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 124
+        },
+        "copper": {
+          "portions": 454,
+          "unit": 1,
+          "uncertain": 319,
+          "lower": 135
+        },
+        "zinc": {
+          "portions": 118,
+          "unit": 1,
+          "uncertain": 4,
+          "lower": 114
+        },
+        "rawRubber": {
+          "portions": 10,
+          "unit": 9,
+          "uncertain": 57,
+          "lower": 3
+        },
+        "sulfurDust": {
+          "portions": 10,
+          "unit": 1,
+          "uncertain": 28,
+          "lower": 0
+        },
+        "aluminiumPlate": {
+          "portions": 8,
+          "unit": 8,
+          "uncertain": 32,
+          "lower": 4
+        },
+        "steelMagneticRod": {
+          "portions": 4,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 4
+        },
+        "aluminiumFineWire": {
+          "portions": 4,
+          "unit": 16,
+          "uncertain": 0,
+          "lower": 4
+        },
+        "copperFineWire": {
+          "portions": 37,
+          "unit": 4,
+          "uncertain": 28,
+          "lower": 30
+        },
+        "galliumArsenideSmallDust": {
+          "portions": 17,
+          "unit": 1,
+          "uncertain": 21,
+          "lower": 0
+        },
+        "goldOre": {
+          "portions": 122,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 122
+        },
+        "gold": {
+          "portions": 107,
+          "unit": 1,
+          "uncertain": 5,
+          "lower": 102
+        },
+        "silverOre": {
+          "portions": 52,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 52
+        },
+        "nickelOre": {
+          "portions": 58,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 58
+        },
+        "silver": {
+          "portions": 19,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 19
+        },
+        "solderingAlloy": {
+          "portions": 27,
+          "unit": 1,
+          "uncertain": 22,
+          "lower": 5
+        },
+        "circuit": {
+          "portions": 16,
+          "unit": 2,
+          "uncertain": 13,
+          "lower": 9
+        },
+        "diode": {
+          "portions": 16,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 16
+        },
+        "wire": {
+          "portions": 113,
+          "unit": 1,
+          "uncertain": 104,
+          "lower": 9
+        },
+        "nickel": {
+          "portions": 58,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 58
+        },
+        "cupronickel": {
+          "portions": 100,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 100
+        },
+        "cryoliteOre": {
+          "portions": 43,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 43
+        },
+        "cryoliteCrushed": {
+          "portions": 86,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 86
+        },
+        "brickDust": {
+          "portions": 10,
+          "unit": 17,
+          "uncertain": 0,
+          "lower": 10
+        },
+        "iron": {
+          "portions": 242,
+          "unit": 1,
+          "uncertain": 224,
+          "lower": 18
+        },
+        "coal": {
+          "portions": 120,
+          "unit": 4,
+          "uncertain": 26,
+          "lower": 113
+        },
+        "tin": {
+          "portions": 173,
+          "unit": 1,
+          "uncertain": 48,
+          "lower": 125
+        },
+        "aluminiumoxideDust": {
+          "portions": 17,
+          "unit": 10,
+          "uncertain": 0,
+          "lower": 17
+        },
+        "aluminium": {
+          "portions": 68,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 68
+        },
+        "wroughtIronNugget": {
+          "portions": 16,
+          "unit": 9,
+          "uncertain": 0,
+          "lower": 16
+        },
+        "wroughtIron": {
+          "portions": 16,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 16
+        },
+        "redAlloyWire1": {
+          "portions": 33,
+          "unit": 2,
+          "uncertain": 5,
+          "lower": 30
+        },
+        "brass": {
+          "portions": 270,
+          "unit": 1,
+          "uncertain": 2,
+          "lower": 268
+        },
+        "emptyCell": {
+          "portions": 60,
+          "unit": 2,
+          "uncertain": 16,
+          "lower": 52
+        },
+        "hydrogenCell": {
+          "portions": 54,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 54
+        },
+        "ironOre": {
+          "portions": 110,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 110
+        },
+        "ironCrushed": {
+          "portions": 220,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 220
+        },
+        "ironImpureDust": {
+          "portions": 220,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 220
+        },
+        "copperOre": {
+          "portions": 736,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 736
+        },
+        "tinOre": {
+          "portions": 210,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 210
+        },
+        "stone": {
+          "portions": 40,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 40
+        },
+        "redstone": {
+          "portions": 54,
+          "unit": 4,
+          "uncertain": 0,
+          "lower": 54
+        },
+        "redAlloy": {
+          "portions": 48,
+          "unit": 1,
+          "uncertain": 10,
+          "lower": 38
+        },
+        "woodPlate": {
+          "portions": 5,
+          "unit": 8,
+          "uncertain": 0,
+          "lower": 5
+        },
+        "copperFoil": {
+          "portions": 5,
+          "unit": 32,
+          "uncertain": 0,
+          "lower": 5
+        },
+        "glassTube": {
+          "portions": 16,
+          "unit": 4,
+          "uncertain": 4,
+          "lower": 15
+        },
+        "steel": {
+          "portions": 16,
+          "unit": 1,
+          "uncertain": 5,
+          "lower": 11
+        },
+        "rubyCrushed": {
+          "portions": 146,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 146
+        },
+        "rubyImpureDust": {
+          "portions": 82,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 82
+        },
+        "rubyDust": {
+          "portions": 23,
+          "unit": 6,
+          "uncertain": 0,
+          "lower": 23
+        },
+        "rubyGem": {
+          "portions": 56,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 56
+        },
+        "uvaroviteOre": {
+          "portions": 96,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 96
+        },
+        "uvaroviteCrushed": {
+          "portions": 192,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 192
+        },
+        "uvarovitePurifiedCrushed": {
+          "portions": 192,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 192
+        },
+        "uvarovitePureDust": {
+          "portions": 192,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 192
+        },
+        "ironDust": {
+          "portions": 58,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 58
+        },
+        "aluminiumDust": {
+          "portions": 44,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 44
+        },
+        "chromeDust": {
+          "portions": 52,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 52
+        },
+        "lapisOre": {
+          "portions": 40,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 40
+        },
+        "tinPlate": {
+          "portions": 67,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 67
+        },
+        "lapisCrushed": {
+          "portions": 80,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 80
+        },
+        "lapisImpureDust": {
+          "portions": 80,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 80
+        },
+        "lapis": {
+          "portions": 184,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 184
+        },
+        "lapisDust": {
+          "portions": 264,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 264
+        },
+        "kanthalHotIngot": {
+          "portions": 128,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 128
+        },
+        "kanthalDust": {
+          "portions": 128,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 128
+        },
+        "sugarDust": {
+          "portions": 4,
+          "unit": 32,
+          "uncertain": 0,
+          "lower": 4
+        },
+        "kanthal": {
+          "portions": 128,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 128
+        },
+        "micaOre": {
+          "portions": 18,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 18
+        },
+        "micaCrushed": {
+          "portions": 36,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 36
+        },
+        "micaImpureDust": {
+          "portions": 36,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 36
+        },
+        "asbestosOre": {
+          "portions": 6,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 6
+        },
+        "asbestosCrushed": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "asbestosImpureDust": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "micaDust": {
+          "portions": 12,
+          "unit": 3,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "micaBasedPulp": {
+          "portions": 12,
+          "unit": 4,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "asbestosDust": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "micaBasedSheet": {
+          "portions": 12,
+          "unit": 4,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "siliconDioxideDust": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 48,
+          "lower": 0
+        },
+        "micaInsulatorSheet": {
+          "portions": 48,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 48
+        },
+        "micaInsulatorFoil": {
+          "portions": 16,
+          "unit": 12,
+          "uncertain": 0,
+          "lower": 16
+        },
+        "pyrolusiteOre": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "pyrolusiteCrushed": {
+          "portions": 24,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 24
+        },
+        "pyrolusiteImpureDust": {
+          "portions": 24,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 24
+        },
+        "pyrolusiteDust": {
+          "portions": 8,
+          "unit": 3,
+          "uncertain": 0,
+          "lower": 8
+        },
+        "nickelDust": {
+          "portions": 8,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 8
+        },
+        "manganeseDust": {
+          "portions": 8,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 8
+        },
+        "siliconSGDust": {
+          "portions": 4,
+          "unit": 1,
+          "uncertain": 4,
+          "lower": 0
+        },
+        "siliconSGHotIngot": {
+          "portions": 4,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 4
+        },
+        "siliconSG": {
+          "portions": 4,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 4
+        },
+        "stainlessSteelDust": {
+          "portions": 34,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 34
+        },
+        "rubyPurifiedCrushed": {
+          "portions": 64,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 64
+        },
+        "greenSapphireOre": {
+          "portions": 32,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 32
+        },
+        "greenSapphireCrushed": {
+          "portions": 64,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 64
+        },
+        "greenSapphirePurifiedCrushed": {
+          "portions": 64,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 64
+        },
+        "antimony": {
+          "portions": 3,
+          "unit": 1,
+          "uncertain": 3,
+          "lower": 0
+        },
+        "siliconSGPlate": {
+          "portions": 4,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 4
+        },
+        "tinFineWire": {
+          "portions": 4,
+          "unit": 8,
+          "uncertain": 0,
+          "lower": 4
+        },
+        "electrum": {
+          "portions": 8,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 8
+        },
+        "cryoliteImpureDust": {
+          "portions": 10,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 10
+        },
+        "circuitSiliconWafer": {
+          "portions": 6,
+          "unit": 1,
+          "uncertain": 14,
+          "lower": 0
+        },
+        "circuitWaferILC": {
+          "portions": 3,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 3
+        },
+        "circuitWaferRam": {
+          "portions": 3,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 3
+        }
+      },
+      "lines": {
+        "lvFluidSolidifier": {
+          "requested": 0,
+          "finished": 0,
+          "clean": 0
+        },
+        "lvBender": {
+          "requested": 667,
+          "finished": 667,
+          "clean": 667
+        },
+        "furnace": {
+          "requested": 2166,
+          "finished": 2166,
+          "clean": 1342
+        },
+        "smelter": {
+          "requested": 432,
+          "finished": 432,
+          "clean": 368
+        },
+        "lvChemicalReactor": {
+          "requested": 72,
+          "finished": 66,
+          "clean": 66
+        },
+        "lvLathe": {
+          "requested": 14,
+          "finished": 12,
+          "clean": 0
+        },
+        "lvPolarizer": {
+          "requested": 24,
+          "finished": 24,
+          "clean": 0
+        },
+        "lvWiremill": {
+          "requested": 550,
+          "finished": 548,
+          "clean": 532
+        },
+        "assembler": {
+          "requested": 240,
+          "finished": 229,
+          "clean": 193
+        },
+        "mvAssembler": {
+          "requested": 50,
+          "finished": 40,
+          "clean": 24
+        },
+        "lvDistillery": {
+          "requested": 0,
+          "finished": 0,
+          "clean": 0
+        },
+        "lvAlloySmelter": {
+          "requested": 168,
+          "finished": 168,
+          "clean": 168
+        },
+        "lvFluidExtractor": {
+          "requested": 51,
+          "finished": 51,
+          "clean": 51
+        },
+        "lvCircuitAssembler": {
+          "requested": 220,
+          "finished": 196,
+          "clean": 81
+        },
+        "lvMacerator": {
+          "requested": 1630,
+          "finished": 1630,
+          "clean": 1259
+        },
+        "lvElectrolyzer": {
+          "requested": 78,
+          "finished": 78,
+          "clean": 78
+        },
+        "brickBlast": {
+          "requested": 240,
+          "finished": 240,
+          "clean": 240
+        },
+        "EBF": {
+          "requested": 206,
+          "finished": 206,
+          "clean": 189
+        },
+        "lvExtruder": {
+          "requested": 24,
+          "finished": 24,
+          "clean": 24
+        },
+        "compressor": {
+          "requested": 17,
+          "finished": 16,
+          "clean": 16
+        },
+        "lvForgeHammer": {
+          "requested": 220,
+          "finished": 220,
+          "clean": 220
+        },
+        "lvElectricFurnace": {
+          "requested": 220,
+          "finished": 220,
+          "clean": 220
+        },
+        "lvCentrifuge": {
+          "requested": 510,
+          "finished": 510,
+          "clean": 436
+        },
+        "mvChemicalReactor": {
+          "requested": 8,
+          "finished": 8,
+          "clean": 8
+        },
+        "mvElectrolyzer": {
+          "requested": 27,
+          "finished": 27,
+          "clean": 27
+        },
+        "lvOreWasher": {
+          "requested": 320,
+          "finished": 320,
+          "clean": 320
+        },
+        "mvMixer": {
+          "requested": 428,
+          "finished": 428,
+          "clean": 428
+        },
+        "mvChemicalBath": {
+          "requested": 132,
+          "finished": 132,
+          "clean": 132
+        },
+        "lvMixer": {
+          "requested": 24,
+          "finished": 24,
+          "clean": 12
+        },
+        "lvFormingPress": {
+          "requested": 24,
+          "finished": 24,
+          "clean": 24
+        },
+        "lvSifter": {
+          "requested": 128,
+          "finished": 128,
+          "clean": 128
+        },
+        "mvCutter": {
+          "requested": 30,
+          "finished": 30,
+          "clean": 6
+        },
+        "mvLaserEngraver": {
+          "requested": 6,
+          "finished": 6,
+          "clean": 6
+        }
+      },
+      "excludedKeys": [
+        "aluminiumSmallGear",
+        "aluminiumWire1",
+        "brassPlate",
+        "brickBlock",
+        "bronzeBolt",
+        "bronzeRing",
+        "bronzeRod",
+        "bronzeRotor",
+        "bucket",
+        "casingCoilCupronickel",
+        "casingHeatProof",
+        "chest",
+        "circuitBoard",
+        "clay",
+        "coalDust",
+        "coatedBoard",
+        "conveyorModuleMV",
+        "copperRod",
+        "copperWire2",
+        "cryoliteDust",
+        "cupronickelWire2",
+        "cutter",
+        "ebfController",
+        "electricMotorMV",
+        "electricPistonMV",
+        "electricPumpMV",
+        "electrumRod",
+        "emitterMV",
+        "flint",
+        "glassDust",
+        "glassTank",
+        "goodCircuitBoard",
+        "hammer",
+        "hatchEnergyLV",
+        "hatchEnergyMV",
+        "hatchInputBusLV",
+        "hatchInputLV",
+        "hatchMaintenance",
+        "hatchMufflerLV",
+        "hatchOutputBusLV",
+        "hatchOutputLV",
+        "ironBolt",
+        "ironNugget",
+        "ironRing",
+        "ironRod",
+        "ironScrew",
+        "itemPipe",
+        "kanthalWire2",
+        "largeChest",
+        "lava",
+        "log",
+        "lvFormingPress",
+        "lvGasTurbine",
+        "lvHull",
+        "miningPipe",
+        "moldBall",
+        "mortar",
+        "mvChemicalBath",
+        "mvElectrolyzer",
+        "mvGasTurbine",
+        "mvHull",
+        "mvLaserEngraver",
+        "mvMiner",
+        "mvMixer",
+        "plank",
+        "quartzSandDust",
+        "redAlloyBolt",
+        "redAlloyRod",
+        "resin",
+        "resistor",
+        "rubberRing",
+        "rubyLens",
+        "rubyOre",
+        "sand",
+        "sensorMV",
+        "shapeExtruderRod",
+        "silverRod",
+        "steelPipeMedium",
+        "steelRod",
+        "sugarCane",
+        "tconBlankClayCast",
+        "tconPickClayCast",
+        "tconSteelPick",
+        "tconSteelPickHead",
+        "tinBolt",
+        "tinRing",
+        "tinRod",
+        "tinRotor",
+        "tinScrew",
+        "tinyFlintDust",
+        "unfiredBrick",
+        "vacuumTube",
+        "woodBinding",
+        "woodDust",
+        "woodToolRod",
+        "wrench"
+      ],
+      "upper": 8926,
+      "fuelUpper": 3434,
+      "smeltery": 94,
+      "transfers": [
+        [
+          "08-sensor-boards",
+          "pour c471 assembler moltenPlastic"
+        ],
+        [
+          "08-alu-ore",
+          "pour c472 assembler moltenGlass"
+        ],
+        [
+          "08-gas-rotors",
+          "pour c472 assembler moltenGlass"
+        ],
+        [
+          "08-dual-mine",
+          "put deepmine miningPipe 1 warehouse"
+        ],
+        [
+          "08-board-stock",
+          "pour c472 assembler moltenGlass"
+        ],
+        [
+          "08-electronics",
+          "take smelter moldBall 1 in"
+        ],
+        [
+          "08-electronics",
+          "pour c473 assembler glue"
+        ],
+        [
+          "08-bath-parts",
+          "pour c741 assembler moltenGlass"
+        ],
+        [
+          "08-coil-stack",
+          "pour c745 mvAssembler lubricant"
+        ],
+        [
+          "08-chip-room",
+          "pour c471 assembler moltenPlastic"
+        ],
+        [
+          "08-precious",
+          "pour c470 assembler moltenGlass"
+        ],
+        [
+          "08-precious",
+          "pour c472 assembler moltenGlass"
+        ],
+        [
+          "08-precious",
+          "pour c472 assembler moltenGlass"
+        ],
+        [
+          "08-logic-components",
+          "pour c471 assembler glue"
+        ],
+        [
+          "08-advanced",
+          "take mvLaserEngraver rubyLens 1 in"
+        ]
+      ]
+    }
+  },
+  "group": {
+    "start": "06-mv-entry",
+    "end": "08-advanced",
+    "commands": 2358,
+    "fees": 9198,
+    "elapsed": 371230,
+    "common": {
+      "coal": {
+        "lower": 6553,
+        "total": 6639,
+        "minimumPercent": 98.7
+      },
+      "ironOre": {
+        "lower": 542,
+        "total": 542,
+        "minimumPercent": 100
+      },
+      "copperOre": {
+        "lower": 1572,
+        "total": 1572,
+        "minimumPercent": 100
+      },
+      "tinOre": {
+        "lower": 322,
+        "total": 322,
+        "minimumPercent": 100
+      }
+    },
+    "totals": {
+      "lower": 8989,
+      "total": 9075,
+      "minimumPercent": 99.05
+    },
+    "metals": {
+      "lower": 2436,
+      "total": 2436,
+      "minimumPercent": 100
+    },
+    "water": {
+      "lower": 967663,
+      "total": 983663,
+      "minimumPercent": 98.37
+    },
+    "oil": {
+      "lower": 2797354,
+      "total": 2797354,
+      "minimumPercent": 100
+    },
+    "isolated": {
+      "water": {
+        "lower": 903663,
+        "total": 983663,
+        "minimumPercent": 91.86
+      },
+      "oil": {
+        "lower": 2749358,
+        "total": 2797354,
+        "minimumPercent": 98.28
+      }
+    },
+    "throughPipes": {
+      "refined": 2797354,
+      "water": 983663
+    },
+    "solids": {
+      "lower": 15639,
+      "total": 22597,
+      "minimumPercent": 69.2
+    },
+    "heat": {
+      "d61": 566,
+      "d160": 1869,
+      "d166": 1042,
+      "d375": 1301,
+      "d376": 34
+    },
+    "fired": 4782,
+    "inputs": {
+      "iron": {
+        "portions": 619,
+        "unit": 1,
+        "uncertain": 334,
+        "lower": 285
+      },
+      "coal": {
+        "portions": 372,
+        "unit": 4,
+        "uncertain": 86,
+        "lower": 350
+      },
+      "stone": {
+        "portions": 120,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 120
+      },
+      "ironOre": {
+        "portions": 542,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 542
+      },
+      "copper": {
+        "portions": 988,
+        "unit": 1,
+        "uncertain": 191,
+        "lower": 797
+      },
+      "redstone": {
+        "portions": 132,
+        "unit": 4,
+        "uncertain": 0,
+        "lower": 132
+      },
+      "redAlloy": {
+        "portions": 116,
+        "unit": 1,
+        "uncertain": 4,
+        "lower": 112
+      },
+      "rawRubber": {
+        "portions": 32,
+        "unit": 9,
+        "uncertain": 6,
+        "lower": 31
+      },
+      "redAlloyWire1": {
+        "portions": 93,
+        "unit": 1,
+        "uncertain": 1,
+        "lower": 92
+      },
+      "tin": {
+        "portions": 317,
+        "unit": 1,
+        "uncertain": 136,
+        "lower": 181
+      },
+      "tinWire": {
+        "portions": 105,
+        "unit": 1,
+        "uncertain": 6,
+        "lower": 99
+      },
+      "steel": {
+        "portions": 106,
+        "unit": 1,
+        "uncertain": 29,
+        "lower": 77
+      },
+      "copperOre": {
+        "portions": 1572,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 1572
+      },
+      "copperFineWire": {
+        "portions": 62,
+        "unit": 4,
+        "uncertain": 24,
+        "lower": 56
+      },
+      "wire": {
+        "portions": 232,
+        "unit": 1,
+        "uncertain": 26,
+        "lower": 206
+      },
+      "woodPlate": {
+        "portions": 11,
+        "unit": 8,
+        "uncertain": 0,
+        "lower": 11
+      },
+      "copperFoil": {
+        "portions": 11,
+        "unit": 32,
+        "uncertain": 0,
+        "lower": 11
+      },
+      "zincOre": {
+        "portions": 196,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 196
+      },
+      "zinc": {
+        "portions": 198,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 198
+      },
+      "stibniteOre": {
+        "portions": 4,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 4
+      },
+      "stibniteCrushed": {
+        "portions": 8,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 8
+      },
+      "antimony": {
+        "portions": 8,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 8
+      },
+      "glassTube": {
+        "portions": 40,
+        "unit": 4,
+        "uncertain": 0,
+        "lower": 40
+      },
+      "solderingAlloy": {
+        "portions": 55,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 55
+      },
+      "gold": {
+        "portions": 121,
+        "unit": 1,
+        "uncertain": 19,
+        "lower": 102
+      },
+      "galliumArsenideSmallDust": {
+        "portions": 18,
+        "unit": 1,
+        "uncertain": 22,
+        "lower": 0
+      },
+      "diode": {
+        "portions": 24,
+        "unit": 2,
+        "uncertain": 14,
+        "lower": 17
+      },
+      "ironPlate": {
+        "portions": 13,
+        "unit": 8,
+        "uncertain": 5,
+        "lower": 12
+      },
+      "wroughtIronNugget": {
+        "portions": 48,
+        "unit": 9,
+        "uncertain": 0,
+        "lower": 48
+      },
+      "wroughtIron": {
+        "portions": 48,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 48
+      },
+      "nickelOre": {
+        "portions": 94,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 94
+      },
+      "bronze": {
+        "portions": 64,
+        "unit": 1,
+        "uncertain": 13,
+        "lower": 51
+      },
+      "aluminium": {
+        "portions": 92,
+        "unit": 1,
+        "uncertain": 8,
+        "lower": 84
+      },
+      "cryoliteOre": {
+        "portions": 53,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 53
+      },
+      "nickel": {
+        "portions": 94,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 94
+      },
+      "cryoliteCrushed": {
+        "portions": 106,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 106
+      },
+      "brickDust": {
+        "portions": 18,
+        "unit": 17,
+        "uncertain": 0,
+        "lower": 18
+      },
+      "aluminiumoxideDust": {
+        "portions": 21,
+        "unit": 10,
+        "uncertain": 0,
+        "lower": 21
+      },
+      "cupronickel": {
+        "portions": 172,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 172
+      },
+      "bronzePlate": {
+        "portions": 3,
+        "unit": 4,
+        "uncertain": 0,
+        "lower": 3
+      },
+      "darkAshDust": {
+        "portions": 64,
+        "unit": 1,
+        "uncertain": 239,
+        "lower": 0
+      },
+      "siliconDioxideDust": {
+        "portions": 44,
+        "unit": 1,
+        "uncertain": 48,
+        "lower": 0
+      },
+      "carbonDust": {
+        "portions": 32,
+        "unit": 2,
+        "uncertain": 0,
+        "lower": 32
+      },
+      "silicon": {
+        "portions": 32,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 32
+      },
+      "saltOre": {
+        "portions": 32,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 32
+      },
+      "saltCrushed": {
+        "portions": 64,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 64
+      },
+      "siliconDust": {
+        "portions": 32,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 32
+      },
+      "sodiumDust": {
+        "portions": 32,
+        "unit": 4,
+        "uncertain": 0,
+        "lower": 32
+      },
+      "cobaltiteOre": {
+        "portions": 20,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 20
+      },
+      "zincDust": {
+        "portions": 17,
+        "unit": 1,
+        "uncertain": 64,
+        "lower": 0
+      },
+      "cobaltiteCrushed": {
+        "portions": 40,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 40
+      },
+      "cobaltiteImpureDust": {
+        "portions": 40,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 40
+      },
+      "brass": {
+        "portions": 284,
+        "unit": 1,
+        "uncertain": 5,
+        "lower": 279
+      },
+      "cobaltBrassDust": {
+        "portions": 18,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 18
+      },
+      "cobaltBrass": {
+        "portions": 8,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 8
+      },
+      "tinOre": {
+        "portions": 322,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 322
+      },
+      "sulfur": {
+        "portions": 15,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 15
+      },
+      "sulfurCrushed": {
+        "portions": 30,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 30
+      },
+      "tinPlate": {
+        "portions": 87,
+        "unit": 2,
+        "uncertain": 0,
+        "lower": 87
+      },
+      "hydrogenCell": {
+        "portions": 55,
+        "unit": 2,
+        "uncertain": 0,
+        "lower": 55
+      },
+      "airCell": {
+        "portions": 8,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 8
+      },
+      "emeraldOre": {
+        "portions": 32,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 32
+      },
+      "emeraldCrushed": {
+        "portions": 64,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 64
+      },
+      "emeraldPurifiedCrushed": {
+        "portions": 64,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 64
+      },
+      "circuitWaferULPIC": {
+        "portions": 4,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 4
+      },
+      "aluminiumPlate": {
+        "portions": 8,
+        "unit": 8,
+        "uncertain": 3,
+        "lower": 7
+      },
+      "steelMagneticRod": {
+        "portions": 4,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 4
+      },
+      "aluminiumFineWire": {
+        "portions": 4,
+        "unit": 16,
+        "uncertain": 0,
+        "lower": 4
+      },
+      "goldOre": {
+        "portions": 122,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 122
+      },
+      "silverOre": {
+        "portions": 52,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 52
+      },
+      "silver": {
+        "portions": 19,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 19
+      },
+      "ironCrushed": {
+        "portions": 220,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 220
+      },
+      "ironImpureDust": {
+        "portions": 220,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 220
+      },
+      "rubyCrushed": {
+        "portions": 146,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 146
+      },
+      "rubyImpureDust": {
+        "portions": 82,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 82
+      },
+      "rubyDust": {
+        "portions": 23,
+        "unit": 6,
+        "uncertain": 0,
+        "lower": 23
+      },
+      "rubyGem": {
+        "portions": 56,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 56
+      },
+      "uvaroviteOre": {
+        "portions": 96,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 96
+      },
+      "uvaroviteCrushed": {
+        "portions": 192,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 192
+      },
+      "uvarovitePurifiedCrushed": {
+        "portions": 192,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 192
+      },
+      "uvarovitePureDust": {
+        "portions": 192,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 192
+      },
+      "ironDust": {
+        "portions": 58,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 58
+      },
+      "aluminiumDust": {
+        "portions": 44,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 44
+      },
+      "chromeDust": {
+        "portions": 52,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 52
+      },
+      "lapisOre": {
+        "portions": 40,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 40
+      },
+      "lapisCrushed": {
+        "portions": 80,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 80
+      },
+      "lapisImpureDust": {
+        "portions": 80,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 80
+      },
+      "lapis": {
+        "portions": 184,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 184
+      },
+      "lapisDust": {
+        "portions": 264,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 264
+      },
+      "kanthalHotIngot": {
+        "portions": 128,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 128
+      },
+      "kanthalDust": {
+        "portions": 128,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 128
+      },
+      "sugarDust": {
+        "portions": 4,
+        "unit": 32,
+        "uncertain": 0,
+        "lower": 4
+      },
+      "kanthal": {
+        "portions": 128,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 128
+      },
+      "micaOre": {
+        "portions": 18,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 18
+      },
+      "micaCrushed": {
+        "portions": 36,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 36
+      },
+      "micaImpureDust": {
+        "portions": 36,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 36
+      },
+      "asbestosOre": {
+        "portions": 6,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 6
+      },
+      "asbestosCrushed": {
+        "portions": 12,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 12
+      },
+      "asbestosImpureDust": {
+        "portions": 12,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 12
+      },
+      "micaDust": {
+        "portions": 12,
+        "unit": 3,
+        "uncertain": 0,
+        "lower": 12
+      },
+      "micaBasedPulp": {
+        "portions": 12,
+        "unit": 4,
+        "uncertain": 0,
+        "lower": 12
+      },
+      "asbestosDust": {
+        "portions": 12,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 12
+      },
+      "micaBasedSheet": {
+        "portions": 12,
+        "unit": 4,
+        "uncertain": 0,
+        "lower": 12
+      },
+      "micaInsulatorSheet": {
+        "portions": 48,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 48
+      },
+      "micaInsulatorFoil": {
+        "portions": 16,
+        "unit": 12,
+        "uncertain": 0,
+        "lower": 16
+      },
+      "pyrolusiteOre": {
+        "portions": 12,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 12
+      },
+      "pyrolusiteCrushed": {
+        "portions": 24,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 24
+      },
+      "pyrolusiteImpureDust": {
+        "portions": 24,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 24
+      },
+      "pyrolusiteDust": {
+        "portions": 8,
+        "unit": 3,
+        "uncertain": 0,
+        "lower": 8
+      },
+      "nickelDust": {
+        "portions": 8,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 8
+      },
+      "manganeseDust": {
+        "portions": 8,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 8
+      },
+      "siliconSGDust": {
+        "portions": 4,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 4
+      },
+      "siliconSGHotIngot": {
+        "portions": 4,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 4
+      },
+      "siliconSG": {
+        "portions": 4,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 4
+      },
+      "stainlessSteelDust": {
+        "portions": 34,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 34
+      },
+      "rubyPurifiedCrushed": {
+        "portions": 64,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 64
+      },
+      "greenSapphireOre": {
+        "portions": 32,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 32
+      },
+      "greenSapphireCrushed": {
+        "portions": 64,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 64
+      },
+      "greenSapphirePurifiedCrushed": {
+        "portions": 64,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 64
+      },
+      "siliconSGPlate": {
+        "portions": 4,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 4
+      },
+      "tinFineWire": {
+        "portions": 4,
+        "unit": 8,
+        "uncertain": 0,
+        "lower": 4
+      },
+      "electrum": {
+        "portions": 8,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 8
+      },
+      "cryoliteImpureDust": {
+        "portions": 10,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 10
+      },
+      "circuitSiliconWafer": {
+        "portions": 6,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 6
+      },
+      "circuitWaferILC": {
+        "portions": 3,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 3
+      },
+      "circuitWaferRam": {
+        "portions": 3,
+        "unit": 1,
+        "uncertain": 0,
+        "lower": 3
+      }
+    },
+    "lines": {
+      "brickBlast": {
+        "requested": 744,
+        "finished": 744,
+        "clean": 744
+      },
+      "furnace": {
+        "requested": 4566,
+        "finished": 4566,
+        "clean": 2910
+      },
+      "smelter": {
+        "requested": 860,
+        "finished": 860,
+        "clean": 688
+      },
+      "compressor": {
+        "requested": 106,
+        "finished": 106,
+        "clean": 53
+      },
+      "lvWiremill": {
+        "requested": 1054,
+        "finished": 1052,
+        "clean": 1036
+      },
+      "lvCentrifuge": {
+        "requested": 699,
+        "finished": 697,
+        "clean": 540
+      },
+      "lvChemicalReactor": {
+        "requested": 154,
+        "finished": 148,
+        "clean": 115
+      },
+      "assembler": {
+        "requested": 605,
+        "finished": 586,
+        "clean": 499
+      },
+      "lvBender": {
+        "requested": 1081,
+        "finished": 1081,
+        "clean": 1081
+      },
+      "lvMacerator": {
+        "requested": 2090,
+        "finished": 2087,
+        "clean": 1580
+      },
+      "lvElectricFurnace": {
+        "requested": 258,
+        "finished": 258,
+        "clean": 250
+      },
+      "lvAlloySmelter": {
+        "requested": 260,
+        "finished": 260,
+        "clean": 260
+      },
+      "lvFluidExtractor": {
+        "requested": 91,
+        "finished": 91,
+        "clean": 91
+      },
+      "lvCircuitAssembler": {
+        "requested": 444,
+        "finished": 420,
+        "clean": 129
+      },
+      "lvExtruder": {
+        "requested": 48,
+        "finished": 48,
+        "clean": 48
+      },
+      "lvPolarizer": {
+        "requested": 42,
+        "finished": 42,
+        "clean": 0
+      },
+      "lvElectrolyzer": {
+        "requested": 215,
+        "finished": 215,
+        "clean": 26
+      },
+      "EBF": {
+        "requested": 282,
+        "finished": 278,
+        "clean": 257
+      },
+      "lvFluidSolidifier": {
+        "requested": 0,
+        "finished": 0,
+        "clean": 0
+      },
+      "mvChemicalReactor": {
+        "requested": 48,
+        "finished": 48,
+        "clean": 44
+      },
+      "lvForgeHammer": {
+        "requested": 221,
+        "finished": 220,
+        "clean": 220
+      },
+      "lvMixer": {
+        "requested": 30,
+        "finished": 24,
+        "clean": 12
+      },
+      "lvDistillery": {
+        "requested": 0,
+        "finished": 0,
+        "clean": 0
+      },
+      "lvCompressor": {
+        "requested": 8,
+        "finished": 8,
+        "clean": 0
+      },
+      "mvCutter": {
+        "requested": 35,
+        "finished": 34,
+        "clean": 10
+      },
+      "lvOreWasher": {
+        "requested": 384,
+        "finished": 384,
+        "clean": 384
+      },
+      "lvSifter": {
+        "requested": 192,
+        "finished": 192,
+        "clean": 192
+      },
+      "lvLathe": {
+        "requested": 15,
+        "finished": 12,
+        "clean": 0
+      },
+      "lvLaserEngraver": {
+        "requested": 2,
+        "finished": 0,
+        "clean": 0
+      },
+      "mvAssembler": {
+        "requested": 50,
+        "finished": 40,
+        "clean": 24
+      },
+      "mvElectrolyzer": {
+        "requested": 27,
+        "finished": 27,
+        "clean": 27
+      },
+      "mvMixer": {
+        "requested": 428,
+        "finished": 428,
+        "clean": 428
+      },
+      "mvChemicalBath": {
+        "requested": 132,
+        "finished": 132,
+        "clean": 132
+      },
+      "lvFormingPress": {
+        "requested": 24,
+        "finished": 24,
+        "clean": 24
+      },
+      "mvLaserEngraver": {
+        "requested": 6,
+        "finished": 6,
+        "clean": 6
+      }
+    },
+    "excludedKeys": [
+      "aluminiumSmallGear",
+      "aluminiumWire1",
+      "anvil",
+      "brassPlate",
+      "brassRod",
+      "brickBlock",
+      "bronzeBolt",
+      "bronzePipeMedium",
+      "bronzeRing",
+      "bronzeRod",
+      "bronzeRotor",
+      "bucket",
+      "casingCoilCupronickel",
+      "casingHeatProof",
+      "cellUniversalFluid",
+      "chest",
+      "circuit",
+      "circuitBoard",
+      "clay",
+      "coalDust",
+      "coatedBoard",
+      "cobaltBrassGear",
+      "cobaltBrassRod",
+      "conveyorModuleMV",
+      "copperRod",
+      "copperWire2",
+      "copperWire4",
+      "cryoliteDust",
+      "cupronickelWire2",
+      "cutter",
+      "dirt",
+      "ebfController",
+      "electricMotorMV",
+      "electricPistonLV",
+      "electricPistonMV",
+      "electricPumpLV",
+      "electricPumpMV",
+      "electrumRod",
+      "emitterLV",
+      "emitterMV",
+      "emptyCell",
+      "ender",
+      "file",
+      "flint",
+      "glassDust",
+      "glassTank",
+      "goodCircuitBoard",
+      "hammer",
+      "hatchEnergyLV",
+      "hatchEnergyMV",
+      "hatchInputBusLV",
+      "hatchInputLV",
+      "hatchMaintenance",
+      "hatchMufflerLV",
+      "hatchOutputBusLV",
+      "hatchOutputLV",
+      "ironBolt",
+      "ironNugget",
+      "ironRing",
+      "ironRod",
+      "ironScrew",
+      "itemPipe",
+      "kanthalWire2",
+      "largeChest",
+      "lava",
+      "log",
+      "lvCompressor",
+      "lvElectricFurnace",
+      "lvExtruder",
+      "lvFluidExtractor",
+      "lvForgeHammer",
+      "lvFormingPress",
+      "lvGasTurbine",
+      "lvHull",
+      "lvLaserEngraver",
+      "lvLathe",
+      "lvMixer",
+      "lvOreWasher",
+      "lvPolarizer",
+      "lvSifter",
+      "magneticIronRod",
+      "miningPipe",
+      "moldBall",
+      "mortar",
+      "motor",
+      "mvAssembler",
+      "mvChemicalBath",
+      "mvChemicalReactor",
+      "mvCutter",
+      "mvElectrolyzer",
+      "mvGasTurbine",
+      "mvHull",
+      "mvLaserEngraver",
+      "mvMiner",
+      "mvMixer",
+      "mvSteamTurbine",
+      "oxygenCell",
+      "pipe",
+      "plank",
+      "quartzSandDust",
+      "redAlloyBolt",
+      "redAlloyRod",
+      "resin",
+      "resistor",
+      "robotArmMV",
+      "rubberRing",
+      "rubyLens",
+      "rubyOre",
+      "saltDust",
+      "sand",
+      "sensorMV",
+      "shapeExtruderRod",
+      "shapeRod",
+      "silverRod",
+      "steamCell",
+      "steelCasing",
+      "steelPipeMedium",
+      "steelRod",
+      "steelSmallGear",
+      "stibniteDust",
+      "sugarCane",
+      "sulfurDust",
+      "tconBlankClayCast",
+      "tconPickClayCast",
+      "tconSteelPick",
+      "tconSteelPickHead",
+      "tinBolt",
+      "tinDust",
+      "tinRing",
+      "tinRod",
+      "tinRotor",
+      "tinScrew",
+      "tinWire2",
+      "tinyFlintDust",
+      "trashGas",
+      "trashItem",
+      "unfiredBrick",
+      "vacuumTube",
+      "woodBinding",
+      "woodDust",
+      "woodToolRod",
+      "wrench"
+    ],
+    "upper": 15201,
+    "fuelUpper": 7251,
+    "smeltery": 145,
+    "transfers": [
+      [
+        "07-tube-circuits",
+        "take smelter moldBall 1 in"
+      ],
+      [
+        "07-vacuum",
+        "pour c524 assembler glue"
+      ],
+      [
+        "07-precision-hulls",
+        "pour c470 assembler moltenGlass"
+      ],
+      [
+        "07-bronze-rotors",
+        "pour c289 assembler moltenTin"
+      ],
+      [
+        "07-bronze-rotors",
+        "pour c289 assembler moltenTin"
+      ],
+      [
+        "07-exhaust",
+        "put assembler trashItem 1"
+      ],
+      [
+        "07-exhaust",
+        "put assembler glassTank 1"
+      ],
+      [
+        "07-refinery",
+        "transfer emptyCell 6 stockA inventory"
+      ],
+      [
+        "07-refinery",
+        "cell emptyCell lvElectrolyzer oxygen"
+      ],
+      [
+        "07-refinery",
+        "cell emptyCell boiler steam"
+      ],
+      [
+        "07-refinery",
+        "cell emptyCell boiler steam"
+      ],
+      [
+        "07-refinery",
+        "cell emptyCell boiler steam"
+      ],
+      [
+        "07-refinery",
+        "cell emptyCell boiler steam"
+      ],
+      [
+        "07-refinery",
+        "cell emptyCell boiler steam"
+      ],
+      [
+        "07-polymer",
+        "pour c607 lvChemicalReactor sulfuricGas"
+      ],
+      [
+        "08-sensor-boards",
+        "pour c471 assembler moltenPlastic"
+      ],
+      [
+        "08-alu-ore",
+        "pour c472 assembler moltenGlass"
+      ],
+      [
+        "08-gas-rotors",
+        "pour c472 assembler moltenGlass"
+      ],
+      [
+        "08-dual-mine",
+        "put deepmine miningPipe 1 warehouse"
+      ],
+      [
+        "08-board-stock",
+        "pour c472 assembler moltenGlass"
+      ],
+      [
+        "08-electronics",
+        "take smelter moldBall 1 in"
+      ],
+      [
+        "08-electronics",
+        "pour c473 assembler glue"
+      ],
+      [
+        "08-bath-parts",
+        "pour c741 assembler moltenGlass"
+      ],
+      [
+        "08-coil-stack",
+        "pour c745 mvAssembler lubricant"
+      ],
+      [
+        "08-chip-room",
+        "pour c471 assembler moltenPlastic"
+      ],
+      [
+        "08-precious",
+        "pour c470 assembler moltenGlass"
+      ],
+      [
+        "08-precious",
+        "pour c472 assembler moltenGlass"
+      ],
+      [
+        "08-precious",
+        "pour c472 assembler moltenGlass"
+      ],
+      [
+        "08-logic-components",
+        "pour c471 assembler glue"
+      ],
+      [
+        "08-advanced",
+        "take mvLaserEngraver rubyLens 1 in"
+      ]
+    ]
+  },
+  "late": {
+    "S09": {
+      "start": "08-advanced",
+      "end": "09-flight-sensors",
+      "commands": 2058,
+      "fees": 13601,
+      "elapsed": 318975,
+      "common": {
+        "coal": {
+          "lower": 6829,
+          "total": 6854,
+          "minimumPercent": 99.63
+        },
+        "ironOre": {
+          "lower": 688,
+          "total": 688,
+          "minimumPercent": 100
+        },
+        "copperOre": {
+          "lower": 688,
+          "total": 688,
+          "minimumPercent": 100
+        },
+        "tinOre": {
+          "lower": 504,
+          "total": 504,
+          "minimumPercent": 100
+        }
+      },
+      "totals": {
+        "lower": 8709,
+        "total": 8734,
+        "minimumPercent": 99.71
+      },
+      "metals": {
+        "lower": 1880,
+        "total": 1880,
+        "minimumPercent": 100
+      },
+      "water": {
+        "lower": 925907,
+        "total": 941907,
+        "minimumPercent": 98.3
+      },
+      "oil": {
+        "lower": 5250000,
+        "total": 5250000,
+        "minimumPercent": 100
+      },
+      "isolated": {
+        "water": {
+          "lower": 861907,
+          "total": 941907,
+          "minimumPercent": 91.5
+        },
+        "oil": {
+          "lower": 5202358,
+          "total": 5250000,
+          "minimumPercent": 99.09
+        }
+      },
+      "throughPipes": {
+        "refined": 5250000,
+        "water": 941907
+      },
+      "solids": {
+        "lower": 17513,
+        "total": 24588,
+        "minimumPercent": 71.22
+      },
+      "heat": {
+        "d61": 850,
+        "d160": 1902,
+        "d166": 513,
+        "d375": 1875,
+        "d376": 0
+      },
+      "fired": 5110,
+      "inputs": {
+        "hydrogenCell": {
+          "portions": 77,
+          "unit": 1,
+          "uncertain": 10,
+          "lower": 67
+        },
+        "sugarDust": {
+          "portions": 18,
+          "unit": 32,
+          "uncertain": 0,
+          "lower": 18
+        },
+        "stainlessSteelDust": {
+          "portions": 83,
+          "unit": 1,
+          "uncertain": 38,
+          "lower": 45
+        },
+        "tin": {
+          "portions": 308,
+          "unit": 1,
+          "uncertain": 51,
+          "lower": 257
+        },
+        "silverOre": {
+          "portions": 256,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 256
+        },
+        "goldOre": {
+          "portions": 424,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 424
+        },
+        "tinPlate": {
+          "portions": 122,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 122
+        },
+        "tinOre": {
+          "portions": 504,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 504
+        },
+        "gold": {
+          "portions": 312,
+          "unit": 1,
+          "uncertain": 20,
+          "lower": 292
+        },
+        "silver": {
+          "portions": 196,
+          "unit": 1,
+          "uncertain": 23,
+          "lower": 173
+        },
+        "galliumArsenideCrystalSmallPart": {
+          "portions": 3,
+          "unit": 1,
+          "uncertain": 3,
+          "lower": 0
+        },
+        "ironOre": {
+          "portions": 688,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 688
+        },
+        "electrum": {
+          "portions": 236,
+          "unit": 1,
+          "uncertain": 25,
+          "lower": 211
+        },
+        "brass": {
+          "portions": 318,
+          "unit": 1,
+          "uncertain": 84,
+          "lower": 234
+        },
+        "copper": {
+          "portions": 598,
+          "unit": 1,
+          "uncertain": 325,
+          "lower": 273
+        },
+        "redstone": {
+          "portions": 72,
+          "unit": 4,
+          "uncertain": 0,
+          "lower": 72
+        },
+        "wroughtIronNugget": {
+          "portions": 12,
+          "unit": 9,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "wroughtIron": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "iron": {
+          "portions": 505,
+          "unit": 1,
+          "uncertain": 142,
+          "lower": 363
+        },
+        "coal": {
+          "portions": 304,
+          "unit": 4,
+          "uncertain": 25,
+          "lower": 297
+        },
+        "bronze": {
+          "portions": 24,
+          "unit": 1,
+          "uncertain": 25,
+          "lower": 0
+        },
+        "rawRubber": {
+          "portions": 25,
+          "unit": 9,
+          "uncertain": 189,
+          "lower": 4
+        },
+        "sulfurDust": {
+          "portions": 31,
+          "unit": 1,
+          "uncertain": 18,
+          "lower": 13
+        },
+        "goldWire1": {
+          "portions": 58,
+          "unit": 1,
+          "uncertain": 24,
+          "lower": 34
+        },
+        "wire": {
+          "portions": 81,
+          "unit": 1,
+          "uncertain": 154,
+          "lower": 0
+        },
+        "airCell": {
+          "portions": 198,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 198
+        },
+        "copperFineWire": {
+          "portions": 46,
+          "unit": 4,
+          "uncertain": 24,
+          "lower": 40
+        },
+        "stainlessSteel": {
+          "portions": 117,
+          "unit": 1,
+          "uncertain": 34,
+          "lower": 83
+        },
+        "redAlloy": {
+          "portions": 75,
+          "unit": 1,
+          "uncertain": 14,
+          "lower": 61
+        },
+        "carbonDust": {
+          "portions": 60,
+          "unit": 1,
+          "uncertain": 8,
+          "lower": 52
+        },
+        "zincOre": {
+          "portions": 224,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 224
+        },
+        "copperOre": {
+          "portions": 688,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 688
+        },
+        "woodPlate": {
+          "portions": 8,
+          "unit": 8,
+          "uncertain": 24,
+          "lower": 5
+        },
+        "copperFoil": {
+          "portions": 32,
+          "unit": 4,
+          "uncertain": 0,
+          "lower": 32
+        },
+        "zinc": {
+          "portions": 136,
+          "unit": 1,
+          "uncertain": 10,
+          "lower": 126
+        },
+        "glassTube": {
+          "portions": 22,
+          "unit": 4,
+          "uncertain": 2,
+          "lower": 21
+        },
+        "steel": {
+          "portions": 316,
+          "unit": 1,
+          "uncertain": 26,
+          "lower": 290
+        },
+        "solderingAlloy": {
+          "portions": 80,
+          "unit": 1,
+          "uncertain": 25,
+          "lower": 55
+        },
+        "circuitBoard": {
+          "portions": 72,
+          "unit": 1,
+          "uncertain": 8,
+          "lower": 64
+        },
+        "redAlloyWire1": {
+          "portions": 72,
+          "unit": 2,
+          "uncertain": 19,
+          "lower": 62
+        },
+        "vacuumTube": {
+          "portions": 72,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 72
+        },
+        "circuit": {
+          "portions": 34,
+          "unit": 2,
+          "uncertain": 4,
+          "lower": 32
+        },
+        "diode": {
+          "portions": 40,
+          "unit": 2,
+          "uncertain": 2,
+          "lower": 39
+        },
+        "goldFineWire": {
+          "portions": 29,
+          "unit": 4,
+          "uncertain": 24,
+          "lower": 23
+        },
+        "silverBolt": {
+          "portions": 29,
+          "unit": 4,
+          "uncertain": 24,
+          "lower": 23
+        },
+        "circuitChipILC": {
+          "portions": 29,
+          "unit": 2,
+          "uncertain": 20,
+          "lower": 19
+        },
+        "circuitChipRam": {
+          "portions": 35,
+          "unit": 2,
+          "uncertain": 92,
+          "lower": 0
+        },
+        "circuitPartsTransistor": {
+          "portions": 29,
+          "unit": 4,
+          "uncertain": 16,
+          "lower": 25
+        },
+        "electrumFineWire": {
+          "portions": 35,
+          "unit": 8,
+          "uncertain": 48,
+          "lower": 29
+        },
+        "copperBolt": {
+          "portions": 29,
+          "unit": 8,
+          "uncertain": 48,
+          "lower": 23
+        },
+        "circuitIntegratedGood": {
+          "portions": 29,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 29
+        },
+        "nickelOre": {
+          "portions": 488,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 488
+        },
+        "copperDust": {
+          "portions": 150,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 150
+        },
+        "electrumDust": {
+          "portions": 6,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 6
+        },
+        "nickel": {
+          "portions": 56,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 56
+        },
+        "blackBronzeDust": {
+          "portions": 28,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 28
+        },
+        "nickelDust": {
+          "portions": 33,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 33
+        },
+        "steelDust": {
+          "portions": 28,
+          "unit": 3,
+          "uncertain": 0,
+          "lower": 28
+        },
+        "blackSteelDust": {
+          "portions": 140,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 140
+        },
+        "blackSteel": {
+          "portions": 140,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 140
+        },
+        "calcite": {
+          "portions": 5,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 5
+        },
+        "calciteCrushed": {
+          "portions": 10,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 10
+        },
+        "calciteImpureDust": {
+          "portions": 10,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 10
+        },
+        "calciteDust": {
+          "portions": 5,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 5
+        },
+        "stoneDust": {
+          "portions": 5,
+          "unit": 1,
+          "uncertain": 384,
+          "lower": 0
+        },
+        "plasticDust": {
+          "portions": 69,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 69
+        },
+        "plastic": {
+          "portions": 93,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 93
+        },
+        "ironDust": {
+          "portions": 148,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 148
+        },
+        "steelFineWire": {
+          "portions": 19,
+          "unit": 64,
+          "uncertain": 0,
+          "lower": 19
+        },
+        "zincFoil": {
+          "portions": 19,
+          "unit": 16,
+          "uncertain": 16,
+          "lower": 18
+        },
+        "cryoliteOre": {
+          "portions": 22,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 22
+        },
+        "cryoliteCrushed": {
+          "portions": 44,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 44
+        },
+        "cryoliteImpureDust": {
+          "portions": 44,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 44
+        },
+        "cupronickel": {
+          "portions": 48,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 48
+        },
+        "brickDust": {
+          "portions": 15,
+          "unit": 17,
+          "uncertain": 0,
+          "lower": 15
+        },
+        "aluminiumoxideDust": {
+          "portions": 8,
+          "unit": 10,
+          "uncertain": 5,
+          "lower": 7
+        },
+        "cryoliteDust": {
+          "portions": 8,
+          "unit": 5,
+          "uncertain": 1,
+          "lower": 7
+        },
+        "aluminium": {
+          "portions": 32,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 32
+        },
+        "itemFilter": {
+          "portions": 8,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 8
+        },
+        "steelBars": {
+          "portions": 8,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 8
+        },
+        "galliumDust": {
+          "portions": 9,
+          "unit": 1,
+          "uncertain": 1,
+          "lower": 8
+        },
+        "arsenicDust": {
+          "portions": 9,
+          "unit": 1,
+          "uncertain": 1,
+          "lower": 8
+        },
+        "manganeseDust": {
+          "portions": 5,
+          "unit": 1,
+          "uncertain": 6,
+          "lower": 0
+        },
+        "chromeDust": {
+          "portions": 8,
+          "unit": 1,
+          "uncertain": 5,
+          "lower": 3
+        },
+        "galliumArsenideCrystal": {
+          "portions": 9,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 9
+        },
+        "darkAshDust": {
+          "portions": 96,
+          "unit": 1,
+          "uncertain": 324,
+          "lower": 0
+        },
+        "siliconDioxideDust": {
+          "portions": 24,
+          "unit": 3,
+          "uncertain": 156,
+          "lower": 0
+        },
+        "silicon": {
+          "portions": 24,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 24
+        },
+        "saltDust": {
+          "portions": 105,
+          "unit": 2,
+          "uncertain": 64,
+          "lower": 73
+        },
+        "siliconDust": {
+          "portions": 24,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 24
+        },
+        "sodiumDust": {
+          "portions": 24,
+          "unit": 4,
+          "uncertain": 0,
+          "lower": 24
+        },
+        "lapis": {
+          "portions": 48,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 48
+        },
+        "lapisDust": {
+          "portions": 48,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 48
+        },
+        "siliconSGPlate": {
+          "portions": 24,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 24
+        },
+        "tinFineWire": {
+          "portions": 24,
+          "unit": 8,
+          "uncertain": 0,
+          "lower": 24
+        },
+        "siliconSG": {
+          "portions": 24,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 24
+        },
+        "siliconSGDust": {
+          "portions": 24,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 24
+        },
+        "siliconSGHotIngot": {
+          "portions": 24,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 24
+        },
+        "annealedCopper": {
+          "portions": 144,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 144
+        },
+        "flintDust": {
+          "portions": 4,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 4
+        },
+        "annealedCopperWire": {
+          "portions": 42,
+          "unit": 4,
+          "uncertain": 0,
+          "lower": 42
+        },
+        "annealedCopperFineWire": {
+          "portions": 34,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 34
+        },
+        "stibniteOre": {
+          "portions": 6,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 6
+        },
+        "stibniteCrushed": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "stibniteImpureDust": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "stibniteDust": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "antimony": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "sphaleriteOre": {
+          "portions": 96,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 96
+        },
+        "sphaleriteCrushed": {
+          "portions": 192,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 192
+        },
+        "sphaleriteImpureDust": {
+          "portions": 192,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 192
+        },
+        "sphaleriteDust": {
+          "portions": 96,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 96
+        },
+        "silverRod": {
+          "portions": 32,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 32
+        },
+        "realgarCrushed": {
+          "portions": 16,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 16
+        },
+        "realgarImpureDust": {
+          "portions": 16,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 16
+        },
+        "copperRod": {
+          "portions": 56,
+          "unit": 1,
+          "uncertain": 1,
+          "lower": 55
+        },
+        "realgarDust": {
+          "portions": 8,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 8
+        },
+        "circuitSiliconWafer": {
+          "portions": 8,
+          "unit": 1,
+          "uncertain": 8,
+          "lower": 0
+        },
+        "circuitWaferRam": {
+          "portions": 3,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 3
+        },
+        "circuitWaferILC": {
+          "portions": 5,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 5
+        },
+        "circuitBoardPlasticAdvanced": {
+          "portions": 6,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 6
+        },
+        "advancedCircuit": {
+          "portions": 6,
+          "unit": 2,
+          "uncertain": 2,
+          "lower": 5
+        },
+        "platinumBolt": {
+          "portions": 6,
+          "unit": 16,
+          "uncertain": 0,
+          "lower": 6
+        },
+        "nickelCrushed": {
+          "portions": 832,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 832
+        },
+        "nickelPurifiedCrushed": {
+          "portions": 832,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 832
+        },
+        "nickelPureDust": {
+          "portions": 832,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 832
+        },
+        "platinumMetallicPowder": {
+          "portions": 54,
+          "unit": 3,
+          "uncertain": 0,
+          "lower": 54
+        },
+        "platinumNugget": {
+          "portions": 12,
+          "unit": 9,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "platinum": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "platinumRod": {
+          "portions": 24,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 24
+        },
+        "plasticPlate": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "circuitBoardPlastic": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "rubyDust": {
+          "portions": 7,
+          "unit": 6,
+          "uncertain": 16,
+          "lower": 4
+        },
+        "chrome": {
+          "portions": 3,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 3
+        },
+        "plasticFoil": {
+          "portions": 6,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 6
+        },
+        "aluminiumFoil": {
+          "portions": 6,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 6
+        },
+        "aluminiumPlate": {
+          "portions": 3,
+          "unit": 1,
+          "uncertain": 4,
+          "lower": 0
+        },
+        "rubyGem": {
+          "portions": 26,
+          "unit": 1,
+          "uncertain": 30,
+          "lower": 0
+        }
+      },
+      "lines": {
+        "purifier": {
+          "requested": 74,
+          "finished": 68,
+          "clean": 68
+        },
+        "lvMacerator": {
+          "requested": 3168,
+          "finished": 3168,
+          "clean": 2293
+        },
+        "mvElectrolyzer": {
+          "requested": 25,
+          "finished": 25,
+          "clean": 25
+        },
+        "EBF": {
+          "requested": 670,
+          "finished": 670,
+          "clean": 670
+        },
+        "lvBender": {
+          "requested": 1109,
+          "finished": 1107,
+          "clean": 1107
+        },
+        "furnace": {
+          "requested": 3988,
+          "finished": 3988,
+          "clean": 2856
+        },
+        "lvElectrolyzer": {
+          "requested": 296,
+          "finished": 296,
+          "clean": 216
+        },
+        "lvAlloySmelter": {
+          "requested": 420,
+          "finished": 420,
+          "clean": 356
+        },
+        "lvWiremill": {
+          "requested": 1024,
+          "finished": 1024,
+          "clean": 1024
+        },
+        "smelter": {
+          "requested": 312,
+          "finished": 312,
+          "clean": 280
+        },
+        "compressor": {
+          "requested": 12,
+          "finished": 12,
+          "clean": 12
+        },
+        "brickBlast": {
+          "requested": 608,
+          "finished": 608,
+          "clean": 608
+        },
+        "mvChemicalReactor": {
+          "requested": 363,
+          "finished": 363,
+          "clean": 338
+        },
+        "assembler": {
+          "requested": 524,
+          "finished": 519,
+          "clean": 410
+        },
+        "castShop": {
+          "requested": 0,
+          "finished": 0,
+          "clean": 0
+        },
+        "lvCompressor": {
+          "requested": 198,
+          "finished": 198,
+          "clean": 0
+        },
+        "cracking": {
+          "requested": 0,
+          "finished": 0,
+          "clean": 0
+        },
+        "lvCentrifuge": {
+          "requested": 1377,
+          "finished": 1377,
+          "clean": 1210
+        },
+        "lvPolarizer": {
+          "requested": 36,
+          "finished": 36,
+          "clean": 0
+        },
+        "lvFluidExtractor": {
+          "requested": 91,
+          "finished": 91,
+          "clean": 91
+        },
+        "lvCircuitAssembler": {
+          "requested": 656,
+          "finished": 656,
+          "clean": 521
+        },
+        "mvExtruder": {
+          "requested": 314,
+          "finished": 312,
+          "clean": 312
+        },
+        "lvLathe": {
+          "requested": 18,
+          "finished": 16,
+          "clean": 0
+        },
+        "lvMixer": {
+          "requested": 104,
+          "finished": 104,
+          "clean": 100
+        },
+        "can": {
+          "requested": 110,
+          "finished": 110,
+          "clean": 0
+        },
+        "splitter": {
+          "requested": 134,
+          "finished": 134,
+          "clean": 24
+        },
+        "mvMixer": {
+          "requested": 88,
+          "finished": 88,
+          "clean": 78
+        },
+        "mvAssembler": {
+          "requested": 183,
+          "finished": 183,
+          "clean": 85
+        },
+        "mvChemicalBath": {
+          "requested": 24,
+          "finished": 24,
+          "clean": 24
+        },
+        "lvElectricFurnace": {
+          "requested": 12,
+          "finished": 12,
+          "clean": 12
+        },
+        "mvCutter": {
+          "requested": 120,
+          "finished": 120,
+          "clean": 120
+        },
+        "mvLaserEngraver": {
+          "requested": 8,
+          "finished": 8,
+          "clean": 8
+        },
+        "mvCircuitAssembler": {
+          "requested": 36,
+          "finished": 36,
+          "clean": 36
+        },
+        "lvOreWasher": {
+          "requested": 832,
+          "finished": 832,
+          "clean": 832
+        },
+        "hvChemicalReactor": {
+          "requested": 6,
+          "finished": 6,
+          "clean": 0
+        },
+        "hvAssembler": {
+          "requested": 24,
+          "finished": 24,
+          "clean": 18
+        },
+        "hvCircuitAssembler": {
+          "requested": 12,
+          "finished": 0,
+          "clean": 0
+        }
+      },
+      "excludedKeys": [
+        "aluminiumBolt",
+        "aluminiumFrame",
+        "aluminiumRing",
+        "aluminiumRotor",
+        "aluminiumSmallGear",
+        "blackSteelFrame",
+        "blankPattern",
+        "blazePowder",
+        "brickBlock",
+        "bronzePipeMedium",
+        "bucket",
+        "casingHV",
+        "cellUniversalFluid",
+        "chest",
+        "clay",
+        "clayBlock",
+        "clayDust",
+        "conveyorModuleHV",
+        "conveyorModuleMV",
+        "cupronickelWire2",
+        "cupronickelWire4",
+        "dirt",
+        "electricMotorHV",
+        "electricMotorMV",
+        "electricPistonHV",
+        "electricPistonMV",
+        "electricPumpLV",
+        "electrumRod",
+        "electrumWire4",
+        "emitterHV",
+        "emitterMV",
+        "emptyCell",
+        "ender",
+        "file",
+        "flint",
+        "galliumArsenideSmallDust",
+        "glassDust",
+        "goodCircuitBoard",
+        "greenSapphireLens",
+        "hammer",
+        "hatchMaintenance",
+        "hullHV",
+        "hvAssembler",
+        "hvChemicalReactor",
+        "hvCircuitAssembler",
+        "hvGasTurbine",
+        "ironDoor",
+        "ironNugget",
+        "ironRod",
+        "itemPipe",
+        "largeChest",
+        "lava",
+        "log",
+        "lvCasing",
+        "lvChemicalReactor",
+        "lvDistillery",
+        "lvFluidCanner",
+        "lvHull",
+        "machineMultiCleanroom",
+        "magneticIronRod",
+        "moldBall",
+        "moldFormIngot",
+        "moldIngot",
+        "moldPlate",
+        "motor",
+        "mvCasing",
+        "mvCircuitAssembler",
+        "mvExtruder",
+        "mvHull",
+        "oxygenCell",
+        "paper",
+        "pipe",
+        "plank",
+        "quartzSandDust",
+        "realgarOre",
+        "resin",
+        "resistor",
+        "robotArmHV",
+        "robotArmMV",
+        "rubberRing",
+        "sand",
+        "screwdriver",
+        "sensorHV",
+        "shapeExtruderPipeMedium",
+        "shapeExtruderRod",
+        "shapeExtruderSmallGear",
+        "shapeNormalPipe",
+        "shapeSmallGear",
+        "silverWire2",
+        "stainlessSteelBolt",
+        "stainlessSteelFrame",
+        "stainlessSteelRing",
+        "stainlessSteelRotor",
+        "steamCell",
+        "steelBolt",
+        "steelPipeSmall",
+        "steelRing",
+        "steelRod",
+        "steelRotor",
+        "stick",
+        "sugarCane",
+        "tconSteelPickHead",
+        "tinBolt",
+        "tinCable",
+        "tinRing",
+        "tinRod",
+        "tinRotor",
+        "tinScrew",
+        "tinyFlintDust",
+        "unfiredBrick",
+        "waterCell",
+        "woodDust",
+        "woodenBrickForm",
+        "wrench"
+      ],
+      "upper": 16976,
+      "fuelUpper": 7512,
+      "smeltery": 100,
+      "transfers": [
+        [
+          "09-plastic-plant",
+          "take smelter moldBall 1 in"
+        ],
+        [
+          "09-gas-cracking",
+          "pour c608 mvChemicalReactor ethylene"
+        ],
+        [
+          "09-gas-cracking",
+          "transfer emptyCell 10 stockA inventory"
+        ],
+        [
+          "09-gas-cracking",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "09-gas-cracking",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "09-gas-cracking",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "09-gas-cracking",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "09-gas-cracking",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "09-gas-cracking",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "09-gas-cracking",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "09-gas-cracking",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "09-gas-cracking",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "09-gas-cracking",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "09-polyethylene",
+          "pour c890 mvChemicalReactor gas"
+        ],
+        [
+          "09-logic-line",
+          "pour c470 assembler glue"
+        ],
+        [
+          "09-logic-line",
+          "take smelter moldBall 1 in"
+        ],
+        [
+          "09-extrusion",
+          "take lvExtruder shapeExtruderRod 1 in"
+        ],
+        [
+          "09-extrusion",
+          "put mvExtruder shapeExtruderRod 1"
+        ],
+        [
+          "09-high-voltage",
+          "take mvExtruder shapeExtruderRod 1 in"
+        ],
+        [
+          "09-high-voltage",
+          "put lvExtruder shapeExtruderRod 1"
+        ],
+        [
+          "09-high-voltage",
+          "take mvExtruder shapeExtruderSmallGear 1 in"
+        ],
+        [
+          "09-black-heat",
+          "take lvExtruder shapeExtruderRod 1 in"
+        ],
+        [
+          "09-black-heat",
+          "put mvExtruder shapeExtruderRod 1"
+        ],
+        [
+          "09-plastic-loop",
+          "take lvFluidSolidifier moldPlate 1 in"
+        ],
+        [
+          "09-plastic-loop",
+          "put lvFluidSolidifier moldIngot 1"
+        ],
+        [
+          "09-vent-plates",
+          "take lvFluidSolidifier moldIngot 1 in"
+        ],
+        [
+          "09-vent-plates",
+          "transfer moldPlate 1 stockB inventory"
+        ],
+        [
+          "09-vent-plates",
+          "put lvFluidSolidifier moldPlate 1"
+        ],
+        [
+          "09-controller-alloy",
+          "take lvFluidSolidifier moldPlate 1 in"
+        ],
+        [
+          "09-controller-alloy",
+          "transfer moldIngot 1 stockB inventory"
+        ],
+        [
+          "09-controller-alloy",
+          "put lvFluidSolidifier moldIngot 1"
+        ],
+        [
+          "09-silicon-refill",
+          "pour c989 mvChemicalReactor ethylene"
+        ],
+        [
+          "09-mill-feed",
+          "take smelter moldBall 1 in"
+        ],
+        [
+          "09-mill-feed",
+          "put lvAlloySmelter moldBall 1"
+        ],
+        [
+          "09-board-press",
+          "take lvAlloySmelter moldBall 1 in"
+        ],
+        [
+          "09-tube-mill",
+          "pour c917 assembler glue"
+        ],
+        [
+          "09-chip-stock",
+          "take mvLaserEngraver greenSapphireLens 1 in"
+        ],
+        [
+          "09-motor-parts",
+          "take lvFluidSolidifier moldIngot 1 in"
+        ],
+        [
+          "09-motor-parts",
+          "transfer moldPlate 1 stockB inventory"
+        ],
+        [
+          "09-motor-parts",
+          "put lvFluidSolidifier moldPlate 1"
+        ],
+        [
+          "09-platinum-line",
+          "transfer moldIngot 1 stockB inventory"
+        ],
+        [
+          "09-platinum-line",
+          "put lvAlloySmelter moldIngot 1"
+        ],
+        [
+          "09-acid-plant",
+          "pour c1087 mvChemicalReactor ethylene"
+        ],
+        [
+          "09-acid-plant",
+          "transfer emptyCell 11 stockA inventory"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer oxygen"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer oxygen"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer oxygen"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer oxygen"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer oxygen"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer water"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer water"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer water"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer water"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer water"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer water"
+        ],
+        [
+          "09-hull-dies",
+          "take mvExtruder shapeExtruderRod 1 in"
+        ],
+        [
+          "09-hull-dies",
+          "transfer shapeExtruderSmallGear 1 parts inventory"
+        ],
+        [
+          "09-hull-dies",
+          "put mvExtruder shapeExtruderSmallGear 1"
+        ],
+        [
+          "09-hull-dies",
+          "take mvExtruder shapeExtruderSmallGear 1 in"
+        ],
+        [
+          "09-hull-dies",
+          "put mvExtruder shapeExtruderPipeMedium 1"
+        ],
+        [
+          "09-hull-dies",
+          "take mvExtruder shapeExtruderPipeMedium 1 in"
+        ],
+        [
+          "09-hull-dies",
+          "put mvExtruder shapeExtruderRod 1"
+        ]
+      ]
+    },
+    "partialS10": {
+      "start": "09-flight-sensors",
+      "end": "10-first-plates",
+      "commands": 2157,
+      "fees": 10095,
+      "elapsed": 404610,
+      "common": {
+        "coal": {
+          "lower": 7424,
+          "total": 7450,
+          "minimumPercent": 99.65
+        },
+        "ironOre": {
+          "lower": 660,
+          "total": 660,
+          "minimumPercent": 100
+        },
+        "copperOre": {
+          "lower": 640,
+          "total": 640,
+          "minimumPercent": 100
+        },
+        "tinOre": {
+          "lower": 248,
+          "total": 248,
+          "minimumPercent": 100
+        }
+      },
+      "totals": {
+        "lower": 8972,
+        "total": 8998,
+        "minimumPercent": 99.71
+      },
+      "metals": {
+        "lower": 1548,
+        "total": 1548,
+        "minimumPercent": 100
+      },
+      "water": {
+        "lower": 1534346,
+        "total": 1550346,
+        "minimumPercent": 98.96
+      },
+      "oil": {
+        "lower": 4727350,
+        "total": 4727350,
+        "minimumPercent": 100
+      },
+      "isolated": {
+        "water": {
+          "lower": 1470346,
+          "total": 1550346,
+          "minimumPercent": 94.83
+        },
+        "oil": {
+          "lower": 4679708,
+          "total": 4727350,
+          "minimumPercent": 98.99
+        }
+      },
+      "throughPipes": {
+        "refined": 4727350,
+        "water": 1550346
+      },
+      "solids": {
+        "lower": 15676,
+        "total": 22199,
+        "minimumPercent": 70.61
+      },
+      "heat": {
+        "d61": 1095,
+        "d160": 562,
+        "d166": 2387,
+        "d375": 2461,
+        "d376": 7
+      },
+      "fired": 6488,
+      "inputs": {
+        "hydrogenCell": {
+          "portions": 98,
+          "unit": 1,
+          "uncertain": 34,
+          "lower": 64
+        },
+        "diamondOre": {
+          "portions": 24,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 24
+        },
+        "diamondCrushed": {
+          "portions": 48,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 48
+        },
+        "diamondPurifiedCrushed": {
+          "portions": 48,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 48
+        },
+        "copper": {
+          "portions": 441,
+          "unit": 1,
+          "uncertain": 279,
+          "lower": 162
+        },
+        "nickel": {
+          "portions": 18,
+          "unit": 1,
+          "uncertain": 16,
+          "lower": 2
+        },
+        "cupronickel": {
+          "portions": 36,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 36
+        },
+        "tin": {
+          "portions": 223,
+          "unit": 1,
+          "uncertain": 142,
+          "lower": 81
+        },
+        "redAlloy": {
+          "portions": 76,
+          "unit": 1,
+          "uncertain": 11,
+          "lower": 65
+        },
+        "tinOre": {
+          "portions": 248,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 248
+        },
+        "woodPlate": {
+          "portions": 8,
+          "unit": 8,
+          "uncertain": 24,
+          "lower": 5
+        },
+        "copperFoil": {
+          "portions": 8,
+          "unit": 32,
+          "uncertain": 8,
+          "lower": 7
+        },
+        "gold": {
+          "portions": 180,
+          "unit": 1,
+          "uncertain": 132,
+          "lower": 48
+        },
+        "redstone": {
+          "portions": 68,
+          "unit": 4,
+          "uncertain": 0,
+          "lower": 68
+        },
+        "bronze": {
+          "portions": 174,
+          "unit": 1,
+          "uncertain": 5,
+          "lower": 169
+        },
+        "cryoliteOre": {
+          "portions": 42,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 42
+        },
+        "cryoliteCrushed": {
+          "portions": 84,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 84
+        },
+        "cryoliteImpureDust": {
+          "portions": 84,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 84
+        },
+        "circuitBoard": {
+          "portions": 58,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 58
+        },
+        "resistor": {
+          "portions": 77,
+          "unit": 2,
+          "uncertain": 16,
+          "lower": 69
+        },
+        "redAlloyWire1": {
+          "portions": 58,
+          "unit": 2,
+          "uncertain": 3,
+          "lower": 56
+        },
+        "vacuumTube": {
+          "portions": 58,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 58
+        },
+        "solderingAlloy": {
+          "portions": 51,
+          "unit": 1,
+          "uncertain": 65,
+          "lower": 0
+        },
+        "aluminiumoxideDust": {
+          "portions": 16,
+          "unit": 10,
+          "uncertain": 40,
+          "lower": 12
+        },
+        "cryoliteDust": {
+          "portions": 10,
+          "unit": 5,
+          "uncertain": 5,
+          "lower": 9
+        },
+        "aluminium": {
+          "portions": 64,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 64
+        },
+        "circuit": {
+          "portions": 26,
+          "unit": 2,
+          "uncertain": 3,
+          "lower": 24
+        },
+        "diode": {
+          "portions": 29,
+          "unit": 2,
+          "uncertain": 4,
+          "lower": 27
+        },
+        "wire": {
+          "portions": 112,
+          "unit": 1,
+          "uncertain": 202,
+          "lower": 0
+        },
+        "wroughtIronNugget": {
+          "portions": 14,
+          "unit": 9,
+          "uncertain": 0,
+          "lower": 14
+        },
+        "wroughtIron": {
+          "portions": 14,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 14
+        },
+        "rawRubber": {
+          "portions": 25,
+          "unit": 9,
+          "uncertain": 465,
+          "lower": 0
+        },
+        "sulfurDust": {
+          "portions": 49,
+          "unit": 1,
+          "uncertain": 91,
+          "lower": 0
+        },
+        "rockSaltOre": {
+          "portions": 4,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 4
+        },
+        "rockSaltCrushed": {
+          "portions": 8,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 8
+        },
+        "rockSaltImpureDust": {
+          "portions": 8,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 8
+        },
+        "tinPlate": {
+          "portions": 47,
+          "unit": 2,
+          "uncertain": 12,
+          "lower": 41
+        },
+        "sodiumDust": {
+          "portions": 37,
+          "unit": 1,
+          "uncertain": 9,
+          "lower": 28
+        },
+        "rockSaltDust": {
+          "portions": 5,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 5
+        },
+        "tenKCell": {
+          "portions": 5,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 5
+        },
+        "steamCell": {
+          "portions": 63,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 63
+        },
+        "airCell": {
+          "portions": 132,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 132
+        },
+        "darkAshDust": {
+          "portions": 80,
+          "unit": 1,
+          "uncertain": 352,
+          "lower": 0
+        },
+        "siliconDioxideDust": {
+          "portions": 33,
+          "unit": 3,
+          "uncertain": 264,
+          "lower": 0
+        },
+        "carbonDust": {
+          "portions": 107,
+          "unit": 1,
+          "uncertain": 44,
+          "lower": 63
+        },
+        "silicon": {
+          "portions": 33,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 33
+        },
+        "saltDust": {
+          "portions": 185,
+          "unit": 2,
+          "uncertain": 46,
+          "lower": 162
+        },
+        "siliconDust": {
+          "portions": 32,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 32
+        },
+        "copperOre": {
+          "portions": 640,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 640
+        },
+        "circuitSiliconWafer": {
+          "portions": 8,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 8
+        },
+        "rubyGem": {
+          "portions": 60,
+          "unit": 1,
+          "uncertain": 30,
+          "lower": 30
+        },
+        "rubyDust": {
+          "portions": 10,
+          "unit": 6,
+          "uncertain": 0,
+          "lower": 10
+        },
+        "iron": {
+          "portions": 720,
+          "unit": 1,
+          "uncertain": 287,
+          "lower": 433
+        },
+        "coal": {
+          "portions": 182,
+          "unit": 4,
+          "uncertain": 26,
+          "lower": 175
+        },
+        "ironOre": {
+          "portions": 660,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 660
+        },
+        "silver": {
+          "portions": 75,
+          "unit": 1,
+          "uncertain": 83,
+          "lower": 0
+        },
+        "pyrolusiteOre": {
+          "portions": 22,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 22
+        },
+        "silverOre": {
+          "portions": 128,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 128
+        },
+        "electrum": {
+          "portions": 126,
+          "unit": 1,
+          "uncertain": 57,
+          "lower": 69
+        },
+        "pyrolusiteCrushed": {
+          "portions": 44,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 44
+        },
+        "pyrolusiteImpureDust": {
+          "portions": 44,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 44
+        },
+        "pyrolusiteDust": {
+          "portions": 13,
+          "unit": 3,
+          "uncertain": 0,
+          "lower": 13
+        },
+        "ironDust": {
+          "portions": 301,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 301
+        },
+        "nickelDust": {
+          "portions": 22,
+          "unit": 1,
+          "uncertain": 831,
+          "lower": 0
+        },
+        "manganeseDust": {
+          "portions": 14,
+          "unit": 1,
+          "uncertain": 1,
+          "lower": 13
+        },
+        "chromeDust": {
+          "portions": 14,
+          "unit": 1,
+          "uncertain": 4,
+          "lower": 10
+        },
+        "stainlessSteelDust": {
+          "portions": 126,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 126
+        },
+        "sugarDust": {
+          "portions": 14,
+          "unit": 32,
+          "uncertain": 0,
+          "lower": 14
+        },
+        "goldWire1": {
+          "portions": 54,
+          "unit": 1,
+          "uncertain": 14,
+          "lower": 40
+        },
+        "steel": {
+          "portions": 488,
+          "unit": 1,
+          "uncertain": 49,
+          "lower": 439
+        },
+        "stainlessSteel": {
+          "portions": 100,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 100
+        },
+        "circuitWaferLPIC": {
+          "portions": 3,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 3
+        },
+        "conductiveIronDust": {
+          "portions": 7,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 7
+        },
+        "goldDust": {
+          "portions": 7,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 7
+        },
+        "blackSteelDust": {
+          "portions": 7,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 7
+        },
+        "energeticAlloyDust": {
+          "portions": 21,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 21
+        },
+        "energeticAlloy": {
+          "portions": 20,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 20
+        },
+        "goldCable1": {
+          "portions": 10,
+          "unit": 1,
+          "uncertain": 17,
+          "lower": 0
+        },
+        "steelMagneticRod": {
+          "portions": 10,
+          "unit": 1,
+          "uncertain": 5,
+          "lower": 5
+        },
+        "energeticAlloyFineWire": {
+          "portions": 10,
+          "unit": 16,
+          "uncertain": 0,
+          "lower": 10
+        },
+        "circuitChipLPIC": {
+          "portions": 5,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 5
+        },
+        "hVCoil": {
+          "portions": 5,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 5
+        },
+        "reactorCoolantNaK1": {
+          "portions": 5,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 5
+        },
+        "aluminiumPlate": {
+          "portions": 34,
+          "unit": 3,
+          "uncertain": 19,
+          "lower": 27
+        },
+        "ironPlate": {
+          "portions": 16,
+          "unit": 8,
+          "uncertain": 24,
+          "lower": 13
+        },
+        "nickelOre": {
+          "portions": 272,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 272
+        },
+        "nickelCrushed": {
+          "portions": 544,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 544
+        },
+        "tinWire": {
+          "portions": 27,
+          "unit": 1,
+          "uncertain": 2,
+          "lower": 25
+        },
+        "lvCasing": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "nickelPurifiedCrushed": {
+          "portions": 448,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 448
+        },
+        "nickelPureDust": {
+          "portions": 448,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 448
+        },
+        "platinumMetallicPowder": {
+          "portions": 27,
+          "unit": 3,
+          "uncertain": 14,
+          "lower": 22
+        },
+        "platinumNugget": {
+          "portions": 6,
+          "unit": 9,
+          "uncertain": 0,
+          "lower": 6
+        },
+        "platinum": {
+          "portions": 6,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 6
+        },
+        "platinumRod": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "goldOre": {
+          "portions": 128,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 128
+        },
+        "circuitWaferILC": {
+          "portions": 5,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 5
+        },
+        "copperFineWire": {
+          "portions": 70,
+          "unit": 4,
+          "uncertain": 40,
+          "lower": 60
+        },
+        "copperRod": {
+          "portions": 28,
+          "unit": 1,
+          "uncertain": 1,
+          "lower": 27
+        },
+        "glassTube": {
+          "portions": 25,
+          "unit": 4,
+          "uncertain": 10,
+          "lower": 22
+        },
+        "galliumArsenideSmallDust": {
+          "portions": 26,
+          "unit": 1,
+          "uncertain": 39,
+          "lower": 0
+        },
+        "goldFineWire": {
+          "portions": 19,
+          "unit": 4,
+          "uncertain": 36,
+          "lower": 10
+        },
+        "silverBolt": {
+          "portions": 19,
+          "unit": 4,
+          "uncertain": 36,
+          "lower": 10
+        },
+        "circuitChipILC": {
+          "portions": 17,
+          "unit": 2,
+          "uncertain": 2,
+          "lower": 16
+        },
+        "circuitChipRam": {
+          "portions": 20,
+          "unit": 2,
+          "uncertain": 50,
+          "lower": 0
+        },
+        "circuitPartsTransistor": {
+          "portions": 17,
+          "unit": 4,
+          "uncertain": 44,
+          "lower": 6
+        },
+        "electrumFineWire": {
+          "portions": 20,
+          "unit": 8,
+          "uncertain": 104,
+          "lower": 7
+        },
+        "copperBolt": {
+          "portions": 17,
+          "unit": 8,
+          "uncertain": 40,
+          "lower": 12
+        },
+        "circuitIntegratedGood": {
+          "portions": 17,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 17
+        },
+        "circuitBoardPlasticAdvanced": {
+          "portions": 3,
+          "unit": 1,
+          "uncertain": 6,
+          "lower": 0
+        },
+        "advancedCircuit": {
+          "portions": 3,
+          "unit": 2,
+          "uncertain": 3,
+          "lower": 1
+        },
+        "platinumBolt": {
+          "portions": 3,
+          "unit": 16,
+          "uncertain": 0,
+          "lower": 3
+        },
+        "steelPlate": {
+          "portions": 51,
+          "unit": 3,
+          "uncertain": 13,
+          "lower": 46
+        },
+        "zinc": {
+          "portions": 94,
+          "unit": 1,
+          "uncertain": 98,
+          "lower": 0
+        },
+        "brass": {
+          "portions": 378,
+          "unit": 1,
+          "uncertain": 19,
+          "lower": 359
+        },
+        "stone": {
+          "portions": 40,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 40
+        },
+        "silverRod": {
+          "portions": 10,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 10
+        },
+        "lapis": {
+          "portions": 8,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 8
+        },
+        "lapisDust": {
+          "portions": 8,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 8
+        },
+        "siliconSGDust": {
+          "portions": 4,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 4
+        },
+        "siliconSGHotIngot": {
+          "portions": 4,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 4
+        },
+        "siliconSG": {
+          "portions": 4,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 4
+        },
+        "siliconSGPlate": {
+          "portions": 4,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 4
+        },
+        "tinFineWire": {
+          "portions": 4,
+          "unit": 8,
+          "uncertain": 0,
+          "lower": 4
+        },
+        "hydricSulfideCell": {
+          "portions": 36,
+          "unit": 1,
+          "uncertain": 123,
+          "lower": 0
+        },
+        "saltOre": {
+          "portions": 34,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 34
+        },
+        "saltImpureDust": {
+          "portions": 68,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 68
+        },
+        "saltCrushed": {
+          "portions": 68,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 68
+        },
+        "methaneCell": {
+          "portions": 18,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 18
+        },
+        "chloroformCell": {
+          "portions": 9,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 9
+        },
+        "hydrofluoricAcidCell": {
+          "portions": 9,
+          "unit": 4,
+          "uncertain": 0,
+          "lower": 9
+        },
+        "steelMultiCasing": {
+          "portions": 18,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 18
+        },
+        "polytetrafluoroethylene": {
+          "portions": 32,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 32
+        },
+        "oxygenCell": {
+          "portions": 24,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 24
+        },
+        "obsidian": {
+          "portions": 216,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 216
+        },
+        "obsidianDust": {
+          "portions": 18,
+          "unit": 12,
+          "uncertain": 0,
+          "lower": 18
+        },
+        "gelledToluene": {
+          "portions": 192,
+          "unit": 4,
+          "uncertain": 0,
+          "lower": 192
+        },
+        "bronzePlate": {
+          "portions": 12,
+          "unit": 3,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "bronzeTriplePlate": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "tnt": {
+          "portions": 48,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 48
+        },
+        "aluminiumTriplePlate": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "steelTriplePlate": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "mod_GalacticraftCore_item_basicItem_10": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "mod_GalacticraftCore_item_basicItem_8": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "mod_GalacticraftCore_item_basicItem_9": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "ingotHeavy1": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        }
+      },
+      "lines": {
+        "purifier": {
+          "requested": 67,
+          "finished": 62,
+          "clean": 62
+        },
+        "lvCompressor": {
+          "requested": 247,
+          "finished": 246,
+          "clean": 10
+        },
+        "lvMacerator": {
+          "requested": 2328,
+          "finished": 2325,
+          "clean": 1757
+        },
+        "lvOreWasher": {
+          "requested": 592,
+          "finished": 592,
+          "clean": 592
+        },
+        "lvSifter": {
+          "requested": 48,
+          "finished": 48,
+          "clean": 48
+        },
+        "lvAlloySmelter": {
+          "requested": 308,
+          "finished": 308,
+          "clean": 210
+        },
+        "lvWiremill": {
+          "requested": 574,
+          "finished": 574,
+          "clean": 574
+        },
+        "lvBender": {
+          "requested": 1390,
+          "finished": 1388,
+          "clean": 1388
+        },
+        "smelter": {
+          "requested": 350,
+          "finished": 350,
+          "clean": 350
+        },
+        "furnace": {
+          "requested": 1912,
+          "finished": 1912,
+          "clean": 1844
+        },
+        "lvCentrifuge": {
+          "requested": 920,
+          "finished": 917,
+          "clean": 732
+        },
+        "assembler": {
+          "requested": 617,
+          "finished": 602,
+          "clean": 464
+        },
+        "lvFluidExtractor": {
+          "requested": 65,
+          "finished": 65,
+          "clean": 65
+        },
+        "lvCircuitAssembler": {
+          "requested": 476,
+          "finished": 476,
+          "clean": 450
+        },
+        "EBF": {
+          "requested": 567,
+          "finished": 563,
+          "clean": 563
+        },
+        "mvExtruder": {
+          "requested": 271,
+          "finished": 271,
+          "clean": 271
+        },
+        "lvPolarizer": {
+          "requested": 28,
+          "finished": 28,
+          "clean": 0
+        },
+        "compressor": {
+          "requested": 4,
+          "finished": 4,
+          "clean": 4
+        },
+        "mvChemicalReactor": {
+          "requested": 173,
+          "finished": 173,
+          "clean": 173
+        },
+        "castShop": {
+          "requested": 0,
+          "finished": 0,
+          "clean": 0
+        },
+        "lvLathe": {
+          "requested": 23,
+          "finished": 22,
+          "clean": 0
+        },
+        "can": {
+          "requested": 128,
+          "finished": 128,
+          "clean": 65
+        },
+        "mvFluidHeater": {
+          "requested": 5,
+          "finished": 5,
+          "clean": 5
+        },
+        "cracking": {
+          "requested": 5,
+          "finished": 5,
+          "clean": 5
+        },
+        "mvCutter": {
+          "requested": 58,
+          "finished": 55,
+          "clean": 55
+        },
+        "mvLathe": {
+          "requested": 1,
+          "finished": 0,
+          "clean": 0
+        },
+        "splitter": {
+          "requested": 95,
+          "finished": 95,
+          "clean": 95
+        },
+        "lvForgeHammer": {
+          "requested": 1,
+          "finished": 0,
+          "clean": 0
+        },
+        "lvElectrolyzer": {
+          "requested": 239,
+          "finished": 239,
+          "clean": 198
+        },
+        "mvLaserEngraver": {
+          "requested": 9,
+          "finished": 8,
+          "clean": 8
+        },
+        "mvElectrolyzer": {
+          "requested": 79,
+          "finished": 79,
+          "clean": 42
+        },
+        "brickBlast": {
+          "requested": 364,
+          "finished": 364,
+          "clean": 364
+        },
+        "mvMixer": {
+          "requested": 73,
+          "finished": 64,
+          "clean": 64
+        },
+        "hvCutter": {
+          "requested": 3,
+          "finished": 3,
+          "clean": 3
+        },
+        "lvMixer": {
+          "requested": 27,
+          "finished": 21,
+          "clean": 21
+        },
+        "hvAssembler": {
+          "requested": 126,
+          "finished": 126,
+          "clean": 104
+        },
+        "mvCircuitAssembler": {
+          "requested": 18,
+          "finished": 18,
+          "clean": 18
+        },
+        "mvChemicalBath": {
+          "requested": 7,
+          "finished": 7,
+          "clean": 4
+        },
+        "lvElectricFurnace": {
+          "requested": 98,
+          "finished": 98,
+          "clean": 8
+        },
+        "lavaPump": {
+          "requested": 0,
+          "finished": 0,
+          "clean": 0
+        },
+        "hvChemicalReactor": {
+          "requested": 149,
+          "finished": 149,
+          "clean": 131
+        },
+        "hvElectrolyzer": {
+          "requested": 60,
+          "finished": 60,
+          "clean": 6
+        },
+        "LCR": {
+          "requested": 216,
+          "finished": 216,
+          "clean": 216
+        },
+        "quench": {
+          "requested": 0,
+          "finished": 0,
+          "clean": 0
+        },
+        "mvBender": {
+          "requested": 36,
+          "finished": 36,
+          "clean": 36
+        },
+        "imploder": {
+          "requested": 96,
+          "finished": 96,
+          "clean": 96
+        },
+        "mvFluidExtractor": {
+          "requested": 6,
+          "finished": 6,
+          "clean": 6
+        }
+      },
+      "excludedKeys": [
+        "aluminiumFrame",
+        "aluminiumSmallGear",
+        "bronzeBolt",
+        "bronzePipeLarge",
+        "bronzePipeMedium",
+        "bronzeRing",
+        "bronzeRod",
+        "bronzeRotor",
+        "bucket",
+        "casingCoilKanthal",
+        "casingHV",
+        "casingHeatProof",
+        "casingPipePolytetrafluoroethylene",
+        "cellUniversalFluid",
+        "chest",
+        "chlorineCell",
+        "clay",
+        "clayBlock",
+        "clayDust",
+        "coalDust",
+        "collectorBlock",
+        "conveyorModuleHV",
+        "cupronickelWire2",
+        "cupronickelWire4",
+        "ebfController",
+        "electricMotorHV",
+        "electricMotorMV",
+        "electricPistonMV",
+        "electricPumpHV",
+        "electricPumpLV",
+        "electricPumpMV",
+        "electrumWire4",
+        "emptyCell",
+        "file",
+        "flint",
+        "garnetYellowLens",
+        "glassDust",
+        "glassTank",
+        "goodCircuitBoard",
+        "greenSapphireLens",
+        "hammer",
+        "hatchEnergyMV",
+        "hatchInputBusLV",
+        "hatchInputLV",
+        "hatchMaintenance",
+        "hatchMufflerLV",
+        "hatchOutputBusLV",
+        "hatchOutputLV",
+        "hullHV",
+        "hvCutter",
+        "hvElectrolyzer",
+        "ironBolt",
+        "ironNugget",
+        "ironRing",
+        "ironRod",
+        "ironScrew",
+        "itemPipe",
+        "largeChest",
+        "lava",
+        "log",
+        "lvDistillery",
+        "lvFluidSolidifier",
+        "lvHull",
+        "machineMultiImplosionCompressor",
+        "machineMultiLargeChemicalReactor",
+        "machineMultiVacuumFreezer",
+        "magneticIronRod",
+        "moldBall",
+        "moldFormBlock",
+        "moldIngot",
+        "moldPlate",
+        "mortar",
+        "motor",
+        "mvBender",
+        "mvCasing",
+        "mvFluidExtractor",
+        "mvFluidHeater",
+        "mvHull",
+        "mvLathe",
+        "plank",
+        "polytetrafluoroethyleneFrame",
+        "polytetrafluoroethyleneLargePipe",
+        "polytetrafluoroethyleneMediumPipe",
+        "pumpLV",
+        "quartzSandDust",
+        "resin",
+        "rubberRing",
+        "rubyLens",
+        "sand",
+        "saw",
+        "shapeExtruderPipeMedium",
+        "shapeExtruderRod",
+        "shapeMoldBlock",
+        "silverWire2",
+        "stainlessSteelBolt",
+        "stainlessSteelRing",
+        "stainlessSteelRotor",
+        "steelBolt",
+        "steelFrame",
+        "steelPipeMedium",
+        "steelPipeSmall",
+        "steelRing",
+        "steelRod",
+        "steelRotor",
+        "stick",
+        "strengthGlass",
+        "sugarCane",
+        "tconSteelPickHead",
+        "tinBolt",
+        "tinCable",
+        "tinRing",
+        "tinRod",
+        "tinRotor",
+        "tinScrew",
+        "tinyFlintDust",
+        "woodDust",
+        "wrench"
+      ],
+      "upper": 12859,
+      "fuelUpper": 9027,
+      "smeltery": 313,
+      "transfers": [
+        [
+          "10-diamond-line",
+          "take lvAlloySmelter moldIngot 1 in"
+        ],
+        [
+          "10-lathe-logic",
+          "pour c918 assembler glue"
+        ],
+        [
+          "10-lathe-drives",
+          "pour c741 assembler moltenGlass"
+        ],
+        [
+          "10-lathe-drives",
+          "pour c741 assembler moltenGlass"
+        ],
+        [
+          "10-coolant-cells",
+          "pour c1164 mvCutter lubricant"
+        ],
+        [
+          "10-coolant-cells",
+          "pour c1165 mvCutter lubricant"
+        ],
+        [
+          "10-purity",
+          "pour c1189 mvChemicalReactor ethylene"
+        ],
+        [
+          "10-yellow-wafer",
+          "take mvLaserEngraver rubyLens 1 in"
+        ],
+        [
+          "10-energy-mix",
+          "take mvExtruder shapeExtruderRod 1 in"
+        ],
+        [
+          "10-energy-mix",
+          "transfer shapeExtruderPipeMedium 1 parts inventory"
+        ],
+        [
+          "10-energy-mix",
+          "put mvExtruder shapeExtruderPipeMedium 1"
+        ],
+        [
+          "10-coil-plant",
+          "take mvExtruder shapeExtruderPipeMedium 1 in"
+        ],
+        [
+          "10-coil-plant",
+          "transfer shapeExtruderRod 1 stockB inventory"
+        ],
+        [
+          "10-coil-plant",
+          "put mvExtruder shapeExtruderRod 1"
+        ],
+        [
+          "10-platinum-refill",
+          "transfer moldIngot 1 stockB inventory"
+        ],
+        [
+          "10-platinum-refill",
+          "put lvAlloySmelter moldIngot 1"
+        ],
+        [
+          "10-platinum-refill",
+          "take mvLaserEngraver garnetYellowLens 1 in"
+        ],
+        [
+          "10-resistor-shop",
+          "take lvAlloySmelter moldIngot 1 in"
+        ],
+        [
+          "10-resistor-shop",
+          "transfer moldBall 1 stockB inventory"
+        ],
+        [
+          "10-resistor-shop",
+          "put lvAlloySmelter moldBall 1"
+        ],
+        [
+          "10-board-refill",
+          "pour c1166 assembler glue"
+        ],
+        [
+          "10-cold-controllers",
+          "put assembler chest 2"
+        ],
+        [
+          "10-cold-controllers",
+          "put assembler chest 2"
+        ],
+        [
+          "10-pump-rotors",
+          "take lvAlloySmelter moldBall 1 in"
+        ],
+        [
+          "10-etch-shop",
+          "transfer moldBall 1 stockB inventory"
+        ],
+        [
+          "10-etch-shop",
+          "put lvAlloySmelter moldBall 1"
+        ],
+        [
+          "10-etch-circuits",
+          "pour c1381 assembler glue"
+        ],
+        [
+          "10-relay-hulls",
+          "take mvLaserEngraver rubyLens 1 in"
+        ],
+        [
+          "10-relay-hulls",
+          "take mvLaserEngraver greenSapphireLens 1 in"
+        ],
+        [
+          "10-relay-ports",
+          "put assembler chest 1"
+        ],
+        [
+          "10-relay-ports",
+          "put assembler glassTank 1"
+        ],
+        [
+          "10-relay-ports",
+          "put assembler chest 1"
+        ],
+        [
+          "10-relay-ports",
+          "put assembler glassTank 1"
+        ],
+        [
+          "10-high-electrolysis",
+          "pour c1395 mvChemicalBath moltenConcrete"
+        ],
+        [
+          "10-high-electrolysis",
+          "pour c1396 mvChemicalBath moltenConcrete"
+        ],
+        [
+          "10-polymer-loop",
+          "transfer emptyCell 3 stockA inventory"
+        ],
+        [
+          "10-polymer-loop",
+          "cell emptyCell hvChemicalReactor chlorine"
+        ],
+        [
+          "10-polymer-loop",
+          "cell emptyCell hvChemicalReactor chlorine"
+        ],
+        [
+          "10-polymer-loop",
+          "cell emptyCell hvChemicalReactor chlorine"
+        ],
+        [
+          "10-reactor-pipes",
+          "take lvFluidSolidifier moldPlate 1 in"
+        ],
+        [
+          "10-reactor-pipes",
+          "transfer moldIngot 1 stockB inventory"
+        ],
+        [
+          "10-reactor-pipes",
+          "put lvFluidSolidifier moldIngot 1"
+        ],
+        [
+          "10-column-boards",
+          "take lvFluidSolidifier moldIngot 1 in"
+        ],
+        [
+          "10-column-boards",
+          "transfer moldPlate 1 stockB inventory"
+        ],
+        [
+          "10-column-boards",
+          "put lvFluidSolidifier moldPlate 1"
+        ],
+        [
+          "10-column-drives",
+          "pour c1468 assembler glue"
+        ],
+        [
+          "10-refinery",
+          "take castShop moldPlate 1 in"
+        ],
+        [
+          "10-refinery",
+          "take lvAlloySmelter moldBall 1 in"
+        ],
+        [
+          "10-refinery",
+          "put castShop moldBall 1"
+        ],
+        [
+          "10-refinery",
+          "put quench shapeMoldBlock 1"
+        ],
+        [
+          "10-bender-cards",
+          "take castShop moldBall 1 in"
+        ],
+        [
+          "10-bender-cards",
+          "put lvAlloySmelter moldBall 1"
+        ],
+        [
+          "10-bender-cards",
+          "take lvAlloySmelter moldBall 1 in"
+        ],
+        [
+          "10-bender-cards",
+          "put castShop moldBall 1"
+        ],
+        [
+          "10-bender",
+          "pour c1522 assembler glue"
+        ],
+        [
+          "10-bender",
+          "pour c1523 hvAssembler moltenPlastic"
+        ]
+      ]
+    },
+    "partialS09_S11": {
+      "start": "08-advanced",
+      "end": "10-first-plates",
+      "commands": 4215,
+      "fees": 23696,
+      "elapsed": 723585,
+      "common": {
+        "coal": {
+          "lower": 14279,
+          "total": 14304,
+          "minimumPercent": 99.82
+        },
+        "ironOre": {
+          "lower": 1348,
+          "total": 1348,
+          "minimumPercent": 100
+        },
+        "copperOre": {
+          "lower": 1328,
+          "total": 1328,
+          "minimumPercent": 100
+        },
+        "tinOre": {
+          "lower": 752,
+          "total": 752,
+          "minimumPercent": 100
+        }
+      },
+      "totals": {
+        "lower": 17707,
+        "total": 17732,
+        "minimumPercent": 99.85
+      },
+      "metals": {
+        "lower": 3428,
+        "total": 3428,
+        "minimumPercent": 100
+      },
+      "water": {
+        "lower": 2476253,
+        "total": 2492253,
+        "minimumPercent": 99.35
+      },
+      "oil": {
+        "lower": 9977350,
+        "total": 9977350,
+        "minimumPercent": 100
+      },
+      "isolated": {
+        "water": {
+          "lower": 2412253,
+          "total": 2492253,
+          "minimumPercent": 96.79
+        },
+        "oil": {
+          "lower": 9929708,
+          "total": 9977350,
+          "minimumPercent": 99.52
+        }
+      },
+      "throughPipes": {
+        "refined": 9977350,
+        "water": 2492253
+      },
+      "solids": {
+        "lower": 34696,
+        "total": 46427,
+        "minimumPercent": 74.73
+      },
+      "heat": {
+        "d61": 1945,
+        "d160": 2464,
+        "d166": 2900,
+        "d375": 4336,
+        "d376": 7
+      },
+      "fired": 11628,
+      "inputs": {
+        "hydrogenCell": {
+          "portions": 175,
+          "unit": 1,
+          "uncertain": 10,
+          "lower": 165
+        },
+        "sugarDust": {
+          "portions": 32,
+          "unit": 32,
+          "uncertain": 0,
+          "lower": 32
+        },
+        "stainlessSteelDust": {
+          "portions": 209,
+          "unit": 1,
+          "uncertain": 38,
+          "lower": 171
+        },
+        "tin": {
+          "portions": 531,
+          "unit": 1,
+          "uncertain": 51,
+          "lower": 480
+        },
+        "silverOre": {
+          "portions": 384,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 384
+        },
+        "goldOre": {
+          "portions": 552,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 552
+        },
+        "tinPlate": {
+          "portions": 169,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 169
+        },
+        "tinOre": {
+          "portions": 752,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 752
+        },
+        "gold": {
+          "portions": 492,
+          "unit": 1,
+          "uncertain": 20,
+          "lower": 472
+        },
+        "silver": {
+          "portions": 271,
+          "unit": 1,
+          "uncertain": 23,
+          "lower": 248
+        },
+        "galliumArsenideCrystalSmallPart": {
+          "portions": 3,
+          "unit": 1,
+          "uncertain": 3,
+          "lower": 0
+        },
+        "ironOre": {
+          "portions": 1348,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 1348
+        },
+        "electrum": {
+          "portions": 362,
+          "unit": 1,
+          "uncertain": 25,
+          "lower": 337
+        },
+        "brass": {
+          "portions": 696,
+          "unit": 1,
+          "uncertain": 84,
+          "lower": 612
+        },
+        "copper": {
+          "portions": 1039,
+          "unit": 1,
+          "uncertain": 325,
+          "lower": 714
+        },
+        "redstone": {
+          "portions": 140,
+          "unit": 4,
+          "uncertain": 0,
+          "lower": 140
+        },
+        "wroughtIronNugget": {
+          "portions": 26,
+          "unit": 9,
+          "uncertain": 0,
+          "lower": 26
+        },
+        "wroughtIron": {
+          "portions": 26,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 26
+        },
+        "iron": {
+          "portions": 1225,
+          "unit": 1,
+          "uncertain": 142,
+          "lower": 1083
+        },
+        "coal": {
+          "portions": 486,
+          "unit": 4,
+          "uncertain": 25,
+          "lower": 479
+        },
+        "bronze": {
+          "portions": 198,
+          "unit": 1,
+          "uncertain": 25,
+          "lower": 173
+        },
+        "rawRubber": {
+          "portions": 50,
+          "unit": 9,
+          "uncertain": 189,
+          "lower": 29
+        },
+        "sulfurDust": {
+          "portions": 80,
+          "unit": 1,
+          "uncertain": 18,
+          "lower": 62
+        },
+        "goldWire1": {
+          "portions": 112,
+          "unit": 1,
+          "uncertain": 24,
+          "lower": 88
+        },
+        "wire": {
+          "portions": 193,
+          "unit": 1,
+          "uncertain": 154,
+          "lower": 39
+        },
+        "airCell": {
+          "portions": 330,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 330
+        },
+        "copperFineWire": {
+          "portions": 116,
+          "unit": 4,
+          "uncertain": 24,
+          "lower": 110
+        },
+        "stainlessSteel": {
+          "portions": 217,
+          "unit": 1,
+          "uncertain": 34,
+          "lower": 183
+        },
+        "redAlloy": {
+          "portions": 151,
+          "unit": 1,
+          "uncertain": 14,
+          "lower": 137
+        },
+        "carbonDust": {
+          "portions": 167,
+          "unit": 1,
+          "uncertain": 8,
+          "lower": 159
+        },
+        "zincOre": {
+          "portions": 224,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 224
+        },
+        "copperOre": {
+          "portions": 1328,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 1328
+        },
+        "woodPlate": {
+          "portions": 16,
+          "unit": 8,
+          "uncertain": 24,
+          "lower": 13
+        },
+        "copperFoil": {
+          "portions": 40,
+          "unit": 4,
+          "uncertain": 0,
+          "lower": 40
+        },
+        "zinc": {
+          "portions": 230,
+          "unit": 1,
+          "uncertain": 10,
+          "lower": 220
+        },
+        "glassTube": {
+          "portions": 49,
+          "unit": 4,
+          "uncertain": 2,
+          "lower": 48
+        },
+        "steel": {
+          "portions": 804,
+          "unit": 1,
+          "uncertain": 26,
+          "lower": 778
+        },
+        "solderingAlloy": {
+          "portions": 131,
+          "unit": 1,
+          "uncertain": 25,
+          "lower": 106
+        },
+        "circuitBoard": {
+          "portions": 130,
+          "unit": 1,
+          "uncertain": 8,
+          "lower": 122
+        },
+        "redAlloyWire1": {
+          "portions": 130,
+          "unit": 2,
+          "uncertain": 19,
+          "lower": 120
+        },
+        "vacuumTube": {
+          "portions": 130,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 130
+        },
+        "circuit": {
+          "portions": 60,
+          "unit": 2,
+          "uncertain": 4,
+          "lower": 58
+        },
+        "diode": {
+          "portions": 69,
+          "unit": 2,
+          "uncertain": 2,
+          "lower": 68
+        },
+        "goldFineWire": {
+          "portions": 48,
+          "unit": 4,
+          "uncertain": 24,
+          "lower": 42
+        },
+        "silverBolt": {
+          "portions": 48,
+          "unit": 4,
+          "uncertain": 24,
+          "lower": 42
+        },
+        "circuitChipILC": {
+          "portions": 46,
+          "unit": 2,
+          "uncertain": 20,
+          "lower": 36
+        },
+        "circuitChipRam": {
+          "portions": 55,
+          "unit": 2,
+          "uncertain": 92,
+          "lower": 9
+        },
+        "circuitPartsTransistor": {
+          "portions": 46,
+          "unit": 4,
+          "uncertain": 16,
+          "lower": 42
+        },
+        "electrumFineWire": {
+          "portions": 55,
+          "unit": 8,
+          "uncertain": 48,
+          "lower": 49
+        },
+        "copperBolt": {
+          "portions": 46,
+          "unit": 8,
+          "uncertain": 48,
+          "lower": 40
+        },
+        "circuitIntegratedGood": {
+          "portions": 46,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 46
+        },
+        "nickelOre": {
+          "portions": 760,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 760
+        },
+        "copperDust": {
+          "portions": 150,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 150
+        },
+        "electrumDust": {
+          "portions": 6,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 6
+        },
+        "nickel": {
+          "portions": 74,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 74
+        },
+        "blackBronzeDust": {
+          "portions": 30,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 30
+        },
+        "nickelDust": {
+          "portions": 57,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 57
+        },
+        "steelDust": {
+          "portions": 30,
+          "unit": 3,
+          "uncertain": 0,
+          "lower": 30
+        },
+        "blackSteelDust": {
+          "portions": 147,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 147
+        },
+        "blackSteel": {
+          "portions": 140,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 140
+        },
+        "calcite": {
+          "portions": 6,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 6
+        },
+        "calciteCrushed": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "calciteImpureDust": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "calciteDust": {
+          "portions": 6,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 6
+        },
+        "stoneDust": {
+          "portions": 6,
+          "unit": 1,
+          "uncertain": 384,
+          "lower": 0
+        },
+        "plasticDust": {
+          "portions": 69,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 69
+        },
+        "plastic": {
+          "portions": 95,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 95
+        },
+        "ironDust": {
+          "portions": 449,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 449
+        },
+        "steelFineWire": {
+          "portions": 19,
+          "unit": 64,
+          "uncertain": 0,
+          "lower": 19
+        },
+        "zincFoil": {
+          "portions": 19,
+          "unit": 16,
+          "uncertain": 16,
+          "lower": 18
+        },
+        "cryoliteOre": {
+          "portions": 64,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 64
+        },
+        "cryoliteCrushed": {
+          "portions": 128,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 128
+        },
+        "cryoliteImpureDust": {
+          "portions": 128,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 128
+        },
+        "cupronickel": {
+          "portions": 84,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 84
+        },
+        "brickDust": {
+          "portions": 15,
+          "unit": 17,
+          "uncertain": 0,
+          "lower": 15
+        },
+        "aluminiumoxideDust": {
+          "portions": 24,
+          "unit": 10,
+          "uncertain": 5,
+          "lower": 23
+        },
+        "cryoliteDust": {
+          "portions": 18,
+          "unit": 5,
+          "uncertain": 1,
+          "lower": 17
+        },
+        "aluminium": {
+          "portions": 96,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 96
+        },
+        "itemFilter": {
+          "portions": 8,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 8
+        },
+        "steelBars": {
+          "portions": 8,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 8
+        },
+        "galliumDust": {
+          "portions": 10,
+          "unit": 1,
+          "uncertain": 1,
+          "lower": 9
+        },
+        "arsenicDust": {
+          "portions": 10,
+          "unit": 1,
+          "uncertain": 1,
+          "lower": 9
+        },
+        "manganeseDust": {
+          "portions": 19,
+          "unit": 1,
+          "uncertain": 6,
+          "lower": 13
+        },
+        "chromeDust": {
+          "portions": 22,
+          "unit": 1,
+          "uncertain": 5,
+          "lower": 17
+        },
+        "galliumArsenideCrystal": {
+          "portions": 9,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 9
+        },
+        "darkAshDust": {
+          "portions": 176,
+          "unit": 1,
+          "uncertain": 324,
+          "lower": 0
+        },
+        "siliconDioxideDust": {
+          "portions": 57,
+          "unit": 3,
+          "uncertain": 156,
+          "lower": 5
+        },
+        "silicon": {
+          "portions": 57,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 57
+        },
+        "saltDust": {
+          "portions": 290,
+          "unit": 2,
+          "uncertain": 64,
+          "lower": 258
+        },
+        "siliconDust": {
+          "portions": 56,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 56
+        },
+        "sodiumDust": {
+          "portions": 61,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 61
+        },
+        "lapis": {
+          "portions": 56,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 56
+        },
+        "lapisDust": {
+          "portions": 56,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 56
+        },
+        "siliconSGPlate": {
+          "portions": 28,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 28
+        },
+        "tinFineWire": {
+          "portions": 28,
+          "unit": 8,
+          "uncertain": 0,
+          "lower": 28
+        },
+        "siliconSG": {
+          "portions": 28,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 28
+        },
+        "siliconSGDust": {
+          "portions": 28,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 28
+        },
+        "siliconSGHotIngot": {
+          "portions": 28,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 28
+        },
+        "annealedCopper": {
+          "portions": 144,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 144
+        },
+        "flintDust": {
+          "portions": 4,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 4
+        },
+        "annealedCopperWire": {
+          "portions": 44,
+          "unit": 4,
+          "uncertain": 0,
+          "lower": 44
+        },
+        "annealedCopperFineWire": {
+          "portions": 34,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 34
+        },
+        "stibniteOre": {
+          "portions": 6,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 6
+        },
+        "stibniteCrushed": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "stibniteImpureDust": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "stibniteDust": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "antimony": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "sphaleriteOre": {
+          "portions": 96,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 96
+        },
+        "sphaleriteCrushed": {
+          "portions": 192,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 192
+        },
+        "sphaleriteImpureDust": {
+          "portions": 192,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 192
+        },
+        "sphaleriteDust": {
+          "portions": 96,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 96
+        },
+        "silverRod": {
+          "portions": 42,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 42
+        },
+        "realgarCrushed": {
+          "portions": 16,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 16
+        },
+        "realgarImpureDust": {
+          "portions": 16,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 16
+        },
+        "copperRod": {
+          "portions": 84,
+          "unit": 1,
+          "uncertain": 1,
+          "lower": 83
+        },
+        "realgarDust": {
+          "portions": 9,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 9
+        },
+        "circuitSiliconWafer": {
+          "portions": 17,
+          "unit": 1,
+          "uncertain": 8,
+          "lower": 9
+        },
+        "circuitWaferRam": {
+          "portions": 4,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 4
+        },
+        "circuitWaferILC": {
+          "portions": 10,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 10
+        },
+        "circuitBoardPlasticAdvanced": {
+          "portions": 9,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 9
+        },
+        "advancedCircuit": {
+          "portions": 9,
+          "unit": 2,
+          "uncertain": 2,
+          "lower": 8
+        },
+        "platinumBolt": {
+          "portions": 9,
+          "unit": 16,
+          "uncertain": 0,
+          "lower": 9
+        },
+        "nickelCrushed": {
+          "portions": 1376,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 1376
+        },
+        "nickelPurifiedCrushed": {
+          "portions": 1280,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 1280
+        },
+        "nickelPureDust": {
+          "portions": 1280,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 1280
+        },
+        "platinumMetallicPowder": {
+          "portions": 81,
+          "unit": 3,
+          "uncertain": 0,
+          "lower": 81
+        },
+        "platinumNugget": {
+          "portions": 18,
+          "unit": 9,
+          "uncertain": 0,
+          "lower": 18
+        },
+        "platinum": {
+          "portions": 18,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 18
+        },
+        "platinumRod": {
+          "portions": 36,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 36
+        },
+        "plasticPlate": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "circuitBoardPlastic": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "rubyDust": {
+          "portions": 17,
+          "unit": 6,
+          "uncertain": 16,
+          "lower": 14
+        },
+        "chrome": {
+          "portions": 3,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 3
+        },
+        "plasticFoil": {
+          "portions": 6,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 6
+        },
+        "aluminiumFoil": {
+          "portions": 6,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 6
+        },
+        "aluminiumPlate": {
+          "portions": 37,
+          "unit": 1,
+          "uncertain": 4,
+          "lower": 33
+        },
+        "rubyGem": {
+          "portions": 86,
+          "unit": 1,
+          "uncertain": 30,
+          "lower": 56
+        },
+        "diamondOre": {
+          "portions": 24,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 24
+        },
+        "diamondCrushed": {
+          "portions": 48,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 48
+        },
+        "diamondPurifiedCrushed": {
+          "portions": 48,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 48
+        },
+        "rockSaltOre": {
+          "portions": 4,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 4
+        },
+        "rockSaltCrushed": {
+          "portions": 8,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 8
+        },
+        "rockSaltImpureDust": {
+          "portions": 8,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 8
+        },
+        "rockSaltDust": {
+          "portions": 5,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 5
+        },
+        "tenKCell": {
+          "portions": 5,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 5
+        },
+        "pyrolusiteOre": {
+          "portions": 22,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 22
+        },
+        "pyrolusiteCrushed": {
+          "portions": 44,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 44
+        },
+        "pyrolusiteImpureDust": {
+          "portions": 44,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 44
+        },
+        "pyrolusiteDust": {
+          "portions": 13,
+          "unit": 3,
+          "uncertain": 0,
+          "lower": 13
+        },
+        "circuitWaferLPIC": {
+          "portions": 3,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 3
+        },
+        "conductiveIronDust": {
+          "portions": 7,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 7
+        },
+        "goldDust": {
+          "portions": 7,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 7
+        },
+        "energeticAlloyDust": {
+          "portions": 21,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 21
+        },
+        "energeticAlloy": {
+          "portions": 20,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 20
+        },
+        "goldCable1": {
+          "portions": 10,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 10
+        },
+        "steelMagneticRod": {
+          "portions": 10,
+          "unit": 1,
+          "uncertain": 6,
+          "lower": 4
+        },
+        "energeticAlloyFineWire": {
+          "portions": 10,
+          "unit": 16,
+          "uncertain": 0,
+          "lower": 10
+        },
+        "circuitChipLPIC": {
+          "portions": 5,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 5
+        },
+        "hVCoil": {
+          "portions": 5,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 5
+        },
+        "reactorCoolantNaK1": {
+          "portions": 5,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 5
+        },
+        "ironPlate": {
+          "portions": 16,
+          "unit": 8,
+          "uncertain": 10,
+          "lower": 14
+        },
+        "tinWire": {
+          "portions": 27,
+          "unit": 1,
+          "uncertain": 15,
+          "lower": 12
+        },
+        "steelPlate": {
+          "portions": 51,
+          "unit": 3,
+          "uncertain": 15,
+          "lower": 46
+        },
+        "stone": {
+          "portions": 40,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 40
+        },
+        "hydricSulfideCell": {
+          "portions": 36,
+          "unit": 1,
+          "uncertain": 55,
+          "lower": 0
+        },
+        "saltOre": {
+          "portions": 34,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 34
+        },
+        "saltImpureDust": {
+          "portions": 68,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 68
+        },
+        "saltCrushed": {
+          "portions": 68,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 68
+        },
+        "methaneCell": {
+          "portions": 18,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 18
+        },
+        "chloroformCell": {
+          "portions": 9,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 9
+        },
+        "hydrofluoricAcidCell": {
+          "portions": 9,
+          "unit": 4,
+          "uncertain": 0,
+          "lower": 9
+        },
+        "steelMultiCasing": {
+          "portions": 18,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 18
+        },
+        "polytetrafluoroethylene": {
+          "portions": 32,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 32
+        },
+        "obsidian": {
+          "portions": 216,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 216
+        },
+        "obsidianDust": {
+          "portions": 18,
+          "unit": 12,
+          "uncertain": 0,
+          "lower": 18
+        },
+        "gelledToluene": {
+          "portions": 192,
+          "unit": 4,
+          "uncertain": 0,
+          "lower": 192
+        },
+        "bronzePlate": {
+          "portions": 12,
+          "unit": 3,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "bronzeTriplePlate": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "tnt": {
+          "portions": 48,
+          "unit": 2,
+          "uncertain": 0,
+          "lower": 48
+        },
+        "aluminiumTriplePlate": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "steelTriplePlate": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "mod_GalacticraftCore_item_basicItem_10": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "mod_GalacticraftCore_item_basicItem_8": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "mod_GalacticraftCore_item_basicItem_9": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        },
+        "ingotHeavy1": {
+          "portions": 12,
+          "unit": 1,
+          "uncertain": 0,
+          "lower": 12
+        }
+      },
+      "lines": {
+        "purifier": {
+          "requested": 135,
+          "finished": 130,
+          "clean": 130
+        },
+        "lvMacerator": {
+          "requested": 5496,
+          "finished": 5496,
+          "clean": 4053
+        },
+        "mvElectrolyzer": {
+          "requested": 104,
+          "finished": 104,
+          "clean": 67
+        },
+        "EBF": {
+          "requested": 1237,
+          "finished": 1235,
+          "clean": 1235
+        },
+        "lvBender": {
+          "requested": 2499,
+          "finished": 2497,
+          "clean": 2497
+        },
+        "furnace": {
+          "requested": 5900,
+          "finished": 5900,
+          "clean": 4700
+        },
+        "lvElectrolyzer": {
+          "requested": 535,
+          "finished": 535,
+          "clean": 414
+        },
+        "lvAlloySmelter": {
+          "requested": 728,
+          "finished": 728,
+          "clean": 566
+        },
+        "lvWiremill": {
+          "requested": 1598,
+          "finished": 1598,
+          "clean": 1598
+        },
+        "smelter": {
+          "requested": 662,
+          "finished": 662,
+          "clean": 630
+        },
+        "compressor": {
+          "requested": 16,
+          "finished": 16,
+          "clean": 16
+        },
+        "brickBlast": {
+          "requested": 972,
+          "finished": 972,
+          "clean": 972
+        },
+        "mvChemicalReactor": {
+          "requested": 536,
+          "finished": 536,
+          "clean": 511
+        },
+        "assembler": {
+          "requested": 1141,
+          "finished": 1127,
+          "clean": 847
+        },
+        "castShop": {
+          "requested": 0,
+          "finished": 0,
+          "clean": 0
+        },
+        "lvCompressor": {
+          "requested": 445,
+          "finished": 444,
+          "clean": 10
+        },
+        "cracking": {
+          "requested": 5,
+          "finished": 5,
+          "clean": 5
+        },
+        "lvCentrifuge": {
+          "requested": 2297,
+          "finished": 2297,
+          "clean": 1945
+        },
+        "lvPolarizer": {
+          "requested": 64,
+          "finished": 64,
+          "clean": 0
+        },
+        "lvFluidExtractor": {
+          "requested": 156,
+          "finished": 156,
+          "clean": 156
+        },
+        "lvCircuitAssembler": {
+          "requested": 1132,
+          "finished": 1132,
+          "clean": 894
+        },
+        "mvExtruder": {
+          "requested": 585,
+          "finished": 583,
+          "clean": 583
+        },
+        "lvLathe": {
+          "requested": 41,
+          "finished": 41,
+          "clean": 0
+        },
+        "lvMixer": {
+          "requested": 131,
+          "finished": 131,
+          "clean": 127
+        },
+        "can": {
+          "requested": 238,
+          "finished": 238,
+          "clean": 41
+        },
+        "splitter": {
+          "requested": 229,
+          "finished": 229,
+          "clean": 56
+        },
+        "mvMixer": {
+          "requested": 161,
+          "finished": 156,
+          "clean": 144
+        },
+        "mvAssembler": {
+          "requested": 183,
+          "finished": 183,
+          "clean": 85
+        },
+        "mvChemicalBath": {
+          "requested": 31,
+          "finished": 31,
+          "clean": 28
+        },
+        "lvElectricFurnace": {
+          "requested": 110,
+          "finished": 110,
+          "clean": 20
+        },
+        "mvCutter": {
+          "requested": 178,
+          "finished": 176,
+          "clean": 176
+        },
+        "mvLaserEngraver": {
+          "requested": 17,
+          "finished": 17,
+          "clean": 17
+        },
+        "mvCircuitAssembler": {
+          "requested": 54,
+          "finished": 54,
+          "clean": 54
+        },
+        "lvOreWasher": {
+          "requested": 1424,
+          "finished": 1424,
+          "clean": 1424
+        },
+        "hvChemicalReactor": {
+          "requested": 155,
+          "finished": 155,
+          "clean": 131
+        },
+        "hvAssembler": {
+          "requested": 150,
+          "finished": 150,
+          "clean": 115
+        },
+        "hvCircuitAssembler": {
+          "requested": 12,
+          "finished": 0,
+          "clean": 0
+        },
+        "lvSifter": {
+          "requested": 48,
+          "finished": 48,
+          "clean": 48
+        },
+        "mvFluidHeater": {
+          "requested": 5,
+          "finished": 5,
+          "clean": 5
+        },
+        "mvLathe": {
+          "requested": 1,
+          "finished": 0,
+          "clean": 0
+        },
+        "lvForgeHammer": {
+          "requested": 1,
+          "finished": 0,
+          "clean": 0
+        },
+        "hvCutter": {
+          "requested": 3,
+          "finished": 3,
+          "clean": 3
+        },
+        "lavaPump": {
+          "requested": 0,
+          "finished": 0,
+          "clean": 0
+        },
+        "hvElectrolyzer": {
+          "requested": 60,
+          "finished": 60,
+          "clean": 6
+        },
+        "LCR": {
+          "requested": 216,
+          "finished": 216,
+          "clean": 216
+        },
+        "quench": {
+          "requested": 0,
+          "finished": 0,
+          "clean": 0
+        },
+        "mvBender": {
+          "requested": 36,
+          "finished": 36,
+          "clean": 36
+        },
+        "imploder": {
+          "requested": 96,
+          "finished": 96,
+          "clean": 96
+        },
+        "mvFluidExtractor": {
+          "requested": 6,
+          "finished": 6,
+          "clean": 6
+        }
+      },
+      "excludedKeys": [
+        "aluminiumBolt",
+        "aluminiumFrame",
+        "aluminiumRing",
+        "aluminiumRotor",
+        "aluminiumSmallGear",
+        "blackSteelFrame",
+        "blankPattern",
+        "blazePowder",
+        "brickBlock",
+        "bronzeBolt",
+        "bronzePipeLarge",
+        "bronzePipeMedium",
+        "bronzeRing",
+        "bronzeRod",
+        "bronzeRotor",
+        "bucket",
+        "casingCoilKanthal",
+        "casingHV",
+        "casingHeatProof",
+        "casingPipePolytetrafluoroethylene",
+        "cellUniversalFluid",
+        "chest",
+        "chlorineCell",
+        "clay",
+        "clayBlock",
+        "clayDust",
+        "coalDust",
+        "collectorBlock",
+        "conveyorModuleHV",
+        "conveyorModuleMV",
+        "cupronickelWire2",
+        "cupronickelWire4",
+        "dirt",
+        "ebfController",
+        "electricMotorHV",
+        "electricMotorMV",
+        "electricPistonHV",
+        "electricPistonMV",
+        "electricPumpHV",
+        "electricPumpLV",
+        "electricPumpMV",
+        "electrumRod",
+        "electrumWire4",
+        "emitterHV",
+        "emitterMV",
+        "emptyCell",
+        "ender",
+        "file",
+        "flint",
+        "galliumArsenideSmallDust",
+        "garnetYellowLens",
+        "glassDust",
+        "glassTank",
+        "goodCircuitBoard",
+        "greenSapphireLens",
+        "hammer",
+        "hatchEnergyMV",
+        "hatchInputBusLV",
+        "hatchInputLV",
+        "hatchMaintenance",
+        "hatchMufflerLV",
+        "hatchOutputBusLV",
+        "hatchOutputLV",
+        "hullHV",
+        "hvAssembler",
+        "hvChemicalReactor",
+        "hvCircuitAssembler",
+        "hvCutter",
+        "hvElectrolyzer",
+        "hvGasTurbine",
+        "ironBolt",
+        "ironDoor",
+        "ironNugget",
+        "ironRing",
+        "ironRod",
+        "ironScrew",
+        "itemPipe",
+        "largeChest",
+        "lava",
+        "log",
+        "lvCasing",
+        "lvChemicalReactor",
+        "lvDistillery",
+        "lvFluidCanner",
+        "lvFluidSolidifier",
+        "lvHull",
+        "machineMultiCleanroom",
+        "machineMultiImplosionCompressor",
+        "machineMultiLargeChemicalReactor",
+        "machineMultiVacuumFreezer",
+        "magneticIronRod",
+        "moldBall",
+        "moldFormBlock",
+        "moldFormIngot",
+        "moldIngot",
+        "moldPlate",
+        "mortar",
+        "motor",
+        "mvBender",
+        "mvCasing",
+        "mvCircuitAssembler",
+        "mvExtruder",
+        "mvFluidExtractor",
+        "mvFluidHeater",
+        "mvHull",
+        "mvLathe",
+        "oxygenCell",
+        "paper",
+        "pipe",
+        "plank",
+        "polytetrafluoroethyleneFrame",
+        "polytetrafluoroethyleneLargePipe",
+        "polytetrafluoroethyleneMediumPipe",
+        "pumpLV",
+        "quartzSandDust",
+        "realgarOre",
+        "resin",
+        "resistor",
+        "robotArmHV",
+        "robotArmMV",
+        "rubberRing",
+        "rubyLens",
+        "sand",
+        "saw",
+        "screwdriver",
+        "sensorHV",
+        "shapeExtruderPipeMedium",
+        "shapeExtruderRod",
+        "shapeExtruderSmallGear",
+        "shapeMoldBlock",
+        "shapeNormalPipe",
+        "shapeSmallGear",
+        "silverWire2",
+        "stainlessSteelBolt",
+        "stainlessSteelFrame",
+        "stainlessSteelRing",
+        "stainlessSteelRotor",
+        "steamCell",
+        "steelBolt",
+        "steelFrame",
+        "steelPipeMedium",
+        "steelPipeSmall",
+        "steelRing",
+        "steelRod",
+        "steelRotor",
+        "stick",
+        "strengthGlass",
+        "sugarCane",
+        "tconSteelPickHead",
+        "tinBolt",
+        "tinCable",
+        "tinRing",
+        "tinRod",
+        "tinRotor",
+        "tinScrew",
+        "tinyFlintDust",
+        "unfiredBrick",
+        "waterCell",
+        "woodDust",
+        "woodenBrickForm",
+        "wrench"
+      ],
+      "upper": 29829,
+      "fuelUpper": 16185,
+      "smeltery": 413,
+      "transfers": [
+        [
+          "09-plastic-plant",
+          "take smelter moldBall 1 in"
+        ],
+        [
+          "09-gas-cracking",
+          "pour c608 mvChemicalReactor ethylene"
+        ],
+        [
+          "09-gas-cracking",
+          "transfer emptyCell 10 stockA inventory"
+        ],
+        [
+          "09-gas-cracking",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "09-gas-cracking",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "09-gas-cracking",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "09-gas-cracking",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "09-gas-cracking",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "09-gas-cracking",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "09-gas-cracking",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "09-gas-cracking",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "09-gas-cracking",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "09-gas-cracking",
+          "cell emptyCell boiler steam"
+        ],
+        [
+          "09-polyethylene",
+          "pour c890 mvChemicalReactor gas"
+        ],
+        [
+          "09-logic-line",
+          "pour c470 assembler glue"
+        ],
+        [
+          "09-logic-line",
+          "take smelter moldBall 1 in"
+        ],
+        [
+          "09-extrusion",
+          "take lvExtruder shapeExtruderRod 1 in"
+        ],
+        [
+          "09-extrusion",
+          "put mvExtruder shapeExtruderRod 1"
+        ],
+        [
+          "09-high-voltage",
+          "take mvExtruder shapeExtruderRod 1 in"
+        ],
+        [
+          "09-high-voltage",
+          "put lvExtruder shapeExtruderRod 1"
+        ],
+        [
+          "09-high-voltage",
+          "take mvExtruder shapeExtruderSmallGear 1 in"
+        ],
+        [
+          "09-black-heat",
+          "take lvExtruder shapeExtruderRod 1 in"
+        ],
+        [
+          "09-black-heat",
+          "put mvExtruder shapeExtruderRod 1"
+        ],
+        [
+          "09-plastic-loop",
+          "take lvFluidSolidifier moldPlate 1 in"
+        ],
+        [
+          "09-plastic-loop",
+          "put lvFluidSolidifier moldIngot 1"
+        ],
+        [
+          "09-vent-plates",
+          "take lvFluidSolidifier moldIngot 1 in"
+        ],
+        [
+          "09-vent-plates",
+          "transfer moldPlate 1 stockB inventory"
+        ],
+        [
+          "09-vent-plates",
+          "put lvFluidSolidifier moldPlate 1"
+        ],
+        [
+          "09-controller-alloy",
+          "take lvFluidSolidifier moldPlate 1 in"
+        ],
+        [
+          "09-controller-alloy",
+          "transfer moldIngot 1 stockB inventory"
+        ],
+        [
+          "09-controller-alloy",
+          "put lvFluidSolidifier moldIngot 1"
+        ],
+        [
+          "09-silicon-refill",
+          "pour c989 mvChemicalReactor ethylene"
+        ],
+        [
+          "09-mill-feed",
+          "take smelter moldBall 1 in"
+        ],
+        [
+          "09-mill-feed",
+          "put lvAlloySmelter moldBall 1"
+        ],
+        [
+          "09-board-press",
+          "take lvAlloySmelter moldBall 1 in"
+        ],
+        [
+          "09-tube-mill",
+          "pour c917 assembler glue"
+        ],
+        [
+          "09-chip-stock",
+          "take mvLaserEngraver greenSapphireLens 1 in"
+        ],
+        [
+          "09-motor-parts",
+          "take lvFluidSolidifier moldIngot 1 in"
+        ],
+        [
+          "09-motor-parts",
+          "transfer moldPlate 1 stockB inventory"
+        ],
+        [
+          "09-motor-parts",
+          "put lvFluidSolidifier moldPlate 1"
+        ],
+        [
+          "09-platinum-line",
+          "transfer moldIngot 1 stockB inventory"
+        ],
+        [
+          "09-platinum-line",
+          "put lvAlloySmelter moldIngot 1"
+        ],
+        [
+          "09-acid-plant",
+          "pour c1087 mvChemicalReactor ethylene"
+        ],
+        [
+          "09-acid-plant",
+          "transfer emptyCell 11 stockA inventory"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer oxygen"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer oxygen"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer oxygen"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer oxygen"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer oxygen"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer water"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer water"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer water"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer water"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer water"
+        ],
+        [
+          "09-acid-plant",
+          "cell emptyCell lvElectrolyzer water"
+        ],
+        [
+          "09-hull-dies",
+          "take mvExtruder shapeExtruderRod 1 in"
+        ],
+        [
+          "09-hull-dies",
+          "transfer shapeExtruderSmallGear 1 parts inventory"
+        ],
+        [
+          "09-hull-dies",
+          "put mvExtruder shapeExtruderSmallGear 1"
+        ],
+        [
+          "09-hull-dies",
+          "take mvExtruder shapeExtruderSmallGear 1 in"
+        ],
+        [
+          "09-hull-dies",
+          "put mvExtruder shapeExtruderPipeMedium 1"
+        ],
+        [
+          "09-hull-dies",
+          "take mvExtruder shapeExtruderPipeMedium 1 in"
+        ],
+        [
+          "09-hull-dies",
+          "put mvExtruder shapeExtruderRod 1"
+        ],
+        [
+          "10-diamond-line",
+          "take lvAlloySmelter moldIngot 1 in"
+        ],
+        [
+          "10-lathe-logic",
+          "pour c918 assembler glue"
+        ],
+        [
+          "10-lathe-drives",
+          "pour c741 assembler moltenGlass"
+        ],
+        [
+          "10-lathe-drives",
+          "pour c741 assembler moltenGlass"
+        ],
+        [
+          "10-coolant-cells",
+          "pour c1164 mvCutter lubricant"
+        ],
+        [
+          "10-coolant-cells",
+          "pour c1165 mvCutter lubricant"
+        ],
+        [
+          "10-purity",
+          "pour c1189 mvChemicalReactor ethylene"
+        ],
+        [
+          "10-yellow-wafer",
+          "take mvLaserEngraver rubyLens 1 in"
+        ],
+        [
+          "10-energy-mix",
+          "take mvExtruder shapeExtruderRod 1 in"
+        ],
+        [
+          "10-energy-mix",
+          "transfer shapeExtruderPipeMedium 1 parts inventory"
+        ],
+        [
+          "10-energy-mix",
+          "put mvExtruder shapeExtruderPipeMedium 1"
+        ],
+        [
+          "10-coil-plant",
+          "take mvExtruder shapeExtruderPipeMedium 1 in"
+        ],
+        [
+          "10-coil-plant",
+          "transfer shapeExtruderRod 1 stockB inventory"
+        ],
+        [
+          "10-coil-plant",
+          "put mvExtruder shapeExtruderRod 1"
+        ],
+        [
+          "10-platinum-refill",
+          "transfer moldIngot 1 stockB inventory"
+        ],
+        [
+          "10-platinum-refill",
+          "put lvAlloySmelter moldIngot 1"
+        ],
+        [
+          "10-platinum-refill",
+          "take mvLaserEngraver garnetYellowLens 1 in"
+        ],
+        [
+          "10-resistor-shop",
+          "take lvAlloySmelter moldIngot 1 in"
+        ],
+        [
+          "10-resistor-shop",
+          "transfer moldBall 1 stockB inventory"
+        ],
+        [
+          "10-resistor-shop",
+          "put lvAlloySmelter moldBall 1"
+        ],
+        [
+          "10-board-refill",
+          "pour c1166 assembler glue"
+        ],
+        [
+          "10-cold-controllers",
+          "put assembler chest 2"
+        ],
+        [
+          "10-cold-controllers",
+          "put assembler chest 2"
+        ],
+        [
+          "10-pump-rotors",
+          "take lvAlloySmelter moldBall 1 in"
+        ],
+        [
+          "10-etch-shop",
+          "transfer moldBall 1 stockB inventory"
+        ],
+        [
+          "10-etch-shop",
+          "put lvAlloySmelter moldBall 1"
+        ],
+        [
+          "10-etch-circuits",
+          "pour c1381 assembler glue"
+        ],
+        [
+          "10-relay-hulls",
+          "take mvLaserEngraver rubyLens 1 in"
+        ],
+        [
+          "10-relay-hulls",
+          "take mvLaserEngraver greenSapphireLens 1 in"
+        ],
+        [
+          "10-relay-ports",
+          "put assembler chest 1"
+        ],
+        [
+          "10-relay-ports",
+          "put assembler glassTank 1"
+        ],
+        [
+          "10-relay-ports",
+          "put assembler chest 1"
+        ],
+        [
+          "10-relay-ports",
+          "put assembler glassTank 1"
+        ],
+        [
+          "10-high-electrolysis",
+          "pour c1395 mvChemicalBath moltenConcrete"
+        ],
+        [
+          "10-high-electrolysis",
+          "pour c1396 mvChemicalBath moltenConcrete"
+        ],
+        [
+          "10-polymer-loop",
+          "transfer emptyCell 3 stockA inventory"
+        ],
+        [
+          "10-polymer-loop",
+          "cell emptyCell hvChemicalReactor chlorine"
+        ],
+        [
+          "10-polymer-loop",
+          "cell emptyCell hvChemicalReactor chlorine"
+        ],
+        [
+          "10-polymer-loop",
+          "cell emptyCell hvChemicalReactor chlorine"
+        ],
+        [
+          "10-reactor-pipes",
+          "take lvFluidSolidifier moldPlate 1 in"
+        ],
+        [
+          "10-reactor-pipes",
+          "transfer moldIngot 1 stockB inventory"
+        ],
+        [
+          "10-reactor-pipes",
+          "put lvFluidSolidifier moldIngot 1"
+        ],
+        [
+          "10-column-boards",
+          "take lvFluidSolidifier moldIngot 1 in"
+        ],
+        [
+          "10-column-boards",
+          "transfer moldPlate 1 stockB inventory"
+        ],
+        [
+          "10-column-boards",
+          "put lvFluidSolidifier moldPlate 1"
+        ],
+        [
+          "10-column-drives",
+          "pour c1468 assembler glue"
+        ],
+        [
+          "10-refinery",
+          "take castShop moldPlate 1 in"
+        ],
+        [
+          "10-refinery",
+          "take lvAlloySmelter moldBall 1 in"
+        ],
+        [
+          "10-refinery",
+          "put castShop moldBall 1"
+        ],
+        [
+          "10-refinery",
+          "put quench shapeMoldBlock 1"
+        ],
+        [
+          "10-bender-cards",
+          "take castShop moldBall 1 in"
+        ],
+        [
+          "10-bender-cards",
+          "put lvAlloySmelter moldBall 1"
+        ],
+        [
+          "10-bender-cards",
+          "take lvAlloySmelter moldBall 1 in"
+        ],
+        [
+          "10-bender-cards",
+          "put castShop moldBall 1"
+        ],
+        [
+          "10-bender",
+          "pour c1522 assembler glue"
+        ],
+        [
+          "10-bender",
+          "pour c1523 hvAssembler moltenPlastic"
+        ]
+      ]
+    }
+  }
+}

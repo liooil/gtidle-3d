@@ -1,0 +1,32 @@
+craft flint 2
+craft chest 2
+craft largeChest
+deploy largeChest name=sumpBE
+connect dig sumpBE item
+connect deepmine sumpBE item
+connect sumpBE west item
+connect sumpBE east item
+connect sumpBE north item
+connect sumpBE south item
+connect sumpBE boiler item
+connect sumpBE furnace item
+connect oreLab lvAlloySmelter item
+order lvAlloySmelter lv_nativeAlloy_3ingotdust 36
+order lvBender lv_plate_Brass 144
+enable deepmine
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 8
+@after 3560
+@after 3520
+craft itemPipe 24
+info driveGas
+info deepGas
+info lvAlloySmelter
+info lvBender
+info dig
+info deepmine
+info purifier
+inventory itemPipe
+inventory coal
+flows
+status
+speed

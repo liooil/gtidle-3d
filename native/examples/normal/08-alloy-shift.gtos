@@ -1,0 +1,14 @@
+# No intervention during this part of the smelting order.
+@after 10900
+info EBF
+info mvElectrolyzer
+info lvElectrolyzer
+info lvChemicalReactor
+info mvChemicalBath
+info deepGas
+info north
+info west
+inventory kanthal
+flows
+status
+speed

@@ -1,0 +1,25 @@
+# Recover the two idle blast feeds and share the mill's output stock.
+disconnect e326
+connect stockB macerator item
+order furnace zinc 24
+order macerator oreFlow_steam_lv_crush_Cryolite 5
+@after 280
+order macerator oreFlow_steam_lv_dirty_Cryolite 10
+order smelter brass 24
+order furnace copper 128
+@after 1380
+order furnace smoothStone 45
+@after 580
+craft flint 18
+craft mortar 9
+craft lv_cauldron_cryoliteImpureDust 10
+@after 1000
+craft hammer 2
+craft brassPlate 48
+craft itemPipe 8
+info east
+info west
+info dig
+flows
+status
+speed

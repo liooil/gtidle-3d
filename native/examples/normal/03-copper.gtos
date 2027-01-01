@@ -1,0 +1,14 @@
+collect cave coal 3 tconIronPick
+collect cave copperOre 8 tconIronPick
+smelt copper 8
+@after 80
+take furnace copper 8
+craft copperDust 15
+craft tinDust 5
+craft bronzeDust 5
+smelt bronze 15
+@after 150
+take furnace bronze 15
+inventory bronze
+status
+speed

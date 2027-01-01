@@ -1,0 +1,6 @@
+# Use the remaining exposed lava before exploring again.
+collect desert lava 4000
+craft searedCasing 4
+inventory seared
+status
+speed

@@ -1,0 +1,35 @@
+order lvChemicalReactor lv_gt_ChemicalRecipes_208 8
+order lvAlloySmelter lv_nativeAlloy_16ingotingot 48
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Silver 24
+config lvBender circuit=1
+order lvBender lv_plate_Tin 6
+order lvMacerator lv_core_MaceratorRecipes_81 3
+order furnace iron 256
+@after 2940
+order lvWiremill mv_wire_Electrum 96
+order lvBender lv_plate_Brass 66
+order smelter redAlloy 24
+craft ironNugget 8
+stash warehouse
+order furnace wroughtIron 72
+order compressor wroughtIronIngot 8
+@after 3290
+craft itemPipe 11
+craft mv_packWire_Electrum4 48
+craft lv_wirePack_Silver2 24
+stash parts
+order lvBender lv_plate_WroughtIron 8
+order brickBlast steel 80
+@after 1190
+info EBF
+info lvChemicalReactor
+info lvElectrolyzer
+info lvWiremill
+info lvBender
+info dig
+info brickBlast
+inventory stainlessSteel
+flows
+status
+speed

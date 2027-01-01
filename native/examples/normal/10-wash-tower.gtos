@@ -1,0 +1,47 @@
+collect forest resin 8
+craft ironRod 10
+craft collectorBlock 8
+rename d63 rain
+build collector name=washTower
+disconnect e850
+disconnect e163
+connect washTower lvOreWasher pipe fluid=water
+connect washwater lvOreWasher pipe fluid=water
+connect rain lvOreWasher pipe fluid=water
+connect washTower washwater pipe fluid=water
+craft sawPlank 8
+craft chest 4
+craft largeChest 2
+deploy largeChest name=alloys
+deploy largeChest name=sumpAK
+connect dig sumpAK item
+connect deepmine sumpAK item
+connect sumpAK west item
+connect sumpAK east item
+connect sumpAK north item
+connect sumpAK boiler item
+connect sumpAK furnace item
+connect sumpAK brickBlast item
+connect jewels lvMacerator item
+disconnect e1022
+disconnect e1025
+connect lvMacerator alloys item
+connect alloys lvMacerator item
+connect alloys lvCentrifuge item
+connect lvCentrifuge alloys item
+connect alloys EBF item
+order lvMacerator hv_nickelByproduct 448
+order lvCentrifuge nickel_clean_pure 448
+@after 14760
+info lvOreWasher
+info washTower
+info lvMacerator
+info lvCentrifuge
+info EBF
+info west
+info dig
+inventory platinumMetallicPowder
+inventory nickelDust
+flows
+status
+speed

@@ -1,0 +1,38 @@
+transfer stoneDust 379 lab extraD
+transfer uvaroviteDust 192 lab extraD
+transfer darkAshDust 48 warehouse lab
+wait 1250
+take lvAlloySmelter moldBall 1 in
+stash stockB
+collect forest resin 129
+stash lab
+order lvCentrifuge lv_gt_CentrifugeRecipes_385 129
+config assembler circuit=2
+order assembler lv_core_AssemblerRecipes_1572 1
+connect lvCentrifuge assembler pipe steelPipeSmall fluid=glue
+config lvBender circuit=1
+order lvBender lv_plate_Brass 84
+order lvAlloySmelter lv_nativeAlloy_16ingotingot 80
+wait 1830
+config assembler circuit=1
+order assembler lv_core_AssemblerRecipes_4061 4
+wait 2480
+config assembler circuit=6
+order assembler lv_core_AssemblerRecipes_4010 6
+config lvWiremill circuit=3
+order lvWiremill mv_fine_Electrum 48
+wait 2920
+config assembler circuit=5
+order assembler lv_core_AssemblerRecipes_4214 28
+wait 3950
+info lvCentrifuge
+info assembler
+info lvBender
+info dig
+info clean
+inventory circuitBoard
+inventory phenolicBoard
+inventory resistor
+flows
+status
+speed

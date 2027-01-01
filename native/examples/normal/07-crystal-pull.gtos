@@ -1,0 +1,14 @@
+# Run a single long high-temperature order. Deliver the seed and all the silicon by pipe.
+disconnect e576
+connect stockB EBF item
+config EBF circuit=2
+order EBF lv_gt_BlastFurnaceRecipes_385 1
+@after 4000
+info EBF
+info dig
+info north
+info south
+inventory circuitSiliconIngot
+flows
+status
+speed

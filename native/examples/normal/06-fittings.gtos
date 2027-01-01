@@ -1,0 +1,18 @@
+# The blast furnace already owns all iron for this order. Route the freed pipe to the furnace.
+disconnect e248
+connect sumpB furnace item
+order furnace zinc 20
+@after 220
+order furnace copper 104
+@after 1120
+order smelter brass 20
+@after 2360
+craft brassPlate 42
+craft itemPipe 7
+info brickBlast
+info furnace
+info dig
+info boiler
+flows
+status
+speed

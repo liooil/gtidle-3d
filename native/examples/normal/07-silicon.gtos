@@ -1,0 +1,14 @@
+disconnect e560
+connect warehouse lvMacerator item
+order EBF lv_gt_BlastFurnaceRecipes_223 32
+connect EBF trashGas pipe fluid=carbonMonoxide
+order lvMacerator mv_grind_Silicon 32
+@after 2810
+info EBF
+info lvMacerator
+info trashGas
+info dig
+inventory siliconDust
+flows
+status
+speed

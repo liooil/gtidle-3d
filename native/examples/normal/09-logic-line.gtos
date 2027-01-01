@@ -1,0 +1,38 @@
+disconnect e911
+pour c470 assembler glue
+take smelter moldBall 1 in
+stash stockB
+order smelter brass 64
+craft steelRod 30
+stash parts
+order lvPolarizer lv_polarize_Steelstick 6
+order lvFluidExtractor lv_melt_RedAlloy 3
+config assembler circuit=5
+order assembler lv_core_AssemblerRecipes_4091 6
+connect lvFluidExtractor assembler pipe steelPipeSmall fluid=moltenRedAlloy
+config lvBender circuit=1
+order lvBender lv_plate_Steel 12
+@after 1320
+disconnect e912
+order lvFluidExtractor lv_melt_SolderingAlloy 11
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_592 12
+@after 1890
+craft lv_craft_GT_CraftingRecipeLoader_546 6
+stash parts
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_603 2
+@after 760
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_625 4
+@after 1440
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_650 4
+@after 1900
+info lvCircuitAssembler
+info lvFluidExtractor
+info assembler
+info lvPolarizer
+info smelter
+info dig
+inventory goodCircuit
+inventory advancedCircuit
+flows
+status
+speed

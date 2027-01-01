@@ -1,0 +1,18 @@
+# Ore and fuel go directly from mining boxes through the furnace into the blast furnace.
+disconnect e195
+connect furnace brickBlast item
+connect mineStock brickBlast item
+connect mineSpill brickBlast item
+connect sumpA brickBlast item
+connect sumpB brickBlast item
+order furnace iron 112
+order brickBlast steel 112
+@after 1800
+info furnace
+info brickBlast
+info dig
+info west
+info east
+flows
+status
+speed

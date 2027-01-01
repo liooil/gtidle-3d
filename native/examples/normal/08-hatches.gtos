@@ -1,0 +1,13 @@
+config mvAssembler circuit=4
+order mvAssembler lv_core_AssemblerRecipes_1460 2
+order lvDistillery lv_gt_DistilleryRecipes_59 367
+connect lvDistillery mvAssembler pipe fluid=lubricant
+@after 2260
+info dig
+info mvAssembler
+info lvDistillery
+inventory hatchEnergyMV
+inventory circuitChipULPIC
+flows
+status
+speed

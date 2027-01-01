@@ -1,0 +1,17 @@
+take mvLaserEngraver rubyLens 1 in
+stash parts
+order mvLaserEngraver mv_wafer_Ram 3
+order mvCutter lv_core_CuttingMachineRecipes_34 3
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_650 2
+@after 1670
+info mvLaserEngraver
+info mvCutter
+info lvCircuitAssembler
+inventory circuitChipILC
+inventory circuitChipRam
+inventory circuitPartsTransistor
+inventory advancedCircuit
+goal advanced
+flows
+status
+speed

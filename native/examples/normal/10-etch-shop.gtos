@@ -1,0 +1,64 @@
+craft itemPipe 18
+craft sawPlank 6
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpAN
+connect dig sumpAN item
+connect sumpAN north item
+connect sumpAN west item
+connect sumpAN boiler item
+connect sumpAN brickBlast item
+connect sumpAN furnace item
+deploy largeChest name=sumpAO
+connect deepmine sumpAO item
+connect sumpAO north item
+connect sumpAO west item
+connect sumpAO boiler item
+connect sumpAO brickBlast item
+connect sumpAO furnace item
+connect sumpAN east item
+connect sumpAO east item
+collect forest resin 85
+collect desert sand 48
+craft flint 48
+order furnace smoothStone 40
+@after 1100
+craft flint 16
+craft mortar 8
+craft tinyFlintDust 48
+craft quartzSandDust 48
+craft glassDust 48
+stash lab
+transfer moldBall 1 stockB inventory
+put lvAlloySmelter moldBall 1
+order lvAlloySmelter lv_core_AlloySmelterRecipes_144 48
+order lvCentrifuge lv_gt_CentrifugeRecipes_385 85
+disconnect e1305
+config assembler circuit=2
+order assembler lv_core_AssemblerRecipes_1572 1
+connect lvCentrifuge assembler pipe steelPipeSmall fluid=glue
+order lvWiremill lv_wire_Gold 48
+@after 1930
+config assembler circuit=1
+order assembler lv_core_AssemblerRecipes_4061 2
+order lvWiremill lv_wire_RedAlloy 24
+@after 2360
+config assembler circuit=6
+order assembler lv_core_AssemblerRecipes_4010 3
+@after 2300
+config assembler circuit=3
+order assembler lv_core_AssemblerRecipes_4138 21
+@after 3650
+info assembler
+info lvWiremill
+info lvCentrifuge
+info lvAlloySmelter
+info dig
+inventory circuitBoard
+inventory phenolicBoard
+inventory resistor
+inventory glassTube
+flows
+status
+speed

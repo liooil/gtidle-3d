@@ -1,0 +1,8 @@
+probe cave copperOre
+collect cave copperOre 24 tconBronzePick
+probe cave off
+smelt copper 24
+@after 240
+take furnace copper 24
+status
+speed

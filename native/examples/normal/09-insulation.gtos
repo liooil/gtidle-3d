@@ -1,0 +1,22 @@
+connect lab mvChemicalReactor item
+connect sumpD north item
+connect driveGas lvElectrolyzer wire wire
+connect driveGas lvCompressor wire wire
+connect deepGas mvChemicalReactor wire copperCable
+order assembler lv_cable_Gold1 24
+@after 1500
+order assembler lv_cable_Copper1 33
+@after 1800
+disconnect e877
+order mvChemicalReactor lv_gt_ChemicalRecipes_745 1
+order lvFluidSolidifier nativeRubber_solid_plate 9
+connect mvChemicalReactor lvFluidSolidifier pipe fluid=moltenRubber
+@after 720
+info mvChemicalReactor
+info lvFluidSolidifier
+info assembler
+info lvChemicalReactor
+info dig
+flows
+status
+speed

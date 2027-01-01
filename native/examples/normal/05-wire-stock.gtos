@@ -1,0 +1,31 @@
+repair t3 full
+probe cave ironOre
+collect cave ironOre 64 tconIronPick
+probe cave coal
+collect cave coal 120 tconIronPick
+probe cave off
+smelt iron 64
+@after 640
+take furnace iron 64
+put boiler coal 4
+order brickBlast steel 16
+put brickBlast iron 16
+put brickBlast coal 64
+craft ironPlate 6
+craft ironRod 18
+craft ironBolt 2
+craft ironScrew 2
+craft cutter 2
+collect desert sand 4
+collect river gravel 12
+craft flint 4
+craft tinyFlintDust 4
+craft quartzSandDust 4
+craft glassDust 4
+put smelter glassDust 4
+put smelter moldBall 1 all
+order smelter glassTube 4
+power turbine
+info brickBlast
+status
+speed

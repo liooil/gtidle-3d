@@ -1,0 +1,30 @@
+# Use the chrome coproducts as well as the MV electrolyzer output.
+connect lab mvMixer item
+connect stockA mvMixer item
+connect stockB mvMixer item
+connect mvMixer stockB item
+connect deepGas mvMixer wire copperCable
+config mvMixer circuit=1
+order mvMixer lv_gt_MixerRecipes_99 44
+order lvMacerator lv_crush_Lapis 40
+order lvBender lv_plate_Tin 94
+@after 4210
+config lvBender circuit=12
+order lvBender lv_gt_BenderRecipes_264 47
+order lvMacerator lv_dirty_Lapis 80
+order lvCentrifuge lv_clean_lapisImpureDust 80
+@after 2320
+order lvMacerator lv_grindGem_Lapis 176
+@after 680
+info lvMacerator
+info lvCentrifuge
+info lvBender
+info mvMixer
+info lvChemicalReactor
+info deepGas
+inventory emptyCell
+inventory kanthalDust
+inventory lapisDust
+flows
+status
+speed

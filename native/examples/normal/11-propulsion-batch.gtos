@@ -1,0 +1,21 @@
+order LCR hv_lv_gt_ChemicalRecipes_5454 20
+connect washTower LCR pipe fluid=water
+@after 1930
+disconnect e1623
+config LCR circuit=1
+order LCR hv_lv_gt_ChemicalRecipes_167_lcr 160
+@after 3430
+order lvMacerator lv_grind_Iron 32
+config EBF circuit=11
+order EBF lv_core_BlastFurnaceRecipes_719 32
+order lvBender lv_plate_Steel 72
+@after 2920
+info EBF
+info LCR
+info lvBender
+info dig
+inventory tnt
+inventory steelPlate
+flows
+status
+speed

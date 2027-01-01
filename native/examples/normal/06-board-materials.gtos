@@ -1,0 +1,33 @@
+disconnect e337
+disconnect e246
+connect stockB compressor item
+connect stockB furnace item
+order lvBender lv_plate_Iron 16
+order furnace copper 192
+collect forest log 56
+collect desert sand 32
+craft flint 40
+craft tinyFlintDust 20
+craft quartzSandDust 20
+craft glassDust 20
+craft woodDustMortar 40
+stash stockB
+order compressor woodPlate 10
+order smelter glassTube 20
+@after 1990
+take smelter moldBall 1 in
+craft file 4
+craft saw 2
+craft steelRod 40
+craft coalDust 20
+order furnace glass 12
+order smelter redAlloy 26
+@after 1400
+info dig
+info smelter
+info furnace
+inventory glassTube
+inventory woodPlate
+inventory redAlloy
+status
+speed

@@ -1,0 +1,11 @@
+# Save one replacement iron ingot with the existing copper and flint.
+collect cave ironOre 1 tconIronPick
+collect cave coal 1 tconIronPick
+smelt iron 1
+@after 10
+take furnace iron 1
+stash warehouse iron
+inventory iron
+inventory diamond
+status
+speed

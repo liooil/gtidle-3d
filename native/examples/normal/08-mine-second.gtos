@@ -1,0 +1,12 @@
+@after 600
+info dig
+info deepmine
+info lvChemicalReactor
+info lvDistillery
+info deepGas
+info baseGas
+info driveGas
+info oilwell
+flows
+status
+speed

@@ -1,0 +1,23 @@
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_650 20
+connect sumpAQ lvMacerator item
+connect sumpAR lvMacerator item
+connect sumpAU lvMacerator item
+order lvMacerator hv_nickelCrush 160
+order lvOreWasher hv_nickelWash 320
+order furnace tin 128
+@after 6520
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_603 1
+@after 6290
+info lvCircuitAssembler
+info lvMacerator
+info lvOreWasher
+info lvElectrolyzer
+info purifier
+info dig
+info west
+inventory advancedCircuit
+inventory goodCircuit
+inventory nickelPurifiedCrushed
+flows
+status
+speed

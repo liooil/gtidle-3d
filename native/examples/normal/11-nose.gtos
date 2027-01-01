@@ -1,0 +1,16 @@
+config assembler circuit=1
+order assembler hv_lv_core_ScriptProjectRed_1794 1
+order lvFluidExtractor hv_moltenRedstone 1
+connect mineStock lvFluidExtractor item
+connect lvFluidExtractor assembler pipe steelPipeSmall fluid=moltenRedstone
+@after 280
+config assembler circuit=off
+order assembler hv_lv_core_ScriptProjectRed_1825 1
+@after 270
+craft hv_redCageLamp
+craft hv_lv_craft_GT_CraftingRecipeLoader_1293
+stash parts
+inventory rocket
+inventory heavyDutyPlateT1
+space
+status

@@ -1,0 +1,38 @@
+take smelter moldBall 1 in
+order smelter redAlloy 18
+order compressor woodPlate 1
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Copper 64
+order lvCentrifuge lv_gt_CentrifugeRecipes_385 46
+@after 2420
+order lvWiremill lv_wire_RedAlloy 12
+@after 330
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Copper 5
+@after 340
+craft steelRod 16
+craft resistor 8
+craft redAlloyRod 4
+craft redAlloyBolt 4
+craft vacuumTube 8
+craft coatedBoard 4
+craft circuitBoard 4
+disconnect e475
+order lvChemicalReactor lv_gt_ChemicalRecipes_745 6
+config assembler circuit=24
+order assembler nativeWire_RedAlloy_250_redAlloyWire1_moltenRubber 12
+connect lvChemicalReactor assembler pipe fluid=moltenRubber
+@after 970
+craft steelCasing 4
+craft circuit 4
+craft lv_wirePack_Copper2 4
+craft lv_craft_MTERecipeLoader_642
+deploy lvElectricFurnace
+connect d140 lvElectricFurnace wire wire
+inventory glassTube
+info dig
+info lvChemicalReactor
+info assembler
+flows
+status
+speed

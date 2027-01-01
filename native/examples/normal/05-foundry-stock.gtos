@@ -1,0 +1,8 @@
+# Retain the half-burned fuel left by the 20 zinc ingots.
+order furnace copper 28
+@after 292
+flows
+info furnace
+info dig
+status
+speed

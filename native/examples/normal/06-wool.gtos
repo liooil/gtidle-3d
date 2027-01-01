@@ -1,0 +1,21 @@
+# Both gem types are mined stock. Two separate feeds converge at the grinder.
+disconnect e253
+disconnect e254
+disconnect e257
+connect mineStock macerator item
+config lvAlloySmelter feed=order
+connect stockB lvAlloySmelter item
+connect lvAlloySmelter stockA item
+order macerator nativeOre_steam_recycle_Ruby_gem 4
+@after 60
+order macerator nativeOre_steam_recycle_CertusQuartz_gem 4
+order lvAlloySmelter lv_core_AlloySmelterRecipes_95 4
+@after 2960
+info lvAlloySmelter
+info brickBlast
+info dig
+inventory aluminoSilicateWool
+flows
+goal lv-insulation
+status
+speed

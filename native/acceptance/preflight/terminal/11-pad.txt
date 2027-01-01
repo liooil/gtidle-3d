@@ -1,0 +1,5 @@
+GTIdle 0.13.11 demo overworld 游戏 1835188.0 秒 clear  {"clicks":21731,"gathered":134694,"crafted":542722}
+官方进度 44/51（非可选）  主线 29/34  全节点 46/64  moonLanded=false  下一目标 nasa NASA 工作台
+rocketEngine 1阶火箭引擎 ×2
+launchPad 火箭发射平台 ×9
+heavyDutyPlateT1 重型装甲板 ×13

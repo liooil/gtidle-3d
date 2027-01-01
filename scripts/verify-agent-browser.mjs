@@ -7,9 +7,10 @@ const read = path => readFileSync(new URL(path, import.meta.url));
 // Opt in only for isolated workspaces without access to the sibling game's CSS.
 const mockCss = process.argv.includes('--local-mp') && process.env.GTIDLE_AGENT_MOCK_CSS === '1';
 if (mockCss) console.log('Using mock host CSS (43px minimum for controls)');
-const css = mockCss ? 'button, select, input { min-height: 43px; }' : read('../../gtidle-multiplayer/public/style.css');
+const css = mockCss ? 'button, select, input { min-height: 43px; }' : read('../../gtidle/site/public/style.css');
 const userscript = read('../dist/gtidle-agent.user.js');
-const native = read(process.argv.includes('--local-mp') ? '../dist/gtidle-agent.mp.js' : '../../gtidle-multiplayer/public/gtidle-agent.js');
+// This harness emulates the old bridge. Test the local entry without modifying the live PWA.
+const native = read('../dist/gtidle-agent.mp.js');
 
 const call = (id, name = 'save_analyze_power', args = {}, index = 0) =>
   ({ index, id, type: 'function', function: { name, arguments: JSON.stringify(args) } });

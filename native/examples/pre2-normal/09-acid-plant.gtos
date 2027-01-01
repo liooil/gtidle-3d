@@ -1,0 +1,49 @@
+pour c607 driveGas sulfuricGas
+transfer nickelOre 18 sumpA lab
+wait 1650
+disconnect e1018
+disconnect e1024
+craft hv_shape_ScriptIndustrialCraft_1011
+pour c1106 mvChemicalReactor ethylene
+connect oreLab mvChemicalReactor item
+config lvBender circuit=1
+order lvBender mv_plate_Plastic 12
+order lvMacerator hv_nickelByproduct 320
+order lvCentrifuge nickel_clean_pure 320
+transfer emptyCell 11 stockA inventory
+cell emptyCell mvElectrolyzer oxygen
+cell emptyCell mvElectrolyzer oxygen
+cell emptyCell lvElectrolyzer oxygen
+cell emptyCell lvElectrolyzer oxygen
+cell emptyCell lvElectrolyzer oxygen
+cell emptyCell lvElectrolyzer water
+cell emptyCell lvElectrolyzer water
+cell emptyCell lvElectrolyzer water
+cell emptyCell lvElectrolyzer water
+cell emptyCell lvElectrolyzer water
+cell emptyCell lvElectrolyzer water
+stash stockB
+config mvChemicalReactor circuit=3
+order mvChemicalReactor lv_gt_ChemicalRecipes_2904 6
+connect lvElectrolyzer mvChemicalReactor pipe steelPipeSmall fluid=oxygen
+wait 1970
+disconnect e1108
+pour c607 mvChemicalReactor oxygen
+config mvChemicalReactor circuit=1
+order mvChemicalReactor lv_gt_ChemicalRecipes_3022 6
+wait 1750
+order mvChemicalReactor lv_gt_ChemicalRecipes_3058 6
+wait 1430
+order mvChemicalReactor lv_core_ChemicalReactorRecipes_99 12
+wait 3320
+info lvMacerator
+info lvCentrifuge
+info mvChemicalReactor
+info mvCircuitAssembler
+info dig
+info clean
+inventory circuitBoardPlastic
+inventory platinumMetallicPowder
+flows
+status
+speed

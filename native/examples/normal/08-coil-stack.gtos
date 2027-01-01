@@ -1,0 +1,16 @@
+disconnect e661
+pour c745 mvAssembler lubricant
+connect deepGas mvAssembler wire copperCable
+config mvAssembler circuit=3 overclock=off
+order mvAssembler lv_core_AssemblerRecipes_9447 16
+order lvFluidExtractor lv_melt_Cupronickel 16
+connect lvFluidExtractor mvAssembler pipe fluid=moltenCupronickel
+@after 1390
+info mvAssembler
+info lvFluidExtractor
+info EBF
+inventory casingCoilKanthal
+inventory hatchEnergyMV
+flows
+status
+speed

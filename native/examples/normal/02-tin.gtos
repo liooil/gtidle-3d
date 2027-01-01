@@ -1,0 +1,4 @@
+# The tin discovery verifies that the new tool can harvest tier-three ore.
+collect cave tinOre 1 tconIronPick
+status
+speed

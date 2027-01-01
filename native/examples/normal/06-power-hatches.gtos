@@ -1,0 +1,19 @@
+disconnect e360
+disconnect e361
+stash stockB
+config lvDistillery circuit=24
+order lvDistillery lv_gt_DistilleryRecipes_59 667
+config assembler circuit=4
+order assembler lv_core_AssemblerRecipes_1449 2
+connect crude lvDistillery pipe fluid=oil
+connect lvDistillery assembler pipe fluid=lubricant
+@after 6000
+info dig
+info assembler
+info lvDistillery
+info oilwell
+info crude
+inventory hatchEnergyLV
+flows
+status
+speed

@@ -1,0 +1,42 @@
+take lvAlloySmelter moldBall 1 in
+stash stockB
+order lvAlloySmelter lv_nativeAlloy_2ingotingot 44
+config lvBender circuit=1
+order lvBender lv_plate_Tin 16
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Tin 12
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_592 2
+craft ironNugget 3
+stash stockB
+order lvElectricFurnace lv_upgrade_steam_wroughtIron 18
+connect ingots lvCompressor item
+order lvCompressor lv_core_CompressorRecipes_91 2
+@after 1480
+order lvBender lv_plate_Bronze 146
+craft sawSticks 2
+craft file 6
+craft tinRod 12
+craft tinBolt 8
+craft tinScrew 8
+craft tinRing 4
+craft tinRotor 4
+craft ironRod 12
+craft magneticIronRod 4
+craft tinCable 6
+craft motor 4
+craft rubberRing 8
+craft lvHull
+@after 5160
+info lvBender
+info lvWiremill
+info lvAlloySmelter
+info lvElectricFurnace
+info lvCompressor
+info lvCircuitAssembler
+info dig
+inventory bronzePlate
+inventory circuit
+inventory motor
+flows
+status
+speed

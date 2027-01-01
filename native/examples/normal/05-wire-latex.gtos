@@ -1,0 +1,37 @@
+probe cave sulfur
+collect cave sulfur 18 tconIronPick
+probe cave off
+collect forest resin 48
+put macerator sulfur 18
+order macerator grindsulfur 18
+put extractor resin 18
+order extractor rawRubber 18
+put boiler coal 4
+@after 1560
+take smelter glassTube 4
+take smelter moldBall 1 in
+take macerator sulfurCrushed 36
+take extractor rawRubber 54
+craft handCrushedsulfur 36
+craft cauldronsulfur 36
+put smelter sulfurDust 18
+put smelter rawRubber 54
+order smelter rubber 18
+put extractor resin 18
+order extractor rawRubber 18
+repair t3 full
+probe cave copperOre
+collect cave copperOre 128 tconIronPick
+probe cave off
+smelt copper 64
+@after 800
+take furnace copper 64
+smelt copper 64
+@after 640
+take furnace copper 64
+take smelter rubber 18
+take extractor rawRubber 54
+flows
+info boiler
+status
+speed

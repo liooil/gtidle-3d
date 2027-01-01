@@ -1,0 +1,35 @@
+craft sawPlank 6
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpW
+connect dig sumpW item
+connect sumpW north item
+connect sumpW west item
+connect sumpW boiler item
+connect sumpW brickBlast item
+connect sumpW furnace item
+deploy largeChest name=sumpX
+connect deepmine sumpX item
+connect sumpX north item
+connect sumpX west item
+connect sumpX boiler item
+connect sumpX brickBlast item
+connect sumpX furnace item
+order lvChemicalReactor lv_gt_ChemicalRecipes_208 14
+order lvMacerator lv_grind_Steel 24
+order lvMixer lv_gt_MixerRecipes_170 8
+enable deepmine
+@after 6400
+disable deepmine
+info lvChemicalReactor
+info EBF
+info mvElectrolyzer
+info mvExtruder
+info dig
+info deepmine
+info brickBlast
+inventory blackSteelRod
+flows
+status
+speed

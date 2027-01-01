@@ -1,0 +1,27 @@
+disconnect e578
+disconnect e577
+disconnect e544
+disconnect e569
+connect mineSpill lvMacerator item
+connect stockB lvCentrifuge item
+connect stockA lvAlloySmelter item
+connect sumpN south item
+config south fuelItem=coal fuelLimit=3
+order lvMacerator lv_crush_Cobaltite 20
+order lvAlloySmelter lv_nativeAlloy_3ingotdust 5
+config lvBender circuit=1
+order lvBender lv_plate_Tin 20
+@after 1660
+order lvMacerator lv_dirty_Cobaltite 40
+order lvCentrifuge lv_clean_cobaltiteImpureDust 40
+@after 4250
+info dig
+info north
+info lvMacerator
+info lvCentrifuge
+inventory cobaltDust
+inventory brass
+inventory tinPlate
+flows
+status
+speed

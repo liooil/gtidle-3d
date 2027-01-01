@@ -1,0 +1,32 @@
+transfer copperOre 320 sumpC stockA
+transfer copperOre 576 sumpA stockB
+transfer copperOre 640 sumpD stockA
+transfer copperOre 768 sumpB stockB
+repair t3 full
+probe cave coal
+collect cave coal 160 tconIronPick
+probe cave off
+stash sumpC coal
+craft ironNugget 32
+stash warehouse
+disconnect e330
+connect warehouse furnace item
+order furnace wroughtIron 252
+order compressor wroughtIronIngot 28
+order lvBender nativeParts_bend_plate_Rubber 104
+wait 1820
+order lvBender lv_plate_Steel 28
+wait 1150
+order lvBender lv_plate_WroughtIron 28
+wait 760
+craft tinCable 64
+craft lvHull 14
+craft steelCasing 10
+info dig
+info lvBender
+info furnace
+info compressor
+inventory lvHull
+flows
+status
+speed

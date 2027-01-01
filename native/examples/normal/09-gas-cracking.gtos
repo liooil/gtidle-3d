@@ -1,0 +1,37 @@
+disconnect e883
+pour c608 mvChemicalReactor ethylene
+transfer emptyCell 10 stockA inventory
+cell emptyCell boiler steam
+cell emptyCell boiler steam
+cell emptyCell boiler steam
+cell emptyCell boiler steam
+cell emptyCell boiler steam
+cell emptyCell boiler steam
+cell emptyCell boiler steam
+cell emptyCell boiler steam
+cell emptyCell boiler steam
+cell emptyCell boiler steam
+stash stockB
+connect stockA lvCompressor item
+connect lvCompressor stockB item
+order lvCompressor lv_gt_CompressorRecipes_75 10
+connect mvChemicalReactor stockB item
+config mvChemicalReactor circuit=3
+order mvChemicalReactor lv_crack_GasSeverelySteam 10
+connect lvChemicalReactor mvChemicalReactor pipe fluid=gas
+config cracking circuit=3
+connect cracking lab item
+order cracking lv_distill_1029_3 8
+connect mvChemicalReactor cracking pipe fluid=severelySteamCrackedGas
+order lvBender lv_plate_Tin 24
+@after 13
+disconnect e887
+@after 1267
+info mvChemicalReactor
+info lvChemicalReactor
+info cracking
+info lvCompressor
+info dig
+flows
+status
+speed

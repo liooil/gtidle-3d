@@ -1,0 +1,48 @@
+disconnect e1014
+collect plains dirt 560
+expand right 56
+craft sawPlank 8
+craft flint 10
+craft chest 4
+craft largeChest 2
+deploy largeChest name=oreLab
+deploy largeChest name=electronics
+disconnect e767
+connect lvMacerator oreLab item
+connect oreLab lvMacerator item
+connect oreLab lvCentrifuge item
+connect lvCentrifuge oreLab item
+connect oreLab lvElectrolyzer item
+connect lvElectrolyzer oreLab item
+connect oreLab EBF item
+connect stockA lvCentrifuge item
+connect lvCircuitAssembler electronics item
+connect electronics lvCircuitAssembler item
+connect driveGas lvCircuitAssembler wire wire
+config lvWiremill circuit=1
+order lvWiremill lv_wire_RedAlloy 56
+order lvFluidExtractor lv_melt_SolderingAlloy 56
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_592 56
+connect sumpD smelter item
+order lvMacerator lv_crush_Sphalerite 96
+order furnace tin 180
+@after 3850
+order lvMacerator lv_dirty_Sphalerite 192
+order lvCentrifuge lv_clean_sphaleriteImpureDust 192
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_116 96
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Gold 16
+order furnace gold 128
+@after 10720
+info lvMacerator
+info lvCentrifuge
+info lvElectrolyzer
+info lvCircuitAssembler
+info lvFluidExtractor
+info dig
+info clean
+inventory circuit
+inventory galliumDust
+flows
+status
+speed

@@ -1,0 +1,39 @@
+craft lv_wirePack_Cupronickel2 16
+craft lv_craft_MetaGeneratedItem01_4140 7
+craft lv_hand_smallGear_Aluminium
+craft lv_craft_MetaGeneratedItem01_4176
+craft lv_craft_MetaGeneratedItem01_4287
+craft lv_craft_MetaGeneratedItem01_4254 2
+craft manual_rod_file_electrumRod 4
+craft lv_craft_MetaGeneratedItem01_4323
+craft lv_craft_MTERecipeLoader_1871
+craft lv_craft_MTERecipeLoader_2164
+craft lv_craft_MTERecipeLoader_459
+deploy mvCircuitAssembler
+config mvCircuitAssembler cleanroom=clean overclock=off feed=order
+connect deepGas mvCircuitAssembler wire copperCable
+connect electronics mvCircuitAssembler item
+connect parts mvCircuitAssembler item
+connect stockA mvCircuitAssembler item
+connect ingots mvCircuitAssembler item
+connect mvCircuitAssembler electronics item
+disconnect e700
+order mvCircuitAssembler hv_lv_core_CircuitAssemblerRecipes_736 6
+order lvFluidExtractor lv_melt_SolderingAlloy 6
+connect lvFluidExtractor mvCircuitAssembler pipe steelPipeSmall fluid=moltenSolderingAlloy
+connect powerB clean wire wire
+connect powerB d356 wire wire
+connect powerC clean wire wire
+connect sumpAA east item
+connect sumpAB east item
+enable east
+@after 2680
+info mvCircuitAssembler
+info lvFluidExtractor
+info clean
+info dig
+inventory advancedCircuit
+goal hv-chips
+flows
+status
+speed

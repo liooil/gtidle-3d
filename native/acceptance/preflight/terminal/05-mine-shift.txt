@@ -1,0 +1,23 @@
+GTIdle 0.13.11 demo overworld 游戏 79520.0 秒 clear  {"clicks":6852,"gathered":77774,"crafted":6292}
+官方进度 21/51（非可选）  主线 16/34  全节点 22/64  moonLanded=false  下一目标 lv-processing 电动加工与组装
+dig 10000.0 EU  蒸汽 0 mB
+c174 largeChest 大箱子 #mineStock 空转 {"x":-400,"y":160,"w":240,"h":560,"fitted":true}
+{"inventory":{"tinOre":6,"magnetiteOre":1,"coal":14,"copperOre":20,"gravel":8,"leadOre":2,"ironOre":6,"sulfur":2,"lapisOre":1,"silverOre":2,"uvaroviteOre":1,"tantaliteOre":1,"redstone":9,"garnieriteOre":1,"cassiteriteOre":2,"emeraldOre":2,"lapis":1,"magnesiteOre":1,"calcite":1},"fluids":{},"id":"c174","type":"largeChest","dim":"overworld","deployed":true,"storage":null,"origin":"制造 · 主世界","status":"空转","label":"mineStock"}
+终端仅查询，不打开画布或弹窗
+e64 d63 → d61 water 累计 31890 mB
+e73 d61 → d72 steam 累计 1297280 mB
+e85 d61 → d84 steam 累计 540448 mB
+e86 d61 → d82 steam 累计 335680 mB
+e87 d61 → d83 steam 累计 246400 mB
+e99 d63 → c96 water 累计 34000 mB
+e100 d63 → c97 water 累计 32000 mB
+e141 d61 → d140 steam 累计 122534 mB
+e151 c14 → d148 items 累计 39 件
+e152 d148 → c14 items 累计 78 件
+e162 d63 → d160 water 累计 17261 mB
+e163 d63 → c98 water 累计 0 mB
+e167 d63 → d166 water 累计 16356 mB
+e168 d160 → d140 steam 累计 201601 mB
+e169 d166 → d140 steam 累计 40872 mB
+e176 d175 → c174 items 累计 81 件
+d175 lvMiner 采矿 75 周期  10000 EU

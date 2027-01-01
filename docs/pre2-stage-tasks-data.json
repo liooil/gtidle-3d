@@ -1,0 +1,1439 @@
+{
+  "schema": "pre2-stage-tasks/v1",
+  "method": "原版引擎只读导入相邻阶段末档，progression 完成节点差集",
+  "stages": [
+    {
+      "n": "01",
+      "label": "石器与工坊",
+      "added": [
+        {
+          "id": "gather",
+          "title": "从双手开始",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "furnace",
+          "title": "工作台与普通熔炉",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "clay",
+          "title": "盛水的黏土桶",
+          "main": false,
+          "optional": false
+        },
+        {
+          "id": "paper",
+          "title": "研钵、黏土桶与纸",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "workshop",
+          "title": "匠魂工坊",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "flint",
+          "title": "燧石采矿与锻造",
+          "main": true,
+          "optional": false
+        }
+      ],
+      "doneCount": 6
+    },
+    {
+      "n": "02",
+      "label": "铜铁与修理",
+      "added": [
+        {
+          "id": "lava",
+          "title": "为炉子供热",
+          "main": false,
+          "optional": false
+        },
+        {
+          "id": "casting",
+          "title": "第一座匠魂冶炼炉",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "copper-pick",
+          "title": "铜镐打开铁矿",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "iron-pick",
+          "title": "铁镐与金属工具",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "diamond",
+          "title": "深层的钻石宝石",
+          "main": true,
+          "optional": false
+        }
+      ],
+      "doneCount": 11
+    },
+    {
+      "n": "03",
+      "label": "锡、蒸汽与研磨",
+      "added": [
+        {
+          "id": "bronze",
+          "title": "铜锡合金与管道",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "metal-parts",
+          "title": "金属加工工具",
+          "main": false,
+          "optional": false
+        },
+        {
+          "id": "steam",
+          "title": "接通蒸汽",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "steam-workshop",
+          "title": "从合金炉到活塞",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "grinding",
+          "title": "蒸汽研磨",
+          "main": true,
+          "optional": false
+        }
+      ],
+      "doneCount": 16
+    },
+    {
+      "n": "04",
+      "label": "黄铜与首批电路",
+      "added": [
+        {
+          "id": "red-alloy",
+          "title": "红合金导线",
+          "main": false,
+          "optional": false
+        },
+        {
+          "id": "rubber",
+          "title": "橡胶与绝缘",
+          "main": false,
+          "optional": false
+        },
+        {
+          "id": "steel",
+          "title": "砖高炉炼钢",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "circuits",
+          "title": "基础电路",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "logistics",
+          "title": "连接生产线",
+          "main": false,
+          "optional": true
+        }
+      ],
+      "doneCount": 21
+    },
+    {
+      "n": "05",
+      "label": "LV 生产线",
+      "added": [
+        {
+          "id": "lv-power",
+          "title": "进入 LV 电力",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "lv-processing",
+          "title": "电动加工与组装",
+          "main": true,
+          "optional": false
+        }
+      ],
+      "doneCount": 23
+    },
+    {
+      "n": "06",
+      "label": "下界与 MV",
+      "added": [
+        {
+          "id": "nether",
+          "title": "通向下界",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "lv-chemistry",
+          "title": "电解与基础化学",
+          "main": false,
+          "optional": false
+        },
+        {
+          "id": "lv-insulation",
+          "title": "高炉线圈绝缘",
+          "main": false,
+          "optional": false
+        },
+        {
+          "id": "lv-blast",
+          "title": "工业高炉与铝",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "lv-diodes",
+          "title": "二极管与电路基板",
+          "main": false,
+          "optional": false
+        },
+        {
+          "id": "lv-circuit-assembly",
+          "title": "高炉后的电路装配",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "mv-entry",
+          "title": "进入 MV 工业",
+          "main": true,
+          "optional": false
+        }
+      ],
+      "doneCount": 30
+    },
+    {
+      "n": "07",
+      "label": "实验室与晶圆",
+      "added": [
+        {
+          "id": "mv-processing",
+          "title": "中压供电与化工",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "silicon-chemistry",
+          "title": "提纯太阳能级硅",
+          "main": false,
+          "optional": false
+        },
+        {
+          "id": "silicon",
+          "title": "硅晶圆与芯片",
+          "main": true,
+          "optional": false
+        }
+      ],
+      "doneCount": 33
+    },
+    {
+      "n": "08",
+      "label": "油化与高级电路",
+      "added": [
+        {
+          "id": "mv-metallurgy",
+          "title": "升级 MV 能源仓",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "mv-cooling",
+          "title": "热锭的第一种冷却方式",
+          "main": false,
+          "optional": false
+        },
+        {
+          "id": "kanthal",
+          "title": "坎塔尔线圈",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "stainless",
+          "title": "不锈钢冶金",
+          "main": false,
+          "optional": false
+        },
+        {
+          "id": "mv-circuits",
+          "title": "晶体管与集成芯片",
+          "main": false,
+          "optional": false
+        },
+        {
+          "id": "advanced",
+          "title": "向 HV 迈进",
+          "main": true,
+          "optional": false
+        }
+      ],
+      "doneCount": 39
+    },
+    {
+      "n": "09",
+      "label": "制氧与航电",
+      "added": [
+        {
+          "id": "hv-power",
+          "title": "高压工业平台",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "hv-cleanroom",
+          "title": "洁净加工",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "hv-chips",
+          "title": "塑料电路与工作站",
+          "main": false,
+          "optional": false
+        },
+        {
+          "id": "hv-computers",
+          "title": "航天所需计算能力",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "hv-components",
+          "title": "高压零件",
+          "main": false,
+          "optional": false
+        }
+      ],
+      "doneCount": 44
+    },
+    {
+      "n": "10",
+      "label": "登月板材",
+      "added": [
+        {
+          "id": "hv-metallurgy",
+          "title": "航天冶金",
+          "main": true,
+          "optional": false
+        }
+      ],
+      "doneCount": 45
+    },
+    {
+      "n": "11",
+      "label": "发射与燃料",
+      "added": [
+        {
+          "id": "wither-star",
+          "title": "凋零与下界之星板",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "nasa",
+          "title": "NASA 工作台",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "rocket-parts",
+          "title": "箭体、尾鳍与引擎",
+          "main": false,
+          "optional": false
+        },
+        {
+          "id": "lander",
+          "title": "着陆舱与控制电脑",
+          "main": false,
+          "optional": false
+        },
+        {
+          "id": "space-assembly",
+          "title": "NASA 与一级火箭",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "fuel",
+          "title": "航天燃料",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "launch-pad",
+          "title": "准备发射平台",
+          "main": false,
+          "optional": false
+        }
+      ],
+      "doneCount": 52
+    },
+    {
+      "n": "12",
+      "label": "月面着陆与返航",
+      "added": [
+        {
+          "id": "launch",
+          "title": "部署与加注",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "moon",
+          "title": "月球着陆",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "moon-outpost",
+          "title": "第一批月球矿石",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "map-2",
+          "title": "月球地下城",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "moon-rare",
+          "title": "留一箱稀土矿",
+          "main": false,
+          "optional": true
+        }
+      ],
+      "doneCount": 57
+    },
+    {
+      "n": "13",
+      "label": "月矿与 EV",
+      "added": [
+        {
+          "id": "titanium",
+          "title": "第一锭钛",
+          "main": true,
+          "optional": false
+        }
+      ],
+      "doneCount": 58
+    },
+    {
+      "n": "14",
+      "label": "火星往返",
+      "added": [
+        {
+          "id": "ev-power",
+          "title": "供电升到 EV",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "ev-assembler",
+          "title": "升级装配工位",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "epoxy-board",
+          "title": "环氧电路板",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "nano-chip",
+          "title": "纳米处理器",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "nano-mainframe",
+          "title": "两代之后的电路",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "moon-tungsten",
+          "title": "火星之前的钨",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "tungsten-steel",
+          "title": "保留一罐熔融钨钢",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "plating-2",
+          "title": "二阶装甲",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "high-speed-steel",
+          "title": "高速钢 G",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "ev-field",
+          "title": "给控制电脑供料",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "computer-2",
+          "title": "二阶控制电脑",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "rocket-2",
+          "title": "二阶火箭",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "visit-mars",
+          "title": "火星着陆",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "ev-rig",
+          "title": "部署钻井机",
+          "main": false,
+          "optional": true
+        },
+        {
+          "id": "iv-decay",
+          "title": "谷神星之前的氡",
+          "main": false,
+          "optional": true
+        },
+        {
+          "id": "iv-radon",
+          "title": "让氡不断供",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "map-3",
+          "title": "火星地下城",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "iv-bastnasite",
+          "title": "另一条稀土路线",
+          "main": false,
+          "optional": true
+        }
+      ],
+      "doneCount": 76
+    },
+    {
+      "n": "15",
+      "label": "IV、谷神星、木卫二与木卫四",
+      "added": [
+        {
+          "id": "forestry-tubes",
+          "title": "农场电子管",
+          "main": false,
+          "optional": true
+        },
+        {
+          "id": "forestry-farm",
+          "title": "多方块农场",
+          "main": false,
+          "optional": true
+        },
+        {
+          "id": "twilight-entry",
+          "title": "通往暮色森林",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "mars-ore",
+          "title": "戴斯与钨钢",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "iv-power",
+          "title": "搭起 IV 工位",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "iv-hatches",
+          "title": "给多方块升压",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "iv-iridium",
+          "title": "先取铱杆",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "iv-star",
+          "title": "量子之星",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "iv-sensors",
+          "title": "对准火星轨道",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "plating-3",
+          "title": "三阶装甲",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "computer-3",
+          "title": "三级控制电脑",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "rocket-3",
+          "title": "三级火箭",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "iv-chemplant",
+          "title": "化工厂与催化剂",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "iv-hydrazine",
+          "title": "建立肼生产线",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "iv-fuel",
+          "title": "换用浓缩肼",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "visit-ceres",
+          "title": "谷神星前哨",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "map-4",
+          "title": "谷神星地下城",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "visit-europa",
+          "title": "木卫二的蓝晶",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "visit-callisto",
+          "title": "木卫四的寒冰",
+          "main": true,
+          "optional": false
+        }
+      ],
+      "doneCount": 95
+    },
+    {
+      "n": "16",
+      "label": "木卫一与金星",
+      "added": [
+        {
+          "id": "iv-platinum",
+          "title": "铂族的入口",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "iv-alloys",
+          "title": "两种关键合金",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "ice-supply",
+          "title": "合成致密寒冰板",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "radon-loop",
+          "title": "把钚送回入口",
+          "main": false,
+          "optional": true
+        },
+        {
+          "id": "quantum-chip",
+          "title": "从纳米到量子",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "quantum-mainframe",
+          "title": "量子主机",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "assembly-line",
+          "title": "第一条装配线",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "indalloy",
+          "title": "更高等级的焊料",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "scan-unit",
+          "title": "把样品交给扫描仪",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "scan-plate-3",
+          "title": "留板研究",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "plating-4",
+          "title": "四阶装甲",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "rocket-4",
+          "title": "四阶火箭",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "visit-io",
+          "title": "木卫一的地下城",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "visit-venus",
+          "title": "金星的矿带",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "map-5",
+          "title": "木卫一地下城",
+          "main": true,
+          "optional": false
+        }
+      ],
+      "doneCount": 110
+    },
+    {
+      "n": "17",
+      "label": "稀土与净化",
+      "added": [
+        {
+          "id": "iv-rare",
+          "title": "第一批钇",
+          "main": false,
+          "optional": true
+        },
+        {
+          "id": "iv-digest",
+          "title": "稀土的两座塔",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "iv-samarium",
+          "title": "磁化钐杆",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "naq-first",
+          "title": "第一批硅岩",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "scan-motor",
+          "title": "研究 IV 马达",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "luv-motor",
+          "title": "首台 LuV 马达",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "luv-power",
+          "title": "装配线升压",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "venus-metals",
+          "title": "两种硅岩矿",
+          "main": true,
+          "optional": false
+        }
+      ],
+      "doneCount": 118
+    },
+    {
+      "n": "18",
+      "label": "ZPM 与土卫二",
+      "added": [
+        {
+          "id": "farming",
+          "title": "一小片农田",
+          "main": false,
+          "optional": true
+        },
+        {
+          "id": "twilight-ores",
+          "title": "四种元素粉",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "naq-wafer",
+          "title": "掺硅岩晶圆",
+          "main": false,
+          "optional": true
+        },
+        {
+          "id": "luv-automation",
+          "title": "批量生产",
+          "main": false,
+          "optional": true
+        },
+        {
+          "id": "naq-advanced",
+          "title": "富集线分出凯金",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "naq-alloy",
+          "title": "硅岩合金",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "pure-water",
+          "title": "净水厂开始运转",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "nether-distillation",
+          "title": "下界气体与重地狱泥",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "fine-grinding",
+          "title": "研磨、浮选、真空干燥",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "flotation-routes",
+          "title": "从泡沫里回收金属",
+          "main": false,
+          "optional": true
+        },
+        {
+          "id": "nether-scrap",
+          "title": "从碎片到纳米颗粒",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "nether-dense",
+          "title": "先有致密板",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "fusion-1",
+          "title": "第一次聚变",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "europium",
+          "title": "从钕到铕",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "plating-5",
+          "title": "五阶装甲",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "rocket-5",
+          "title": "五阶火箭",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "visit-enceladus",
+          "title": "土卫二的水晶",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "map-6",
+          "title": "土卫二地下城",
+          "main": true,
+          "optional": false
+        }
+      ],
+      "doneCount": 136
+    },
+    {
+      "n": "19",
+      "label": "高压科研与海卫一",
+      "added": [
+        {
+          "id": "iv-osmium",
+          "title": "锇与锇铱",
+          "main": false,
+          "optional": true
+        },
+        {
+          "id": "iv-lutetium",
+          "title": "提前储备镥",
+          "main": false,
+          "optional": true
+        },
+        {
+          "id": "naq-reactor",
+          "title": "硅岩乳液",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "naq-active",
+          "title": "中子活化",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "plasma",
+          "title": "为下一座聚变堆备料",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "crystal-chip",
+          "title": "结晶的核心",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "crystal-mainframe",
+          "title": "首块 UV 电路",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "zpm-power",
+          "title": "ZPM 能源仓",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "fusion-2",
+          "title": "聚变 MK II",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "naquadria",
+          "title": "超能硅岩",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "uv-lutetium",
+          "title": "回收镥",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "americium",
+          "title": "聚变出镅",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "duranium",
+          "title": "准备杜兰合金",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "tritanium",
+          "title": "三钛合金",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "plating-6",
+          "title": "六阶装甲",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "rocket-6",
+          "title": "六阶火箭",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "visit-triton",
+          "title": "海卫一的黑钚",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "insulation",
+          "title": "高温线圈的绝缘层",
+          "main": false,
+          "optional": true
+        },
+        {
+          "id": "lift-adhesive",
+          "title": "为主缆制备胶黏剂",
+          "main": true,
+          "optional": false
+        }
+      ],
+      "doneCount": 155
+    },
+    {
+      "n": "20",
+      "label": "海卫八、UV 研究站与装配",
+      "added": [
+        {
+          "id": "visit-proteus",
+          "title": "海卫八的地下城",
+          "main": false,
+          "optional": true
+        },
+        {
+          "id": "map-7",
+          "title": "七阶图纸",
+          "main": false,
+          "optional": true
+        },
+        {
+          "id": "uv-lab",
+          "title": "生物实验室",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "uv-vat",
+          "title": "获得培养液",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "uv-stem",
+          "title": "湿件原料",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "uv-neuro",
+          "title": "首个神经处理器",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "neutronium",
+          "title": "从矿石得到中子锭",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "uv-power",
+          "title": "UV 级部件",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "orbital-computer",
+          "title": "准备算力",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "orbital-research",
+          "title": "量子计算机联机",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "wetware-research",
+          "title": "研究湿件主机",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "base-research",
+          "title": "研究基座",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "support-research",
+          "title": "研究支撑结构",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "inside-research",
+          "title": "研究内部结构",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "controller-research",
+          "title": "升降机的研究样品",
+          "main": true,
+          "optional": false
+        }
+      ],
+      "doneCount": 170
+    },
+    {
+      "n": "21",
+      "label": "电梯研究与供料",
+      "added": [
+        {
+          "id": "uv-wetware",
+          "title": "湿件主机",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "cosmic-dust",
+          "title": "黑钚与宇宙中子态素",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "lift-base",
+          "title": "基座机械方块",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "track-research",
+          "title": "研究加速轨道",
+          "main": true,
+          "optional": false
+        }
+      ],
+      "doneCount": 174
+    },
+    {
+      "n": "22",
+      "label": "极温净水与三级聚变",
+      "added": [
+        {
+          "id": "uv-drive",
+          "title": "驱动与力场",
+          "main": true,
+          "optional": false
+        }
+      ],
+      "doneCount": 175
+    },
+    {
+      "n": "23",
+      "label": "主缆与首批塔材",
+      "added": [
+        {
+          "id": "fusion-3",
+          "title": "聚变 MK III",
+          "main": false,
+          "optional": true
+        },
+        {
+          "id": "lift-support",
+          "title": "塔架支撑",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "lift-internal",
+          "title": "内部结构方块",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "lift-floor",
+          "title": "八百块地基",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "lift-tube",
+          "title": "纺出线轴",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "lift-cable",
+          "title": "主缆总成",
+          "main": true,
+          "optional": false
+        }
+      ],
+      "doneCount": 181
+    },
+    {
+      "n": "24",
+      "label": "凋灵与末影原料",
+      "added": [],
+      "doneCount": 181
+    },
+    {
+      "n": "25",
+      "label": "湿件基板与超导",
+      "added": [],
+      "doneCount": 181
+    },
+    {
+      "n": "26",
+      "label": "处理器与 UHV 电路",
+      "added": [],
+      "doneCount": 181
+    },
+    {
+      "n": "27",
+      "label": "基座与七阶重型板",
+      "added": [
+        {
+          "id": "uv-crystal",
+          "title": "完整水晶与粉末",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "plating-7",
+          "title": "七阶板可以先造",
+          "main": true,
+          "optional": false
+        }
+      ],
+      "doneCount": 183
+    },
+    {
+      "n": "28",
+      "label": "驱动与控制器",
+      "added": [
+        {
+          "id": "cosmic-parts",
+          "title": "分流环和螺丝",
+          "main": true,
+          "optional": false
+        }
+      ],
+      "doneCount": 184
+    },
+    {
+      "n": "29",
+      "label": "扩地、建塔与试车",
+      "added": [
+        {
+          "id": "lift-drives",
+          "title": "八十八段加速轨道",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "lift-controller",
+          "title": "太空电梯控制器",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "lift-build",
+          "title": "合拢塔身",
+          "main": true,
+          "optional": false
+        },
+        {
+          "id": "lift-online",
+          "title": "新巨像",
+          "main": true,
+          "optional": false
+        }
+      ],
+      "doneCount": 188
+    }
+  ],
+  "doneFinal": 188,
+  "undone": [
+    {
+      "id": "wood-tools",
+      "title": "木工具与物资储存",
+      "main": false,
+      "optional": true
+    },
+    {
+      "id": "garden",
+      "title": "自己的花园",
+      "main": false,
+      "optional": true
+    },
+    {
+      "id": "steam-expansion",
+      "title": "自动供水与大型蒸汽",
+      "main": false,
+      "optional": true
+    },
+    {
+      "id": "storage-power",
+      "title": "储能与自动采矿",
+      "main": false,
+      "optional": true
+    },
+    {
+      "id": "forestry-start",
+      "title": "林业：蜂群与树木",
+      "main": false,
+      "optional": true
+    },
+    {
+      "id": "forestry-workshop",
+      "title": "林业工坊",
+      "main": false,
+      "optional": true
+    },
+    {
+      "id": "forestry-program",
+      "title": "配置农场象限",
+      "main": false,
+      "optional": true
+    },
+    {
+      "id": "forestry-ethanol",
+      "title": "林业生物燃料",
+      "main": false,
+      "optional": true
+    },
+    {
+      "id": "rp1",
+      "title": "备选燃料",
+      "main": false,
+      "optional": true
+    },
+    {
+      "id": "ev-dispatch",
+      "title": "把矿物送到合适的设备",
+      "main": false,
+      "optional": true
+    },
+    {
+      "id": "iv-sulfate",
+      "title": "把泥浆送入筛选机",
+      "main": true,
+      "optional": false
+    },
+    {
+      "id": "iv-concentrate",
+      "title": "保留滤料",
+      "main": true,
+      "optional": false
+    },
+    {
+      "id": "iv-separate",
+      "title": "从精粉到沉淀",
+      "main": true,
+      "optional": false
+    },
+    {
+      "id": "zpm-fuel",
+      "title": "换上紫色燃料",
+      "main": true,
+      "optional": false
+    },
+    {
+      "id": "green-fuel",
+      "title": "绿色燃料",
+      "main": false,
+      "optional": true
+    },
+    {
+      "id": "rocket-7",
+      "title": "七阶远航",
+      "main": false,
+      "optional": true
+    },
+    {
+      "id": "visit-pluto",
+      "title": "冥王星矿带",
+      "main": false,
+      "optional": true
+    }
+  ]
+}

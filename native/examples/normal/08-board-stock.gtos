@@ -1,0 +1,41 @@
+craft hammer 2
+collect desert sand 48
+collect forest log 32
+craft flint 60
+order furnace smoothStone 40
+@after 550
+craft mortar 8
+craft tinyFlintDust 48
+craft quartzSandDust 48
+craft glassDust 48
+craft woodDustMortar 36
+craft coalDust 12
+stash stockB
+pour c472 assembler moltenGlass
+connect stockB lvCentrifuge item
+config assembler circuit=2
+order assembler lv_core_AssemblerRecipes_1572 1
+order lvCentrifuge lv_gt_CentrifugeRecipes_385 36
+connect lvCentrifuge assembler pipe fluid=glue
+order smelter glassTube 48
+connect driveGas lvWiremill wire wire
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Copper 80
+config lvBender circuit=10
+order lvBender nativeParts_bend_foil_ingot_Copper 24
+@after 1620
+config assembler circuit=1
+order assembler lv_core_AssemblerRecipes_4061 1
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Copper 12
+@after 4360
+info assembler
+info lvCentrifuge
+info lvBender
+info smelter
+info brickBlast
+inventory woodPlate
+inventory phenolicBoard
+flows
+status
+speed

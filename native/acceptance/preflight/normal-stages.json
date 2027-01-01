@@ -1,0 +1,4200 @@
+{
+  "version": "0.13.11",
+  "source": "release-prefix-and-developer-replay",
+  "releaseEvidence": false,
+  "anchor": "03-workshop-refill",
+  "complete": true,
+  "total": {
+    "scripts": 444,
+    "commands": 12048,
+    "queries": 3665,
+    "actions": 8383,
+    "gameSeconds": 2024884,
+    "clicks": 25636,
+    "fee": 101789,
+    "wallScripts": 50
+  },
+  "stages": [
+    {
+      "stage": "S01",
+      "exit": "01-workshop",
+      "scripts": 3,
+      "commands": 93,
+      "queries": 6,
+      "actions": 87,
+      "gameSeconds": 110,
+      "clicks": 578,
+      "fee": 1930,
+      "wallScripts": 3,
+      "elapsed": 110,
+      "progress": {
+        "completed": 6,
+        "main": 5,
+        "all": 6,
+        "added": [
+          "gather",
+          "furnace",
+          "paper",
+          "workshop",
+          "flint"
+        ],
+        "moonLanded": false
+      },
+      "facilities": {
+        "devices": 5,
+        "types": 5,
+        "stores": 0,
+        "item": 0,
+        "pipe": 0,
+        "wire": 0,
+        "networks": []
+      },
+      "transfer": {
+        "commands": 4,
+        "items": 11,
+        "mB": 0,
+        "sealedMovement": 0
+      }
+    },
+    {
+      "stage": "S02",
+      "exit": "02-repair-stock",
+      "scripts": 26,
+      "commands": 313,
+      "queries": 59,
+      "actions": 254,
+      "gameSeconds": 2316,
+      "clicks": 1351,
+      "fee": 6948,
+      "wallScripts": 26,
+      "elapsed": 2426,
+      "progress": {
+        "completed": 11,
+        "main": 9,
+        "all": 11,
+        "added": [
+          "casting",
+          "copper-pick",
+          "iron-pick",
+          "diamond"
+        ],
+        "moonLanded": false
+      },
+      "facilities": {
+        "devices": 6,
+        "types": 6,
+        "stores": 1,
+        "item": 0,
+        "pipe": 0,
+        "wire": 0,
+        "networks": []
+      },
+      "transfer": {
+        "commands": 15,
+        "items": 231,
+        "mB": 0,
+        "sealedMovement": 0
+      }
+    },
+    {
+      "stage": "S03",
+      "exit": "03-grinding",
+      "scripts": 26,
+      "commands": 355,
+      "queries": 83,
+      "actions": 272,
+      "gameSeconds": 6338,
+      "clicks": 795,
+      "fee": 5775,
+      "wallScripts": 21,
+      "elapsed": 8764,
+      "progress": {
+        "completed": 16,
+        "main": 13,
+        "all": 16,
+        "added": [
+          "bronze",
+          "steam",
+          "steam-workshop",
+          "grinding"
+        ],
+        "moonLanded": false
+      },
+      "facilities": {
+        "devices": 12,
+        "types": 12,
+        "stores": 1,
+        "item": 0,
+        "pipe": 5,
+        "wire": 0,
+        "networks": []
+      },
+      "transfer": {
+        "commands": 42,
+        "items": 665,
+        "mB": 0,
+        "sealedMovement": 0
+      }
+    },
+    {
+      "stage": "S04",
+      "exit": "04-circuit",
+      "scripts": 16,
+      "commands": 412,
+      "queries": 64,
+      "actions": 348,
+      "gameSeconds": 21240,
+      "clicks": 1541,
+      "fee": 9794,
+      "wallScripts": 0,
+      "elapsed": 30004,
+      "progress": {
+        "completed": 20,
+        "main": 15,
+        "all": 21,
+        "added": [
+          "steel",
+          "circuits"
+        ],
+        "moonLanded": false
+      },
+      "facilities": {
+        "devices": 14,
+        "types": 14,
+        "stores": 4,
+        "item": 2,
+        "pipe": 8,
+        "wire": 0,
+        "networks": []
+      },
+      "transfer": {
+        "commands": 63,
+        "items": 1357,
+        "mB": 0,
+        "sealedMovement": 0
+      }
+    },
+    {
+      "stage": "S05",
+      "exit": "05-lv-line",
+      "scripts": 39,
+      "commands": 897,
+      "queries": 221,
+      "actions": 676,
+      "gameSeconds": 144354,
+      "clicks": 3451,
+      "fee": 25104,
+      "wallScripts": 0,
+      "elapsed": 174358,
+      "progress": {
+        "completed": 22,
+        "main": 17,
+        "all": 23,
+        "added": [
+          "lv-power",
+          "lv-processing"
+        ],
+        "moonLanded": false
+      },
+      "facilities": {
+        "devices": 21,
+        "types": 20,
+        "stores": 10,
+        "item": 22,
+        "pipe": 12,
+        "wire": 4,
+        "networks": [
+          "LV"
+        ]
+      },
+      "transfer": {
+        "commands": 136,
+        "items": 3178,
+        "mB": 0,
+        "sealedMovement": 0
+      }
+    },
+    {
+      "stage": "S06",
+      "exit": "06-mv-entry",
+      "scripts": 52,
+      "commands": 1331,
+      "queries": 360,
+      "actions": 971,
+      "gameSeconds": 241735,
+      "clicks": 3050,
+      "fee": 13448,
+      "wallScripts": 0,
+      "elapsed": 416093,
+      "progress": {
+        "completed": 28,
+        "main": 20,
+        "all": 30,
+        "added": [
+          "lv-blast",
+          "lv-circuit-assembly",
+          "mv-entry"
+        ],
+        "moonLanded": false
+      },
+      "facilities": {
+        "devices": 37,
+        "types": 31,
+        "stores": 22,
+        "item": 110,
+        "pipe": 19,
+        "wire": 16,
+        "networks": [
+          "LV"
+        ]
+      },
+      "transfer": {
+        "commands": 15,
+        "items": 11,
+        "mB": 258,
+        "sealedMovement": 0
+      }
+    },
+    {
+      "stage": "S07",
+      "exit": "07-wafer",
+      "scripts": 39,
+      "commands": 1031,
+      "queries": 303,
+      "actions": 728,
+      "gameSeconds": 167325,
+      "clicks": 2285,
+      "fee": 5166,
+      "wallScripts": 0,
+      "elapsed": 583418,
+      "progress": {
+        "completed": 31,
+        "main": 22,
+        "all": 33,
+        "added": [
+          "mv-processing",
+          "silicon"
+        ],
+        "moonLanded": false
+      },
+      "facilities": {
+        "devices": 53,
+        "types": 47,
+        "stores": 26,
+        "item": 155,
+        "pipe": 19,
+        "wire": 30,
+        "networks": [
+          "LV",
+          "MV"
+        ]
+      },
+      "transfer": {
+        "commands": 15,
+        "items": 9,
+        "mB": 7192,
+        "sealedMovement": 0
+      }
+    },
+    {
+      "stage": "S08",
+      "exit": "08-advanced",
+      "scripts": 47,
+      "commands": 1327,
+      "queries": 430,
+      "actions": 897,
+      "gameSeconds": 203905,
+      "clicks": 1147,
+      "fee": 4032,
+      "wallScripts": 0,
+      "elapsed": 787323,
+      "progress": {
+        "completed": 37,
+        "main": 25,
+        "all": 39,
+        "added": [
+          "mv-metallurgy",
+          "kanthal",
+          "advanced"
+        ],
+        "moonLanded": false
+      },
+      "facilities": {
+        "devices": 62,
+        "types": 55,
+        "stores": 37,
+        "item": 252,
+        "pipe": 35,
+        "wire": 52,
+        "networks": [
+          "LV",
+          "MV"
+        ]
+      },
+      "transfer": {
+        "commands": 15,
+        "items": 3,
+        "mB": 6214,
+        "sealedMovement": 0
+      }
+    },
+    {
+      "stage": "S09",
+      "exit": "09-flight-sensors",
+      "scripts": 55,
+      "commands": 2058,
+      "queries": 630,
+      "actions": 1428,
+      "gameSeconds": 318975,
+      "clicks": 4622,
+      "fee": 13601,
+      "wallScripts": 0,
+      "elapsed": 1106298,
+      "progress": {
+        "completed": 42,
+        "main": 28,
+        "all": 44,
+        "added": [
+          "hv-power",
+          "hv-cleanroom",
+          "hv-computers"
+        ],
+        "moonLanded": false
+      },
+      "facilities": {
+        "devices": 72,
+        "types": 63,
+        "stores": 51,
+        "item": 245,
+        "pipe": 44,
+        "wire": 80,
+        "networks": [
+          "HV",
+          "LV",
+          "MV"
+        ]
+      },
+      "transfer": {
+        "commands": 62,
+        "items": 54,
+        "mB": 21828,
+        "sealedMovement": 0
+      }
+    },
+    {
+      "stage": "S10",
+      "exit": "10-lunar-plates",
+      "scripts": 76,
+      "commands": 2559,
+      "queries": 940,
+      "actions": 1619,
+      "gameSeconds": 614100,
+      "clicks": 2911,
+      "fee": 10289,
+      "wallScripts": 0,
+      "elapsed": 1720398,
+      "progress": {
+        "completed": 43,
+        "main": 29,
+        "all": 45,
+        "added": [
+          "hv-metallurgy"
+        ],
+        "moonLanded": false
+      },
+      "facilities": {
+        "devices": 86,
+        "types": 72,
+        "stores": 72,
+        "item": 485,
+        "pipe": 57,
+        "wire": 95,
+        "networks": [
+          "HV",
+          "LV",
+          "MV"
+        ]
+      },
+      "transfer": {
+        "commands": 56,
+        "items": 44,
+        "mB": 7219,
+        "sealedMovement": 0
+      }
+    },
+    {
+      "stage": "S11",
+      "exit": "11-moon",
+      "scripts": 65,
+      "commands": 1672,
+      "queries": 569,
+      "actions": 1103,
+      "gameSeconds": 304486,
+      "clicks": 3905,
+      "fee": 5702,
+      "wallScripts": 0,
+      "elapsed": 2024884,
+      "progress": {
+        "completed": 51,
+        "main": 34,
+        "all": 53,
+        "added": [
+          "nasa",
+          "space-assembly",
+          "fuel",
+          "launch",
+          "moon"
+        ],
+        "moonLanded": true
+      },
+      "facilities": {
+        "devices": 87,
+        "types": 73,
+        "stores": 94,
+        "item": 626,
+        "pipe": 65,
+        "wire": 97,
+        "networks": [
+          "HV",
+          "LV",
+          "MV"
+        ]
+      },
+      "transfer": {
+        "commands": 92,
+        "items": 72,
+        "mB": 11644,
+        "sealedMovement": 6071
+      }
+    }
+  ],
+  "handling": [
+    {
+      "script": "01-furnace",
+      "cmd": "take furnace smoothStone 1",
+      "at": 10,
+      "interval": null,
+      "items": 1
+    },
+    {
+      "script": "01-paper",
+      "cmd": "take furnace smoothStone 4",
+      "at": 50,
+      "interval": 40,
+      "items": 4
+    },
+    {
+      "script": "01-paper",
+      "cmd": "take furnace clayBucket",
+      "at": 60,
+      "interval": 10,
+      "items": 1
+    },
+    {
+      "script": "01-workshop",
+      "cmd": "take furnace smoothStone 5",
+      "at": 110,
+      "interval": 50,
+      "items": 5
+    },
+    {
+      "script": "02-copper",
+      "cmd": "take furnace copper 8",
+      "at": 190,
+      "interval": 80,
+      "items": 8
+    },
+    {
+      "script": "02-mortar",
+      "cmd": "take furnace smoothStone 15",
+      "at": 340,
+      "interval": 150,
+      "items": 15
+    },
+    {
+      "script": "02-grout",
+      "cmd": "take furnace searedBrick 32",
+      "at": 660,
+      "interval": 320,
+      "items": 32
+    },
+    {
+      "script": "02-masonry",
+      "cmd": "take furnace searedBrick 16",
+      "at": 820,
+      "interval": 160,
+      "items": 16
+    },
+    {
+      "script": "02-bricks",
+      "cmd": "take furnace searedBrick 64",
+      "at": 1460,
+      "interval": 640,
+      "items": 64
+    },
+    {
+      "script": "02-brick-stock",
+      "cmd": "take furnace searedBrick 48",
+      "at": 1940,
+      "interval": 480,
+      "items": 48
+    },
+    {
+      "script": "02-pottery",
+      "cmd": "take furnace smoothStone 15",
+      "at": 2090,
+      "interval": 150,
+      "items": 15
+    },
+    {
+      "script": "02-buckets",
+      "cmd": "take furnace clayBucket 16",
+      "at": 2250,
+      "interval": 160,
+      "items": 16
+    },
+    {
+      "script": "02-copper-pick",
+      "cmd": "transfer copper 1 warehouse inventory",
+      "at": 2250,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "02-iron",
+      "cmd": "take furnace iron 2",
+      "at": 2278,
+      "interval": 28,
+      "items": 2
+    },
+    {
+      "script": "02-hammer",
+      "cmd": "take furnace iron 5",
+      "at": 2336,
+      "interval": 58,
+      "items": 5
+    },
+    {
+      "script": "02-file",
+      "cmd": "take furnace iron 4",
+      "at": 2376,
+      "interval": 40,
+      "items": 4
+    },
+    {
+      "script": "02-probe-rods",
+      "cmd": "take furnace iron 3",
+      "at": 2406,
+      "interval": 30,
+      "items": 3
+    },
+    {
+      "script": "02-probe-gold",
+      "cmd": "take furnace gold 1",
+      "at": 2416,
+      "interval": 10,
+      "items": 1
+    },
+    {
+      "script": "02-repair-stock",
+      "cmd": "take furnace iron 1",
+      "at": 2426,
+      "interval": 10,
+      "items": 1
+    },
+    {
+      "script": "03-tin",
+      "cmd": "take furnace tin 5",
+      "at": 2476,
+      "interval": 50,
+      "items": 5
+    },
+    {
+      "script": "03-copper",
+      "cmd": "take furnace copper 8",
+      "at": 2556,
+      "interval": 80,
+      "items": 8
+    },
+    {
+      "script": "03-copper",
+      "cmd": "take furnace bronze 15",
+      "at": 2706,
+      "interval": 150,
+      "items": 15
+    },
+    {
+      "script": "03-tin-batch",
+      "cmd": "take furnace tin 8",
+      "at": 2794,
+      "interval": 88,
+      "items": 8
+    },
+    {
+      "script": "03-copper-batch",
+      "cmd": "take furnace copper 24",
+      "at": 3034,
+      "interval": 240,
+      "items": 24
+    },
+    {
+      "script": "03-bronze",
+      "cmd": "take furnace smoothStone 5",
+      "at": 3084,
+      "interval": 50,
+      "items": 5
+    },
+    {
+      "script": "03-bronze",
+      "cmd": "take furnace bronze 24",
+      "at": 3324,
+      "interval": 240,
+      "items": 24
+    },
+    {
+      "script": "03-iron",
+      "cmd": "take furnace iron 14",
+      "at": 3464,
+      "interval": 140,
+      "items": 14
+    },
+    {
+      "script": "03-rod",
+      "cmd": "take furnace copper 1",
+      "at": 3474,
+      "interval": 10,
+      "items": 1
+    },
+    {
+      "script": "03-masonry",
+      "cmd": "take furnace brick 8",
+      "at": 3554,
+      "interval": 80,
+      "items": 8
+    },
+    {
+      "script": "03-firebox-metal",
+      "cmd": "take furnace tin 2",
+      "at": 3574,
+      "interval": 20,
+      "items": 2
+    },
+    {
+      "script": "03-firebox-metal",
+      "cmd": "take furnace copper 6",
+      "at": 3634,
+      "interval": 60,
+      "items": 6
+    },
+    {
+      "script": "03-firebox-metal",
+      "cmd": "take furnace bronze 6",
+      "at": 3694,
+      "interval": 60,
+      "items": 6
+    },
+    {
+      "script": "03-water-iron",
+      "cmd": "take furnace iron 16",
+      "at": 3854,
+      "interval": 160,
+      "items": 16
+    },
+    {
+      "script": "03-workshop-tin",
+      "cmd": "take furnace tin 8",
+      "at": 3964,
+      "interval": 110,
+      "items": 8
+    },
+    {
+      "script": "03-workshop-copper",
+      "cmd": "take furnace copper 24",
+      "at": 4204,
+      "interval": 240,
+      "items": 24
+    },
+    {
+      "script": "03-workshop-bronze",
+      "cmd": "take furnace smoothStone 5",
+      "at": 4254,
+      "interval": 50,
+      "items": 5
+    },
+    {
+      "script": "03-workshop-bronze",
+      "cmd": "take furnace bronze 24",
+      "at": 4494,
+      "interval": 240,
+      "items": 24
+    },
+    {
+      "script": "03-workshop-smelter",
+      "cmd": "take furnace brick 24",
+      "at": 4734,
+      "interval": 240,
+      "items": 24
+    },
+    {
+      "script": "03-workshop-feed",
+      "cmd": "take furnace copper 12",
+      "at": 4854,
+      "interval": 120,
+      "items": 12
+    },
+    {
+      "script": "03-workshop-alloy",
+      "cmd": "put smelter copper 12",
+      "at": 4854,
+      "interval": 0,
+      "items": 12
+    },
+    {
+      "script": "03-workshop-alloy",
+      "cmd": "put smelter redstone 48",
+      "at": 4854,
+      "interval": 0,
+      "items": 48
+    },
+    {
+      "script": "03-workshop-alloy",
+      "cmd": "put boiler coal 3",
+      "at": 4854,
+      "interval": 0,
+      "items": 3
+    },
+    {
+      "script": "03-workshop-alloy",
+      "cmd": "take smelter redAlloy 12",
+      "at": 5274,
+      "interval": 420,
+      "items": 12
+    },
+    {
+      "script": "03-workshop-stock",
+      "cmd": "take furnace tin 8",
+      "at": 5354,
+      "interval": 80,
+      "items": 8
+    },
+    {
+      "script": "03-workshop-casting",
+      "cmd": "take furnace copper 24",
+      "at": 5594,
+      "interval": 240,
+      "items": 24
+    },
+    {
+      "script": "03-workshop-casting",
+      "cmd": "put boiler coal 4",
+      "at": 5594,
+      "interval": 0,
+      "items": 4
+    },
+    {
+      "script": "03-workshop-casting",
+      "cmd": "put smelter copper 24",
+      "at": 5594,
+      "interval": 0,
+      "items": 24
+    },
+    {
+      "script": "03-workshop-casting",
+      "cmd": "put smelter tin 8",
+      "at": 5594,
+      "interval": 0,
+      "items": 8
+    },
+    {
+      "script": "03-workshop-casting",
+      "cmd": "take smelter bronze 32",
+      "at": 6294,
+      "interval": 700,
+      "items": 32
+    },
+    {
+      "script": "03-workshop-refill",
+      "cmd": "take furnace tin 9",
+      "at": 6384,
+      "interval": 90,
+      "items": 9
+    },
+    {
+      "script": "03-workshop-pipes",
+      "cmd": "take furnace copper 27",
+      "at": 6654,
+      "interval": 270,
+      "items": 27
+    },
+    {
+      "script": "03-workshop-pipes",
+      "cmd": "put boiler coal 4",
+      "at": 6654,
+      "interval": 0,
+      "items": 4
+    },
+    {
+      "script": "03-workshop-pipes",
+      "cmd": "put smelter copper 27",
+      "at": 6654,
+      "interval": 0,
+      "items": 27
+    },
+    {
+      "script": "03-workshop-pipes",
+      "cmd": "put smelter tin 9",
+      "at": 6654,
+      "interval": 0,
+      "items": 9
+    },
+    {
+      "script": "03-workshop-pipes",
+      "cmd": "take smelter bronze 36",
+      "at": 7514,
+      "interval": 860,
+      "items": 36
+    },
+    {
+      "script": "03-workshop-tools",
+      "cmd": "take furnace iron 32",
+      "at": 7834,
+      "interval": 320,
+      "items": 32
+    },
+    {
+      "script": "03-workshop-gears",
+      "cmd": "take furnace iron 32",
+      "at": 8154,
+      "interval": 320,
+      "items": 32
+    },
+    {
+      "script": "03-workshop-machines",
+      "cmd": "take furnace glass 1",
+      "at": 8164,
+      "interval": 10,
+      "items": 1
+    },
+    {
+      "script": "03-grinding",
+      "cmd": "put boiler coal 2",
+      "at": 8164,
+      "interval": 0,
+      "items": 2
+    },
+    {
+      "script": "03-grinding",
+      "cmd": "put macerator stone 36",
+      "at": 8164,
+      "interval": 0,
+      "items": 36
+    },
+    {
+      "script": "03-grinding",
+      "cmd": "take macerator stoneDust 36",
+      "at": 8764,
+      "interval": 600,
+      "items": 36
+    },
+    {
+      "script": "04-brass-metal",
+      "cmd": "take furnace zinc 3",
+      "at": 8794,
+      "interval": 30,
+      "items": 3
+    },
+    {
+      "script": "04-brass-metal",
+      "cmd": "take furnace copper 9",
+      "at": 8884,
+      "interval": 90,
+      "items": 9
+    },
+    {
+      "script": "04-brass",
+      "cmd": "put smelter copper 9",
+      "at": 8884,
+      "interval": 0,
+      "items": 9
+    },
+    {
+      "script": "04-brass",
+      "cmd": "put smelter zinc 3",
+      "at": 8884,
+      "interval": 0,
+      "items": 3
+    },
+    {
+      "script": "04-brass",
+      "cmd": "take smelter brass 12",
+      "at": 9244,
+      "interval": 360,
+      "items": 12
+    },
+    {
+      "script": "04-cistern-metal",
+      "cmd": "take furnace iron 40",
+      "at": 9644,
+      "interval": 400,
+      "items": 40
+    },
+    {
+      "script": "04-cistern-glass",
+      "cmd": "put macerator saltpeter 1",
+      "at": 9644,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "04-cistern-glass",
+      "cmd": "take furnace tin 1",
+      "at": 9654,
+      "interval": 10,
+      "items": 1
+    },
+    {
+      "script": "04-cistern-glass",
+      "cmd": "take furnace glass 6",
+      "at": 9714,
+      "interval": 60,
+      "items": 6
+    },
+    {
+      "script": "04-cistern-glass",
+      "cmd": "take furnace clayBucket",
+      "at": 9724,
+      "interval": 10,
+      "items": 1
+    },
+    {
+      "script": "04-cistern-glass",
+      "cmd": "take macerator saltpeterCrushed 2",
+      "at": 9724,
+      "interval": 0,
+      "items": 2
+    },
+    {
+      "script": "04-calcite",
+      "cmd": "put boiler coal 6 warehouse",
+      "at": 9724,
+      "interval": 0,
+      "items": 6
+    },
+    {
+      "script": "04-gypsum",
+      "cmd": "put boiler coal 3 warehouse",
+      "at": 11184,
+      "interval": 1460,
+      "items": 3
+    },
+    {
+      "script": "04-gypsum",
+      "cmd": "take furnace iron 18",
+      "at": 12644,
+      "interval": 1460,
+      "items": 18
+    },
+    {
+      "script": "04-clay",
+      "cmd": "put boiler coal 2 warehouse",
+      "at": 12644,
+      "interval": 0,
+      "items": 2
+    },
+    {
+      "script": "04-clay",
+      "cmd": "take furnace brick 64",
+      "at": 13284,
+      "interval": 640,
+      "items": 64
+    },
+    {
+      "script": "04-bricks",
+      "cmd": "take furnace brick 64",
+      "at": 13924,
+      "interval": 640,
+      "items": 64
+    },
+    {
+      "script": "04-bricks",
+      "cmd": "take furnace brick 64",
+      "at": 14564,
+      "interval": 640,
+      "items": 64
+    },
+    {
+      "script": "04-bricks",
+      "cmd": "take furnace brick 64",
+      "at": 15204,
+      "interval": 640,
+      "items": 64
+    },
+    {
+      "script": "04-bricks",
+      "cmd": "take furnace brick 64",
+      "at": 15844,
+      "interval": 640,
+      "items": 64
+    },
+    {
+      "script": "04-bricks",
+      "cmd": "take furnace brick 64",
+      "at": 16484,
+      "interval": 640,
+      "items": 64
+    },
+    {
+      "script": "04-bricks",
+      "cmd": "take furnace brick 36",
+      "at": 16844,
+      "interval": 360,
+      "items": 36
+    },
+    {
+      "script": "04-bricks",
+      "cmd": "put boiler coal 2 warehouse",
+      "at": 16844,
+      "interval": 0,
+      "items": 2
+    },
+    {
+      "script": "04-bricks",
+      "cmd": "take furnace clayBucket 5",
+      "at": 17084,
+      "interval": 240,
+      "items": 5
+    },
+    {
+      "script": "04-compression",
+      "cmd": "put boiler coal 5 warehouse",
+      "at": 17084,
+      "interval": 0,
+      "items": 5
+    },
+    {
+      "script": "04-compression",
+      "cmd": "take furnace iron 48",
+      "at": 18984,
+      "interval": 1900,
+      "items": 48
+    },
+    {
+      "script": "04-firebrick",
+      "cmd": "take furnace firebrick 64",
+      "at": 19624,
+      "interval": 640,
+      "items": 64
+    },
+    {
+      "script": "04-firebrick",
+      "cmd": "take furnace firebrick 64",
+      "at": 20264,
+      "interval": 640,
+      "items": 64
+    },
+    {
+      "script": "04-firebrick",
+      "cmd": "take furnace firebrick 64",
+      "at": 20904,
+      "interval": 640,
+      "items": 64
+    },
+    {
+      "script": "04-firebrick",
+      "cmd": "take furnace firebrick 24",
+      "at": 21144,
+      "interval": 240,
+      "items": 24
+    },
+    {
+      "script": "04-firebrick",
+      "cmd": "take furnace smoothStone 10",
+      "at": 21244,
+      "interval": 100,
+      "items": 10
+    },
+    {
+      "script": "04-firebrick",
+      "cmd": "take furnace iron 24",
+      "at": 21484,
+      "interval": 240,
+      "items": 24
+    },
+    {
+      "script": "04-steel",
+      "cmd": "put brickBlast iron 16 all",
+      "at": 21484,
+      "interval": 0,
+      "items": 16
+    },
+    {
+      "script": "04-steel",
+      "cmd": "put brickBlast coal 64 warehouse",
+      "at": 21484,
+      "interval": 0,
+      "items": 64
+    },
+    {
+      "script": "04-steel",
+      "cmd": "take brickBlast steel 16",
+      "at": 27245,
+      "interval": 5761,
+      "items": 16
+    },
+    {
+      "script": "04-mold-metal",
+      "cmd": "take furnace copper 24",
+      "at": 27485,
+      "interval": 240,
+      "items": 24
+    },
+    {
+      "script": "04-mold-metal",
+      "cmd": "take furnace zinc",
+      "at": 27495,
+      "interval": 10,
+      "items": 1
+    },
+    {
+      "script": "04-mold-metal",
+      "cmd": "put boiler coal 2",
+      "at": 27495,
+      "interval": 0,
+      "items": 2
+    },
+    {
+      "script": "04-mold-metal",
+      "cmd": "put smelter copper 3",
+      "at": 27495,
+      "interval": 0,
+      "items": 3
+    },
+    {
+      "script": "04-mold-metal",
+      "cmd": "put smelter zinc 1",
+      "at": 27495,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "04-mold-metal",
+      "cmd": "take smelter brass 4",
+      "at": 27635,
+      "interval": 140,
+      "items": 4
+    },
+    {
+      "script": "04-insulation",
+      "cmd": "put boiler coal 4",
+      "at": 27704,
+      "interval": 69,
+      "items": 4
+    },
+    {
+      "script": "04-insulation",
+      "cmd": "put smelter moldBall 1",
+      "at": 27704,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "04-insulation",
+      "cmd": "put smelter glassDust 2",
+      "at": 27704,
+      "interval": 0,
+      "items": 2
+    },
+    {
+      "script": "04-insulation",
+      "cmd": "put extractor resin 20",
+      "at": 27704,
+      "interval": 0,
+      "items": 20
+    },
+    {
+      "script": "04-insulation",
+      "cmd": "put macerator sulfur 10",
+      "at": 27704,
+      "interval": 0,
+      "items": 10
+    },
+    {
+      "script": "04-insulation",
+      "cmd": "take furnace copper 56",
+      "at": 28524,
+      "interval": 820,
+      "items": 56
+    },
+    {
+      "script": "04-insulation",
+      "cmd": "take smelter glassTube 2",
+      "at": 28524,
+      "interval": 0,
+      "items": 2
+    },
+    {
+      "script": "04-insulation",
+      "cmd": "take smelter moldBall 1 in",
+      "at": 28524,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "04-insulation",
+      "cmd": "take extractor rawRubber 60",
+      "at": 28524,
+      "interval": 0,
+      "items": 60
+    },
+    {
+      "script": "04-insulation",
+      "cmd": "take macerator sulfurCrushed 20",
+      "at": 28524,
+      "interval": 0,
+      "items": 20
+    },
+    {
+      "script": "04-rubber",
+      "cmd": "put smelter rawRubber 60",
+      "at": 28524,
+      "interval": 0,
+      "items": 60
+    },
+    {
+      "script": "04-rubber",
+      "cmd": "put smelter sulfurDust 20",
+      "at": 28524,
+      "interval": 0,
+      "items": 20
+    },
+    {
+      "script": "04-rubber",
+      "cmd": "take furnace iron 40",
+      "at": 29704,
+      "interval": 1180,
+      "items": 40
+    },
+    {
+      "script": "04-rubber",
+      "cmd": "take smelter rubber 20",
+      "at": 29704,
+      "interval": 0,
+      "items": 20
+    },
+    {
+      "script": "04-rubber",
+      "cmd": "put smelter moldPlate 1 all",
+      "at": 29704,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "04-rubber",
+      "cmd": "put smelter rubber 20",
+      "at": 29704,
+      "interval": 0,
+      "items": 20
+    },
+    {
+      "script": "04-rubber",
+      "cmd": "take smelter rubberPlate 10",
+      "at": 29824,
+      "interval": 120,
+      "items": 10
+    },
+    {
+      "script": "04-rubber",
+      "cmd": "take smelter moldPlate 1 in",
+      "at": 29824,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "04-circuit",
+      "cmd": "put boiler coal 2 warehouse",
+      "at": 29824,
+      "interval": 0,
+      "items": 2
+    },
+    {
+      "script": "04-circuit",
+      "cmd": "put smelter copper 5 all",
+      "at": 29824,
+      "interval": 0,
+      "items": 5
+    },
+    {
+      "script": "04-circuit",
+      "cmd": "put smelter redstone 20 all",
+      "at": 29824,
+      "interval": 0,
+      "items": 20
+    },
+    {
+      "script": "04-circuit",
+      "cmd": "take smelter redAlloy 5",
+      "at": 30004,
+      "interval": 180,
+      "items": 5
+    },
+    {
+      "script": "05-turbine-stock",
+      "cmd": "take furnace iron 32",
+      "at": 30324,
+      "interval": 320,
+      "items": 32
+    },
+    {
+      "script": "05-turbine-stock",
+      "cmd": "put brickBlast iron 16",
+      "at": 30324,
+      "interval": 0,
+      "items": 16
+    },
+    {
+      "script": "05-turbine-stock",
+      "cmd": "put brickBlast coal 64",
+      "at": 30324,
+      "interval": 0,
+      "items": 64
+    },
+    {
+      "script": "05-turbine-stock",
+      "cmd": "take furnace tin 40",
+      "at": 30724,
+      "interval": 400,
+      "items": 40
+    },
+    {
+      "script": "05-turbine-stock",
+      "cmd": "take furnace copper 8",
+      "at": 30804,
+      "interval": 80,
+      "items": 8
+    },
+    {
+      "script": "05-turbine-blades",
+      "cmd": "put boiler coal 3",
+      "at": 30804,
+      "interval": 0,
+      "items": 3
+    },
+    {
+      "script": "05-turbine-blades",
+      "cmd": "put smelter copper 12 all",
+      "at": 30804,
+      "interval": 0,
+      "items": 12
+    },
+    {
+      "script": "05-turbine-blades",
+      "cmd": "put smelter tin 4 all",
+      "at": 30804,
+      "interval": 0,
+      "items": 4
+    },
+    {
+      "script": "05-turbine-blades",
+      "cmd": "take furnace wroughtIronNugget 36",
+      "at": 31244,
+      "interval": 440,
+      "items": 36
+    },
+    {
+      "script": "05-turbine-blades",
+      "cmd": "take smelter bronze 16",
+      "at": 31244,
+      "interval": 0,
+      "items": 16
+    },
+    {
+      "script": "05-turbine-blades",
+      "cmd": "take brickBlast steel 16",
+      "at": 36085,
+      "interval": 4841,
+      "items": 16
+    },
+    {
+      "script": "05-wire-stock",
+      "cmd": "take furnace iron 64",
+      "at": 36725,
+      "interval": 640,
+      "items": 64
+    },
+    {
+      "script": "05-wire-stock",
+      "cmd": "put boiler coal 4",
+      "at": 36725,
+      "interval": 0,
+      "items": 4
+    },
+    {
+      "script": "05-wire-stock",
+      "cmd": "put brickBlast iron 16",
+      "at": 36725,
+      "interval": 0,
+      "items": 16
+    },
+    {
+      "script": "05-wire-stock",
+      "cmd": "put brickBlast coal 64",
+      "at": 36725,
+      "interval": 0,
+      "items": 64
+    },
+    {
+      "script": "05-wire-stock",
+      "cmd": "put smelter glassDust 4",
+      "at": 36725,
+      "interval": 0,
+      "items": 4
+    },
+    {
+      "script": "05-wire-stock",
+      "cmd": "put smelter moldBall 1 all",
+      "at": 36725,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "05-wire-latex",
+      "cmd": "put macerator sulfur 18",
+      "at": 36725,
+      "interval": 0,
+      "items": 18
+    },
+    {
+      "script": "05-wire-latex",
+      "cmd": "put extractor resin 18",
+      "at": 36725,
+      "interval": 0,
+      "items": 18
+    },
+    {
+      "script": "05-wire-latex",
+      "cmd": "put boiler coal 4",
+      "at": 36725,
+      "interval": 0,
+      "items": 4
+    },
+    {
+      "script": "05-wire-latex",
+      "cmd": "take smelter glassTube 4",
+      "at": 38285,
+      "interval": 1560,
+      "items": 4
+    },
+    {
+      "script": "05-wire-latex",
+      "cmd": "take smelter moldBall 1 in",
+      "at": 38285,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "05-wire-latex",
+      "cmd": "take macerator sulfurCrushed 36",
+      "at": 38285,
+      "interval": 0,
+      "items": 36
+    },
+    {
+      "script": "05-wire-latex",
+      "cmd": "take extractor rawRubber 54",
+      "at": 38285,
+      "interval": 0,
+      "items": 54
+    },
+    {
+      "script": "05-wire-latex",
+      "cmd": "put smelter sulfurDust 18",
+      "at": 38285,
+      "interval": 0,
+      "items": 18
+    },
+    {
+      "script": "05-wire-latex",
+      "cmd": "put smelter rawRubber 54",
+      "at": 38285,
+      "interval": 0,
+      "items": 54
+    },
+    {
+      "script": "05-wire-latex",
+      "cmd": "put extractor resin 18",
+      "at": 38285,
+      "interval": 0,
+      "items": 18
+    },
+    {
+      "script": "05-wire-latex",
+      "cmd": "take furnace copper 64",
+      "at": 39085,
+      "interval": 800,
+      "items": 64
+    },
+    {
+      "script": "05-wire-latex",
+      "cmd": "take furnace copper 64",
+      "at": 39725,
+      "interval": 640,
+      "items": 64
+    },
+    {
+      "script": "05-wire-latex",
+      "cmd": "take smelter rubber 18",
+      "at": 39725,
+      "interval": 0,
+      "items": 18
+    },
+    {
+      "script": "05-wire-latex",
+      "cmd": "take extractor rawRubber 54",
+      "at": 39725,
+      "interval": 0,
+      "items": 54
+    },
+    {
+      "script": "05-wire-elastomer",
+      "cmd": "put boiler coal 5",
+      "at": 39725,
+      "interval": 0,
+      "items": 5
+    },
+    {
+      "script": "05-wire-elastomer",
+      "cmd": "put smelter rawRubber 54",
+      "at": 39725,
+      "interval": 0,
+      "items": 54
+    },
+    {
+      "script": "05-wire-elastomer",
+      "cmd": "put smelter sulfurDust 18",
+      "at": 39725,
+      "interval": 0,
+      "items": 18
+    },
+    {
+      "script": "05-wire-elastomer",
+      "cmd": "take furnace copper 24",
+      "at": 40765,
+      "interval": 1040,
+      "items": 24
+    },
+    {
+      "script": "05-wire-elastomer",
+      "cmd": "take smelter rubber 18",
+      "at": 40765,
+      "interval": 0,
+      "items": 18
+    },
+    {
+      "script": "05-wire-elastomer",
+      "cmd": "put smelter rubber 36",
+      "at": 40765,
+      "interval": 0,
+      "items": 36
+    },
+    {
+      "script": "05-wire-elastomer",
+      "cmd": "put smelter moldPlate 1 all",
+      "at": 40765,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "05-wire-elastomer",
+      "cmd": "take smelter rubberPlate 18",
+      "at": 40865,
+      "interval": 100,
+      "items": 18
+    },
+    {
+      "script": "05-wire-elastomer",
+      "cmd": "take smelter moldPlate 1 in",
+      "at": 40865,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "05-wire-elastomer",
+      "cmd": "put smelter copper 14",
+      "at": 40865,
+      "interval": 0,
+      "items": 14
+    },
+    {
+      "script": "05-wire-elastomer",
+      "cmd": "put smelter redstone 56",
+      "at": 40865,
+      "interval": 0,
+      "items": 56
+    },
+    {
+      "script": "05-wire-elastomer",
+      "cmd": "take smelter redAlloy 14",
+      "at": 42505,
+      "interval": 1640,
+      "items": 14
+    },
+    {
+      "script": "05-wire-elastomer",
+      "cmd": "take brickBlast steel 16",
+      "at": 42505,
+      "interval": 0,
+      "items": 16
+    },
+    {
+      "script": "05-wire-circuits",
+      "cmd": "put brickBlast iron 16 all",
+      "at": 42505,
+      "interval": 0,
+      "items": 16
+    },
+    {
+      "script": "05-wire-circuits",
+      "cmd": "put brickBlast coal 64 all",
+      "at": 42505,
+      "interval": 0,
+      "items": 64
+    },
+    {
+      "script": "05-wire-circuits",
+      "cmd": "take furnace tin 24",
+      "at": 42745,
+      "interval": 240,
+      "items": 24
+    },
+    {
+      "script": "05-wire-circuits",
+      "cmd": "take furnace wroughtIronNugget 36",
+      "at": 43105,
+      "interval": 360,
+      "items": 36
+    },
+    {
+      "script": "05-wire-circuits",
+      "cmd": "put boiler coal 2 warehouse",
+      "at": 43105,
+      "interval": 0,
+      "items": 2
+    },
+    {
+      "script": "05-wire-circuits",
+      "cmd": "take brickBlast steel 16",
+      "at": 48266,
+      "interval": 5161,
+      "items": 16
+    },
+    {
+      "script": "05-wiremill",
+      "cmd": "put boiler coal 1 warehouse",
+      "at": 48266,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "05-mine-iron",
+      "cmd": "take furnace iron 64",
+      "at": 49086,
+      "interval": 820,
+      "items": 64
+    },
+    {
+      "script": "05-mine-iron",
+      "cmd": "put brickBlast iron 16",
+      "at": 49086,
+      "interval": 0,
+      "items": 16
+    },
+    {
+      "script": "05-mine-iron",
+      "cmd": "put brickBlast coal 64",
+      "at": 49086,
+      "interval": 0,
+      "items": 64
+    },
+    {
+      "script": "05-mine-iron",
+      "cmd": "take furnace smoothStone 10",
+      "at": 49186,
+      "interval": 100,
+      "items": 10
+    },
+    {
+      "script": "05-mine-iron",
+      "cmd": "take furnace brick 16",
+      "at": 49346,
+      "interval": 160,
+      "items": 16
+    },
+    {
+      "script": "05-mine-copper",
+      "cmd": "put smelter moldBall 1 all",
+      "at": 49346,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "05-mine-copper",
+      "cmd": "put smelter glassDust 6",
+      "at": 49346,
+      "interval": 0,
+      "items": 6
+    },
+    {
+      "script": "05-mine-copper",
+      "cmd": "put macerator sulfur 20",
+      "at": 49346,
+      "interval": 0,
+      "items": 20
+    },
+    {
+      "script": "05-mine-copper",
+      "cmd": "put extractor resin 20",
+      "at": 49346,
+      "interval": 0,
+      "items": 20
+    },
+    {
+      "script": "05-mine-copper",
+      "cmd": "put boiler coal 7",
+      "at": 49346,
+      "interval": 0,
+      "items": 7
+    },
+    {
+      "script": "05-mine-copper",
+      "cmd": "take furnace copper 64",
+      "at": 50306,
+      "interval": 960,
+      "items": 64
+    },
+    {
+      "script": "05-mine-copper",
+      "cmd": "take furnace tin 12",
+      "at": 51386,
+      "interval": 1080,
+      "items": 12
+    },
+    {
+      "script": "05-mine-copper",
+      "cmd": "take macerator sulfurCrushed 40",
+      "at": 51386,
+      "interval": 0,
+      "items": 40
+    },
+    {
+      "script": "05-mine-copper",
+      "cmd": "take smelter glassTube 6",
+      "at": 51386,
+      "interval": 0,
+      "items": 6
+    },
+    {
+      "script": "05-mine-copper",
+      "cmd": "take smelter moldBall 1 in",
+      "at": 51386,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "05-mine-copper",
+      "cmd": "take extractor rawRubber 60",
+      "at": 51386,
+      "interval": 0,
+      "items": 60
+    },
+    {
+      "script": "05-mine-copper",
+      "cmd": "put smelter rawRubber 60",
+      "at": 51386,
+      "interval": 0,
+      "items": 60
+    },
+    {
+      "script": "05-mine-copper",
+      "cmd": "put smelter sulfurDust 20",
+      "at": 51386,
+      "interval": 0,
+      "items": 20
+    },
+    {
+      "script": "05-mine-copper",
+      "cmd": "put extractor resin 20",
+      "at": 51386,
+      "interval": 0,
+      "items": 20
+    },
+    {
+      "script": "05-mine-copper",
+      "cmd": "put boiler coal 6 warehouse",
+      "at": 51386,
+      "interval": 0,
+      "items": 6
+    },
+    {
+      "script": "05-mine-copper",
+      "cmd": "take smelter rubber 20",
+      "at": 53846,
+      "interval": 2460,
+      "items": 20
+    },
+    {
+      "script": "05-mine-copper",
+      "cmd": "take extractor rawRubber 60",
+      "at": 53846,
+      "interval": 0,
+      "items": 60
+    },
+    {
+      "script": "05-mine-power",
+      "cmd": "put smelter rawRubber 60",
+      "at": 53846,
+      "interval": 0,
+      "items": 60
+    },
+    {
+      "script": "05-mine-power",
+      "cmd": "put smelter sulfurDust 20 warehouse",
+      "at": 53846,
+      "interval": 0,
+      "items": 20
+    },
+    {
+      "script": "05-mine-power",
+      "cmd": "put boiler coal 4 warehouse",
+      "at": 53846,
+      "interval": 0,
+      "items": 4
+    },
+    {
+      "script": "05-mine-power",
+      "cmd": "take smelter rubber 20",
+      "at": 55116,
+      "interval": 1270,
+      "items": 20
+    },
+    {
+      "script": "05-mine-power",
+      "cmd": "take brickBlast steel 16",
+      "at": 55116,
+      "interval": 0,
+      "items": 16
+    },
+    {
+      "script": "05-mine-power",
+      "cmd": "take furnace iron 64",
+      "at": 55756,
+      "interval": 640,
+      "items": 64
+    },
+    {
+      "script": "05-mine-power",
+      "cmd": "put brickBlast iron 16",
+      "at": 55756,
+      "interval": 0,
+      "items": 16
+    },
+    {
+      "script": "05-mine-power",
+      "cmd": "put brickBlast coal 64",
+      "at": 55756,
+      "interval": 0,
+      "items": 64
+    },
+    {
+      "script": "05-mine-power",
+      "cmd": "put smelter moldPlate 1 all",
+      "at": 55756,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "05-mine-power",
+      "cmd": "put smelter rubber 40",
+      "at": 55756,
+      "interval": 0,
+      "items": 40
+    },
+    {
+      "script": "05-mine-power",
+      "cmd": "take smelter rubberPlate 20",
+      "at": 55876,
+      "interval": 120,
+      "items": 20
+    },
+    {
+      "script": "05-mine-power",
+      "cmd": "take smelter moldPlate 1 in",
+      "at": 55876,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "05-mine-pipes",
+      "cmd": "put boiler coal 6",
+      "at": 55876,
+      "interval": 0,
+      "items": 6
+    },
+    {
+      "script": "05-mine-pipes",
+      "cmd": "put smelter copper 6 warehouse",
+      "at": 55876,
+      "interval": 0,
+      "items": 6
+    },
+    {
+      "script": "05-mine-pipes",
+      "cmd": "put smelter tin 2 warehouse",
+      "at": 55876,
+      "interval": 0,
+      "items": 2
+    },
+    {
+      "script": "05-mine-pipes",
+      "cmd": "take smelter bronze 8",
+      "at": 56156,
+      "interval": 280,
+      "items": 8
+    },
+    {
+      "script": "05-mine-pipes",
+      "cmd": "put smelter redstone 48",
+      "at": 56156,
+      "interval": 0,
+      "items": 48
+    },
+    {
+      "script": "05-mine-pipes",
+      "cmd": "put smelter copper 12 warehouse",
+      "at": 56156,
+      "interval": 0,
+      "items": 12
+    },
+    {
+      "script": "05-mine-pipes",
+      "cmd": "take smelter redAlloy 12",
+      "at": 56636,
+      "interval": 480,
+      "items": 12
+    },
+    {
+      "script": "05-mine-pipes",
+      "cmd": "put smelter redstone 36",
+      "at": 56636,
+      "interval": 0,
+      "items": 36
+    },
+    {
+      "script": "05-mine-pipes",
+      "cmd": "put smelter copper 9 warehouse",
+      "at": 56636,
+      "interval": 0,
+      "items": 9
+    },
+    {
+      "script": "05-mine-pipes",
+      "cmd": "take smelter redAlloy 9",
+      "at": 56996,
+      "interval": 360,
+      "items": 9
+    },
+    {
+      "script": "05-mine-hull",
+      "cmd": "put compressor woodDust 24",
+      "at": 56996,
+      "interval": 0,
+      "items": 24
+    },
+    {
+      "script": "05-mine-hull",
+      "cmd": "take furnace wroughtIronNugget 36",
+      "at": 57356,
+      "interval": 360,
+      "items": 36
+    },
+    {
+      "script": "05-mine-hull",
+      "cmd": "take compressor woodPlate 3",
+      "at": 57356,
+      "interval": 0,
+      "items": 3
+    },
+    {
+      "script": "05-mine-hull",
+      "cmd": "put compressor wroughtIronNugget 36",
+      "at": 57356,
+      "interval": 0,
+      "items": 36
+    },
+    {
+      "script": "05-mine-hull",
+      "cmd": "take furnace iron 48",
+      "at": 61517,
+      "interval": 4161,
+      "items": 48
+    },
+    {
+      "script": "05-mine-hull",
+      "cmd": "take compressor wroughtIron 4",
+      "at": 61517,
+      "interval": 0,
+      "items": 4
+    },
+    {
+      "script": "05-mine-hull",
+      "cmd": "take brickBlast steel 16",
+      "at": 61517,
+      "interval": 0,
+      "items": 16
+    },
+    {
+      "script": "05-mine-hull",
+      "cmd": "put brickBlast iron 16",
+      "at": 61517,
+      "interval": 0,
+      "items": 16
+    },
+    {
+      "script": "05-mine-hull",
+      "cmd": "put brickBlast coal 64",
+      "at": 61517,
+      "interval": 0,
+      "items": 64
+    },
+    {
+      "script": "05-mine-sensor",
+      "cmd": "take furnace copper 16",
+      "at": 61677,
+      "interval": 160,
+      "items": 16
+    },
+    {
+      "script": "05-mine-sensor",
+      "cmd": "take furnace zinc 4",
+      "at": 61717,
+      "interval": 40,
+      "items": 4
+    },
+    {
+      "script": "05-mine-sensor",
+      "cmd": "put boiler coal 3",
+      "at": 61717,
+      "interval": 0,
+      "items": 3
+    },
+    {
+      "script": "05-mine-sensor",
+      "cmd": "put smelter copper 12",
+      "at": 61717,
+      "interval": 0,
+      "items": 12
+    },
+    {
+      "script": "05-mine-sensor",
+      "cmd": "put smelter zinc 4",
+      "at": 61717,
+      "interval": 0,
+      "items": 4
+    },
+    {
+      "script": "05-mine-sensor",
+      "cmd": "take smelter brass 16",
+      "at": 62237,
+      "interval": 520,
+      "items": 16
+    },
+    {
+      "script": "05-mine-sensor",
+      "cmd": "take brickBlast steel 16",
+      "at": 67278,
+      "interval": 5041,
+      "items": 16
+    },
+    {
+      "script": "05-mine-sensor",
+      "cmd": "put brickBlast iron 16 all",
+      "at": 67278,
+      "interval": 0,
+      "items": 16
+    },
+    {
+      "script": "05-mine-sensor",
+      "cmd": "put brickBlast coal 64 all",
+      "at": 67278,
+      "interval": 0,
+      "items": 64
+    },
+    {
+      "script": "05-mine-frame",
+      "cmd": "take brickBlast steel 16",
+      "at": 73039,
+      "interval": 5761,
+      "items": 16
+    },
+    {
+      "script": "05-mine-frame",
+      "cmd": "put brickBlast iron 16 all",
+      "at": 73039,
+      "interval": 0,
+      "items": 16
+    },
+    {
+      "script": "05-mine-frame",
+      "cmd": "put brickBlast coal 64 all",
+      "at": 73039,
+      "interval": 0,
+      "items": 64
+    },
+    {
+      "script": "05-mine-frame",
+      "cmd": "take brickBlast steel 16",
+      "at": 78800,
+      "interval": 5761,
+      "items": 16
+    },
+    {
+      "script": "05-mine-frame",
+      "cmd": "put west coal 5 warehouse",
+      "at": 78800,
+      "interval": 0,
+      "items": 5
+    },
+    {
+      "script": "05-mine-frame",
+      "cmd": "put east coal 5 warehouse",
+      "at": 78800,
+      "interval": 0,
+      "items": 5
+    },
+    {
+      "script": "05-mine-frame",
+      "cmd": "put dig miningPipe 1 all",
+      "at": 78920,
+      "interval": 120,
+      "items": 1
+    },
+    {
+      "script": "05-mine-loop",
+      "cmd": "put east coal 8 warehouse",
+      "at": 79520,
+      "interval": 600,
+      "items": 8
+    },
+    {
+      "script": "05-steel-pipes",
+      "cmd": "take furnace copper 24",
+      "at": 85766,
+      "interval": 6246,
+      "items": 24
+    },
+    {
+      "script": "05-steel-pipes",
+      "cmd": "take furnace zinc 8",
+      "at": 85846,
+      "interval": 80,
+      "items": 8
+    },
+    {
+      "script": "05-steel-pipes",
+      "cmd": "put boiler coal 4 warehouse",
+      "at": 85846,
+      "interval": 0,
+      "items": 4
+    },
+    {
+      "script": "05-steel-pipes",
+      "cmd": "put smelter copper 24",
+      "at": 85846,
+      "interval": 0,
+      "items": 24
+    },
+    {
+      "script": "05-steel-pipes",
+      "cmd": "put smelter zinc 8",
+      "at": 85846,
+      "interval": 0,
+      "items": 8
+    },
+    {
+      "script": "05-steel-pipes",
+      "cmd": "take smelter brass 32",
+      "at": 88286,
+      "interval": 2440,
+      "items": 32
+    },
+    {
+      "script": "05-steel-feed",
+      "cmd": "take brickBlast darkAshDust 51",
+      "at": 88286,
+      "interval": 0,
+      "items": 51
+    },
+    {
+      "script": "05-yard-pipes",
+      "cmd": "put smelter copper 60 warehouse",
+      "at": 97298,
+      "interval": 9012,
+      "items": 60
+    },
+    {
+      "script": "05-yard-pipes",
+      "cmd": "put smelter zinc 20 warehouse",
+      "at": 97298,
+      "interval": 0,
+      "items": 20
+    },
+    {
+      "script": "05-yard-pipes",
+      "cmd": "put boiler coal 6 warehouse",
+      "at": 97298,
+      "interval": 0,
+      "items": 6
+    },
+    {
+      "script": "05-yard-pipes",
+      "cmd": "take smelter brass 64",
+      "at": 99618,
+      "interval": 2320,
+      "items": 64
+    },
+    {
+      "script": "05-yard-pipes",
+      "cmd": "take smelter brass 16",
+      "at": 99978,
+      "interval": 360,
+      "items": 16
+    },
+    {
+      "script": "05-wire-shop",
+      "cmd": "put boiler coal 4 warehouse",
+      "at": 153618,
+      "interval": 53640,
+      "items": 4
+    },
+    {
+      "script": "05-cables",
+      "cmd": "take smelter moldPlate 1 in",
+      "at": 171238,
+      "interval": 17620,
+      "items": 1
+    },
+    {
+      "script": "05-cables",
+      "cmd": "take smelter moldBall 1 in",
+      "at": 172138,
+      "interval": 900,
+      "items": 1
+    },
+    {
+      "script": "06-workshop",
+      "cmd": "take smelter moldBall 1 in",
+      "at": 180908,
+      "interval": 8770,
+      "items": 1
+    },
+    {
+      "script": "06-components",
+      "cmd": "take smelter moldPlate 1 in",
+      "at": 182408,
+      "interval": 1500,
+      "items": 1
+    },
+    {
+      "script": "06-electronics-feed",
+      "cmd": "take smelter moldBall 1 in",
+      "at": 214153,
+      "interval": 31745,
+      "items": 1
+    },
+    {
+      "script": "06-electronics-feed",
+      "cmd": "take smelter moldPlate 1 in",
+      "at": 216343,
+      "interval": 2190,
+      "items": 1
+    },
+    {
+      "script": "06-board-materials",
+      "cmd": "take smelter moldBall 1 in",
+      "at": 288593,
+      "interval": 72250,
+      "items": 1
+    },
+    {
+      "script": "06-glue",
+      "cmd": "put assembler chest",
+      "at": 296753,
+      "interval": 8160,
+      "items": 1
+    },
+    {
+      "script": "06-buses",
+      "cmd": "put assembler glassTank",
+      "at": 300403,
+      "interval": 3650,
+      "items": 1
+    },
+    {
+      "script": "06-buses",
+      "cmd": "put assembler chest",
+      "at": 300583,
+      "interval": 180,
+      "items": 1
+    },
+    {
+      "script": "06-buses",
+      "cmd": "put assembler glassTank",
+      "at": 300763,
+      "interval": 180,
+      "items": 1
+    },
+    {
+      "script": "06-blast",
+      "cmd": "pour c288 assembler lubricant",
+      "at": 307533,
+      "interval": 6770,
+      "extracted": "lubricant",
+      "mB": 2
+    },
+    {
+      "script": "06-logic-materials",
+      "cmd": "take smelter moldBall 1 in",
+      "at": 378353,
+      "interval": 70820,
+      "items": 1
+    },
+    {
+      "script": "06-diode-feed",
+      "cmd": "pour c289 assembler moltenTin",
+      "at": 391233,
+      "interval": 12880,
+      "extracted": "moltenTin",
+      "mB": 112
+    },
+    {
+      "script": "06-phenolic",
+      "cmd": "pour c290 assembler moltenGlass",
+      "at": 394883,
+      "interval": 3650,
+      "extracted": "moltenGlass",
+      "mB": 120
+    },
+    {
+      "script": "06-polymer",
+      "cmd": "pour c429 assembler glue",
+      "at": 402923,
+      "interval": 8040,
+      "extracted": "glue",
+      "mB": 24
+    },
+    {
+      "script": "06-solidifier-stock",
+      "cmd": "take smelter moldBall 1 in",
+      "at": 411033,
+      "interval": 8110,
+      "items": 1
+    },
+    {
+      "script": "07-tube-circuits",
+      "cmd": "take smelter moldBall 1 in",
+      "at": 425953,
+      "interval": 14920,
+      "items": 1
+    },
+    {
+      "script": "07-vacuum",
+      "cmd": "pour c524 assembler glue",
+      "at": 462053,
+      "interval": 36100,
+      "extracted": "glue",
+      "mB": 32
+    },
+    {
+      "script": "07-precision-hulls",
+      "cmd": "pour c470 assembler moltenGlass",
+      "at": 472763,
+      "interval": 10710,
+      "extracted": "moltenGlass",
+      "mB": 712
+    },
+    {
+      "script": "07-bronze-rotors",
+      "cmd": "pour c289 assembler moltenTin",
+      "at": 487763,
+      "interval": 15000,
+      "injected": "moltenTin",
+      "mB": 112
+    },
+    {
+      "script": "07-bronze-rotors",
+      "cmd": "pour c289 assembler moltenTin",
+      "at": 488863,
+      "interval": 1100,
+      "extracted": "moltenTin",
+      "mB": 16
+    },
+    {
+      "script": "07-exhaust",
+      "cmd": "put assembler trashItem 1",
+      "at": 498833,
+      "interval": 9970,
+      "items": 1
+    },
+    {
+      "script": "07-exhaust",
+      "cmd": "put assembler glassTank 1",
+      "at": 498833,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "07-refinery",
+      "cmd": "transfer emptyCell 6 stockA inventory",
+      "at": 557753,
+      "interval": 58920,
+      "items": 6
+    },
+    {
+      "script": "07-refinery",
+      "cmd": "cell emptyCell lvElectrolyzer oxygen",
+      "at": 557753,
+      "interval": 0,
+      "extracted": "oxygen",
+      "mB": 1000
+    },
+    {
+      "script": "07-refinery",
+      "cmd": "cell emptyCell boiler steam",
+      "at": 557753,
+      "interval": 0,
+      "extracted": "steam",
+      "mB": 1000
+    },
+    {
+      "script": "07-refinery",
+      "cmd": "cell emptyCell boiler steam",
+      "at": 557753,
+      "interval": 0,
+      "extracted": "steam",
+      "mB": 1000
+    },
+    {
+      "script": "07-refinery",
+      "cmd": "cell emptyCell boiler steam",
+      "at": 557753,
+      "interval": 0,
+      "extracted": "steam",
+      "mB": 1000
+    },
+    {
+      "script": "07-refinery",
+      "cmd": "cell emptyCell boiler steam",
+      "at": 557753,
+      "interval": 0,
+      "extracted": "steam",
+      "mB": 1000
+    },
+    {
+      "script": "07-refinery",
+      "cmd": "cell emptyCell boiler steam",
+      "at": 557753,
+      "interval": 0,
+      "extracted": "steam",
+      "mB": 1000
+    },
+    {
+      "script": "07-polymer",
+      "cmd": "pour c607 lvChemicalReactor sulfuricGas",
+      "at": 561728,
+      "interval": 3975,
+      "extracted": "sulfuricGas",
+      "mB": 320
+    },
+    {
+      "script": "08-sensor-boards",
+      "cmd": "pour c471 assembler moltenPlastic",
+      "at": 590718,
+      "interval": 28990,
+      "extracted": "moltenPlastic",
+      "mB": 864
+    },
+    {
+      "script": "08-alu-ore",
+      "cmd": "pour c472 assembler moltenGlass",
+      "at": 594808,
+      "interval": 4090,
+      "extracted": "moltenGlass",
+      "mB": 848
+    },
+    {
+      "script": "08-gas-rotors",
+      "cmd": "pour c472 assembler moltenGlass",
+      "at": 624378,
+      "interval": 29570,
+      "injected": "moltenGlass",
+      "mB": 848
+    },
+    {
+      "script": "08-dual-mine",
+      "cmd": "put deepmine miningPipe 1 warehouse",
+      "at": 626958,
+      "interval": 2580,
+      "items": 1
+    },
+    {
+      "script": "08-board-stock",
+      "cmd": "pour c472 assembler moltenGlass",
+      "at": 640408,
+      "interval": 13450,
+      "extracted": "moltenGlass",
+      "mB": 560
+    },
+    {
+      "script": "08-electronics",
+      "cmd": "take smelter moldBall 1 in",
+      "at": 646388,
+      "interval": 5980,
+      "items": 1
+    },
+    {
+      "script": "08-electronics",
+      "cmd": "pour c473 assembler glue",
+      "at": 651348,
+      "interval": 4960,
+      "extracted": "glue",
+      "mB": 84
+    },
+    {
+      "script": "08-bath-parts",
+      "cmd": "pour c741 assembler moltenGlass",
+      "at": 660978,
+      "interval": 9630,
+      "extracted": "moltenGlass",
+      "mB": 696
+    },
+    {
+      "script": "08-coil-stack",
+      "cmd": "pour c745 mvAssembler lubricant",
+      "at": 729398,
+      "interval": 68420,
+      "extracted": "lubricant",
+      "mB": 2
+    },
+    {
+      "script": "08-chip-room",
+      "cmd": "pour c471 assembler moltenPlastic",
+      "at": 760533,
+      "interval": 31135,
+      "injected": "moltenPlastic",
+      "mB": 864
+    },
+    {
+      "script": "08-precious",
+      "cmd": "pour c470 assembler moltenGlass",
+      "at": 761943,
+      "interval": 1410,
+      "injected": "moltenGlass",
+      "mB": 712
+    },
+    {
+      "script": "08-precious",
+      "cmd": "pour c472 assembler moltenGlass",
+      "at": 761943,
+      "interval": 0,
+      "injected": "moltenGlass",
+      "mB": 560
+    },
+    {
+      "script": "08-precious",
+      "cmd": "pour c472 assembler moltenGlass",
+      "at": 763373,
+      "interval": 1430,
+      "extracted": "moltenGlass",
+      "mB": 120
+    },
+    {
+      "script": "08-logic-components",
+      "cmd": "pour c471 assembler glue",
+      "at": 775613,
+      "interval": 12240,
+      "extracted": "glue",
+      "mB": 56
+    },
+    {
+      "script": "08-advanced",
+      "cmd": "take mvLaserEngraver rubyLens 1 in",
+      "at": 785653,
+      "interval": 10040,
+      "items": 1
+    },
+    {
+      "script": "09-plastic-plant",
+      "cmd": "take smelter moldBall 1 in",
+      "at": 801413,
+      "interval": 15760,
+      "items": 1
+    },
+    {
+      "script": "09-gas-cracking",
+      "cmd": "pour c608 mvChemicalReactor ethylene",
+      "at": 807773,
+      "interval": 6360,
+      "extracted": "ethylene",
+      "mB": 48
+    },
+    {
+      "script": "09-gas-cracking",
+      "cmd": "transfer emptyCell 10 stockA inventory",
+      "at": 807773,
+      "interval": 0,
+      "items": 10
+    },
+    {
+      "script": "09-gas-cracking",
+      "cmd": "cell emptyCell boiler steam",
+      "at": 807773,
+      "interval": 0,
+      "extracted": "steam",
+      "mB": 1000
+    },
+    {
+      "script": "09-gas-cracking",
+      "cmd": "cell emptyCell boiler steam",
+      "at": 807773,
+      "interval": 0,
+      "extracted": "steam",
+      "mB": 1000
+    },
+    {
+      "script": "09-gas-cracking",
+      "cmd": "cell emptyCell boiler steam",
+      "at": 807773,
+      "interval": 0,
+      "extracted": "steam",
+      "mB": 1000
+    },
+    {
+      "script": "09-gas-cracking",
+      "cmd": "cell emptyCell boiler steam",
+      "at": 807773,
+      "interval": 0,
+      "extracted": "steam",
+      "mB": 1000
+    },
+    {
+      "script": "09-gas-cracking",
+      "cmd": "cell emptyCell boiler steam",
+      "at": 807773,
+      "interval": 0,
+      "extracted": "steam",
+      "mB": 1000
+    },
+    {
+      "script": "09-gas-cracking",
+      "cmd": "cell emptyCell boiler steam",
+      "at": 807773,
+      "interval": 0,
+      "extracted": "steam",
+      "mB": 1000
+    },
+    {
+      "script": "09-gas-cracking",
+      "cmd": "cell emptyCell boiler steam",
+      "at": 807773,
+      "interval": 0,
+      "extracted": "steam",
+      "mB": 1000
+    },
+    {
+      "script": "09-gas-cracking",
+      "cmd": "cell emptyCell boiler steam",
+      "at": 807773,
+      "interval": 0,
+      "extracted": "steam",
+      "mB": 1000
+    },
+    {
+      "script": "09-gas-cracking",
+      "cmd": "cell emptyCell boiler steam",
+      "at": 807773,
+      "interval": 0,
+      "extracted": "steam",
+      "mB": 1000
+    },
+    {
+      "script": "09-gas-cracking",
+      "cmd": "cell emptyCell boiler steam",
+      "at": 807773,
+      "interval": 0,
+      "extracted": "steam",
+      "mB": 1000
+    },
+    {
+      "script": "09-polyethylene",
+      "cmd": "pour c890 mvChemicalReactor gas",
+      "at": 809053,
+      "interval": 1280,
+      "extracted": "gas",
+      "mB": 400
+    },
+    {
+      "script": "09-logic-line",
+      "cmd": "pour c470 assembler glue",
+      "at": 818753,
+      "interval": 9700,
+      "extracted": "glue",
+      "mB": 56
+    },
+    {
+      "script": "09-logic-line",
+      "cmd": "take smelter moldBall 1 in",
+      "at": 818753,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "09-extrusion",
+      "cmd": "take lvExtruder shapeExtruderRod 1 in",
+      "at": 826063,
+      "interval": 7310,
+      "items": 1
+    },
+    {
+      "script": "09-extrusion",
+      "cmd": "put mvExtruder shapeExtruderRod 1",
+      "at": 826063,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "09-high-voltage",
+      "cmd": "take mvExtruder shapeExtruderRod 1 in",
+      "at": 828628,
+      "interval": 2565,
+      "items": 1
+    },
+    {
+      "script": "09-high-voltage",
+      "cmd": "put lvExtruder shapeExtruderRod 1",
+      "at": 828628,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "09-high-voltage",
+      "cmd": "take mvExtruder shapeExtruderSmallGear 1 in",
+      "at": 829138,
+      "interval": 510,
+      "items": 1
+    },
+    {
+      "script": "09-black-heat",
+      "cmd": "take lvExtruder shapeExtruderRod 1 in",
+      "at": 833808,
+      "interval": 4670,
+      "items": 1
+    },
+    {
+      "script": "09-black-heat",
+      "cmd": "put mvExtruder shapeExtruderRod 1",
+      "at": 833808,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "09-plastic-loop",
+      "cmd": "take lvFluidSolidifier moldPlate 1 in",
+      "at": 854568,
+      "interval": 20760,
+      "items": 1
+    },
+    {
+      "script": "09-plastic-loop",
+      "cmd": "put lvFluidSolidifier moldIngot 1",
+      "at": 854568,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "09-vent-plates",
+      "cmd": "take lvFluidSolidifier moldIngot 1 in",
+      "at": 876938,
+      "interval": 22370,
+      "items": 1
+    },
+    {
+      "script": "09-vent-plates",
+      "cmd": "transfer moldPlate 1 stockB inventory",
+      "at": 876938,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "09-vent-plates",
+      "cmd": "put lvFluidSolidifier moldPlate 1",
+      "at": 876938,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "09-controller-alloy",
+      "cmd": "take lvFluidSolidifier moldPlate 1 in",
+      "at": 897848,
+      "interval": 20910,
+      "items": 1
+    },
+    {
+      "script": "09-controller-alloy",
+      "cmd": "transfer moldIngot 1 stockB inventory",
+      "at": 897848,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "09-controller-alloy",
+      "cmd": "put lvFluidSolidifier moldIngot 1",
+      "at": 897848,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "09-silicon-refill",
+      "cmd": "pour c989 mvChemicalReactor ethylene",
+      "at": 903308,
+      "interval": 5460,
+      "extracted": "ethylene",
+      "mB": 48
+    },
+    {
+      "script": "09-mill-feed",
+      "cmd": "take smelter moldBall 1 in",
+      "at": 940688,
+      "interval": 37380,
+      "items": 1
+    },
+    {
+      "script": "09-mill-feed",
+      "cmd": "put lvAlloySmelter moldBall 1",
+      "at": 940688,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "09-board-press",
+      "cmd": "take lvAlloySmelter moldBall 1 in",
+      "at": 946898,
+      "interval": 6210,
+      "items": 1
+    },
+    {
+      "script": "09-tube-mill",
+      "cmd": "pour c917 assembler glue",
+      "at": 958078,
+      "interval": 11180,
+      "extracted": "glue",
+      "mB": 84
+    },
+    {
+      "script": "09-chip-stock",
+      "cmd": "take mvLaserEngraver greenSapphireLens 1 in",
+      "at": 989748,
+      "interval": 31670,
+      "items": 1
+    },
+    {
+      "script": "09-motor-parts",
+      "cmd": "take lvFluidSolidifier moldIngot 1 in",
+      "at": 1016588,
+      "interval": 26840,
+      "items": 1
+    },
+    {
+      "script": "09-motor-parts",
+      "cmd": "transfer moldPlate 1 stockB inventory",
+      "at": 1016588,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "09-motor-parts",
+      "cmd": "put lvFluidSolidifier moldPlate 1",
+      "at": 1016588,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "09-platinum-line",
+      "cmd": "transfer moldIngot 1 stockB inventory",
+      "at": 1051738,
+      "interval": 35150,
+      "items": 1
+    },
+    {
+      "script": "09-platinum-line",
+      "cmd": "put lvAlloySmelter moldIngot 1",
+      "at": 1051738,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "09-acid-plant",
+      "cmd": "pour c1087 mvChemicalReactor ethylene",
+      "at": 1059888,
+      "interval": 8150,
+      "extracted": "ethylene",
+      "mB": 192
+    },
+    {
+      "script": "09-acid-plant",
+      "cmd": "transfer emptyCell 11 stockA inventory",
+      "at": 1059888,
+      "interval": 0,
+      "items": 11
+    },
+    {
+      "script": "09-acid-plant",
+      "cmd": "cell emptyCell lvElectrolyzer oxygen",
+      "at": 1059888,
+      "interval": 0,
+      "extracted": "oxygen",
+      "mB": 1000
+    },
+    {
+      "script": "09-acid-plant",
+      "cmd": "cell emptyCell lvElectrolyzer oxygen",
+      "at": 1059888,
+      "interval": 0,
+      "extracted": "oxygen",
+      "mB": 1000
+    },
+    {
+      "script": "09-acid-plant",
+      "cmd": "cell emptyCell lvElectrolyzer oxygen",
+      "at": 1059888,
+      "interval": 0,
+      "extracted": "oxygen",
+      "mB": 1000
+    },
+    {
+      "script": "09-acid-plant",
+      "cmd": "cell emptyCell lvElectrolyzer oxygen",
+      "at": 1059888,
+      "interval": 0,
+      "extracted": "oxygen",
+      "mB": 1000
+    },
+    {
+      "script": "09-acid-plant",
+      "cmd": "cell emptyCell lvElectrolyzer oxygen",
+      "at": 1059888,
+      "interval": 0,
+      "extracted": "oxygen",
+      "mB": 1000
+    },
+    {
+      "script": "09-acid-plant",
+      "cmd": "cell emptyCell lvElectrolyzer water",
+      "at": 1059888,
+      "interval": 0,
+      "extracted": "water",
+      "mB": 1000
+    },
+    {
+      "script": "09-acid-plant",
+      "cmd": "cell emptyCell lvElectrolyzer water",
+      "at": 1059888,
+      "interval": 0,
+      "extracted": "water",
+      "mB": 1000
+    },
+    {
+      "script": "09-acid-plant",
+      "cmd": "cell emptyCell lvElectrolyzer water",
+      "at": 1059888,
+      "interval": 0,
+      "extracted": "water",
+      "mB": 1000
+    },
+    {
+      "script": "09-acid-plant",
+      "cmd": "cell emptyCell lvElectrolyzer water",
+      "at": 1059888,
+      "interval": 0,
+      "extracted": "water",
+      "mB": 1000
+    },
+    {
+      "script": "09-acid-plant",
+      "cmd": "cell emptyCell lvElectrolyzer water",
+      "at": 1059888,
+      "interval": 0,
+      "extracted": "water",
+      "mB": 1000
+    },
+    {
+      "script": "09-acid-plant",
+      "cmd": "cell emptyCell lvElectrolyzer water",
+      "at": 1059888,
+      "interval": 0,
+      "extracted": "water",
+      "mB": 1000
+    },
+    {
+      "script": "09-hull-dies",
+      "cmd": "take mvExtruder shapeExtruderRod 1 in",
+      "at": 1081618,
+      "interval": 21730,
+      "items": 1
+    },
+    {
+      "script": "09-hull-dies",
+      "cmd": "transfer shapeExtruderSmallGear 1 parts inventory",
+      "at": 1081618,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "09-hull-dies",
+      "cmd": "put mvExtruder shapeExtruderSmallGear 1",
+      "at": 1081618,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "09-hull-dies",
+      "cmd": "take mvExtruder shapeExtruderSmallGear 1 in",
+      "at": 1084248,
+      "interval": 2630,
+      "items": 1
+    },
+    {
+      "script": "09-hull-dies",
+      "cmd": "put mvExtruder shapeExtruderPipeMedium 1",
+      "at": 1084248,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "09-hull-dies",
+      "cmd": "take mvExtruder shapeExtruderPipeMedium 1 in",
+      "at": 1087548,
+      "interval": 3300,
+      "items": 1
+    },
+    {
+      "script": "09-hull-dies",
+      "cmd": "put mvExtruder shapeExtruderRod 1",
+      "at": 1087548,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "10-diamond-line",
+      "cmd": "take lvAlloySmelter moldIngot 1 in",
+      "at": 1106298,
+      "interval": 18750,
+      "items": 1
+    },
+    {
+      "script": "10-lathe-logic",
+      "cmd": "pour c918 assembler glue",
+      "at": 1114178,
+      "interval": 7880,
+      "extracted": "glue",
+      "mB": 24
+    },
+    {
+      "script": "10-lathe-drives",
+      "cmd": "pour c741 assembler moltenGlass",
+      "at": 1117628,
+      "interval": 3450,
+      "injected": "moltenGlass",
+      "mB": 696
+    },
+    {
+      "script": "10-lathe-drives",
+      "cmd": "pour c741 assembler moltenGlass",
+      "at": 1120758,
+      "interval": 3130,
+      "extracted": "moltenGlass",
+      "mB": 120
+    },
+    {
+      "script": "10-coolant-cells",
+      "cmd": "pour c1164 mvCutter lubricant",
+      "at": 1128028,
+      "interval": 7270,
+      "extracted": "lubricant",
+      "mB": 1000
+    },
+    {
+      "script": "10-coolant-cells",
+      "cmd": "pour c1165 mvCutter lubricant",
+      "at": 1128028,
+      "interval": 0,
+      "extracted": "lubricant",
+      "mB": 55
+    },
+    {
+      "script": "10-purity",
+      "cmd": "pour c1189 mvChemicalReactor ethylene",
+      "at": 1139018,
+      "interval": 10990,
+      "extracted": "ethylene",
+      "mB": 48
+    },
+    {
+      "script": "10-yellow-wafer",
+      "cmd": "take mvLaserEngraver rubyLens 1 in",
+      "at": 1150668,
+      "interval": 11650,
+      "items": 1
+    },
+    {
+      "script": "10-energy-mix",
+      "cmd": "take mvExtruder shapeExtruderRod 1 in",
+      "at": 1214438,
+      "interval": 63770,
+      "items": 1
+    },
+    {
+      "script": "10-energy-mix",
+      "cmd": "transfer shapeExtruderPipeMedium 1 parts inventory",
+      "at": 1214438,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "10-energy-mix",
+      "cmd": "put mvExtruder shapeExtruderPipeMedium 1",
+      "at": 1214438,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "10-coil-plant",
+      "cmd": "take mvExtruder shapeExtruderPipeMedium 1 in",
+      "at": 1225238,
+      "interval": 10800,
+      "items": 1
+    },
+    {
+      "script": "10-coil-plant",
+      "cmd": "transfer shapeExtruderRod 1 stockB inventory",
+      "at": 1225238,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "10-coil-plant",
+      "cmd": "put mvExtruder shapeExtruderRod 1",
+      "at": 1225238,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "10-platinum-refill",
+      "cmd": "transfer moldIngot 1 stockB inventory",
+      "at": 1279398,
+      "interval": 54160,
+      "items": 1
+    },
+    {
+      "script": "10-platinum-refill",
+      "cmd": "put lvAlloySmelter moldIngot 1",
+      "at": 1279398,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "10-platinum-refill",
+      "cmd": "take mvLaserEngraver garnetYellowLens 1 in",
+      "at": 1279398,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "10-resistor-shop",
+      "cmd": "take lvAlloySmelter moldIngot 1 in",
+      "at": 1287138,
+      "interval": 7740,
+      "items": 1
+    },
+    {
+      "script": "10-resistor-shop",
+      "cmd": "transfer moldBall 1 stockB inventory",
+      "at": 1287138,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "10-resistor-shop",
+      "cmd": "put lvAlloySmelter moldBall 1",
+      "at": 1287138,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "10-board-refill",
+      "cmd": "pour c1166 assembler glue",
+      "at": 1295008,
+      "interval": 7870,
+      "extracted": "glue",
+      "mB": 76
+    },
+    {
+      "script": "10-cold-controllers",
+      "cmd": "put assembler chest 2",
+      "at": 1304178,
+      "interval": 9170,
+      "items": 2
+    },
+    {
+      "script": "10-cold-controllers",
+      "cmd": "put assembler chest 2",
+      "at": 1305278,
+      "interval": 1100,
+      "items": 2
+    },
+    {
+      "script": "10-pump-rotors",
+      "cmd": "take lvAlloySmelter moldBall 1 in",
+      "at": 1317068,
+      "interval": 11790,
+      "items": 1
+    },
+    {
+      "script": "10-etch-shop",
+      "cmd": "transfer moldBall 1 stockB inventory",
+      "at": 1339298,
+      "interval": 22230,
+      "items": 1
+    },
+    {
+      "script": "10-etch-shop",
+      "cmd": "put lvAlloySmelter moldBall 1",
+      "at": 1339298,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "10-etch-circuits",
+      "cmd": "pour c1381 assembler glue",
+      "at": 1349538,
+      "interval": 10240,
+      "extracted": "glue",
+      "mB": 4
+    },
+    {
+      "script": "10-relay-hulls",
+      "cmd": "take mvLaserEngraver rubyLens 1 in",
+      "at": 1360048,
+      "interval": 10510,
+      "items": 1
+    },
+    {
+      "script": "10-relay-hulls",
+      "cmd": "take mvLaserEngraver greenSapphireLens 1 in",
+      "at": 1361238,
+      "interval": 1190,
+      "items": 1
+    },
+    {
+      "script": "10-relay-ports",
+      "cmd": "put assembler chest 1",
+      "at": 1363148,
+      "interval": 1910,
+      "items": 1
+    },
+    {
+      "script": "10-relay-ports",
+      "cmd": "put assembler glassTank 1",
+      "at": 1363818,
+      "interval": 670,
+      "items": 1
+    },
+    {
+      "script": "10-relay-ports",
+      "cmd": "put assembler chest 1",
+      "at": 1364298,
+      "interval": 480,
+      "items": 1
+    },
+    {
+      "script": "10-relay-ports",
+      "cmd": "put assembler glassTank 1",
+      "at": 1364818,
+      "interval": 520,
+      "items": 1
+    },
+    {
+      "script": "10-high-electrolysis",
+      "cmd": "pour c1395 mvChemicalBath moltenConcrete",
+      "at": 1365468,
+      "interval": 650,
+      "extracted": "moltenConcrete",
+      "mB": 1000
+    },
+    {
+      "script": "10-high-electrolysis",
+      "cmd": "pour c1396 mvChemicalBath moltenConcrete",
+      "at": 1365468,
+      "interval": 0,
+      "extracted": "moltenConcrete",
+      "mB": 872
+    },
+    {
+      "script": "10-polymer-loop",
+      "cmd": "transfer emptyCell 3 stockA inventory",
+      "at": 1392608,
+      "interval": 27140,
+      "items": 3
+    },
+    {
+      "script": "10-polymer-loop",
+      "cmd": "cell emptyCell hvChemicalReactor chlorine",
+      "at": 1392608,
+      "interval": 0,
+      "extracted": "chlorine",
+      "mB": 1000
+    },
+    {
+      "script": "10-polymer-loop",
+      "cmd": "cell emptyCell hvChemicalReactor chlorine",
+      "at": 1392608,
+      "interval": 0,
+      "extracted": "chlorine",
+      "mB": 1000
+    },
+    {
+      "script": "10-polymer-loop",
+      "cmd": "cell emptyCell hvChemicalReactor chlorine",
+      "at": 1392608,
+      "interval": 0,
+      "extracted": "chlorine",
+      "mB": 1000
+    },
+    {
+      "script": "10-reactor-pipes",
+      "cmd": "take lvFluidSolidifier moldPlate 1 in",
+      "at": 1409018,
+      "interval": 16410,
+      "items": 1
+    },
+    {
+      "script": "10-reactor-pipes",
+      "cmd": "transfer moldIngot 1 stockB inventory",
+      "at": 1409018,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "10-reactor-pipes",
+      "cmd": "put lvFluidSolidifier moldIngot 1",
+      "at": 1409018,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "10-column-boards",
+      "cmd": "take lvFluidSolidifier moldIngot 1 in",
+      "at": 1412738,
+      "interval": 3720,
+      "items": 1
+    },
+    {
+      "script": "10-column-boards",
+      "cmd": "transfer moldPlate 1 stockB inventory",
+      "at": 1412738,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "10-column-boards",
+      "cmd": "put lvFluidSolidifier moldPlate 1",
+      "at": 1412738,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "10-column-drives",
+      "cmd": "pour c1468 assembler glue",
+      "at": 1419358,
+      "interval": 6620,
+      "extracted": "glue",
+      "mB": 72
+    },
+    {
+      "script": "10-refinery",
+      "cmd": "take castShop moldPlate 1 in",
+      "at": 1422298,
+      "interval": 2940,
+      "items": 1
+    },
+    {
+      "script": "10-refinery",
+      "cmd": "take lvAlloySmelter moldBall 1 in",
+      "at": 1422298,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "10-refinery",
+      "cmd": "put castShop moldBall 1",
+      "at": 1422298,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "10-refinery",
+      "cmd": "put quench shapeMoldBlock 1",
+      "at": 1422858,
+      "interval": 560,
+      "items": 1
+    },
+    {
+      "script": "10-bender-cards",
+      "cmd": "take castShop moldBall 1 in",
+      "at": 1500038,
+      "interval": 77180,
+      "items": 1
+    },
+    {
+      "script": "10-bender-cards",
+      "cmd": "put lvAlloySmelter moldBall 1",
+      "at": 1500038,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "10-bender-cards",
+      "cmd": "take lvAlloySmelter moldBall 1 in",
+      "at": 1501998,
+      "interval": 1960,
+      "items": 1
+    },
+    {
+      "script": "10-bender-cards",
+      "cmd": "put castShop moldBall 1",
+      "at": 1501998,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "10-bender",
+      "cmd": "pour c1522 assembler glue",
+      "at": 1501998,
+      "interval": 0,
+      "extracted": "glue",
+      "mB": 36
+    },
+    {
+      "script": "10-bender",
+      "cmd": "pour c1523 hvAssembler moltenPlastic",
+      "at": 1501998,
+      "interval": 0,
+      "extracted": "moltenPlastic",
+      "mB": 216
+    },
+    {
+      "script": "11-launch-blanks",
+      "cmd": "take castShop moldBall 1 in",
+      "at": 1817158,
+      "interval": 315160,
+      "items": 1
+    },
+    {
+      "script": "11-launch-blanks",
+      "cmd": "transfer moldPlate 1 stockB inventory",
+      "at": 1817158,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-launch-blanks",
+      "cmd": "put castShop moldPlate 1",
+      "at": 1817158,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-tank-module",
+      "cmd": "pour c1651 assembler moltenRedAlloy",
+      "at": 1831428,
+      "interval": 14270,
+      "extracted": "moltenRedAlloy",
+      "mB": 72
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c288 1 inventory sealed",
+      "at": 1837308,
+      "interval": 5880,
+      "items": 1,
+      "sealedMovement": 2
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c289 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 16
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c290 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 120
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c429 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 24
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c470 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 56
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c471 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 56
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c472 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 120
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c473 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 84
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c524 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 32
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c607 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 320
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c608 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 48
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c741 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 120
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c745 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 2
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c890 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 400
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c917 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 84
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c918 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 24
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c989 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 48
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c1087 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 192
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c1164 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 1000
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c1165 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 55
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c1166 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 76
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c1189 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 48
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c1381 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 4
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c1395 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 1000
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c1396 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 872
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c1468 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 72
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c1522 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 36
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c1523 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 216
+    },
+    {
+      "script": "11-locker",
+      "cmd": "transfer c1651 1 inventory sealed",
+      "at": 1837308,
+      "interval": 0,
+      "items": 1,
+      "sealedMovement": 72
+    },
+    {
+      "script": "11-servo-shafts",
+      "cmd": "take mvExtruder shapeExtruderRod 1 in",
+      "at": 1849958,
+      "interval": 12650,
+      "items": 1
+    },
+    {
+      "script": "11-servo-shafts",
+      "cmd": "transfer shapeExtruderSmallGear 1 parts inventory",
+      "at": 1849958,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-servo-shafts",
+      "cmd": "put mvExtruder shapeExtruderSmallGear 1",
+      "at": 1849958,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-avionics-silicon",
+      "cmd": "pour c1704 mvChemicalReactor ethylene",
+      "at": 1872388,
+      "interval": 22430,
+      "extracted": "ethylene",
+      "mB": 24
+    },
+    {
+      "script": "11-avionics-wafer",
+      "cmd": "take mvLaserEngraver rubyLens 1 in",
+      "at": 1892968,
+      "interval": 20580,
+      "items": 1
+    },
+    {
+      "script": "11-avionics-resistors",
+      "cmd": "pour c1731 assembler moltenPlastic",
+      "at": 1907288,
+      "interval": 14320,
+      "extracted": "moltenPlastic",
+      "mB": 1000
+    },
+    {
+      "script": "11-avionics-resistors",
+      "cmd": "pour c1732 assembler moltenPlastic",
+      "at": 1907288,
+      "interval": 0,
+      "extracted": "moltenPlastic",
+      "mB": 1000
+    },
+    {
+      "script": "11-avionics-resistors",
+      "cmd": "pour c1733 assembler moltenPlastic",
+      "at": 1907288,
+      "interval": 0,
+      "extracted": "moltenPlastic",
+      "mB": 880
+    },
+    {
+      "script": "11-avionics-tubes",
+      "cmd": "transfer moldBall 1 stockB inventory",
+      "at": 1914788,
+      "interval": 7500,
+      "items": 1
+    },
+    {
+      "script": "11-avionics-tubes",
+      "cmd": "put lvAlloySmelter moldBall 1",
+      "at": 1914788,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-avionics-tubes",
+      "cmd": "pour c1736 assembler glue",
+      "at": 1914788,
+      "interval": 0,
+      "extracted": "glue",
+      "mB": 64
+    },
+    {
+      "script": "11-avionics-board",
+      "cmd": "take mvExtruder shapeExtruderSmallGear 1 in",
+      "at": 1917528,
+      "interval": 2740,
+      "items": 1
+    },
+    {
+      "script": "11-avionics-board",
+      "cmd": "transfer shapeExtruderRod 1 parts inventory",
+      "at": 1917528,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-avionics-board",
+      "cmd": "put mvExtruder shapeExtruderRod 1",
+      "at": 1917528,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-avionics-board",
+      "cmd": "take lvAlloySmelter moldBall 1 in",
+      "at": 1917528,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-avionics-platinum",
+      "cmd": "transfer moldIngot 1 stockB inventory",
+      "at": 1938908,
+      "interval": 21380,
+      "items": 1
+    },
+    {
+      "script": "11-avionics-platinum",
+      "cmd": "put lvAlloySmelter moldIngot 1",
+      "at": 1938908,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-workstation-power",
+      "cmd": "take lvAlloySmelter moldIngot 1 in",
+      "at": 1955228,
+      "interval": 16320,
+      "items": 1
+    },
+    {
+      "script": "11-laser-shell",
+      "cmd": "take mvExtruder shapeExtruderRod 1 in",
+      "at": 1978138,
+      "interval": 22910,
+      "items": 1
+    },
+    {
+      "script": "11-laser-shell",
+      "cmd": "transfer shapeExtruderSmallGear 1 parts inventory",
+      "at": 1978138,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-laser-shell",
+      "cmd": "put mvExtruder shapeExtruderSmallGear 1",
+      "at": 1978138,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-laser-shell",
+      "cmd": "transfer reinforcedGlassLense 1 electronics inventory",
+      "at": 1980278,
+      "interval": 2140,
+      "items": 1
+    },
+    {
+      "script": "11-laser-shell",
+      "cmd": "put hvLaserEngraver reinforcedGlassLense 1",
+      "at": 1980278,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-robot-arms",
+      "cmd": "take hvLaserEngraver reinforcedGlassLense 1 in",
+      "at": 1982188,
+      "interval": 1910,
+      "items": 1
+    },
+    {
+      "script": "11-walls",
+      "cmd": "take mvExtruder shapeExtruderSmallGear 1 in",
+      "at": 1982188,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-walls",
+      "cmd": "transfer shapeExtruderRod 1 parts inventory",
+      "at": 1982188,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-walls",
+      "cmd": "put mvExtruder shapeExtruderRod 1",
+      "at": 1982188,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-walls",
+      "cmd": "transfer c1396 1 sealed inventory",
+      "at": 1985748,
+      "interval": 3560,
+      "items": 1,
+      "sealedMovement": 872
+    },
+    {
+      "script": "11-walls",
+      "cmd": "pour c1396 mvChemicalBath moltenConcrete",
+      "at": 1985748,
+      "interval": 0,
+      "injected": "moltenConcrete",
+      "mB": 872
+    },
+    {
+      "script": "11-pigments",
+      "cmd": "pour c1396 hvChemicalReactor tetrafluoroethylene",
+      "at": 1987908,
+      "interval": 2160,
+      "extracted": "tetrafluoroethylene",
+      "mB": 504
+    },
+    {
+      "script": "11-pigments",
+      "cmd": "take castShop moldPlate 1 in",
+      "at": 1987908,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-pigments",
+      "cmd": "transfer moldBall 1 stockB inventory",
+      "at": 1987908,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-pigments",
+      "cmd": "put castShop moldBall 1",
+      "at": 1987908,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-screens",
+      "cmd": "pour c1788 assembler moltenRedAlloy",
+      "at": 1988448,
+      "interval": 540,
+      "extracted": "moltenRedAlloy",
+      "mB": 72
+    },
+    {
+      "script": "11-display",
+      "cmd": "pour c1733 assembler moltenPlastic",
+      "at": 1989128,
+      "interval": 680,
+      "injected": "moltenPlastic",
+      "mB": 880
+    },
+    {
+      "script": "11-display",
+      "cmd": "pour c1733 assembler moltenPlastic",
+      "at": 1989448,
+      "interval": 320,
+      "extracted": "moltenPlastic",
+      "mB": 448
+    },
+    {
+      "script": "11-lander",
+      "cmd": "take mvExtruder shapeExtruderRod 1 in",
+      "at": 1989688,
+      "interval": 240,
+      "items": 1
+    },
+    {
+      "script": "11-lander",
+      "cmd": "put mvExtruder shapeExtruderBolt 1",
+      "at": 1989688,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-keys",
+      "cmd": "take mvExtruder shapeExtruderBolt 1 in",
+      "at": 1990088,
+      "interval": 400,
+      "items": 1
+    },
+    {
+      "script": "11-keys",
+      "cmd": "transfer shapeExtruderRod 1 parts inventory",
+      "at": 1990088,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-keys",
+      "cmd": "put mvExtruder shapeExtruderRod 1",
+      "at": 1990088,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-case-stock",
+      "cmd": "take castShop moldBall 1 in",
+      "at": 1992468,
+      "interval": 2380,
+      "items": 1
+    },
+    {
+      "script": "11-case-stock",
+      "cmd": "transfer moldPlate 1 stockB inventory",
+      "at": 1992468,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-case-stock",
+      "cmd": "put castShop moldPlate 1",
+      "at": 1992468,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-board-acid",
+      "cmd": "pour c1733 castShop moltenPlastic",
+      "at": 1993998,
+      "interval": 1530,
+      "injected": "moltenPlastic",
+      "mB": 448
+    },
+    {
+      "script": "11-board-acid",
+      "cmd": "pour c1733 castShop moltenPlastic",
+      "at": 1994378,
+      "interval": 380,
+      "extracted": "moltenPlastic",
+      "mB": 160
+    },
+    {
+      "script": "11-computer-case",
+      "cmd": "pour c1793 hvAssembler moltenStainlessSteel",
+      "at": 1996838,
+      "interval": 2460,
+      "extracted": "moltenStainlessSteel",
+      "mB": 72
+    },
+    {
+      "script": "11-computer-case",
+      "cmd": "pour c1733 hvAssembler moltenPlastic",
+      "at": 1996838,
+      "interval": 0,
+      "injected": "moltenPlastic",
+      "mB": 160
+    },
+    {
+      "script": "11-computer-case",
+      "cmd": "pour c1733 hvAssembler moltenPlastic",
+      "at": 1997678,
+      "interval": 840,
+      "extracted": "moltenPlastic",
+      "mB": 88
+    },
+    {
+      "script": "11-nose-wiring",
+      "cmd": "take mvLaserEngraver greenSapphireLens 1 in",
+      "at": 1999518,
+      "interval": 1840,
+      "items": 1
+    },
+    {
+      "script": "11-nose-wiring",
+      "cmd": "transfer rubyLens 1 parts inventory",
+      "at": 1999518,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-nose-wiring",
+      "cmd": "put mvLaserEngraver rubyLens 1",
+      "at": 1999518,
+      "interval": 0,
+      "items": 1
+    },
+    {
+      "script": "11-fuel-tank",
+      "cmd": "pour c1832 cracking severelySteamCrackedGas",
+      "at": 2018298,
+      "interval": 18780,
+      "extracted": "severelySteamCrackedGas",
+      "mB": 1000
+    },
+    {
+      "script": "11-fuel-tank",
+      "cmd": "pour c1833 cracking severelySteamCrackedGas",
+      "at": 2018298,
+      "interval": 0,
+      "extracted": "severelySteamCrackedGas",
+      "mB": 200
+    },
+    {
+      "script": "11-fuel-tank",
+      "cmd": "transfer emptyCell 3 stockA inventory",
+      "at": 2018298,
+      "interval": 0,
+      "items": 3
+    },
+    {
+      "script": "11-fuel-tank",
+      "cmd": "cell emptyCell LCR nitrogen",
+      "at": 2018298,
+      "interval": 0,
+      "extracted": "nitrogen",
+      "mB": 1000
+    },
+    {
+      "script": "11-fuel-tank",
+      "cmd": "cell emptyCell LCR nitrogen",
+      "at": 2018298,
+      "interval": 0,
+      "extracted": "nitrogen",
+      "mB": 1000
+    },
+    {
+      "script": "11-fuel-tank",
+      "cmd": "cell emptyCell LCR nitrogen",
+      "at": 2018298,
+      "interval": 0,
+      "extracted": "nitrogen",
+      "mB": 1000
+    },
+    {
+      "script": "11-fuel-tank",
+      "cmd": "pour c1834 LCR nitrogen",
+      "at": 2018298,
+      "interval": 0,
+      "extracted": "nitrogen",
+      "mB": 700
+    }
+  ]
+}

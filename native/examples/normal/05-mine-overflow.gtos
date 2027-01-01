@@ -1,0 +1,12 @@
+# Redirect an idle wiremill discharge pipe, leaving all miner buffers intact.
+craft chest 2
+craft largeChest
+deploy largeChest name=mineSpill
+disconnect e152
+connect dig mineSpill item
+@after 6
+flows
+info dig
+info mineSpill
+status
+speed

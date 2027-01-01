@@ -1,0 +1,30 @@
+craft redAlloyCable 45
+craft tinCable 27
+craft lvHull 3
+craft steelCasing 15
+craft circuit 15
+craft ironRod 18
+craft magneticIronRod 6
+craft motor 6
+craft lv_craft_MTERecipeLoader_329
+deploy lvCentrifuge
+connect d140 lvCentrifuge wire wire
+config lvCentrifuge feed=order
+disconnect e407
+disconnect e304
+disconnect e402
+connect stockB lvCentrifuge item
+connect lvCentrifuge stockB item
+connect stockA EBF item
+order lvCentrifuge lv_gt_CentrifugeRecipes_825 6
+order EBF lv_core_BlastFurnaceRecipes_798 4
+enable north
+enable south
+@after 2400
+info dig
+info EBF
+info lvCentrifuge
+inventory galliumArsenideCrystal
+flows
+status
+speed

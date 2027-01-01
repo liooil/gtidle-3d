@@ -1,0 +1,32 @@
+connect dig sumpAU item
+connect dig sumpAS item
+connect sumpAJ south item
+config LCR circuit=24
+order LCR hv_lv_gt_ChemicalRecipes_5472 24
+disconnect e1349
+disconnect e1437
+order lavaPump lv_pump_lava 131
+order quench hv_lv_gt_FluidSolidifierRecipes_92 131
+order lvMacerator storage_obsidianDust 216
+order mvElectrolyzer community_obsidian_electrolysis 18
+connect lavaPump quench pipe fluid=lava
+connect quench lvMacerator item
+connect mvElectrolyzer LCR pipe steelPipeSmall fluid=oxygen
+order smelter brass 36
+order lvBender lv_plate_Brass 138
+@after 17400
+info LCR
+info quench
+info lavaPump
+info lvMacerator
+info mvElectrolyzer
+info can
+info dig
+info west
+info south
+info smelter
+info lvBender
+inventory brassPlate
+flows
+status
+speed

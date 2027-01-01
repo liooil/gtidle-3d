@@ -163,7 +163,7 @@ npm run build:all     # 检查类型并构建四个插件，单独构建命令�
 npm run build         # 检查类型并构建 3D、合成中心和 GTOS+
 npm run build:local   # 3D（内联图集）、合成中心和 GTOS+ 的 .local.user.js 版本
 npm run build:agent:local  # AI 助手本地版
-node scripts/verify-craft-browser.mjs  # 使用相邻 gtidle-multiplayer/public 的原版资源进行隔离验证
+node scripts/verify-craft-browser.mjs <旧版资源目录>  # 可选，仅用于 0.13.x
 node scripts/verify-craft-browser.mjs --pin  # 固定清单、跨世界单步操作和快照生命周期
 npm run build:atlas   # 如更新了 public/assets/gt5u 贴图，重新合成 atlas.png 与带哈希的 atlas-uv.ts
 ```
@@ -174,3 +174,11 @@ npm run build:atlas   # 如更新了 public/assets/gt5u 贴图，重新合成 at
 - 贴图素材源自 [GTNewHorizons/GT5-Unofficial](https://github.com/GTNewHorizons/GT5-Unofficial)（LGPL-3.0）及 Minecraft 原版方块纹理，仅作《放置格雷 GTIdle》非商用粉丝扩展展示用途。
 - 工坊与储物贴图取自 GTNH 2.9.3 客户端中的 Minecraft 1.7.10（Mojang）、[IronChest](https://github.com/GTNewHorizons/IronChest) 6.1.13（GPL-3.0）、[TConstruct](https://github.com/GTNewHorizons/TinkersConstruct) 1.14.126-GTNH（LGPL-3.0）、[Forestry](https://github.com/GTNewHorizons/ForestryMC) 4.11.42（LGPL-3.0）和 [BuildCraft](https://github.com/GTNewHorizons/BuildCraft) 7.1.66（包内 MMPL 1.0.1）。以上为上游项目许可，第三方美术保留原权属，分发前需核对各自素材条款。
 - [工坊材质清单](public/assets/gt5u/workshop.json) 逐张记录原始 JAR、资源路径和 SHA-256。使用本地客户端执行 `python scripts/extract-workshop.py <Minecraft客户端JAR> <mods目录>` 可重新提取，再运行 `npm run build:atlas` 与 `npm run build:3d`。
+
+## 新巨像 Rust CLI T3.1
+
+在仓库根依次运行 `npm run cli:test`、`npm run cli:build` 和 `npm run cli:check`。前两步使用内置数据。最后一步默认读取相邻的 `../gtidle/web`，也可以通过 `GTIDLE_WEB` 或 `npm run cli:check -- <Web目录>` 指定。
+
+[CLI 使用说明](native/README.md) · [数据校验](docs/rust-cli-pre2.md) · [普通路线](docs/pre2-clear-roadmap.md)
+
+`native/` 是当前 CLI。`player/` 保留早期发行历史。旧版模拟器需要显式提供 `GTIDLE_LEGACY_BUNDLE`。本机长路线证据置于忽略的 `.astra/pre2-native-run` 和 `.astra/pre2-native-replay`。

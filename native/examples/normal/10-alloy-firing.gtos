@@ -1,0 +1,43 @@
+disconnect e1191
+disconnect e1192
+collect desert sand 32
+stash stockB
+order furnace glass 32
+craft lv_wirePack_Silver2 27
+craft mv_packWire_Electrum4 56
+stash parts
+order lvMacerator lv_grind_Iron 84
+config mvMixer circuit=2
+order mvMixer lv_core_MixerRecipes_739 14
+config EBF circuit=11
+order EBF lv_core_BlastFurnaceRecipes_928 126
+connect lvElectrolyzer EBF pipe steelPipeSmall fluid=oxygen
+order mvElectrolyzer community_sugar_electrolysis 4
+connect mvElectrolyzer EBF pipe steelPipeSmall fluid=oxygen
+order mvChemicalReactor lv_gt_ChemicalRecipes_745 9
+config assembler circuit=24
+order assembler lv_cable_Silver2 27
+order lvWiremill lv_wire_Gold 24
+@after 3320
+collect forest sugarCane 128
+stash lab
+order lvMacerator lv_gt_Pulverizer_124 128
+order assembler lv_cable_Gold1 54
+order mvExtruder mv_extrude_stickSteel 24
+@after 6940
+info EBF
+info mvMixer
+info mvChemicalReactor
+info lvWiremill
+info assembler
+info mvElectrolyzer
+info mvExtruder
+info dig
+info clean
+info purifier
+inventory stainlessSteel
+inventory silverCable2
+inventory goldCable1
+flows
+status
+speed

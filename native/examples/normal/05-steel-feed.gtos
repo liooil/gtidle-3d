@@ -1,0 +1,14 @@
+# Count existing ash separately. Explicit orders only. Leave in-flight steel on disk.
+take brickBlast darkAshDust 51
+connect mineSpill west item
+connect mineSpill east item
+connect mineStock brickBlast item
+connect mineSpill brickBlast item
+connect warehouse brickBlast item
+connect brickBlast warehouse item
+order brickBlast steel 16
+@after 180
+info brickBlast
+flows
+status
+speed

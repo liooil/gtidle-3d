@@ -1,0 +1,21 @@
+disconnect e1791
+order hvChemicalReactor lv_core_ChemicalReactorRecipes_127 2
+connect splitter hvChemicalReactor pipe steelPipeSmall fluid=ironIIIChloride
+@after 420
+config mvCircuitAssembler circuit=1
+enable clean
+order lvFluidExtractor lv_melt_SolderingAlloy 1
+order mvCircuitAssembler hv_lv_core_CircuitAssemblerRecipes_1290 1
+@after 1580
+craft hv_shape_ScriptIndustrialCraft_1011
+pour c1793 hvAssembler moltenStainlessSteel
+config hvAssembler circuit=off
+order hvAssembler hv_lv_core_AssemblerRecipes_5809 1
+pour c1733 hvAssembler moltenPlastic
+connect electronics hvAssembler item
+@after 840
+pour c1733 hvAssembler moltenPlastic
+info clean
+info hvAssembler
+inventory mod_OpenComputers
+status

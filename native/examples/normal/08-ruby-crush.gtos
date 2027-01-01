@@ -1,0 +1,29 @@
+# Use 41 mined ruby ores before supplementing the gem shortage.
+disconnect e744
+disconnect e746
+connect mineSpill lvMacerator item
+connect sumpF lvMacerator item
+connect sumpQ lvMacerator item
+connect sumpC lvMacerator item
+connect sumpB lvMacerator item
+connect driveGas lvMacerator wire wire
+connect driveGas lvCentrifuge wire wire
+connect deepGas mvElectrolyzer wire copperCable
+connect stockB mvElectrolyzer item
+connect mvElectrolyzer stockA item
+order lvMacerator mv_gemCrush_Ruby 41
+@after 1020
+order lvMacerator mv_crushedDust_Ruby 82
+order lvCentrifuge mv_cleanImpure_Ruby 82
+order mvElectrolyzer lv_core_ElectrolyzerRecipes_199 23
+@after 2230
+order lvMacerator mv_grindRuby 56
+@after 510
+info lvMacerator
+info lvCentrifuge
+info mvElectrolyzer
+info deepGas
+inventory chromeDust
+flows
+status
+speed

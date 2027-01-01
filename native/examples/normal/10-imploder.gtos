@@ -1,0 +1,17 @@
+craft hv_lv_craft_MTERecipeLoader_3079
+parts build_implosionCompressor
+build build_implosionCompressor name=imploder
+connect peakGas imploder wire goldCable1
+config imploder feed=order overclock=off
+connect parts imploder item
+connect imploder alloys item
+@after 110
+info imploder
+info EBF
+info freezer
+info peakGas
+info dig
+goal hv-metallurgy
+flows
+status
+speed

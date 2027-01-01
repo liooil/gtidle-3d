@@ -1,0 +1,21 @@
+order lvMacerator lv_crush_Salt 32
+config lvBender circuit=1
+order lvBender lv_plate_Tin 52
+order furnace copper 256
+@after 2360
+order lvMacerator lv_dirty_Salt 64
+order lvCentrifuge lv_clean_saltImpureDust 64
+config lvBender circuit=12
+order lvBender lv_gt_BenderRecipes_264 26
+@after 3100
+info lvMacerator
+info lvCentrifuge
+info lvBender
+info furnace
+info dig
+inventory saltDust
+inventory emptyCell
+inventory copper
+flows
+status
+speed

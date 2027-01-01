@@ -1,0 +1,28 @@
+order furnace smoothStone 10
+@after 112
+craft flint 4
+craft mortar 2
+craft vacuumTube 12
+craft coalDust 12
+craft resistor 12
+craft woodDustMortar 24
+craft ironNugget 9
+stash stockB
+disconnect e230
+disconnect e231
+disconnect e232
+connect stockB compressor item
+connect compressor warehouse item
+connect stockB furnace item
+order compressor woodPlate 6
+order furnace wroughtIron 72
+@after 768
+craft coatedBoard 6
+craft circuitBoard 6
+craft circuit 6
+flows
+inventory circuit
+inventory wroughtIronNugget
+info dig
+status
+speed

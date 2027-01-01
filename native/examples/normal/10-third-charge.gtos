@@ -1,0 +1,14 @@
+order LCR hv_lv_gt_ChemicalRecipes_5454 24
+@after 1930
+config LCR circuit=1
+order LCR hv_lv_gt_ChemicalRecipes_167_lcr 192
+@after 3430
+info LCR
+info dig
+info west
+info peakGas
+inventory tnt
+inventory gelledToluene
+flows
+status
+speed

@@ -1,0 +1,38 @@
+craft flint 2
+craft chest 2
+craft largeChest
+deploy largeChest name=sealed
+transfer c288 1 inventory sealed
+transfer c289 1 inventory sealed
+transfer c290 1 inventory sealed
+transfer c429 1 inventory sealed
+transfer c470 1 inventory sealed
+transfer c471 1 inventory sealed
+transfer c472 1 inventory sealed
+transfer c473 1 inventory sealed
+transfer c524 1 inventory sealed
+transfer c607 1 inventory sealed
+transfer c608 1 inventory sealed
+transfer c741 1 inventory sealed
+transfer c745 1 inventory sealed
+transfer c890 1 inventory sealed
+transfer c917 1 inventory sealed
+transfer c918 1 inventory sealed
+transfer c989 1 inventory sealed
+transfer c1087 1 inventory sealed
+transfer c1164 1 inventory sealed
+transfer c1165 1 inventory sealed
+transfer c1166 1 inventory sealed
+transfer c1189 1 inventory sealed
+transfer c1381 1 inventory sealed
+transfer c1395 1 inventory sealed
+transfer c1396 1 inventory sealed
+transfer c1468 1 inventory sealed
+transfer c1522 1 inventory sealed
+transfer c1523 1 inventory sealed
+transfer c1651 1 inventory sealed
+storage
+info sealed
+inventory sword
+status
+speed

@@ -1,0 +1,17 @@
+# Restart the LV pit to replenish boiler coal as the hot ingots cool.
+enable dig
+enable deepmine
+config north fuelItem=coal fuelLimit=4
+@after 18100
+info EBF
+info mvElectrolyzer
+info lvElectrolyzer
+info lvChemicalReactor
+info mvChemicalBath
+info deepGas
+info north
+info west
+inventory kanthal
+flows
+status
+speed

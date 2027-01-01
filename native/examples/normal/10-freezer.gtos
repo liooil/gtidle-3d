@@ -1,0 +1,18 @@
+disable clean
+craft lv_craft_MTERecipeLoader_2355 2
+craft hv_lv_craft_MTERecipeLoader_3073
+parts build_vacuumFreezer
+build build_vacuumFreezer name=freezer
+connect peakGas freezer wire goldCable1
+config freezer feed=order overclock=off
+connect ingots freezer item
+connect freezer alloys item
+@after 80
+info freezer
+info EBF
+info peakGas
+info dig
+inventory hatch
+flows
+status
+speed

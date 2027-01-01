@@ -1,0 +1,19 @@
+config EBF circuit=2
+order EBF lv_gt_BlastFurnaceRecipes_385 1
+connect ingots mvCutter item
+order mvCutter mv_cutSilicon_water 1
+take mvLaserEngraver rubyLens 1 in
+stash parts
+connect electronics mvLaserEngraver item
+order mvLaserEngraver hv_waferLPIC 3
+@after 6100
+info EBF
+info mvCutter
+info mvLaserEngraver
+info dig
+info clean
+inventory circuitSiliconWafer
+inventory circuitWaferLPIC
+flows
+status
+speed

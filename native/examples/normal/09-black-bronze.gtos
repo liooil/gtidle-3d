@@ -1,0 +1,34 @@
+collect forest sugarCane 160
+stash lab
+order lvMacerator lv_gt_Pulverizer_124 160
+order mvElectrolyzer community_sugar_electrolysis 5
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 14
+order furnace nickel_smelt_ore 72
+order brickBlast steel 144
+config lvBender circuit=1
+order lvBender lv_plate_Tin 60
+connect stockA lvMacerator item
+@after 1790
+order lvMacerator lv_grind_Electrum 12
+@after 340
+order lvMacerator lv_grind_Copper 18
+config lvMixer circuit=1
+order lvMixer lv_gt_MixerRecipes_150 6
+config lvBender circuit=12
+order lvBender lv_gt_BenderRecipes_264 30
+@after 1430
+order lvMacerator lv_grind_Nickel 28
+@after 830
+info lvMacerator
+info lvMixer
+info brickBlast
+info lvChemicalReactor
+info lvElectrolyzer
+info mvElectrolyzer
+info dig
+inventory steel
+inventory blackBronzeDust
+inventory nickelDust
+flows
+status
+speed

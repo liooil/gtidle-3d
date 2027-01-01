@@ -1,0 +1,26 @@
+disconnect e668
+connect warehouse mvChemicalBath item
+connect mvChemicalBath ingots item
+connect mineSpill north item
+connect sumpF north item
+config north fuelItem=diamond fuelLimit=1
+order lvChemicalReactor lv_gt_ChemicalRecipes_208 34
+collect forest sugarCane 128
+stash lab
+connect lab mvElectrolyzer item
+order lvMacerator lv_gt_Pulverizer_124 128
+order mvElectrolyzer community_sugar_electrolysis 4
+connect mvElectrolyzer returnA pipe steelPipeSmall fluid=water
+connect mvElectrolyzer returnB pipe steelPipeSmall fluid=water
+connect mvElectrolyzer EBF pipe steelPipeSmall fluid=oxygen
+@after 4260
+info EBF
+info mvElectrolyzer
+info lvElectrolyzer
+info lvChemicalReactor
+info mvChemicalBath
+info deepGas
+inventory kanthal
+flows
+status
+speed

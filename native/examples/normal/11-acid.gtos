@@ -1,0 +1,28 @@
+collect forest poppy 1
+collect desert cactus 1
+stash stockB cactus
+connect mineStock lvElectricFurnace item
+order lvElectricFurnace lv_upgrade_steam_lead 4
+order lvAlloySmelter lv_nativeAlloy_15ingotingot 1
+config lvBender circuit=1
+order lvBender lv_plate_BatteryAlloy 1
+disconnect e1337
+config lvElectrolyzer circuit=3
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 4
+config LCR circuit=24
+order LCR hv_lv_gt_ChemicalRecipes_5454 4
+connect lvElectrolyzer LCR pipe steelPipeSmall fluid=oxygen
+order hvChemicalReactor hv_chemicalDyered 1
+connect LCR hvChemicalReactor pipe steelPipeSmall fluid=sulfuricAcid
+@after 1200
+order lvElectricFurnace tier_lvElectricFurnace_hv_greenDye 1
+@after 120
+craft hv_bonemeal
+craft hv_redDye
+craft hv_limeDye
+stash stockB mod_Minecraft_dye_1
+stash stockB mod_Minecraft_dye_10
+info LCR
+info hvChemicalReactor
+inventory batteryAlloyPlate
+status

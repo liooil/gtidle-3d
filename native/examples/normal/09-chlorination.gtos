@@ -1,0 +1,29 @@
+connect stockA mvChemicalReactor item
+connect lab splitter item
+config splitter circuit=2
+config mvChemicalReactor circuit=1
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_228 96
+order splitter lv_gt_ChemicalRecipes_1031 24
+order mvChemicalReactor lv_gt_ChemicalRecipes_959 24
+connect lvElectrolyzer splitter pipe steelPipeSmall fluid=chlorine
+connect splitter mvChemicalReactor pipe fluid=siliconTetrachloride
+order lvMacerator lv_grindGem_Lapis 48
+config mvMixer circuit=4
+order mvMixer lv_gt_MixerRecipes_698 48
+order lvBender lv_plate_Tin 18
+enable deepmine
+@after 7170
+disable deepmine
+info lvElectrolyzer
+info splitter
+info mvChemicalReactor
+info lvMacerator
+info mvMixer
+info dig
+info deepmine
+info purifier
+inventory siliconSGDust
+inventory saltDust
+flows
+status
+speed

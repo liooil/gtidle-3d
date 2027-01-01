@@ -1,0 +1,40 @@
+collect desert sand 8
+collect forest resin 16
+craft flint 8
+craft tinyFlintDust 8
+craft quartzSandDust 8
+craft glassDust 8
+stash lab
+order smelter glassTube 8
+config lvBender circuit=1
+order lvBender lv_plate_Bronze 6
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Copper 4
+@after 550
+craft bronzePipeMedium
+craft steelRod 8
+stash parts
+config assembler circuit=5
+order assembler lv_core_AssemblerRecipes_4091 2
+order lvFluidExtractor lv_melt_RedAlloy 1
+connect lvFluidExtractor assembler pipe steelPipeSmall fluid=moltenRedAlloy
+order lvBender lv_plate_Tin 12
+@after 930
+disconnect e946
+order lvFluidExtractor lv_melt_SolderingAlloy 2
+craft hv_lv_craft_GT_CraftingRecipeLoader_555 8
+stash parts
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_592 4
+order lvBender lv_plate_Steel 12
+@after 2210
+craft mv_handFrame_BlackSteel 35
+stash ingots
+info EBF
+info mvExtruder
+info lvCircuitAssembler
+info dig
+inventory blackSteelFrame
+inventory circuit
+flows
+status
+speed

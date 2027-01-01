@@ -1,0 +1,30 @@
+craft handCrushedsulfur 32
+craft cauldronsulfur 32
+craft ironNugget 6
+stash stockB
+order lvChemicalReactor lv_gt_ChemicalRecipes_745 6
+order assembler nativeWire_RedAlloy_250_redAlloyWire1_moltenRubber 9
+order furnace wroughtIron 54
+order compressor wroughtIronIngot 6
+order lvBender lv_plate_Steel 18
+order smelter bronzeAlloy 4
+@after 1240
+order assembler nativeRubber_tinCable1 27
+order lvBender lv_plate_WroughtIron 6
+order smelter redAlloy 12
+order furnace iron 240
+@after 1840
+order lvWiremill lv_wire_RedAlloy 6
+order lvBender lv_plate_Bronze 6
+order assembler lv_cable_Copper1 24
+@after 1560
+info dig
+info assembler
+info lvChemicalReactor
+info furnace
+info brickBlast
+inventory tinCable
+inventory copperCable
+flows
+status
+speed

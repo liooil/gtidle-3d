@@ -1,0 +1,10 @@
+# Copper for the first steam order.
+probe cave copperOre
+collect cave copperOre 12 tconBronzePick
+probe cave off
+smelt copper 12
+@after 120
+take furnace copper 12
+flows
+status
+speed

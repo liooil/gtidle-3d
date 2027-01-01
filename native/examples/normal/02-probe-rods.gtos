@@ -1,0 +1,11 @@
+# Gather three iron ores for the prospector, then reserve a second coal for the gold.
+collect cave ironOre 3 tconIronPick
+collect cave coal 2 tconIronPick
+smelt iron 3
+@after 30
+take furnace iron 3
+craft ironRod 3
+craft plank
+craft sticks
+status
+speed

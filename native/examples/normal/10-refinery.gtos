@@ -1,0 +1,40 @@
+craft lv_craft_MTERecipeLoader_599 2
+craft flint
+craft chest
+craft lv_craft_MTERecipeLoader_1008
+rename d356 fuelGas
+rename d462 castShop
+deploy lvDistillery name=oilStill
+deploy lvDistillery name=polish
+deploy lvFluidSolidifier name=quench
+connect powerB oilStill wire wire
+connect powerC polish wire wire
+connect driveGas quench wire wire
+config oilStill circuit=1 feed=order
+config polish circuit=1 feed=order
+config quench feed=order
+take castShop moldPlate 1 in
+stash stockB
+take lvAlloySmelter moldBall 1 in
+put castShop moldBall 1
+casting smeltery feed brass 1
+@after 180
+casting smeltery pour 1
+@after 50
+casting smeltery take cast 1
+craft hv_lv_craft_GT_CraftingRecipeLoader_1769
+casting smeltery feed steel 4
+@after 250
+casting smeltery put cast 1=moldFormBlock
+casting smeltery pour 1
+@after 80
+casting smeltery take item 1
+put quench shapeMoldBlock 1
+info oilStill
+info polish
+info quench
+info castShop
+info dig
+flows
+status
+speed

@@ -1,0 +1,19 @@
+# Finish the furnace pair and connect the boiler before ignition.
+collect river clay 24
+craft bootstrapBrickBatch 3
+smelt brick 24
+@after 240
+take furnace brick 24
+craft brickBlock 6
+craft bronzeBrickHull
+collect cave stone 12 tconBronzePick
+collect river gravel 18
+craft flint 6
+craft furnace 2
+craft smelter
+deploy smelter
+connect boiler smelter pipe fluid=steam
+info smelter
+flows
+status
+speed

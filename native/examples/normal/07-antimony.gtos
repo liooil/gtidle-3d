@@ -1,0 +1,35 @@
+# Keep both crushing passes in the same ore bin and fire the washed dust in the LV furnace.
+config lvMacerator feed=order
+config lvElectricFurnace feed=order
+config lvCircuitAssembler feed=order
+connect mineStock lvMacerator item
+connect lvMacerator stockB item
+connect stockB lvMacerator item
+connect stockB lvElectricFurnace item
+connect lvElectricFurnace lvAlloySmelter item
+connect warehouse lvAlloySmelter item
+connect stockA lvFluidExtractor item
+connect warehouse lvFluidExtractor item
+connect stockA lvCircuitAssembler item
+connect stockB lvCircuitAssembler item
+connect lvCircuitAssembler ingots item
+connect ingots lvCircuitAssembler item
+connect lab lvCircuitAssembler item
+connect lab assembler item
+order lvMacerator lv_crush_Stibnite 4
+@after 620
+order lvMacerator lv_dirty_Stibnite 8
+@after 830
+craft lv_cauldron_stibniteImpureDust 8
+stash stockB
+order lvElectricFurnace lv_mineralSmelt_Stibnite 8
+order lvAlloySmelter lv_nativeAlloy_14ingotingot 5
+@after 2770
+inventory solderingAlloy
+info lvAlloySmelter
+info lvElectricFurnace
+info dig
+info brickBlast
+flows
+status
+speed

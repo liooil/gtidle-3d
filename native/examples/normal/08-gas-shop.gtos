@@ -1,0 +1,31 @@
+disable brickBlast
+config lvBender circuit=1
+order lvBender lv_plate_Tin 20
+connect d140 lvBender wire wire
+@after 970
+craft tinRod 10
+craft tinBolt 5
+craft tinScrew 5
+craft tinRing 5
+craft tinRotor 5
+craft lv_craft_MTERecipeLoader_3132 2
+deploy lvGasTurbine name=baseGas
+deploy lvGasTurbine name=driveGas
+config baseGas fuelFluid=sulfuricGas
+config driveGas fuelFluid=sulfuricGas
+config lvDistillery circuit=4
+order lvDistillery lv_distill_658_4 infinite
+connect lvDistillery baseGas pipe fluid=sulfuricGas
+connect lvDistillery driveGas pipe fluid=sulfuricGas
+connect baseGas lvDistillery wire wire
+connect baseGas oilwell wire wire
+connect driveGas dig wire wire
+@after 1400
+info baseGas
+info driveGas
+info lvDistillery
+info oilwell
+info dig
+flows
+status
+speed

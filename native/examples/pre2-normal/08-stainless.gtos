@@ -1,0 +1,58 @@
+collect plains dirt 560
+expand right 56
+collect forest log 60
+craft sawPlank 12
+craft chest 12
+craft largeChest 6
+deploy largeChest name=extraA
+deploy largeChest name=extraB
+deploy largeChest name=extraC
+deploy largeChest name=extraD
+deploy largeChest name=extraE
+deploy largeChest name=extraF
+transfer copperOre 1408 lab extraA
+transfer stone 896 stockA extraA
+transfer copperOre 1600 ingots extraB
+transfer redstone 512 ingots extraB
+transfer copperOre 448 sumpN extraC
+transfer gravel 256 sumpN extraC
+transfer copperOre 1094 sumpR extraC
+transfer redstone 512 sumpM extraC
+transfer coal 224 warehouse sumpN
+wait 1200
+order lvChemicalReactor lv_gt_ChemicalRecipes_208 8
+order furnace zinc 32
+order lvBender lv_plate_Brass 48
+wait 770
+order smelter brass 30
+order furnace copper 240
+wait 3510
+craft itemPipe 8
+craft sawPlank 6
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpS
+deploy largeChest name=sumpT
+connect dig sumpS item
+connect deepmine sumpT item
+connect sumpS furnace item
+connect sumpT furnace item
+connect sumpS west item
+connect sumpT west item
+connect sumpS north item
+connect sumpT north item
+connect sumpS boiler item
+connect sumpT boiler item
+connect sumpS brickBlast item
+connect sumpT brickBlast item
+enable dig
+enable deepmine
+wait 1210
+info dig
+info deepmine
+info lvChemicalReactor
+info EBF
+inventory stainlessSteel
+flows
+status
+speed

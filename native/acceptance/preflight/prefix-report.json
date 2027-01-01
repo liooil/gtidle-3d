@@ -1,0 +1,364 @@
+{
+  "profile": "gtos-dev",
+  "clock": "synthetic",
+  "fromNew": true,
+  "releaseEvidence": false,
+  "seed": 18,
+  "anchor": "03-workshop-refill",
+  "ignored": [
+    "last",
+    "timeBottle.seenAt"
+  ],
+  "entries": [
+    {
+      "name": "01-furnace",
+      "lines": 14,
+      "elapsed": 10,
+      "charged": 0,
+      "offline": 0
+    },
+    {
+      "name": "01-paper",
+      "lines": 22,
+      "elapsed": 60,
+      "charged": 513,
+      "offline": 770
+    },
+    {
+      "name": "01-workshop",
+      "lines": 57,
+      "elapsed": 110,
+      "charged": 1417,
+      "offline": 1233
+    },
+    {
+      "name": "02-copper",
+      "lines": 24,
+      "elapsed": 190,
+      "charged": 467,
+      "offline": 1163
+    },
+    {
+      "name": "02-mortar",
+      "lines": 14,
+      "elapsed": 340,
+      "charged": 490,
+      "offline": 544
+    },
+    {
+      "name": "02-grout",
+      "lines": 26,
+      "elapsed": 660,
+      "charged": 685,
+      "offline": 216
+    },
+    {
+      "name": "02-masonry-queued",
+      "lines": 13,
+      "elapsed": 660,
+      "charged": 340,
+      "offline": 20
+    },
+    {
+      "name": "02-masonry",
+      "lines": 5,
+      "elapsed": 820,
+      "charged": 0,
+      "offline": 1899
+    },
+    {
+      "name": "02-bricks",
+      "lines": 42,
+      "elapsed": 1460,
+      "charged": 1366,
+      "offline": 16
+    },
+    {
+      "name": "02-brick-stock",
+      "lines": 34,
+      "elapsed": 1940,
+      "charged": 1037,
+      "offline": 461
+    },
+    {
+      "name": "02-pottery",
+      "lines": 10,
+      "elapsed": 2090,
+      "charged": 285,
+      "offline": 286
+    },
+    {
+      "name": "02-buckets",
+      "lines": 10,
+      "elapsed": 2250,
+      "charged": 208,
+      "offline": 300
+    },
+    {
+      "name": "02-lava",
+      "lines": 4,
+      "elapsed": 2250,
+      "charged": 242,
+      "offline": 253
+    },
+    {
+      "name": "02-casings",
+      "lines": 5,
+      "elapsed": 2250,
+      "charged": 240,
+      "offline": 199
+    },
+    {
+      "name": "02-casing-stock",
+      "lines": 5,
+      "elapsed": 2250,
+      "charged": 360,
+      "offline": 322
+    },
+    {
+      "name": "02-controller",
+      "lines": 15,
+      "elapsed": 2250,
+      "charged": 66,
+      "offline": 193
+    },
+    {
+      "name": "02-tank",
+      "lines": 5,
+      "elapsed": 2250,
+      "charged": 182,
+      "offline": 38
+    },
+    {
+      "name": "02-smeltery",
+      "lines": 9,
+      "elapsed": 2250,
+      "charged": 180,
+      "offline": 176
+    },
+    {
+      "name": "02-copper-pick",
+      "lines": 12,
+      "elapsed": 2258,
+      "charged": 60,
+      "offline": 52
+    },
+    {
+      "name": "02-iron",
+      "lines": 10,
+      "elapsed": 2278,
+      "charged": 96,
+      "offline": 113
+    },
+    {
+      "name": "02-iron-pick",
+      "lines": 9,
+      "elapsed": 2286,
+      "charged": 0,
+      "offline": 0
+    },
+    {
+      "name": "02-hammer",
+      "lines": 8,
+      "elapsed": 2336,
+      "charged": 114,
+      "offline": 110
+    },
+    {
+      "name": "02-file",
+      "lines": 11,
+      "elapsed": 2376,
+      "charged": 106,
+      "offline": 97
+    },
+    {
+      "name": "02-tin",
+      "lines": 3,
+      "elapsed": 2376,
+      "charged": 34,
+      "offline": 54
+    },
+    {
+      "name": "02-probe-rods",
+      "lines": 10,
+      "elapsed": 2406,
+      "charged": 102,
+      "offline": 80
+    },
+    {
+      "name": "02-probe-gold",
+      "lines": 8,
+      "elapsed": 2416,
+      "charged": 38,
+      "offline": 35
+    },
+    {
+      "name": "02-probe",
+      "lines": 5,
+      "elapsed": 2416,
+      "charged": 156,
+      "offline": 156
+    },
+    {
+      "name": "02-diamond",
+      "lines": 6,
+      "elapsed": 2416,
+      "charged": 42,
+      "offline": 42
+    },
+    {
+      "name": "02-repair-stock",
+      "lines": 10,
+      "elapsed": 2426,
+      "charged": 52,
+      "offline": 52
+    },
+    {
+      "name": "03-tin",
+      "lines": 7,
+      "elapsed": 2476,
+      "charged": 134,
+      "offline": 181
+    },
+    {
+      "name": "03-copper",
+      "lines": 14,
+      "elapsed": 2706,
+      "charged": 122,
+      "offline": 74
+    },
+    {
+      "name": "03-bronze-pick",
+      "lines": 13,
+      "elapsed": 2714,
+      "charged": 2,
+      "offline": 31
+    },
+    {
+      "name": "03-tin-batch",
+      "lines": 10,
+      "elapsed": 2794,
+      "charged": 264,
+      "offline": 236
+    },
+    {
+      "name": "03-copper-batch",
+      "lines": 8,
+      "elapsed": 3034,
+      "charged": 244,
+      "offline": 244
+    },
+    {
+      "name": "03-bronze",
+      "lines": 19,
+      "elapsed": 3324,
+      "charged": 63,
+      "offline": 63
+    },
+    {
+      "name": "03-iron",
+      "lines": 12,
+      "elapsed": 3464,
+      "charged": 214,
+      "offline": 214
+    },
+    {
+      "name": "03-rod",
+      "lines": 8,
+      "elapsed": 3474,
+      "charged": 12,
+      "offline": 12
+    },
+    {
+      "name": "03-masonry",
+      "lines": 14,
+      "elapsed": 3554,
+      "charged": 97,
+      "offline": 97
+    },
+    {
+      "name": "03-firebox-metal",
+      "lines": 23,
+      "elapsed": 3694,
+      "charged": 104,
+      "offline": 103
+    },
+    {
+      "name": "03-water-iron",
+      "lines": 11,
+      "elapsed": 3854,
+      "charged": 224,
+      "offline": 224
+    },
+    {
+      "name": "03-collector",
+      "lines": 12,
+      "elapsed": 3884,
+      "charged": 122,
+      "offline": 123
+    },
+    {
+      "name": "03-workshop-tin",
+      "lines": 12,
+      "elapsed": 3964,
+      "charged": 244,
+      "offline": 244
+    },
+    {
+      "name": "03-workshop-copper",
+      "lines": 9,
+      "elapsed": 4204,
+      "charged": 244,
+      "offline": 243
+    },
+    {
+      "name": "03-workshop-bronze",
+      "lines": 17,
+      "elapsed": 4494,
+      "charged": 70,
+      "offline": 71
+    },
+    {
+      "name": "03-workshop-smelter",
+      "lines": 18,
+      "elapsed": 4734,
+      "charged": 190,
+      "offline": 190
+    },
+    {
+      "name": "03-workshop-feed",
+      "lines": 9,
+      "elapsed": 4854,
+      "charged": 122,
+      "offline": 122
+    },
+    {
+      "name": "03-workshop-alloy",
+      "lines": 16,
+      "elapsed": 5274,
+      "charged": 334,
+      "offline": 334
+    },
+    {
+      "name": "03-workshop-stock",
+      "lines": 11,
+      "elapsed": 5354,
+      "charged": 244,
+      "offline": 244
+    },
+    {
+      "name": "03-workshop-casting",
+      "lines": 17,
+      "elapsed": 6294,
+      "charged": 244,
+      "offline": 243
+    },
+    {
+      "name": "03-workshop-refill",
+      "lines": 13,
+      "elapsed": 6384,
+      "charged": 406,
+      "offline": 407
+    }
+  ]
+}

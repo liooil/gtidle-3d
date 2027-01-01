@@ -1,0 +1,8 @@
+@after 6100
+flows
+inventory rubber
+info smelter
+info extractor
+info dig
+status
+speed

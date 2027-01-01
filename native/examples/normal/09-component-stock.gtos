@@ -1,0 +1,35 @@
+collect desert sand 24
+collect forest resin 38
+craft flint 24
+craft tinyFlintDust 24
+craft quartzSandDust 24
+craft glassDust 24
+craft woodDustMortar 4
+stash lab
+order smelter glassTube 24
+order lvCentrifuge lv_gt_CentrifugeRecipes_385 38
+config assembler circuit=3
+order assembler lv_core_AssemblerRecipes_4138 8
+connect lvCentrifuge assembler pipe steelPipeSmall fluid=glue
+order furnace zinc 64
+order lvWiremill lv_wire_Copper 120
+@after 3100
+disable deepmine
+config assembler circuit=1
+order assembler lv_core_AssemblerRecipes_4061 1
+order furnace copper 192
+@after 1230
+config assembler circuit=6
+order assembler lv_core_AssemblerRecipes_4010 2
+@after 1400
+info assembler
+info lvCentrifuge
+info smelter
+info furnace
+info dig
+inventory circuitBoard
+inventory resistor
+inventory phenolicBoard
+flows
+status
+speed

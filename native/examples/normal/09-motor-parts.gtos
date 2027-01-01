@@ -1,0 +1,49 @@
+order purifier lv_gt_ChemicalRecipes_208 16
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 12
+take lvFluidSolidifier moldIngot 1 in
+transfer moldPlate 1 stockB inventory
+put lvFluidSolidifier moldPlate 1
+stash stockB
+order lvFluidSolidifier nativeRubber_solid_plate 18
+order mvChemicalReactor lv_gt_ChemicalRecipes_745 2
+disconnect e1001
+connect mvChemicalReactor lvFluidSolidifier pipe fluid=moltenRubber
+order lvAlloySmelter lv_nativeAlloy_4ingotingot 8
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Cupronickel 16
+craft ironNugget 4
+stash warehouse
+order furnace wroughtIron 36
+order compressor wroughtIronIngot 4
+order lvPolarizer lv_polarize_Steelstick 6
+@after 2990
+config lvBender circuit=1
+order lvBender lv_plate_WroughtIron 4
+order lvFluidSolidifier nativePlate_Aluminium_117_moltenAluminium 32
+connect smeltery lvFluidSolidifier pipe steelPipeSmall fluid=moltenAluminium
+casting smeltery feed aluminiumGravelOre 32
+collect desert lava 1000
+casting smeltery lava
+@after 280
+collect desert lava 1000
+casting smeltery lava
+@after 280
+collect desert lava 1000
+casting smeltery lava
+@after 280
+@after 1920
+info lvFluidSolidifier
+info smeltery
+info lvBender
+info mvExtruder
+info lvWiremill
+info lvPolarizer
+info clean
+info dig
+inventory rubberPlate
+inventory aluminiumRod
+inventory aluminiumPlate
+inventory steelMagneticRod
+flows
+status
+speed

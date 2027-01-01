@@ -1,0 +1,115 @@
+{
+  "clock": "synthetic",
+  "releaseEvidence": false,
+  "through": "06-mv-entry",
+  "stages": {
+    "05": {
+      "commands": 897,
+      "elapsed": 144354,
+      "fee": 25104,
+      "clicks": 3451
+    },
+    "06": {
+      "commands": 1331,
+      "elapsed": 241735,
+      "fee": 13448,
+      "clicks": 3050
+    }
+  },
+  "common": {
+    "mines": {
+      "coal": {
+        "opening": 21,
+        "produced": 7329,
+        "hand": 688,
+        "consumed": 7085,
+        "lower": 6376
+      },
+      "ironOre": {
+        "opening": 0,
+        "produced": 6016,
+        "hand": 272,
+        "consumed": 1616,
+        "lower": 1344
+      },
+      "copperOre": {
+        "opening": 0,
+        "produced": 6743,
+        "hand": 240,
+        "consumed": 1720,
+        "lower": 1480
+      },
+      "tinOre": {
+        "opening": 0,
+        "produced": 3816,
+        "hand": 76,
+        "consumed": 468,
+        "lower": 392
+      }
+    },
+    "lower": 9592,
+    "used": 10889,
+    "minimumPercent": 88.08
+  },
+  "water": {
+    "byBoiler": {
+      "d61": 65369,
+      "west": 632335,
+      "east": 243050,
+      "north": 5302,
+      "south": 5301
+    },
+    "waterUsed": 951357,
+    "minimumAutomatic": 935357,
+    "minimumPercent": 98.31
+  },
+  "oil": {
+    "delivered": 40004,
+    "sent": 24004,
+    "refined": 8004,
+    "automaticPercent": 100
+  },
+  "solids": {
+    "requestedByMachine": {
+      "furnace": 5191,
+      "brickBlast": 1248,
+      "smelter": 1928,
+      "compressor": 114,
+      "macerator": 689,
+      "extractor": 504,
+      "lvWiremill": 945,
+      "lvBender": 745,
+      "assembler": 211,
+      "lvAlloySmelter": 396,
+      "lvElectrolyzer": 68,
+      "EBF": 12,
+      "lvCentrifuge": 54,
+      "lvMacerator": 4,
+      "lvChemicalReactor": 28
+    },
+    "smeltery": 112,
+    "manualLavaFills": 11,
+    "fuelUpper": 7991,
+    "denominatorUpper": 20251,
+    "fuelIncoming": {
+      "west": 1934,
+      "east": 1926,
+      "d61": 486,
+      "north": 2,
+      "south": 2
+    },
+    "fired": 4321,
+    "metallurgy": {
+      "ironOre": 1344,
+      "tinOre": 392,
+      "copperOre": 1456
+    },
+    "mineReceipts": 3979,
+    "chemistry": {
+      "rawRubber": 738,
+      "rubberShares": 246
+    },
+    "certified": 7759,
+    "minimumPercent": 38.31
+  }
+}

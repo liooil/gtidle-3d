@@ -1,0 +1,29 @@
+disable deepmine
+disable dig
+disconnect e738
+connect warehouse smeltery item
+config assembler circuit=4
+order assembler lv_core_AssemblerRecipes_4289 8
+connect smeltery assembler pipe fluid=moltenGlass
+casting smeltery feed glass 3
+order lvFluidExtractor lv_melt_SolderingAlloy 16
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_592 24
+order smelter brass 32
+@after 4180
+craft lv_craft_GT_CraftingRecipeLoader_546 8
+stash stockB
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_603 8
+config lvBender circuit=1
+order lvBender lv_plate_Brass 60
+order furnace copper 256
+@after 3300
+craft itemPipe 10
+info lvCircuitAssembler
+info lvFluidExtractor
+info brickBlast
+info assembler
+inventory goodCircuit
+inventory circuit
+flows
+status
+speed

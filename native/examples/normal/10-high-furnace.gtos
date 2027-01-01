@@ -1,0 +1,29 @@
+connect dig sumpAJ item
+connect deepmine sumpAI item
+disconnect e816
+disconnect e817
+disconnect e818
+disconnect e819
+disconnect e820
+disconnect e996
+disconnect e1006
+disconnect e1028
+dismantle EBF confirm
+parts build_hvKanthalBlastFurnace
+build build_hvKanthalBlastFurnace name=EBF
+connect peakGas EBF wire goldCable1
+config EBF feed=order circuit=1 overclock=off
+connect lab EBF item
+connect stockA EBF item
+connect stockB EBF item
+connect oreLab EBF item
+connect EBF ingots item
+@after 320
+info EBF
+info peakGas
+info dig
+inventory hatchEnergyHV
+inventory hatchEnergyMV
+flows
+status
+speed

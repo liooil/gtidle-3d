@@ -1,0 +1,34 @@
+disconnect e1146
+disconnect e1300
+config splitter circuit=3
+order can lv_fill_steamCell 10
+order splitter lv_crack_GasSeverelySteam 10
+connect boiler can pipe fluid=steam
+connect purifier splitter pipe fluid=gas
+config cracking circuit=3
+order cracking lv_distill_1029_3 8
+connect splitter cracking pipe fluid=severelySteamCrackedGas
+order lvCompressor lv_gt_CompressorRecipes_75 16
+config mvChemicalReactor circuit=1
+order mvChemicalReactor lv_polymer_airCell 16
+connect cracking mvChemicalReactor pipe fluid=ethylene
+config assembler circuit=4
+order assembler lv_core_AssemblerRecipes_4281 12
+connect mvChemicalReactor assembler pipe fluid=moltenPlastic
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_625 9
+@after 3710
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_650 9
+@after 2350
+info lvCircuitAssembler
+info splitter
+info can
+info cracking
+info lvCompressor
+info mvChemicalReactor
+info assembler
+info dig
+inventory diode
+inventory advancedCircuit
+flows
+status
+speed

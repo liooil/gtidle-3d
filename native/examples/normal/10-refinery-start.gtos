@@ -1,0 +1,36 @@
+connect parts purifier item
+order oilStill lv_distill_658_1 infinite
+config LCR circuit=4
+order LCR hv_lv_gt_ChemicalRecipes_280_lcr 24
+order polish hv_lv_gt_DistilleryRecipes_286 infinite
+order castShop hv_lv_gt_FluidSolidifierRecipes_228 768
+connect crude oilStill pipe fluid=oil
+connect oilStill LCR pipe fluid=sulfuricHeavyFuel
+connect LCR polish pipe fluid=heavyFuel
+connect polish castShop pipe fluid=toluene
+config mvElectrolyzer circuit=1
+order mvElectrolyzer lv_gt_ElectrolyzerRecipes_27 24
+order can lv_unfill_oxygenCell 24
+connect electronics mvElectrolyzer item
+connect stockA mvElectrolyzer item
+connect mvElectrolyzer can item
+connect mvElectrolyzer LCR pipe steelPipeSmall fluid=hydrogen
+connect can LCR pipe steelPipeSmall fluid=oxygen
+connect baseGas oilStill wire wire
+connect driveGas polish wire wire
+connect d140 oilStill wire wire
+@after 4300
+info LCR
+info oilStill
+info oilwell
+info polish
+info can
+info mvElectrolyzer
+info castShop
+info dig
+info purifier
+info peakGas
+inventory gelledToluene
+flows
+status
+speed

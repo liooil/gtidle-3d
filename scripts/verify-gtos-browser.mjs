@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
-const mp = fileURLToPath(new URL('../../gtidle-multiplayer/', import.meta.url));
+const mp = fileURLToPath(new URL('../../gtidle/site/', import.meta.url));
 const publicDir = join(mp, 'public');
 const dist = {}, stripped = {};
 for (const id of ['gtidle-3d', 'gtos-plus']) {
@@ -421,7 +421,7 @@ async function check(mobile, plugins, context) {
     console.log('Sandbox assembly through paid landing, reload OK');
     // Use only known acceptance snapshots, in this temporary browser context.
     const fixture = async (name, seconds) => {
-      const raw = readFileSync(join(mp, 'gtos-cli', 'acceptance', 'route18', name + '.json'), 'utf8');
+      const raw = readFileSync(join(route, name + '.json'), 'utf8');
       await page.evaluate(({ raw, seconds }) => {
         const b = window.__GTIDLE_3D_BRIDGE__;
         const s = JSON.parse(raw);
@@ -432,7 +432,7 @@ async function check(mobile, plugins, context) {
       }, { raw, seconds });
       await open();
     };
-    if (existsSync(join(mp, 'gtos-cli/acceptance/route18/skulls.json'))) {
+    if (existsSync(join(route, 'skulls.json'))) {
       await fixture('skulls', 59);
       await command('wither fight tconSteelSword', /时间之瓶不足/, true);
       await command('wither', /idle/);

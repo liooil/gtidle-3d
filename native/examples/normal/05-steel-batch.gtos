@@ -1,0 +1,10 @@
+# Allow the mine to supply the balance of the coal. No hand feeding during the run.
+@after 11520
+flows
+info dig
+info west
+info east
+info brickBlast
+inventory steel
+status
+speed

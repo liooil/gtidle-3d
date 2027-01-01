@@ -1,0 +1,40 @@
+order lvMacerator lv_crush_Pyrolusite 12
+wait 750
+order lvMacerator lv_dirty_Pyrolusite 24
+order lvCentrifuge lv_clean_pyrolusiteImpureDust 24
+order lvElectrolyzer nativeOre_electrolyze_Pyrolusite 8
+wait 5200
+info EBF
+disconnect e909
+disconnect e976
+disconnect e1006
+disconnect e824
+disconnect e892
+craft steelPipeSmall
+craft hv_shape_ScriptIndustrialCraft_1011
+pour c1007 mvChemicalReactor ethylene
+order lvCentrifuge lv_gt_CentrifugeRecipes_667 48
+config lvBender circuit=1
+order lvBender lv_plate_Steel 24
+order furnace iron 192
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Tin 24
+wait 2900
+channel trashGas fluid carbonMonoxide
+order EBF lv_gt_BlastFurnaceRecipes_223 24
+connect EBF trashGas pipe fluid=carbonMonoxide
+order lvMacerator mv_grind_Silicon 24
+order lvBender mv_plate_StainlessSteel 24
+wait 2260
+info EBF
+info lvCentrifuge
+info lvMacerator
+info lvBender
+info lvWiremill
+info dig
+inventory siliconDust
+inventory carbonDust
+inventory stainlessSteel
+flows
+status
+speed

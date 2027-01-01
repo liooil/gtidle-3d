@@ -1,0 +1,37 @@
+disconnect e960
+disconnect e162
+connect mvElectrolyzer west pipe fluid=water
+connect collector west pipe fluid=water
+collect forest sugarCane 160
+stash lab
+order lvMacerator lv_gt_Pulverizer_124 160
+order mvElectrolyzer community_sugar_electrolysis 5
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 10
+config lvBender circuit=10
+order lvBender nativeParts_bend_foil_ingot_Zinc 72
+order can lv_fill_steamCell 10
+order splitter lv_crack_GasSeverelySteam 10
+order cracking lv_distill_1029_3 8
+order lvCompressor lv_gt_CompressorRecipes_75 19
+@after 2460
+order lvMacerator lv_grind_Iron 140
+order EBF lv_core_BlastFurnaceRecipes_719 140
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Steel 152
+order mvChemicalReactor lv_polymer_airCell 19
+config assembler circuit=1
+order assembler lv_gt_AssemblerRecipes_658 19
+connect mvChemicalReactor assembler pipe fluid=moltenPlastic
+@after 2870
+info EBF
+info lvWiremill
+info assembler
+info lvElectrolyzer
+info mvElectrolyzer
+info purifier
+info dig
+info west
+inventory itemFilter
+flows
+status
+speed

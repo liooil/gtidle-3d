@@ -1,0 +1,25 @@
+# Workshop output, storage and the first copper ingots.
+collect forest log 24
+craft woodDustMortar 8
+collect ocean water 1000
+craft paperWoodWater
+collect ocean water 1000
+craft paperWoodWater
+craft blankPattern
+craft plank 5
+craft sticks
+craft knife
+craft woodenBrickForm
+collect river gravel 6
+craft flint 2
+craft chest 2
+craft largeChest
+deploy largeChest name=warehouse
+collect cave coal 1
+collect cave copperOre 8 pick
+smelt copper 8
+@after 80
+take furnace copper 8
+stash warehouse
+status
+speed

@@ -1,0 +1,16 @@
+# Shift one unused feed pipe to the second firebox. Preserve the discharge trace.
+config west fuelLimit=8
+config east fuelLimit=8
+disconnect e151
+disconnect e178
+connect mineStock east item
+connect mineStock west item
+@after 4800
+flows
+info dig
+info mineStock
+info west
+info east
+power dig
+status
+speed

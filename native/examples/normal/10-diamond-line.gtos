@@ -1,0 +1,37 @@
+craft chest 2
+craft largeChest
+deploy largeChest name=jewels
+disconnect e1074
+disconnect e847
+connect lvOreWasher jewels item
+connect jewels lvSifter item
+connect lvSifter jewels item
+connect mineSpill lvCompressor item
+order lvCompressor hv_yellowBlock 1
+order lvMacerator mv_gemCrush_Diamond 24
+order lvOreWasher mv_gemWash_Diamond 48
+order lvSifter mv_sift_Diamond 48
+take lvAlloySmelter moldIngot 1 in
+stash stockB
+order lvAlloySmelter lv_nativeAlloy_4ingotingot 10
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Cupronickel 20
+config lvBender circuit=10
+order lvBender nativeParts_bend_foil_ingot_Copper 8
+order smelter bronzeAlloy 5
+@after 3280
+order lvWiremill lv_wire_RedAlloy 8
+order furnace tin 120
+@after 2680
+info lvSifter
+info lvOreWasher
+info lvMacerator
+info lvWiremill
+info smelter
+info dig
+info clean
+inventory diamondFlawlessGem
+inventory garnetYellowBlock
+flows
+status
+speed

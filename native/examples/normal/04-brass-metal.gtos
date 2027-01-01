@@ -1,0 +1,16 @@
+# Three zinc ingots and nine copper ingots for the first pair of brass pipes.
+probe cave coal
+collect cave coal 12 tconBronzePick
+probe cave zincOre
+collect cave zincOre 3 tconIronPick
+probe cave copperOre
+collect cave copperOre 9 tconBronzePick
+probe cave off
+smelt zinc 3
+@after 30
+take furnace zinc 3
+smelt copper 9
+@after 90
+take furnace copper 9
+status
+speed

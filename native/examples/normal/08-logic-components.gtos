@@ -1,0 +1,36 @@
+craft woodDustMortar 4
+stash lab
+config assembler circuit=1
+order assembler lv_core_AssemblerRecipes_4061 1
+order lvCentrifuge lv_gt_CentrifugeRecipes_385 3
+config lvBender circuit=1
+order lvBender lv_plate_Iron 8
+@after 650
+disconnect e863
+pour c471 assembler glue
+craft steelRod 24
+stash parts
+connect parts lvPolarizer item
+order lvPolarizer lv_polarize_Steelstick 8
+order lvFluidExtractor lv_melt_RedAlloy 2
+config assembler circuit=5
+order assembler lv_core_AssemblerRecipes_4091 4
+connect lvFluidExtractor assembler pipe steelPipeSmall fluid=moltenRedAlloy
+@after 1100
+disconnect e865
+order lvFluidExtractor lv_melt_SolderingAlloy 8
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_592 8
+@after 1250
+craft lv_craft_GT_CraftingRecipeLoader_546 5
+stash parts
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_603 3
+@after 830
+info lvCircuitAssembler
+info lvFluidExtractor
+info assembler
+inventory circuit
+inventory goodCircuit
+inventory diode
+flows
+status
+speed

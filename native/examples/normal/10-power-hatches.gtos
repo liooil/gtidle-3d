@@ -1,0 +1,29 @@
+craft lv_hand_rotor_Steel 8
+craft hv_lv_craft_MetaGeneratedItem01_4147 8
+craft rubberRing 10
+craft hv_lv_craft_MetaGeneratedItem01_4223 5
+stash parts
+order hvAssembler hv_lv_gt_AssemblerRecipes_995 5
+order lvMacerator lv_grind_Iron 16
+config EBF circuit=11
+order EBF lv_core_BlastFurnaceRecipes_719 16
+disconnect e1114
+order mvChemicalReactor lv_gt_ChemicalRecipes_745 3
+order lvFluidSolidifier nativeRubber_solid_plate 27
+connect mvChemicalReactor lvFluidSolidifier pipe fluid=moltenRubber
+@after 5660
+craft rubberRing 6
+craft hv_lv_craft_MetaGeneratedItem01_4223 3
+stash parts
+info EBF
+info hvAssembler
+info lvFluidSolidifier
+info purifier
+info peakGas
+info dig
+inventory hatchEnergyHV
+inventory electricPumpHV
+inventory hatchEnergyMV
+flows
+status
+speed

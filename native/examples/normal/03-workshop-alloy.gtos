@@ -1,0 +1,17 @@
+# Collector supplies all boiler water. Preload the furnace, then run without refilling.
+probe cave redstone
+collect cave redstone 44 tconIronPick
+probe cave coal
+collect cave coal 3 tconBronzePick
+probe cave off
+order smelter redAlloy 12
+put smelter copper 12
+put smelter redstone 48
+put boiler coal 3
+@after 420
+flows
+info smelter
+info boiler
+take smelter redAlloy 12
+status
+speed

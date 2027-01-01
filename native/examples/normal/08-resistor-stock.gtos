@@ -1,0 +1,36 @@
+collect forest resin 30
+collect desert sand 16
+craft flint 16
+craft tinyFlintDust 16
+craft quartzSandDust 16
+craft glassDust 16
+craft coalDust 8
+stash lab
+connect lab smelter item
+order smelter glassTube 16
+order EBF lv_core_BlastFurnaceRecipes_928 10
+config lvBender circuit=1
+order lvBender lv_plate_Tin 40
+order lvCentrifuge lv_gt_CentrifugeRecipes_385 35
+config assembler circuit=3
+order assembler lv_core_AssemblerRecipes_4129 8
+connect lvCentrifuge assembler pipe steelPipeSmall fluid=glue
+@after 1420
+config lvBender circuit=12
+order lvBender lv_gt_BenderRecipes_264 20
+@after 2530
+config lvBender circuit=10
+order lvBender nativeParts_bend_foil_ingot_Copper 16
+config assembler circuit=6
+order assembler lv_core_AssemblerRecipes_4010 2
+@after 2240
+info EBF
+info lvElectrolyzer
+info smelter
+info lvCentrifuge
+info assembler
+inventory circuitBoard
+inventory resistor
+flows
+status
+speed

@@ -1,0 +1,202 @@
+transfer nickelOre 32 sumpA oreLab
+order lvMacerator hv_nickelCrush 32
+order lvOreWasher hv_nickelWash 64
+wait 2700
+order lvMacerator hv_nickelByproduct 64
+order lvCentrifuge nickel_clean_pure 64
+wait 2850
+info EBF
+transfer nickelOre 32 sumpH oreLab
+order lvMacerator hv_nickelCrush 32
+order lvOreWasher hv_nickelWash 64
+wait 2700
+order lvMacerator hv_nickelByproduct 64
+wait 2850
+info EBF
+disconnect e176
+disconnect e179
+disconnect e180
+disconnect e184
+disconnect e187
+disconnect e188
+disconnect e208
+disconnect e209
+disconnect e210
+disconnect e211
+disconnect e212
+disconnect e213
+disconnect e229
+disconnect e276
+disconnect e277
+disconnect e278
+disconnect e279
+disconnect e280
+disconnect e281
+disconnect e284
+disconnect e285
+disconnect e315
+disconnect e316
+disconnect e317
+disconnect e318
+disconnect e319
+disconnect e320
+disconnect e321
+disconnect e322
+disconnect e323
+disconnect e324
+disconnect e333
+disconnect e335
+disconnect e341
+disconnect e342
+disconnect e391
+disconnect e392
+disconnect e393
+disconnect e394
+disconnect e395
+disconnect e396
+disconnect e397
+disconnect e398
+disconnect e406
+disconnect e408
+disconnect e409
+disconnect e411
+disconnect e439
+disconnect e440
+disconnect e441
+disconnect e442
+disconnect e443
+disconnect e444
+disconnect e445
+disconnect e446
+disconnect e447
+disconnect e448
+disconnect e449
+disconnect e450
+disconnect e451
+disconnect e453
+disconnect e497
+disconnect e498
+disconnect e501
+disconnect e502
+disconnect e504
+disconnect e506
+disconnect e532
+disconnect e573
+disconnect e582
+disconnect e589
+disconnect e603
+disconnect e604
+disconnect e616
+disconnect e617
+disconnect e618
+disconnect e619
+disconnect e644
+disconnect e645
+disconnect e612
+disconnect e690
+disconnect e688
+disconnect e691
+disconnect e689
+disconnect e692
+disconnect e613
+disconnect e694
+disconnect e615
+disconnect e695
+disconnect e709
+disconnect e710
+disconnect e713
+disconnect e714
+disconnect e715
+disconnect e716
+disconnect e717
+disconnect e718
+disconnect e719
+disconnect e720
+disconnect e796
+disconnect e797
+disconnect e850
+disconnect e851
+disconnect e854
+disconnect e855
+disconnect e856
+disconnect e857
+disconnect e858
+disconnect e859
+disconnect e860
+disconnect e861
+disconnect e897
+disconnect e917
+disconnect e918
+disconnect e919
+disconnect e920
+disconnect e921
+disconnect e922
+disconnect e924
+disconnect e925
+disconnect e926
+disconnect e927
+disconnect e952
+disconnect e953
+disconnect e954
+disconnect e955
+disconnect e956
+disconnect e958
+disconnect e959
+disconnect e960
+disconnect e961
+disconnect e962
+disconnect e992
+disconnect e993
+disconnect e994
+disconnect e995
+disconnect e996
+disconnect e998
+disconnect e999
+disconnect e1000
+disconnect e1001
+disconnect e1002
+stash warehouse itemPipe
+craft sawPlank 6
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpAC
+connect dig sumpAC item
+connect sumpAC north item
+connect sumpAC west item
+connect sumpAC boiler item
+connect sumpAC brickBlast item
+connect sumpAC furnace item
+deploy largeChest name=sumpAD
+connect deepmine sumpAD item
+connect sumpAD north item
+connect sumpAD west item
+connect sumpAD boiler item
+connect sumpAD brickBlast item
+connect sumpAD furnace item
+connect sumpAC east item
+connect sumpAD east item
+order mvElectrolyzer lv_core_ElectrolyzerRecipes_199 2
+connect oreLab mvMixer item
+order lvMacerator lv_grind_Iron 6
+config mvMixer circuit=2
+order mvMixer lv_core_MixerRecipes_739 1
+config EBF circuit=11
+order EBF lv_core_BlastFurnaceRecipes_928 13
+order mvExtruder mv_extrude_stickStainlessSteel 10
+order lvBender mv_plate_StainlessSteel 12
+order furnace zinc 64
+enable deepmine
+wait 4750
+disable deepmine
+info EBF
+info mvMixer
+info mvElectrolyzer
+info mvExtruder
+info dig
+info clean
+inventory stainlessSteelRod
+inventory chromeDust
+flows
+status
+speed

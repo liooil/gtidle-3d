@@ -1,0 +1,20 @@
+disconnect e889
+craft hv_shape_ScriptIndustrialCraft_1011
+pour c890 mvChemicalReactor gas
+config mvChemicalReactor circuit=1
+order mvChemicalReactor lv_polymer_airCell 9
+connect cracking mvChemicalReactor pipe fluid=ethylene
+config assembler circuit=4
+order assembler lv_core_AssemblerRecipes_4281 5
+connect mvChemicalReactor assembler pipe fluid=moltenPlastic
+config lvBender circuit=12
+order lvBender lv_gt_BenderRecipes_264 12
+@after 1510
+info mvChemicalReactor
+info assembler
+info cracking
+info dig
+inventory diode
+flows
+status
+speed

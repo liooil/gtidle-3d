@@ -1,0 +1,21 @@
+collect desert sand 1
+stash stockB sand
+dim nether
+collect nethercave glowstoneDust 8 tconSteelPick
+dim overworld
+stash stockB glowstoneDust
+craft hv_shape_ScriptIndustrialCraft_1011
+pour c1788 assembler moltenRedAlloy
+order lvElectricFurnace lv_upgrade_steam_glass 1
+order mvCutter hv_glassPlate 1
+config assembler circuit=off
+order assembler hv_lv_core_AssemblerRecipes_1208 3
+@after 300
+order mvExtruder mv_extrude_stickIron 1
+order mvCutter lv_bolt_Iron 2
+order lvLathe lv_screw_Iron 8
+@after 380
+info assembler
+inventory coverScreen
+inventory ironScrew
+status

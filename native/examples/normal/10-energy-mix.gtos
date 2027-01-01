@@ -1,0 +1,40 @@
+connect oreLab lvMixer item
+connect stockB lvMixer item
+connect sumpC mvMixer item
+config lvMixer circuit=1
+order lvMixer lv_gt_MixerRecipes_170 2
+take mvExtruder shapeExtruderRod 1 in
+transfer shapeExtruderPipeMedium 1 parts inventory
+put mvExtruder shapeExtruderPipeMedium 1
+order mvExtruder mv_extrude_pipeMediumStainlessSteel 8
+craft coalDust
+stash stockB
+@after 3140
+disconnect e1221
+disconnect e1220
+config EBF circuit=1
+order EBF lv_gt_BlastFurnaceRecipes_223 1
+connect EBF trashGas pipe fluid=carbonMonoxide
+order lvMacerator mv_grind_Silicon 1
+config mvMixer circuit=15
+order mvMixer lv_core_MixerRecipes_854 1
+@after 1720
+disconnect e1254
+config lvMixer circuit=2
+order lvMixer lv_core_MixerRecipes_379 7
+order EBF lv_core_BlastFurnaceRecipes_82 21
+config lvWiremill circuit=3
+order lvWiremill hv_form_fine_EnergeticAlloy 20
+@after 5940
+info lvMixer
+info mvMixer
+info EBF
+info mvExtruder
+info lvWiremill
+info purifier
+info dig
+inventory energeticAlloyFineWire
+inventory stainlessSteelMediumPipe
+flows
+status
+speed

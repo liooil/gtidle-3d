@@ -1,0 +1,37 @@
+disconnect e1272
+order mvChemicalReactor lv_gt_ChemicalRecipes_745 3
+order lvFluidSolidifier nativeRubber_solid_plate 27
+connect mvChemicalReactor lvFluidSolidifier pipe fluid=moltenRubber
+take mvLaserEngraver rubyLens 1 in
+stash parts
+order mvLaserEngraver mv_wafer_Ram 1
+order mvCutter lv_core_CuttingMachineRecipes_34 1
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Tin 6
+order lvBender mv_plate_Plastic 2
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_650 2
+@after 1190
+take mvLaserEngraver greenSapphireLens 1 in
+stash stockB
+order mvLaserEngraver mv_wafer_ILC 2
+order mvCutter lv_core_CuttingMachineRecipes_31 2
+craft tinCable 7
+stash parts
+config assembler circuit=off
+order assembler lv_gt_AssemblerRecipes_2824 5
+@after 1910
+info lvFluidSolidifier
+info mvChemicalReactor
+info mvLaserEngraver
+info mvCutter
+info lvBender
+info assembler
+info lvCircuitAssembler
+info dig
+inventory lvHull
+inventory advancedCircuit
+inventory circuitChipILC
+inventory circuitChipRam
+flows
+status
+speed

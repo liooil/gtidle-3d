@@ -1,0 +1,54 @@
+craft saw 3
+craft sawSticks 3
+craft hammer 2
+collect forest log 64
+craft sawPlank 6
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpAR
+connect dig sumpAR item
+connect sumpAR north item
+connect sumpAR west item
+connect sumpAR boiler item
+connect sumpAR brickBlast item
+connect sumpAR furnace item
+deploy largeChest name=sumpAS
+connect deepmine sumpAS item
+connect sumpAS north item
+connect sumpAS west item
+connect sumpAS boiler item
+connect sumpAS brickBlast item
+connect sumpAS furnace item
+connect sumpAR east item
+connect sumpAS east item
+disconnect e1438
+disconnect e1388
+take lvFluidSolidifier moldPlate 1 in
+stash stockB
+transfer moldIngot 1 stockB inventory
+put lvFluidSolidifier moldIngot 1
+transfer hydrogenCell 6 parts stockB
+order purifier lv_gt_ChemicalRecipes_208 8
+order lvCompressor lv_gt_CompressorRecipes_75 32
+order hvChemicalReactor hv_polymerizePTFE 32
+order lvFluidSolidifier hv_solidPTFE 32
+connect hvChemicalReactor lvFluidSolidifier pipe steelPipeSmall fluid=moltenPolytetrafluoroethylene
+order lvBender hv_form_plate_Polytetrafluoroethylene 28
+order mvExtruder nativeParts_extrude_stick_ingot_Polytetrafluoroethylene 4
+@after 3480
+craft hv_form_frame_Polytetrafluoroethylene
+craft hv_PTFE_pipeMedium 2
+craft hv_PTFE_pipeLarge 2
+craft hv_lv_craft_MTERecipeLoader_1849
+craft hv_lv_craft_MTERecipeLoader_3493
+parts build_largeChemicalReactor
+info lvFluidSolidifier
+info hvChemicalReactor
+info lvBender
+info mvExtruder
+info dig
+inventory hatch
+flows
+status
+speed

@@ -1,0 +1,29 @@
+order EBF lv_core_BlastFurnaceRecipes_719 6
+connect lvElectrolyzer EBF pipe fluid=oxygen
+connect lab lvMixer item
+connect lvMixer lab item
+connect lab lvFormingPress item
+connect lvFormingPress lab item
+connect lab lvAlloySmelter item
+connect stockA lvAlloySmelter item
+connect driveGas lvMixer wire wire
+config lvMixer circuit=2
+config lvFormingPress circuit=1
+config lvBender circuit=1
+order lvMixer lv_core_MixerRecipes_624 12
+order lvFormingPress lv_core_FormingPressRecipes_38 12
+order lvAlloySmelter lv_core_AlloySmelterRecipes_32 12
+order lvBender lv_core_BendingMachineRecipes_28 48
+@after 3160
+craft mv_packWire_Kanthal2 128
+stash stockA
+info lvMixer
+info lvFormingPress
+info lvAlloySmelter
+info lvBender
+info EBF
+inventory micaInsulatorFoil
+inventory kanthalWire2
+flows
+status
+speed

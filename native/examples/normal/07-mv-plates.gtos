@@ -1,0 +1,18 @@
+disconnect e554
+connect mineStock smeltery item
+collect desert lava 3000
+casting smeltery lava
+casting smeltery lava
+casting smeltery lava
+collect desert lava 1000
+casting smeltery lava
+order lvFluidSolidifier nativePlate_Aluminium_117_moltenAluminium 40
+connect smeltery lvFluidSolidifier pipe fluid=moltenAluminium
+casting smeltery feed aluminiumGravelOre 40
+@after 790
+inventory aluminiumPlate
+info dig
+info lvFluidSolidifier
+flows
+status
+speed

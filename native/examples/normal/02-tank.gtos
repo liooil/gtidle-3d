@@ -1,0 +1,5 @@
+collect desert lava 1000
+craft searedCasing
+inventory seared
+status
+speed

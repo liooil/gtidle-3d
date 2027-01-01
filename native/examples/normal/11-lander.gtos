@@ -1,0 +1,28 @@
+casting smeltery take cast 1
+stash parts tconSwordCast
+casting smeltery feed brass 1
+@after 70
+casting smeltery pour 1
+@after 20
+casting smeltery take cast 1
+craft lv_craft_GT_CraftingRecipeLoader_1864
+casting smeltery feed steel 4
+@after 120
+casting smeltery put cast 1=shapeBolt
+casting smeltery pour 1
+@after 30
+casting smeltery take item 1
+take mvExtruder shapeExtruderRod 1 in
+stash parts shapeExtruderRod
+put mvExtruder shapeExtruderBolt 1
+order mvExtruder hv_lv_core_ScriptGalacticraft_1896 2
+connect alloys mvExtruder item
+@after 400
+craft hv_shape_ScriptIndustrialCraft_161 3
+craft hv_shape_ScriptGalacticraft_945
+craft hv_shape_ScriptGalaxySpace_656
+stash parts landerModule
+inventory landerModule
+inventory rocket
+flows
+status

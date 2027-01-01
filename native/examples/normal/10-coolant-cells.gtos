@@ -1,0 +1,36 @@
+disconnect e956
+connect can stockA item
+order can lv_fill_steamCell 16
+@after 740
+disconnect e998
+disconnect e1143
+config assembler circuit=1
+order assembler hv_lv_core_AssemblerRecipes_292 5
+connect parts can item
+connect can electronics item
+connect oreLab cracking item
+config cracking circuit=off
+order mvFluidHeater lv_gt_FluidHeaterRecipes_76 5
+order cracking lv_core_DistillationRecipes_51 5
+order can hv_lv_core_FluidCannerRecipes_22 5
+connect mvFluidHeater cracking pipe steelPipeSmall fluid=sodium
+connect cracking can pipe steelPipeSmall fluid=sodiumpotassium
+pour c1164 mvCutter lubricant
+pour c1165 mvCutter lubricant
+connect stockB mvCutter item
+order mvCutter hv_yellowLensPlate 1
+connect collector mvCutter pipe fluid=water
+order mvLathe hv_yellowLens 1
+@after 3520
+info cracking
+info can
+info mvFluidHeater
+info assembler
+info mvCutter
+info mvLathe
+info dig
+inventory reactorCoolantNaK1
+inventory garnetYellowLens
+flows
+status
+speed

@@ -1,0 +1,23 @@
+@after 1050
+craft tinRod 25
+craft tinBolt 14
+craft tinScrew 14
+craft tinRing 11
+craft tinRotor 11
+order lvBender nativeParts_bend_plate_Rubber 8
+@after 520
+craft rubberRing 6
+order lvBender lv_plate_Bronze 40
+@after 2260
+craft bronzePipeMedium 5
+craft bronzePipeSmall
+craft lv_craft_MetaGeneratedItem01_4207 3
+craft lv_craft_MTERecipeLoader_599
+deploy lvDistillery
+connect turbine lvDistillery wire
+info dig
+inventory lVCoil
+inventory rubber
+flows
+status
+speed

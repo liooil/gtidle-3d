@@ -1,0 +1,13 @@
+# Install automated water before the first firing. Check both the inlet counter and boiler reserve.
+collect forest log 20
+craft plank 20
+collect forest resin 8
+craft collectorBlock 8
+build collector
+connect collector boiler pipe fluid=water
+@after 30
+flows
+info collector
+info boiler
+status
+speed

@@ -1,0 +1,31 @@
+craft flint 2
+craft chest 2
+craft largeChest
+deploy largeChest name=sumpBJ
+connect dig sumpBJ item
+connect deepmine sumpBJ item
+connect sumpBJ west item
+connect sumpBJ east item
+connect sumpBJ north item
+connect sumpBJ south item
+connect sumpBJ boiler item
+connect sumpBJ furnace item
+take lvAlloySmelter moldIngot 1 in
+stash stockB
+order lvAlloySmelter lv_nativeAlloy_3ingotdust 44
+order lvBender lv_plate_Brass 168
+enable deepmine
+@after 7370
+craft itemPipe 28
+info lvAlloySmelter
+info lvBender
+info dig
+info deepmine
+info north
+info west
+info purifier
+inventory coal
+inventory itemPipe
+flows
+status
+speed

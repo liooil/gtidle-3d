@@ -1,0 +1,18 @@
+# Smelt the copper in the furnace before ordering eight bronze batches.
+probe cave copperOre
+collect cave copperOre 24 tconBronzePick
+probe cave off
+smelt copper 24
+@after 240
+take furnace copper 24
+put boiler coal 4
+order smelter bronzeAlloy 8
+put smelter copper 24
+put smelter tin 8
+@after 700
+take smelter bronze 32
+flows
+info boiler
+info smelter
+status
+speed

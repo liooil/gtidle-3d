@@ -1,0 +1,13 @@
+take brickBlast darkAshDust 16
+connect mineSpill west item
+connect mineSpill east item
+connect mineStock brickBlast item
+connect mineSpill brickBlast item
+connect warehouse brickBlast item
+connect brickBlast warehouse item
+order brickBlast steel 16
+wait 180
+info brickBlast
+flows
+status
+speed

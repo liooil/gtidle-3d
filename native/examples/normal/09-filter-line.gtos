@@ -1,0 +1,40 @@
+disconnect e727
+connect mvElectrolyzer lvElectrolyzer pipe fluid=water
+order purifier lv_gt_ChemicalRecipes_208 16
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 10
+connect driveGas assembler wire wire
+collect forest log 48
+craft sawPlank 6
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpY
+connect dig sumpY item
+connect sumpY north item
+connect sumpY west item
+connect sumpY boiler item
+connect sumpY brickBlast item
+connect sumpY furnace item
+deploy largeChest name=sumpZ
+connect deepmine sumpZ item
+connect sumpZ north item
+connect sumpZ west item
+connect sumpZ boiler item
+connect sumpZ brickBlast item
+connect sumpZ furnace item
+enable deepmine
+@after 7200
+disable deepmine
+info EBF
+info mvElectrolyzer
+info lvElectrolyzer
+info lvWiremill
+info assembler
+info purifier
+info dig
+info deepmine
+info west
+inventory itemFilter
+flows
+status
+speed

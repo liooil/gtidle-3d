@@ -1,0 +1,9 @@
+GTIdle 0.13.11 demo overworld 游戏 1076868.0 秒 clear  {"clicks":18448,"gathered":119431,"crafted":219609}
+官方进度 40/51（非可选）  主线 27/34  全节点 42/64  moonLanded=false  下一目标 hv-computers 航天所需计算能力
+d1002 cleanroom 洁净室 · 5×5×4 #clean 洁净度 100.0% · 4.00 EU/t {"x":4880,"y":160,"w":240,"h":460,"fitted":true}
+{"order":null,"buffer":{"steam":0,"water":0},"itemBuffer":{"in":{},"out":{}},"energy":15996.0,"progress":0,"paused":false,"status":"洁净度 100.0% · 4.00 EU/t","output":"machine","id":"d1002","type":"cleanroom","dim":"overworld","deployed":true,"storage":null,"origin":"工厂建造 · 洁净室 · 5×5×4","structureId":"build_cleanroom","label":"clean","generatedRate":0,"cleanliness":10000.0,"cleanroomOnline":true,"consumedRate":80.0}
+终端仅查询，不打开画布或弹窗
+d1061 mvCircuitAssembler 进阶电路组装机 # 空转 {"x":7760,"y":-400,"w":240,"h":560,"fitted":true}
+{"order":null,"buffer":{"steam":0,"water":0,"moltenSolderingAlloy":0},"itemBuffer":{"in":{},"out":{}},"energy":20000.0,"progress":0,"paused":false,"status":"空转","output":"machine","id":"d1061","type":"mvCircuitAssembler","dim":"overworld","deployed":true,"storage":null,"origin":"制造 · 主世界","nativeOrderFeed":true,"config":{"counts":{},"cleanroom":"d1002","overclock":false},"lastRecipe":"hv_lv_core_CircuitAssemblerRecipes_736","consumedRate":0,"active":null,"generatedRate":0}
+终端仅查询，不打开画布或弹窗
+circuitEV 工作站 ×6

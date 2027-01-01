@@ -1,0 +1,32 @@
+disconnect e1303
+disconnect e1304
+disconnect e1703
+craft hv_shape_ScriptIndustrialCraft_1011
+pour c1704 mvChemicalReactor ethylene
+config splitter circuit=2
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_228 168
+order splitter lv_gt_ChemicalRecipes_1031 42
+order mvChemicalReactor lv_gt_ChemicalRecipes_959 42
+connect lvElectrolyzer splitter pipe steelPipeSmall fluid=chlorine
+connect splitter mvChemicalReactor pipe steelPipeSmall fluid=siliconTetrachloride
+config assembler circuit=4
+order assembler lv_core_AssemblerRecipes_4420 11
+order lvMacerator lv_grindGem_Lapis 28
+config mvMixer circuit=4
+order mvMixer lv_gt_MixerRecipes_698 28
+@after 3400
+connect electronics assembler item
+order assembler lv_core_AssemblerRecipes_4331 5
+@after 9780
+info lvElectrolyzer
+info splitter
+info mvChemicalReactor
+info assembler
+info lvMacerator
+info mvMixer
+info dig
+inventory siliconSGDust
+inventory diode
+flows
+status
+speed

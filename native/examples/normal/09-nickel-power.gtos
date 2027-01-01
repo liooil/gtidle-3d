@@ -1,0 +1,18 @@
+connect powerC d356 wire wire
+connect powerC dig wire wire
+connect powerC lvOreWasher wire wire
+connect powerC oilwell wire wire
+@after 4860
+info lvMacerator
+info lvOreWasher
+info clean
+info dig
+info powerC
+info baseGas
+info driveGas
+info purifier
+info d356
+inventory nickelPurifiedCrushed
+flows
+status
+speed

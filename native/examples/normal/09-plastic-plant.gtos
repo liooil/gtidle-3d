@@ -1,0 +1,36 @@
+take smelter moldBall 1 in
+stash stockB
+craft ironRod 6
+craft magneticIronRod
+craft motor
+craft tinRod 3
+craft tinRing
+craft tinBolt 2
+craft tinScrew 2
+craft tinRotor
+craft rubberRing 2
+craft lv_craft_MetaGeneratedItem01_4207
+craft lvHull
+craft lv_craft_MTERecipeLoader_599
+collect plains dirt 840
+expand right 84
+deploy lvDistillery name=cracking
+connect driveGas cracking wire wire
+config cracking feed=order
+order lvBender lv_plate_Bronze 18
+order lvWiremill lv_wire_Gold 48
+@after 640
+craft bronzePipeSmall 3
+order mvChemicalReactor lv_gt_ChemicalRecipes_745 9
+config assembler circuit=24
+order assembler lv_cable_Silver2 24
+connect mvChemicalReactor assembler pipe fluid=moltenRubber
+@after 1700
+info smelter
+info assembler
+info mvChemicalReactor
+info brickBlast
+info dig
+flows
+status
+speed

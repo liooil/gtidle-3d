@@ -1,0 +1,18 @@
+# Reserve four LV casings for the power and blast-furnace expansion.
+disconnect e234
+disconnect e235
+disconnect e236
+connect warehouse lvBender item
+connect lvBender assembler item
+connect assembler stockA item
+order lvBender lv_plate_Iron 32
+order assembler lv_gt_AssemblerRecipes_2556 4
+@after 1080
+info lvBender
+info assembler
+info stockA
+info dig
+flows
+power assembler
+status
+speed

@@ -1,0 +1,50 @@
+{
+  "input": "native/acceptance/preflight/11-watch-ready.json",
+  "origin": "gtos-dev",
+  "profile": "release",
+  "clock": "wall",
+  "steps": [
+    {
+      "label": "11-watch",
+      "seconds": 600,
+      "wallMs": 600512,
+      "elapsed": 2024203,
+      "charged": 0
+    },
+    {
+      "label": "11-watch-reload",
+      "seconds": 600,
+      "wallMs": 600439,
+      "elapsed": 2024803,
+      "charged": 0
+    },
+    {
+      "label": "11-ready-to-launch",
+      "seconds": 0,
+      "wallMs": 225,
+      "elapsed": 2024803,
+      "charged": 0
+    },
+    {
+      "label": "11-countdown",
+      "seconds": 9,
+      "wallMs": 9458,
+      "elapsed": 2024812,
+      "charged": 0
+    },
+    {
+      "label": "11-ascent",
+      "seconds": 71,
+      "wallMs": 71271,
+      "elapsed": 2024883,
+      "charged": 0
+    },
+    {
+      "label": "11-moon",
+      "seconds": 1,
+      "wallMs": 1234,
+      "elapsed": 2024884,
+      "charged": 0
+    }
+  ]
+}

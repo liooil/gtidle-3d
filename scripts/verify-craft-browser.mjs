@@ -12,7 +12,8 @@ import assert from 'node:assert/strict';
 
 // Keep old automation from silently running only the default suite.
 const verifyQuantities = process.argv.includes('--colors') || process.argv.includes('--quantities') || process.argv.includes('--names');
-const assets = process.argv.slice(2).find(arg => !arg.startsWith('--')) || '../gtidle-multiplayer/public';
+const assets = process.argv.slice(2).find(arg => !arg.startsWith('--')) || process.env.GTIDLE_LEGACY_PUBLIC;
+if (!assets) throw Error('0.13.x only: supply the legacy asset directory or set GTIDLE_LEGACY_PUBLIC');
 const template = readFileSync(join(assets, 'index.html'), 'utf8')
   .replace(/<script src="(?:mp-client|gtidle-craft|gtos-plus|gtidle-agent)\.js"><\/script>/g, '');
 const launchOptions = {

@@ -1,0 +1,19 @@
+order lvMacerator hv_nickelByproduct 512
+order lvCentrifuge nickel_clean_pure 512
+@after 18200
+info lvOreWasher
+info lvMacerator
+info lvCentrifuge
+info clean
+info dig
+info baseGas
+info driveGas
+info powerC
+info west
+info north
+info east
+inventory platinumMetallicPowder
+inventory nickelDust
+flows
+status
+speed

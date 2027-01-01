@@ -1,0 +1,8 @@
+GTIdle 0.13.11 demo overworld 游戏 78920.0 秒 clear  {"clicks":6852,"gathered":77774,"crafted":6292}
+官方进度 21/51（非可选）  主线 16/34  全节点 22/64  moonLanded=false  下一目标 lv-processing 电动加工与组装
+d175 lvMiner 基础采矿机 #dig 等待钻杆或矿源 {"x":-160,"y":160,"w":240,"h":560,"fitted":true}
+{"order":null,"buffer":{"steam":0,"water":0},"itemBuffer":{"in":{"miningPipe":1},"out":{}},"energy":10000.0,"progress":0,"paused":false,"status":"等待钻杆或矿源","output":"machine","id":"d175","type":"lvMiner","dim":"overworld","deployed":true,"storage":null,"origin":"制造 · 主世界","label":"dig"}
+终端仅查询，不打开画布或弹窗
+c174 largeChest 大箱子 #mineStock 空转 {"x":-400,"y":160,"w":240,"h":560,"fitted":true}
+{"inventory":{},"fluids":{},"id":"c174","type":"largeChest","dim":"overworld","deployed":true,"storage":null,"origin":"制造 · 主世界","status":"空转","label":"mineStock"}
+终端仅查询，不打开画布或弹窗

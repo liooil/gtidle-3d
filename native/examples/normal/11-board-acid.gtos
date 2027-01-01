@@ -1,0 +1,16 @@
+disconnect e1702
+order can lv_fill_steamCell 16
+order castShop nativePlate_Plastic_117_moltenPlastic 2
+pour c1733 castShop moltenPlastic
+order hvChemicalReactor lv_core_ChemicalReactorRecipes_99 2
+order lvBender nativeParts_bend_foil_ingot_Electrum 1
+@after 380
+pour c1733 castShop moltenPlastic
+order can lv_unfill_hydrochloricAcidCell 3
+order splitter lv_gt_ChemicalRecipes_112 1
+connect can splitter pipe steelPipeSmall fluid=hydrochloricAcid
+@after 460
+info splitter
+info hvChemicalReactor
+inventory circuitBoardPlastic
+status

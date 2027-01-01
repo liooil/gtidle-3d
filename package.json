@@ -19,12 +19,15 @@
     "verify:agent:perf": "node scripts/verify-agent-perf.mjs",
     "build:agent:mp": "tsc --noEmit && node scripts/build-agent.mjs --mp-only",
     "build:agent:local": "tsc --noEmit && node scripts/build-agent.mjs --local",
-    "release:agent": "npm test && npm run build:agent && npm --prefix ../gtidle-multiplayer run build && node scripts/check-agent-release.mjs",
-    "eval:agent": "node scripts/eval-agent-retrieval.mjs ../gtidle-offline/legacy/script.bundle.js ../gtidle-multiplayer/public/script.bundle.js",
+    "release:agent": "npm test && npm run build:agent && node scripts/check-agent-release.mjs",
+    "eval:agent": "node scripts/eval-agent-retrieval.mjs",
     "build:all": "tsc --noEmit && node scripts/build-userscript.mjs && node scripts/build-agent.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
-    "extract:assets": "node scripts/extract-assets.mjs"
+    "extract:assets": "node scripts/extract-assets.mjs",
+    "cli:check": "node native/scripts/check-pre2.mjs",
+    "cli:build": "cargo build --locked --release --manifest-path native/Cargo.toml --features player --bin gtidle-test",
+    "cli:test": "cargo test --locked --release --manifest-path native/Cargo.toml --features player"
   },
   "devDependencies": {
     "playwright-core": "^1.59.1",

@@ -1,0 +1,7 @@
+GTIdle 0.13.11 demo overworld 游戏 1999518.0 秒 clear  {"clicks":25636,"gathered":136613,"crafted":577363}
+官方进度 46/51（非可选）  主线 30/34  全节点 48/64  moonLanded=false  下一目标 rocket-parts 箭体、尾鳍与引擎
+d1796 nasaWorkbench NASA工作台 # 空转 无卡片
+{"order":null,"buffer":{"steam":0,"water":0},"itemBuffer":{"in":{},"out":{}},"energy":0,"progress":0,"paused":false,"status":"空转","output":"machine","id":"d1796","type":"nasaWorkbench","dim":"overworld","deployed":true,"storage":null,"origin":"制造 · 主世界"}
+终端仅查询，不打开画布或弹窗
+landerModule 1阶登陆舱 ×1
+rocketControlComputerT1 1阶火箭控制电脑 ×1

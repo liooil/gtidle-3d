@@ -1,0 +1,38 @@
+disconnect e1433
+transfer emptyCell 3 stockA inventory
+cell emptyCell hvChemicalReactor chlorine
+cell emptyCell hvChemicalReactor chlorine
+cell emptyCell hvChemicalReactor chlorine
+stash parts
+connect electronics lvCompressor item
+order lvCompressor lv_gt_CompressorRecipes_75 27
+config hvChemicalReactor circuit=1
+order hvChemicalReactor hv_polymerizePTFE 27
+connect mvChemicalReactor hvChemicalReactor pipe steelPipeSmall fluid=tetrafluoroethylene
+disconnect e1419
+order mvElectrolyzer community_sugar_electrolysis 6
+config EBF circuit=11
+order EBF lv_core_BlastFurnaceRecipes_719 155
+connect mvElectrolyzer EBF pipe steelPipeSmall fluid=oxygen
+order lvMacerator lv_grind_Iron 155
+config lvBender circuit=1
+order lvBender lv_plate_Steel 112
+@after 3140
+order mvExtruder mv_extrude_stickSteel 16
+@after 6840
+info hvChemicalReactor
+info mvChemicalReactor
+info lvCompressor
+info EBF
+info mvElectrolyzer
+info brickBlast
+info mvExtruder
+info lvBender
+info dig
+info peakGas
+inventory steelPlate
+inventory steelRod
+inventory emptyCell
+flows
+status
+speed

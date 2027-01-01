@@ -1,0 +1,36 @@
+disconnect e239
+connect powerB lvBender wire wire
+config north fuelItem=coal fuelLimit=3
+enable north
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Tin 24
+order assembler nativeRubber_tinCable1 42
+order lvBender lv_plate_Tin 4
+craft steelRod 6
+craft ironRod 6
+craft magneticIronRod 2
+craft motor 2
+craft tinRod 3
+craft tinBolt 2
+craft tinScrew 2
+craft tinRing
+craft rubberRing 2
+@after 320
+order lvBender lv_plate_Steel 24
+@after 1150
+craft tinRotor
+craft lv_craft_MetaGeneratedItem01_4207
+craft lv_hand_smallGear_Steel
+craft lv_craft_MetaGeneratedItem01_4169
+craft lv_craft_MTERecipeLoader_923
+deploy lvFluidExtractor
+connect d140 lvFluidExtractor wire wire
+config lvFluidExtractor feed=order
+disconnect e482
+info assembler
+info dig
+info brickBlast
+inventory tinCable
+flows
+status
+speed

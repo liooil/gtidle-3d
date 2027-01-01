@@ -1,0 +1,33 @@
+# Recover MV oxygen and boiler fuel before HV construction.
+enable dig
+enable deepmine
+collect forest sugarCane 64
+stash lab
+order lvMacerator lv_gt_Pulverizer_124 64
+order mvElectrolyzer community_sugar_electrolysis 2
+config EBF circuit=11
+order EBF lv_core_BlastFurnaceRecipes_928 38
+connect mvElectrolyzer EBF pipe steelPipeSmall fluid=oxygen
+config lvBender circuit=1
+order lvBender lv_plate_Tin 36
+order furnace silver 96
+@after 1780
+disable deepmine
+order furnace gold 120
+config lvBender circuit=12
+order lvBender lv_gt_BenderRecipes_264 18
+@after 2420
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 8
+order furnace tin 180
+@after 2470
+info EBF
+info deepGas
+info lvElectrolyzer
+info mvElectrolyzer
+info lvChemicalReactor
+info furnace
+info dig
+inventory stainlessSteel
+flows
+status
+speed

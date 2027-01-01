@@ -1,0 +1,15 @@
+disconnect e2210
+disconnect e2211
+disconnect e2212
+disconnect e1441
+disconnect e1785
+disconnect e1821
+disconnect e1824
+disconnect e492
+config hvAssembler cleanroom=off
+pack hvAssembler confirm
+bench
+info nasaWorkbench
+goal nasa
+space
+status

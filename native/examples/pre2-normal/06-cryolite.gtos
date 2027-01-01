@@ -1,0 +1,31 @@
+transfer stone 192 sumpC stockA
+transfer stone 384 sumpB stockA
+repair t3 full
+probe cave coal
+collect cave coal 256 tconIronPick
+probe cave off
+stash sumpB coal
+disconnect e326
+connect stockB macerator item
+order furnace zinc 24
+order macerator oreFlow_steam_lv_crush_Cryolite 5
+wait 280
+order macerator oreFlow_steam_lv_dirty_Cryolite 10
+order smelter brass 24
+order furnace copper 128
+wait 1380
+order furnace smoothStone 45
+wait 580
+craft flint 18
+craft mortar 9
+craft lv_cauldron_cryoliteImpureDust 10
+wait 1000
+craft hammer 2
+craft brassPlate 48
+craft itemPipe 8
+info east
+info west
+info dig
+flows
+status
+speed

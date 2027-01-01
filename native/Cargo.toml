@@ -1,0 +1,32 @@
+[package]
+name = "gtidle-native"
+version = "0.1.0"
+edition = "2021"
+publish = false
+default-run = "gtidle-native"
+
+[profile.gtos-dev]
+inherits = "release"
+debug-assertions = true
+
+[features]
+keeper = ["legacy-player"]
+legacy-player = ["player"]
+keeper-profile = ["keeper"]
+gtos-dev = ["player"]
+player = ["serde_json/preserve_order", "dep:miniz_oxide"]
+
+[[bin]]
+name = "gtidle-keeper"
+path = "src/keeper.rs"
+required-features = ["keeper"]
+
+[[bin]]
+name = "gtidle-test"
+path = "src/test_cli.rs"
+required-features = ["player"]
+
+[dependencies]
+miniz_oxide = { version = "0.8", optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }

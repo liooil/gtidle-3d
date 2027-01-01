@@ -1,0 +1,28 @@
+disconnect e509
+connect lvElectricFurnace ingots item
+disconnect e490
+craft bucket
+# Recover the 32 mB glue remainder before applying red alloy.
+pour c524 assembler glue
+# Give the mine its own LV output, fed by the east and south boilers.
+disconnect e177
+disconnect e169
+connect east powerC pipe fluid=steam
+connect powerC dig wire tinCable
+enable south
+craft steelRod 96
+stash lab
+order lvWiremill lv_wire_RedAlloy 4
+config assembler circuit=5
+order lvFluidExtractor lv_melt_RedAlloy 12
+order assembler lv_core_AssemblerRecipes_4091 24
+connect lvFluidExtractor assembler pipe fluid=moltenRedAlloy
+@after 3010
+info lvFluidExtractor
+info assembler
+info dig
+inventory vacuumTube
+inventory redAlloyWire1
+flows
+status
+speed

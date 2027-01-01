@@ -1,0 +1,1020 @@
+{
+  "version": "0.13.11",
+  "origin": "gtos-dev",
+  "clock": "synthetic",
+  "samplesFrom": "developer prefix replay",
+  "nominal": 450,
+  "cycles": 450,
+  "item": [
+    [
+      "e512",
+      120
+    ],
+    [
+      "e523",
+      120
+    ],
+    [
+      "e732",
+      120
+    ],
+    [
+      "e845",
+      60
+    ],
+    [
+      "e1104",
+      1
+    ],
+    [
+      "e1284",
+      2
+    ],
+    [
+      "e1372",
+      1
+    ],
+    [
+      "e1411",
+      1
+    ],
+    [
+      "e1645",
+      1
+    ],
+    [
+      "e1691",
+      1
+    ],
+    [
+      "e1721",
+      3
+    ],
+    [
+      "e1728",
+      5
+    ],
+    [
+      "e1729",
+      3
+    ],
+    [
+      "e1745",
+      2
+    ],
+    [
+      "e1746",
+      2
+    ],
+    [
+      "e1759",
+      26
+    ],
+    [
+      "e1760",
+      7
+    ],
+    [
+      "e1761",
+      8
+    ],
+    [
+      "e1762",
+      7
+    ],
+    [
+      "e1763",
+      8
+    ],
+    [
+      "e1764",
+      3
+    ],
+    [
+      "e1766",
+      15
+    ],
+    [
+      "e1773",
+      50
+    ],
+    [
+      "e1774",
+      27
+    ],
+    [
+      "e1814",
+      105
+    ],
+    [
+      "e1828",
+      228
+    ],
+    [
+      "e1846",
+      120
+    ]
+  ],
+  "pipe": [
+    [
+      "e167",
+      2047
+    ],
+    [
+      "e168",
+      362455
+    ],
+    [
+      "e366",
+      70050
+    ],
+    [
+      "e377",
+      2250
+    ],
+    [
+      "e378",
+      2250
+    ],
+    [
+      "e379",
+      361379
+    ],
+    [
+      "e380",
+      372191
+    ],
+    [
+      "e525",
+      343577
+    ],
+    [
+      "e645",
+      30050
+    ],
+    [
+      "e672",
+      16731
+    ],
+    [
+      "e673",
+      19342
+    ],
+    [
+      "e728",
+      5418
+    ],
+    [
+      "e1007",
+      2250
+    ],
+    [
+      "e1478",
+      40000
+    ],
+    [
+      "e1844",
+      4470
+    ],
+    [
+      "e1845",
+      7530
+    ]
+  ],
+  "halves": [
+    {
+      "lv": 75,
+      "mv": 150,
+      "lvOut": 79,
+      "mvOut": 161,
+      "ironIn": 30,
+      "milled": 30,
+      "crushed": 60,
+      "hammered": 60,
+      "dustOut": 60,
+      "dustIn": 60,
+      "smelted": 60,
+      "ironOut": 60,
+      "iron": 60,
+      "extracted": 33,
+      "pumped": 32900,
+      "oil": 20000,
+      "distilled": 200,
+      "heavyOut": 6000,
+      "heavy": 6000,
+      "lvFuel": 15501,
+      "mvFuel": 2709,
+      "boilers": {
+        "boiler": {
+          "water": 0,
+          "consumed": 0,
+          "steam": 0,
+          "generated": 0
+        },
+        "north": {
+          "water": 1125,
+          "consumed": 1125,
+          "steam": 181379,
+          "generated": 180000
+        },
+        "east": {
+          "water": 922,
+          "consumed": 923,
+          "steam": 163577,
+          "generated": 147592
+        },
+        "south": {
+          "water": 1125,
+          "consumed": 1125,
+          "steam": 192191,
+          "generated": 180000
+        },
+        "west": {
+          "water": 1125,
+          "consumed": 1125,
+          "steam": 182455,
+          "generated": 180000
+        }
+      },
+      "waterBufferDelta": -1,
+      "waterIn": 4297,
+      "waterConsumed": 4298,
+      "steamOut": 719602
+    },
+    {
+      "lv": 75,
+      "mv": 150,
+      "lvOut": 75,
+      "mvOut": 158,
+      "ironIn": 30,
+      "milled": 30,
+      "crushed": 60,
+      "hammered": 60,
+      "dustOut": 60,
+      "dustIn": 60,
+      "smelted": 60,
+      "ironOut": 60,
+      "iron": 60,
+      "extracted": 37,
+      "pumped": 37150,
+      "oil": 20000,
+      "distilled": 200,
+      "heavyOut": 6000,
+      "heavy": 6000,
+      "lvFuel": 20572,
+      "mvFuel": 2709,
+      "boilers": {
+        "boiler": {
+          "water": 0,
+          "consumed": 0,
+          "steam": 0,
+          "generated": 0
+        },
+        "north": {
+          "water": 1125,
+          "consumed": 1125,
+          "steam": 180000,
+          "generated": 180000
+        },
+        "east": {
+          "water": 1125,
+          "consumed": 1125,
+          "steam": 180000,
+          "generated": 180000
+        },
+        "south": {
+          "water": 1125,
+          "consumed": 1125,
+          "steam": 180000,
+          "generated": 180000
+        },
+        "west": {
+          "water": 1125,
+          "consumed": 1125,
+          "steam": 180000,
+          "generated": 180000
+        }
+      },
+      "waterBufferDelta": 0,
+      "waterIn": 4500,
+      "waterConsumed": 4500,
+      "steamOut": 720000
+    }
+  ],
+  "samples": [
+    {
+      "at": 0,
+      "lv": 213879,
+      "mv": 43788,
+      "lvOut": 126764,
+      "mvOut": 28057,
+      "ironIn": 72,
+      "milled": 2,
+      "crushed": 4,
+      "hammered": 4,
+      "dustOut": 260,
+      "dustIn": 342,
+      "smelted": 2,
+      "ironOut": 383,
+      "iron": 2,
+      "extracted": 21480,
+      "pumped": 21464258,
+      "oil": 2737800,
+      "distilled": 27217,
+      "heavyOut": 16510,
+      "heavy": 16510,
+      "lvFuel": 17994921,
+      "mvFuel": 2991127,
+      "energy": {
+        "dig": 10000,
+        "deepmine": 20000,
+        "lvMacerator": 9998,
+        "lvForgeHammer": 10000,
+        "lvElectricFurnace": 9992,
+        "oilwell": 10000,
+        "oilStill": 9976
+      },
+      "water": 80000
+    },
+    {
+      "at": 60,
+      "lv": 213887,
+      "mv": 43803,
+      "lvOut": 126772,
+      "mvOut": 28072,
+      "ironIn": 75,
+      "milled": 5,
+      "crushed": 10,
+      "hammered": 10,
+      "dustOut": 266,
+      "dustIn": 348,
+      "smelted": 8,
+      "ironOut": 389,
+      "iron": 8,
+      "extracted": 21483,
+      "pumped": 21467058,
+      "oil": 2739800,
+      "distilled": 27237,
+      "heavyOut": 17110,
+      "heavy": 17110,
+      "lvFuel": 17995892,
+      "mvFuel": 2991398,
+      "energy": {
+        "dig": 10000,
+        "deepmine": 20000,
+        "lvMacerator": 9996,
+        "lvForgeHammer": 10000,
+        "lvElectricFurnace": 9996,
+        "oilwell": 9999.2,
+        "oilStill": 9976
+      },
+      "water": 79999
+    },
+    {
+      "at": 120,
+      "lv": 213894,
+      "mv": 43818,
+      "lvOut": 126779,
+      "mvOut": 28087,
+      "ironIn": 78,
+      "milled": 8,
+      "crushed": 16,
+      "hammered": 16,
+      "dustOut": 272,
+      "dustIn": 354,
+      "smelted": 14,
+      "ironOut": 395,
+      "iron": 14,
+      "extracted": 21485,
+      "pumped": 21469908,
+      "oil": 2741800,
+      "distilled": 27257,
+      "heavyOut": 17710,
+      "heavy": 17710,
+      "lvFuel": 17996901,
+      "mvFuel": 2991669,
+      "energy": {
+        "dig": 10000,
+        "deepmine": 20000,
+        "lvMacerator": 9998,
+        "lvForgeHammer": 10000,
+        "lvElectricFurnace": 9984,
+        "oilwell": 10000,
+        "oilStill": 9976
+      },
+      "water": 80000
+    },
+    {
+      "at": 180,
+      "lv": 213902,
+      "mv": 43833,
+      "lvOut": 126787,
+      "mvOut": 28102,
+      "ironIn": 81,
+      "milled": 11,
+      "crushed": 22,
+      "hammered": 22,
+      "dustOut": 278,
+      "dustIn": 360,
+      "smelted": 20,
+      "ironOut": 401,
+      "iron": 20,
+      "extracted": 21489,
+      "pumped": 21473008,
+      "oil": 2743800,
+      "distilled": 27277,
+      "heavyOut": 18310,
+      "heavy": 18310,
+      "lvFuel": 17998228,
+      "mvFuel": 2991939,
+      "energy": {
+        "dig": 10000,
+        "deepmine": 20000,
+        "lvMacerator": 9992,
+        "lvForgeHammer": 10000,
+        "lvElectricFurnace": 9992,
+        "oilwell": 9999.2,
+        "oilStill": 9976
+      },
+      "water": 79999
+    },
+    {
+      "at": 240,
+      "lv": 213909,
+      "mv": 43848,
+      "lvOut": 126798,
+      "mvOut": 28117,
+      "ironIn": 84,
+      "milled": 14,
+      "crushed": 28,
+      "hammered": 28,
+      "dustOut": 284,
+      "dustIn": 366,
+      "smelted": 26,
+      "ironOut": 407,
+      "iron": 26,
+      "extracted": 21492,
+      "pumped": 21476308,
+      "oil": 2745800,
+      "distilled": 27297,
+      "heavyOut": 18910,
+      "heavy": 18910,
+      "lvFuel": 17999757,
+      "mvFuel": 2992210,
+      "energy": {
+        "dig": 10000,
+        "deepmine": 20000,
+        "lvMacerator": 9998,
+        "lvForgeHammer": 10000,
+        "lvElectricFurnace": 9996,
+        "oilwell": 10000,
+        "oilStill": 9960
+      },
+      "water": 79999
+    },
+    {
+      "at": 300,
+      "lv": 213917,
+      "mv": 43863,
+      "lvOut": 126806,
+      "mvOut": 28132,
+      "ironIn": 87,
+      "milled": 17,
+      "crushed": 34,
+      "hammered": 34,
+      "dustOut": 290,
+      "dustIn": 372,
+      "smelted": 32,
+      "ironOut": 413,
+      "iron": 32,
+      "extracted": 21495,
+      "pumped": 21479558,
+      "oil": 2747800,
+      "distilled": 27317,
+      "heavyOut": 19510,
+      "heavy": 19510,
+      "lvFuel": 18001292,
+      "mvFuel": 2992481,
+      "energy": {
+        "dig": 10000,
+        "deepmine": 20000,
+        "lvMacerator": 9998,
+        "lvForgeHammer": 10000,
+        "lvElectricFurnace": 9996,
+        "oilwell": 10000,
+        "oilStill": 9976
+      },
+      "water": 79999
+    },
+    {
+      "at": 360,
+      "lv": 213924,
+      "mv": 43878,
+      "lvOut": 126813,
+      "mvOut": 28147,
+      "ironIn": 90,
+      "milled": 20,
+      "crushed": 40,
+      "hammered": 40,
+      "dustOut": 296,
+      "dustIn": 378,
+      "smelted": 38,
+      "ironOut": 419,
+      "iron": 38,
+      "extracted": 21498,
+      "pumped": 21482858,
+      "oil": 2749800,
+      "distilled": 27337,
+      "heavyOut": 20110,
+      "heavy": 20110,
+      "lvFuel": 18002808,
+      "mvFuel": 2992752,
+      "energy": {
+        "dig": 10000,
+        "deepmine": 20000,
+        "lvMacerator": 9998,
+        "lvForgeHammer": 10000,
+        "lvElectricFurnace": 9984,
+        "oilwell": 10000,
+        "oilStill": 9976
+      },
+      "water": 79999
+    },
+    {
+      "at": 420,
+      "lv": 213932,
+      "mv": 43893,
+      "lvOut": 126821,
+      "mvOut": 28162,
+      "ironIn": 93,
+      "milled": 23,
+      "crushed": 46,
+      "hammered": 46,
+      "dustOut": 302,
+      "dustIn": 384,
+      "smelted": 44,
+      "ironOut": 425,
+      "iron": 44,
+      "extracted": 21502,
+      "pumped": 21486108,
+      "oil": 2751800,
+      "distilled": 27357,
+      "heavyOut": 20710,
+      "heavy": 20710,
+      "lvFuel": 18004337,
+      "mvFuel": 2993023,
+      "energy": {
+        "dig": 9984,
+        "deepmine": 20000,
+        "lvMacerator": 9998,
+        "lvForgeHammer": 10000,
+        "lvElectricFurnace": 9980,
+        "oilwell": 9993.600000000006,
+        "oilStill": 9956
+      },
+      "water": 79999
+    },
+    {
+      "at": 480,
+      "lv": 213939,
+      "mv": 43908,
+      "lvOut": 126828,
+      "mvOut": 28188,
+      "ironIn": 96,
+      "milled": 26,
+      "crushed": 52,
+      "hammered": 52,
+      "dustOut": 308,
+      "dustIn": 390,
+      "smelted": 50,
+      "ironOut": 431,
+      "iron": 50,
+      "extracted": 21505,
+      "pumped": 21489758,
+      "oil": 2753800,
+      "distilled": 27377,
+      "heavyOut": 21310,
+      "heavy": 21310,
+      "lvFuel": 18006305,
+      "mvFuel": 2993294,
+      "energy": {
+        "dig": 9984,
+        "deepmine": 20000,
+        "lvMacerator": 9988,
+        "lvForgeHammer": 10000,
+        "lvElectricFurnace": 9988,
+        "oilwell": 10000,
+        "oilStill": 9968
+      },
+      "water": 79999
+    },
+    {
+      "at": 540,
+      "lv": 213947,
+      "mv": 43923,
+      "lvOut": 126836,
+      "mvOut": 28203,
+      "ironIn": 99,
+      "milled": 29,
+      "crushed": 58,
+      "hammered": 58,
+      "dustOut": 314,
+      "dustIn": 396,
+      "smelted": 56,
+      "ironOut": 437,
+      "iron": 56,
+      "extracted": 21509,
+      "pumped": 21493458,
+      "oil": 2755800,
+      "distilled": 27397,
+      "heavyOut": 21910,
+      "heavy": 21910,
+      "lvFuel": 18008364,
+      "mvFuel": 2993565,
+      "energy": {
+        "dig": 10000,
+        "deepmine": 20000,
+        "lvMacerator": 9998,
+        "lvForgeHammer": 10000,
+        "lvElectricFurnace": 9992,
+        "oilwell": 10000,
+        "oilStill": 9936
+      },
+      "water": 79999
+    },
+    {
+      "at": 600,
+      "lv": 213954,
+      "mv": 43938,
+      "lvOut": 126843,
+      "mvOut": 28218,
+      "ironIn": 102,
+      "milled": 32,
+      "crushed": 64,
+      "hammered": 64,
+      "dustOut": 320,
+      "dustIn": 402,
+      "smelted": 62,
+      "ironOut": 443,
+      "iron": 62,
+      "extracted": 21513,
+      "pumped": 21497158,
+      "oil": 2757800,
+      "distilled": 27417,
+      "heavyOut": 22510,
+      "heavy": 22510,
+      "lvFuel": 18010422,
+      "mvFuel": 2993836,
+      "energy": {
+        "dig": 9984,
+        "deepmine": 20000,
+        "lvMacerator": 9996,
+        "lvForgeHammer": 10000,
+        "lvElectricFurnace": 9992,
+        "oilwell": 9992.800000000007,
+        "oilStill": 9972
+      },
+      "water": 79999
+    },
+    {
+      "at": 660,
+      "lv": 213962,
+      "mv": 43953,
+      "lvOut": 126851,
+      "mvOut": 28233,
+      "ironIn": 105,
+      "milled": 35,
+      "crushed": 70,
+      "hammered": 70,
+      "dustOut": 326,
+      "dustIn": 408,
+      "smelted": 68,
+      "ironOut": 449,
+      "iron": 68,
+      "extracted": 21516,
+      "pumped": 21500908,
+      "oil": 2759800,
+      "distilled": 27437,
+      "heavyOut": 23110,
+      "heavy": 23110,
+      "lvFuel": 18012480,
+      "mvFuel": 2994107,
+      "energy": {
+        "dig": 9984,
+        "deepmine": 20000,
+        "lvMacerator": 9976,
+        "lvForgeHammer": 10000,
+        "lvElectricFurnace": 9988,
+        "oilwell": 10000,
+        "oilStill": 9976
+      },
+      "water": 79999
+    },
+    {
+      "at": 720,
+      "lv": 213969,
+      "mv": 43968,
+      "lvOut": 126858,
+      "mvOut": 28248,
+      "ironIn": 108,
+      "milled": 38,
+      "crushed": 76,
+      "hammered": 76,
+      "dustOut": 332,
+      "dustIn": 414,
+      "smelted": 74,
+      "ironOut": 455,
+      "iron": 74,
+      "extracted": 21520,
+      "pumped": 21504608,
+      "oil": 2761800,
+      "distilled": 27457,
+      "heavyOut": 23710,
+      "heavy": 23710,
+      "lvFuel": 18014537,
+      "mvFuel": 2994378,
+      "energy": {
+        "dig": 9984,
+        "deepmine": 20000,
+        "lvMacerator": 9998,
+        "lvForgeHammer": 10000,
+        "lvElectricFurnace": 9972,
+        "oilwell": 10000,
+        "oilStill": 9960
+      },
+      "water": 79999
+    },
+    {
+      "at": 780,
+      "lv": 213977,
+      "mv": 43983,
+      "lvOut": 126866,
+      "mvOut": 28263,
+      "ironIn": 111,
+      "milled": 41,
+      "crushed": 82,
+      "hammered": 82,
+      "dustOut": 338,
+      "dustIn": 420,
+      "smelted": 80,
+      "ironOut": 461,
+      "iron": 80,
+      "extracted": 21524,
+      "pumped": 21508308,
+      "oil": 2763800,
+      "distilled": 27477,
+      "heavyOut": 24310,
+      "heavy": 24310,
+      "lvFuel": 18016592,
+      "mvFuel": 2994648,
+      "energy": {
+        "dig": 9984,
+        "deepmine": 20000,
+        "lvMacerator": 9986,
+        "lvForgeHammer": 10000,
+        "lvElectricFurnace": 9980,
+        "oilwell": 10000,
+        "oilStill": 9976
+      },
+      "water": 79999
+    },
+    {
+      "at": 840,
+      "lv": 213984,
+      "mv": 43998,
+      "lvOut": 126873,
+      "mvOut": 28278,
+      "ironIn": 114,
+      "milled": 44,
+      "crushed": 88,
+      "hammered": 88,
+      "dustOut": 344,
+      "dustIn": 426,
+      "smelted": 86,
+      "ironOut": 467,
+      "iron": 86,
+      "extracted": 21528,
+      "pumped": 21512058,
+      "oil": 2765800,
+      "distilled": 27497,
+      "heavyOut": 24910,
+      "heavy": 24910,
+      "lvFuel": 18018651,
+      "mvFuel": 2994919,
+      "energy": {
+        "dig": 9984,
+        "deepmine": 20000,
+        "lvMacerator": 9998,
+        "lvForgeHammer": 10000,
+        "lvElectricFurnace": 9988,
+        "oilwell": 9992.800000000007,
+        "oilStill": 9972
+      },
+      "water": 79999
+    },
+    {
+      "at": 900,
+      "lv": 213992,
+      "mv": 44013,
+      "lvOut": 126881,
+      "mvOut": 28293,
+      "ironIn": 117,
+      "milled": 47,
+      "crushed": 94,
+      "hammered": 94,
+      "dustOut": 350,
+      "dustIn": 432,
+      "smelted": 92,
+      "ironOut": 473,
+      "iron": 92,
+      "extracted": 21531,
+      "pumped": 21515758,
+      "oil": 2767800,
+      "distilled": 27517,
+      "heavyOut": 25510,
+      "heavy": 25510,
+      "lvFuel": 18020711,
+      "mvFuel": 2995190,
+      "energy": {
+        "dig": 9984,
+        "deepmine": 20000,
+        "lvMacerator": 9994,
+        "lvForgeHammer": 10000,
+        "lvElectricFurnace": 9996,
+        "oilwell": 10000,
+        "oilStill": 9960
+      },
+      "water": 79999
+    },
+    {
+      "at": 960,
+      "lv": 213999,
+      "mv": 44028,
+      "lvOut": 126888,
+      "mvOut": 28308,
+      "ironIn": 120,
+      "milled": 50,
+      "crushed": 100,
+      "hammered": 100,
+      "dustOut": 356,
+      "dustIn": 438,
+      "smelted": 98,
+      "ironOut": 479,
+      "iron": 98,
+      "extracted": 21535,
+      "pumped": 21519458,
+      "oil": 2769800,
+      "distilled": 27537,
+      "heavyOut": 26110,
+      "heavy": 26110,
+      "lvFuel": 18022772,
+      "mvFuel": 2995461,
+      "energy": {
+        "dig": 9984,
+        "deepmine": 20000,
+        "lvMacerator": 9998,
+        "lvForgeHammer": 10000,
+        "lvElectricFurnace": 9984,
+        "oilwell": 10000,
+        "oilStill": 9976
+      },
+      "water": 79999
+    },
+    {
+      "at": 1020,
+      "lv": 214007,
+      "mv": 44043,
+      "lvOut": 126896,
+      "mvOut": 28327,
+      "ironIn": 123,
+      "milled": 53,
+      "crushed": 106,
+      "hammered": 106,
+      "dustOut": 362,
+      "dustIn": 444,
+      "smelted": 104,
+      "ironOut": 485,
+      "iron": 104,
+      "extracted": 21539,
+      "pumped": 21523208,
+      "oil": 2771800,
+      "distilled": 27557,
+      "heavyOut": 26710,
+      "heavy": 26710,
+      "lvFuel": 18024827,
+      "mvFuel": 2995732,
+      "energy": {
+        "dig": 9984,
+        "deepmine": 20000,
+        "lvMacerator": 9998,
+        "lvForgeHammer": 10000,
+        "lvElectricFurnace": 9972,
+        "oilwell": 9992.800000000007,
+        "oilStill": 9976
+      },
+      "water": 79999
+    },
+    {
+      "at": 1080,
+      "lv": 214014,
+      "mv": 44058,
+      "lvOut": 126903,
+      "mvOut": 28342,
+      "ironIn": 126,
+      "milled": 56,
+      "crushed": 112,
+      "hammered": 112,
+      "dustOut": 368,
+      "dustIn": 450,
+      "smelted": 110,
+      "ironOut": 491,
+      "iron": 110,
+      "extracted": 21542,
+      "pumped": 21526908,
+      "oil": 2773800,
+      "distilled": 27577,
+      "heavyOut": 27310,
+      "heavy": 27310,
+      "lvFuel": 18026879,
+      "mvFuel": 2996003,
+      "energy": {
+        "dig": 9984,
+        "deepmine": 20000,
+        "lvMacerator": 9982,
+        "lvForgeHammer": 10000,
+        "lvElectricFurnace": 9976,
+        "oilwell": 10000,
+        "oilStill": 9960
+      },
+      "water": 79999
+    },
+    {
+      "at": 1140,
+      "lv": 214022,
+      "mv": 44073,
+      "lvOut": 126911,
+      "mvOut": 28361,
+      "ironIn": 129,
+      "milled": 59,
+      "crushed": 118,
+      "hammered": 118,
+      "dustOut": 374,
+      "dustIn": 456,
+      "smelted": 116,
+      "ironOut": 497,
+      "iron": 116,
+      "extracted": 21546,
+      "pumped": 21530608,
+      "oil": 2775800,
+      "distilled": 27597,
+      "heavyOut": 27910,
+      "heavy": 27910,
+      "lvFuel": 18028936,
+      "mvFuel": 2996274,
+      "energy": {
+        "dig": 9984,
+        "deepmine": 20000,
+        "lvMacerator": 9998,
+        "lvForgeHammer": 10000,
+        "lvElectricFurnace": 9984,
+        "oilwell": 10000,
+        "oilStill": 9924
+      },
+      "water": 79999
+    },
+    {
+      "at": 1200,
+      "lv": 214029,
+      "mv": 44088,
+      "lvOut": 126918,
+      "mvOut": 28376,
+      "ironIn": 132,
+      "milled": 62,
+      "crushed": 124,
+      "hammered": 124,
+      "dustOut": 380,
+      "dustIn": 462,
+      "smelted": 122,
+      "ironOut": 503,
+      "iron": 122,
+      "extracted": 21550,
+      "pumped": 21534308,
+      "oil": 2777800,
+      "distilled": 27617,
+      "heavyOut": 28510,
+      "heavy": 28510,
+      "lvFuel": 18030994,
+      "mvFuel": 2996545,
+      "energy": {
+        "dig": 9992,
+        "deepmine": 20000,
+        "lvMacerator": 9990,
+        "lvForgeHammer": 10000,
+        "lvElectricFurnace": 9988,
+        "oilwell": 10000,
+        "oilStill": 9964
+      },
+      "water": 79999
+    }
+  ]
+}

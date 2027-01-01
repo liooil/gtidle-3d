@@ -1,0 +1,19 @@
+# Reconnect the active coal bin. Leave a diamond for the lathe.
+config south fuelItem=diamond fuelLimit=1
+disconnect e572
+disconnect e579
+connect sumpN north item
+connect mineStock boiler item
+config furnace fuelItem=diamond
+order furnace iron 272
+order lvBender lv_plate_Steel 50
+@after 3280
+info dig
+info north
+info south
+info furnace
+info lvBender
+info brickBlast
+flows
+status
+speed

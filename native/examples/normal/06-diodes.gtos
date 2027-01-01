@@ -1,0 +1,12 @@
+slots smeltery pipe:moltenGlass:out 1
+order assembler lv_core_AssemblerRecipes_4289 10
+connect smeltery assembler pipe fluid=moltenGlass
+casting smeltery feed glass 3
+@after 3000
+info assembler
+info smeltery
+info dig
+inventory diode
+flows
+status
+speed

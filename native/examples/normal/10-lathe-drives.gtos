@@ -1,0 +1,37 @@
+connect sumpB smelter item
+config assembler circuit=4
+order assembler lv_core_AssemblerRecipes_4289 2
+pour c741 assembler moltenGlass
+order EBF lv_core_BlastFurnaceRecipes_693 4
+order mvExtruder mv_extrude_stickAluminium 16
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_603 3
+order lvPolarizer lv_polarize_Steelstick 4
+craft ironNugget 5
+stash warehouse
+order furnace wroughtIron 36
+order compressor wroughtIronIngot 4
+order lvWiremill lv_wire_Copper 16
+@after 3130
+pour c741 assembler moltenGlass
+craft lv_wirePack_Cupronickel2 16
+craft lv_wirePack_Cupronickel4 2
+order lvBender lv_plate_WroughtIron 4
+order mvChemicalReactor lv_gt_ChemicalRecipes_745 3
+config assembler circuit=24
+order assembler lv_cable_Copper1 27
+@after 3280
+info EBF
+info lvCircuitAssembler
+info mvExtruder
+info lvBender
+info lvPolarizer
+info smelter
+info assembler
+info dig
+info clean
+inventory goodCircuit
+inventory aluminiumRod
+inventory copperCable
+flows
+status
+speed

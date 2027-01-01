@@ -1,0 +1,24 @@
+# One file and the replacement hammer cover the cutters, gears and piston heads.
+probe cave ironOre
+collect cave ironOre 32 tconIronPick
+probe cave off
+smelt iron 32
+@after 320
+take furnace iron 32
+collect forest log 15
+craft sawPlank 15
+craft sawSticks 21
+craft hammer
+craft ironPlate 13
+craft ironRod 29
+craft screwdriver
+craft ironBolt 5
+craft ironScrew 5
+craft cutter
+craft lv_hand_smallGear_Iron 10
+craft woodFrame 6
+craft carpenterBlock 2
+craft fence 5
+craft redAlloyPlate 5
+status
+speed

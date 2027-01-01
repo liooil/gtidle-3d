@@ -1,0 +1,24 @@
+# Reuse the two brass pipes, after the final grinder checkpoint recorded their counters.
+disconnect e102
+disconnect e103
+config compressor feed=order
+connect warehouse compressor item
+connect compressor warehouse item
+craft fireclayDust 108
+probe cave coal
+collect cave coal 88 tconIronPick
+probe cave ironOre
+collect cave ironOre 48 tconIronPick
+probe cave off
+stash warehouse
+put boiler coal 5 warehouse
+order compressor compressedFireclay 216
+smelt iron 48
+@after 1900
+take furnace iron 48
+flows
+info compressor
+inventory compressedFireclay
+info boiler
+status
+speed

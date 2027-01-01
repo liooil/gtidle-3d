@@ -1,0 +1,18 @@
+craft manual_rod_file_brassRod 4
+craft lv_craft_MetaGeneratedItem01_4316
+craft steelRod 6
+craft lv_hand_smallGear_Steel
+craft lv_craft_MetaGeneratedItem01_4169
+craft lv_craft_MetaGeneratedItem01_4280
+craft lv_craft_MetaGeneratedItem01_4248 2
+craft lv_craft_MTERecipeLoader_451
+deploy lvCircuitAssembler
+connect d140 lvCircuitAssembler wire wire
+craft steelCasing
+craft lv_craft_GT_CraftingRecipeLoader_539
+info lvCircuitAssembler
+info dig
+inventory goodCircuit
+goal lv-circuit-assembly
+status
+speed

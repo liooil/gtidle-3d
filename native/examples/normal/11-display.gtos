@@ -1,0 +1,13 @@
+craft tinCable 3
+stash stockA tinCable
+pour c1733 assembler moltenPlastic
+order assembler hv_lv_core_AssemblerRecipes_2831 2
+@after 200
+order assembler lv_gt_AssemblerRecipes_2918 1
+@after 120
+craft hv_shape_ScriptGalacticraft_967
+stash parts mod_GalacticraftCore_item_basicItem_19
+pour c1733 assembler moltenPlastic
+inventory display
+inventory mod_GalacticraftCore_item_basicItem_19
+status

@@ -1,0 +1,18 @@
+collect river gravel 12
+collect desert sand 12
+collect ocean water 1000
+craft grout
+collect ocean water 1000
+craft grout
+collect ocean water 1000
+craft grout
+collect ocean water 1000
+craft grout
+craft bootstrapSearedBrickBatch 2
+collect cave coal 2 pick
+smelt searedBrick 16
+@after 160
+take furnace searedBrick 16
+stash warehouse
+status
+speed

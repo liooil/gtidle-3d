@@ -1,0 +1,10 @@
+@after 1100
+info EBF
+inventory aluminium
+info north
+info south
+info dig
+flows
+goal lv-blast
+status
+speed

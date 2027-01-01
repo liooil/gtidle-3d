@@ -1,0 +1,65 @@
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 6
+@after 1580
+channel trashGas fluid oxygen
+config EBF circuit=1
+order EBF lv_core_BlastFurnaceRecipes_684 9
+config mvElectrolyzer circuit=1
+order mvElectrolyzer lv_gt_ElectrolyzerRecipes_149 27
+connect EBF mvElectrolyzer pipe steelPipeSmall fluid=carbonDioxide
+connect mvElectrolyzer trashGas pipe steelPipeSmall fluid=oxygen
+order mvExtruder mv_extrude_stickAluminium 36
+connect mineSpill smeltery item
+order lvFluidSolidifier nativePlate_Aluminium_117_moltenAluminium 128
+casting smeltery feed aluminiumGravelOre 128
+collect desert lava 1000
+casting smeltery lava
+@after 240
+collect desert lava 1000
+casting smeltery lava
+@after 240
+collect desert lava 1000
+casting smeltery lava
+@after 240
+collect desert lava 1000
+casting smeltery lava
+@after 240
+collect desert lava 1000
+casting smeltery lava
+@after 240
+collect desert lava 1000
+casting smeltery lava
+@after 240
+collect desert lava 1000
+casting smeltery lava
+@after 240
+collect desert lava 1000
+casting smeltery lava
+@after 240
+collect desert lava 1000
+casting smeltery lava
+@after 240
+collect desert lava 1000
+casting smeltery lava
+@after 240
+collect desert lava 1000
+casting smeltery lava
+@after 240
+collect desert lava 1000
+casting smeltery lava
+@after 240
+collect desert lava 1000
+casting smeltery lava
+@after 240
+@after 4880
+info EBF
+info mvElectrolyzer
+info mvExtruder
+info smeltery
+info lvFluidSolidifier
+info peakGas
+info dig
+inventory aluminiumPlate
+inventory aluminiumRod
+flows
+status
+speed

@@ -1,0 +1,11 @@
+# Use the last stick for the saw. Keep the iron ingot from S02 in reserve.
+probe cave ironOre
+collect cave ironOre 32 tconIronPick
+probe cave off
+smelt iron 32
+@after 320
+take furnace iron 32
+craft ironPlate 2
+craft saw
+status
+speed

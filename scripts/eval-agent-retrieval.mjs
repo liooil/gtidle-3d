@@ -1,4 +1,4 @@
-// Node 24+: node scripts/eval-agent-retrieval.mjs ../gtidle-offline/legacy/script.bundle.js ../gtidle-multiplayer/public/script.bundle.js
+// Legacy evaluation: npm run eval:agent -- <script.bundle.js> [...]
 import { readFileSync } from 'node:fs';
 import { grepSourceIndex, parseGtIdleBundleSource } from '../src/agent/source-index.ts';
 import { searchSource } from '../src/agent/retrieval.ts';

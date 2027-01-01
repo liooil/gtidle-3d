@@ -1,0 +1,35 @@
+collect forest sugarCane 192
+stash lab
+order lvMacerator lv_gt_Pulverizer_124 192
+disconnect e986
+order mvElectrolyzer community_sugar_electrolysis 6
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 10
+connect mvElectrolyzer EBF pipe steelPipeSmall fluid=oxygen
+connect lvElectrolyzer EBF pipe steelPipeSmall fluid=oxygen
+connect EBF ingots item
+config EBF circuit=11
+order EBF lv_core_BlastFurnaceRecipes_833 144
+order furnace copper 256
+order lvCentrifuge lv_gt_CentrifugeRecipes_667 48
+order mvExtruder mv_extrude_stickSteel 32
+config lvBender circuit=10
+order lvBender nativeParts_bend_foil_ingot_Copper 48
+config lvWiremill circuit=1
+order lvWiremill annealed_lv_wire_Copper 112
+@after 2480
+order lvMacerator lv_grind_Copper 144
+@after 7860
+connect collector west pipe fluid=water
+info lvMacerator
+info EBF
+info mvExtruder
+info mvElectrolyzer
+info lvElectrolyzer
+info lvWiremill
+info west
+info dig
+info clean
+inventory annealedCopperWire
+flows
+status
+speed

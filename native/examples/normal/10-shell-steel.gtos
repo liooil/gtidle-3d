@@ -1,0 +1,34 @@
+disconnect e1267
+connect alloys mvElectrolyzer item
+connect ingots brickBlast item
+enable brickBlast
+order furnace iron 192
+collect forest sugarCane 128
+stash lab
+order lvMacerator lv_gt_Pulverizer_124 128
+order mvElectrolyzer community_sugar_electrolysis 4
+config EBF circuit=11
+order EBF lv_core_BlastFurnaceRecipes_719 116
+connect lvElectrolyzer EBF pipe steelPipeSmall fluid=oxygen
+connect mvElectrolyzer EBF pipe steelPipeSmall fluid=oxygen
+order mvExtruder mv_extrude_stickSteel 48
+@after 2180
+order lvMacerator lv_grind_Iron 116
+config lvBender circuit=1
+order lvBender lv_plate_Steel 126
+@after 6090
+info EBF
+info lvBender
+info brickBlast
+info mvElectrolyzer
+info mvExtruder
+info furnace
+info west
+info peakGas
+info dig
+inventory steel
+inventory steelPlate
+inventory steelRod
+flows
+status
+speed

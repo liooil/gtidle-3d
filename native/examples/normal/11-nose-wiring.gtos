@@ -1,0 +1,22 @@
+take mvLaserEngraver greenSapphireLens 1 in
+stash parts greenSapphireLens
+transfer rubyLens 1 parts inventory
+put mvLaserEngraver rubyLens 1
+order lvBender nativeParts_bend_foil_ingot_RedAlloy 1
+order mvLaserEngraver nativeEtchedLVWiring_rubyLens 3
+order lvCompressor nativeStonePlate 6
+config lvFormingPress feed=order
+order lvFormingPress nativeProjectRedCircuitPlate 3
+connect parts lvFormingPress item
+connect stockB lvFormingPress item
+order mvExtruder mv_extrude_stickIron 3
+config mvMixer circuit=8
+order mvMixer hv_lv_core_ScriptProjectRed_3423 1
+order assembler lv_gt_AssemblerRecipes_3024 1
+connect mineStock assembler item
+@after 850
+craft ironBars
+inventory projectred
+inventory redstone_torch
+flows
+status

@@ -1,0 +1,23 @@
+order lavaPump lv_pump_lava 23
+order quench hv_lv_gt_FluidSolidifierRecipes_92 23
+wait 3550
+craft itemPipe 23
+order LCR hv_lv_gt_ChemicalRecipes_5454 24
+connect washTower LCR pipe fluid=water
+connect oreLab LCR item
+wait 1520
+disconnect e1535
+config LCR circuit=1
+order LCR hv_lv_gt_ChemicalRecipes_167_lcr 192
+connect alloys imploder item
+wait 3410
+info LCR
+info washTower
+info dig
+info west
+info peakGas
+inventory gelledToluene
+inventory tnt
+flows
+status
+speed

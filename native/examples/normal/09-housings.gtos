@@ -1,0 +1,47 @@
+disconnect e892
+collect desert lava 1000
+casting smeltery lava
+order lvFluidSolidifier nativePlate_Aluminium_117_moltenAluminium 12
+casting smeltery feed aluminiumGravelOre 12
+collect forest log 64
+craft sawPlank 6
+craft flint 6
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpU
+deploy largeChest name=sumpV
+connect dig sumpU item
+connect deepmine sumpV item
+connect sumpU north item
+connect sumpU west item
+connect sumpU boiler item
+connect sumpU brickBlast item
+connect sumpU furnace item
+connect sumpV north item
+connect sumpV west item
+connect sumpV boiler item
+connect sumpV brickBlast item
+connect sumpV furnace item
+enable deepmine
+config lvBender circuit=1
+order lvBender mv_plate_StainlessSteel 24
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Copper 4
+@after 1270
+craft hv_lv_craft_MTERecipeLoader_1875 2
+stash parts
+order assembler lv_gt_AssemblerRecipes_2850 2
+config lvBender circuit=10
+order lvBender nativeParts_bend_foil_ingot_Copper 16
+config lvWiremill circuit=1
+order lvWiremill lv_wire_RedAlloy 8
+@after 1190
+info lvFluidSolidifier
+info smeltery
+info assembler
+info dig
+info deepmine
+inventory hullHV
+flows
+status
+speed

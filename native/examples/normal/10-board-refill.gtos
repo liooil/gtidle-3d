@@ -1,0 +1,27 @@
+disconnect e1298
+pour c1166 assembler glue
+connect ingots assembler item
+order lvFluidExtractor lv_melt_RedAlloy 4
+config assembler circuit=5
+order assembler lv_core_AssemblerRecipes_4091 8
+connect lvFluidExtractor assembler pipe steelPipeSmall fluid=moltenRedAlloy
+config lvWiremill circuit=3
+order lvWiremill mv_fine_Electrum 6
+config lvBender circuit=12
+order lvBender lv_gt_BenderRecipes_264 10
+@after 1290
+order lvFluidExtractor lv_melt_SolderingAlloy 18
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_592 18
+craft lv_craft_GT_CraftingRecipeLoader_546 9
+stash parts
+@after 1820
+info lvCircuitAssembler
+info assembler
+info lvFluidExtractor
+info lvWiremill
+info dig
+inventory circuit
+inventory goodCircuitBoard
+flows
+status
+speed

@@ -1,0 +1,13 @@
+# Final clay bucket is consumed. The two short holds use the real clock.
+collect desert lava 1000
+casting smeltery lava
+transfer copper 1 warehouse inventory
+casting smeltery put heat 0=copper
+casting smeltery put cast 1=tconPickClayCast
+@after 4
+casting smeltery pour 1
+@after 4
+casting smeltery take item 1
+craft tconCopperPick
+status
+speed

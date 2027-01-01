@@ -1,0 +1,26 @@
+transfer ironOre 448 sumpAU extraF
+repair t3 full
+probe cave coal
+collect cave coal 300 tconIronPick
+probe cave off
+stash sumpAU coal
+order brickBlast steel 32
+wait 7800
+order lavaPump lv_pump_lava 144
+order quench hv_lv_gt_FluidSolidifierRecipes_92 144
+order lvMacerator storage_obsidianDust 144
+order mvElectrolyzer community_obsidian_electrolysis 12
+order lvBender lv_plate_Steel 90
+wait 16530
+info EBF
+info quench
+info lvMacerator
+info mvElectrolyzer
+info lvBender
+info dig
+info peakGas
+inventory steelPlate
+inventory steel
+flows
+status
+speed

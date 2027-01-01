@@ -1,0 +1,40 @@
+craft sawPlank 6
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpBC
+connect dig sumpBC item
+connect sumpBC north item
+connect sumpBC west item
+connect sumpBC east item
+connect sumpBC south item
+connect sumpBC boiler item
+connect sumpBC furnace item
+deploy largeChest name=sumpBD
+connect dig sumpBD item
+connect sumpBD north item
+connect sumpBD west item
+connect sumpBD east item
+connect sumpBD south item
+connect sumpBD boiler item
+connect sumpBD furnace item
+connect deepmine sumpBC item
+connect deepmine sumpBD item
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 12
+order lvMacerator lv_grind_Iron 204
+order EBF lv_core_BlastFurnaceRecipes_719 204
+disconnect e1589
+connect mvElectrolyzer EBF pipe steelPipeSmall fluid=oxygen
+enable deepmine
+@after 4630
+info lvElectrolyzer
+info EBF
+info lvMacerator
+info dig
+info deepmine
+info purifier
+inventory coal
+inventory ironDust
+flows
+status
+speed

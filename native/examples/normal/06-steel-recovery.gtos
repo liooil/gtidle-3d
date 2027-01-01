@@ -1,0 +1,14 @@
+# Switch standby heat to one mined diamond per boiler and reserve all newly mined coal for steel.
+config west fuelLimit=1 fuelItem=diamond
+config east fuelLimit=1 fuelItem=diamond
+config boiler fuelLimit=1 fuelItem=diamond
+@after 10600
+info west
+info east
+info boiler
+info dig
+info brickBlast
+inventory steel
+flows
+status
+speed

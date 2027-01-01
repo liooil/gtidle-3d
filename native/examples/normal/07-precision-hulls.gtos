@@ -1,0 +1,32 @@
+enable north
+config north fuelLimit=2 fuelItem=coal
+config south fuelLimit=2 fuelItem=coal
+disconnect e412
+disconnect e410
+connect sumpL north item
+connect sumpK south item
+pour c470 assembler moltenGlass
+config assembler circuit=8
+config lvBender circuit=1
+craft ironNugget 14
+stash warehouse
+order lvBender lv_plate_Iron 46
+order assembler lv_gt_AssemblerRecipes_2556 4
+order furnace wroughtIron 108
+order compressor wroughtIronIngot 12
+@after 1760
+order lvBender lv_plate_WroughtIron 12
+order furnace nickel_smelt_ore 36
+@after 720
+order lvBender lv_plate_Bronze 6
+@after 480
+craft file 7
+craft lvHull 4
+craft lv_craft_MTERecipeLoader_2164 2
+craft bronzePipeMedium
+info dig
+inventory lvHull
+inventory mvHull
+flows
+status
+speed

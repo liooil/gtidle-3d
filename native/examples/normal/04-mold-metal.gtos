@@ -1,0 +1,21 @@
+probe cave coal
+collect cave coal 36 tconIronPick
+probe cave copperOre
+collect cave copperOre 24 tconIronPick
+probe cave zincOre
+collect cave zincOre 1 tconIronPick
+probe cave off
+smelt copper 24
+@after 240
+take furnace copper 24
+smelt zinc
+@after 10
+take furnace zinc
+put boiler coal 2
+put smelter copper 3
+put smelter zinc 1
+order smelter brass 1
+@after 140
+take smelter brass 4
+status
+speed

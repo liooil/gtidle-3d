@@ -44,7 +44,7 @@ npm run build:agent:mp       # 仅联机内置素材
 npm test
 ```
 
-`npm run release:agent` 需要同级存在 `gtidle-multiplayer` 仓库，依次运行测试、两端构建和产物一致性检查。
+`npm run release:agent` 需要相邻的 `../gtidle/site/public`。运行插件测试和构建，再检查已生成的站点清单、版本与适配后插件摘要。此命令不更新站点。
 
 ## 功能
 
@@ -130,7 +130,7 @@ npm test
 ## 开发验证
 
 - `npm test`：核心模块单元测试和集成测试。
-- `npm run eval:agent`：两套真实 102 模块脚本的检索评测；BM25 Top3 命中 6/7、Top8 命中 7/7，原版 grep Top3 为 1/7。
+- `npm run eval:agent -- <旧版 bundle 路径>` 的历史结果来自两套真实 102 模块脚本的检索评测；BM25 Top3 命中 6/7、Top8 命中 7/7，原版 grep Top3 为 1/7。
 - `node scripts/verify-agent-browser.mjs`：使用原版游戏 CSS 和模拟 DeepSeek SSE 响应的两端浏览器回归；覆盖连续工具调用、上下文溢出恢复、手动停止、三档权限、思考模式、GTOS 审批、联机账号隔离和间距测量。
   加 `--local-mp` 可在 `npm run build:agent` 后直接验证本地双端产物，包括隐藏面板加载长历史、打开后定位、向前加载与阅读位置、流式跟随和暂停、分段 SSE 时间线、过程折叠、跨峰谷计费、会话切换、占用估算、共享附件的批量清理、窄屏和刷新持久化。没有同级游戏仓库时，可同时设置环境变量 `GTIDLE_AGENT_MOCK_CSS=1`，仅模拟游戏控件的 43px 最小高度。
 - 构建后单独运行 `npm run verify:agent:perf`，约 30 秒。使用本机 Edge 或 `CHROME_PATH` 指定的 Chromium，模拟宿主和流式响应，无需 API Key。脚本在同一浏览器中交替测试原折叠规则和当前产物，每个样例各跑三次，用 CDP trace 比较中位数。

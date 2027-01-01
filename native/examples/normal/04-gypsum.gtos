@@ -1,0 +1,25 @@
+probe cave gypsum
+collect cave gypsum 36 tconIronPick
+probe cave ironOre
+collect cave ironOre 18 tconIronPick
+probe cave off
+stash warehouse
+put boiler coal 3 warehouse
+order macerator grindgypsum 36
+smelt iron 18
+@after 1460
+take furnace iron 18
+craft hammer 3
+craft handCrushedcalcite 72
+craft handCrushedgypsum 72
+craft cauldroncalcite 64
+craft cauldroncalcite 8
+craft cauldrongypsum 64
+craft cauldrongypsum 8
+flows
+inventory calciteDust
+inventory gypsumDust
+info macerator
+info boiler
+status
+speed

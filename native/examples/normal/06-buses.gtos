@@ -1,0 +1,15 @@
+order assembler lv_gt_AssemblerRecipes_3956 1
+put assembler glassTank
+@after 180
+config assembler circuit=2
+order assembler lv_gt_AssemblerRecipes_3649 1
+put assembler chest
+@after 180
+order assembler lv_gt_AssemblerRecipes_4251 1
+put assembler glassTank
+@after 180
+info dig
+info assembler
+flows
+status
+speed

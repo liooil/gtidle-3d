@@ -1,0 +1,73 @@
+{
+  "clock": "synthetic",
+  "releaseEvidence": false,
+  "batches": [
+    {
+      "end": "10-first-plates",
+      "basePlates": 108,
+      "triple": 36,
+      "alloy": 12,
+      "melt": 864,
+      "charges": 168,
+      "finished": 12,
+      "tiny": 12
+    },
+    {
+      "end": "10-second-plates",
+      "basePlates": 108,
+      "triple": 36,
+      "alloy": 12,
+      "melt": 864,
+      "charges": 168,
+      "finished": 12,
+      "tiny": 12
+    },
+    {
+      "end": "10-lunar-plates",
+      "basePlates": 117,
+      "triple": 39,
+      "alloy": 13,
+      "melt": 936,
+      "charges": 182,
+      "finished": 13,
+      "tiny": 13
+    }
+  ],
+  "uses": {
+    "fins": 16,
+    "pad": 8,
+    "controller": 1,
+    "nose": 4,
+    "rocket": 8
+  },
+  "batch": {
+    "diesel": 10000,
+    "additive": 200,
+    "sent": 10000,
+    "received": 10000
+  },
+  "ready": {
+    "phase": "idle",
+    "fuel": 1000,
+    "rocketInstalled": true,
+    "padInstalled": true,
+    "countdown": 0,
+    "ticks": 0,
+    "height": 64,
+    "fraction": 0,
+    "moonLanded": false,
+    "wither": null
+  },
+  "landed": {
+    "phase": "landed",
+    "fuel": 597,
+    "rocketInstalled": true,
+    "padInstalled": true,
+    "countdown": 0,
+    "ticks": 1211,
+    "height": 1200.5,
+    "fraction": 0,
+    "moonLanded": true,
+    "wither": null
+  }
+}

@@ -1,0 +1,43 @@
+disconnect e965
+disconnect e957
+order can lv_fill_steamCell 16
+order splitter lv_crack_GasSeverelySteam 16
+order cracking lv_distill_1029_3 12
+order lvCompressor lv_gt_CompressorRecipes_75 30
+order mvChemicalReactor lv_polymer_airCell 30
+take lvFluidSolidifier moldPlate 1 in
+transfer moldIngot 1 stockB inventory
+put lvFluidSolidifier moldIngot 1
+stash stockB
+order lvFluidSolidifier lv_plasticSolidify 30
+connect mvChemicalReactor lvFluidSolidifier pipe fluid=moltenPlastic
+order EBF lv_core_BlastFurnaceRecipes_798 1
+config lvBender circuit=1
+order lvBender lv_plate_Tin 48
+order lvMacerator lv_grind_Nickel 4
+@after 650
+order lvMacerator lv_grind_Iron 24
+config mvMixer circuit=2
+order mvMixer lv_core_MixerRecipes_739 4
+order EBF lv_core_BlastFurnaceRecipes_928 32
+@after 2080
+order lvMacerator lv_core_MaceratorRecipes_77 1
+config lvBender circuit=12
+order lvBender lv_gt_BenderRecipes_264 24
+@after 2730
+craft lv_partSplit_dustSmallGalliumArsenide 2
+stash lab
+info EBF
+info splitter
+info cracking
+info mvChemicalReactor
+info lvFluidSolidifier
+info lvCompressor
+info lvBender
+info can
+info dig
+inventory stainlessSteel
+inventory plastic
+flows
+status
+speed

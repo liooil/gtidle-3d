@@ -1,0 +1,9 @@
+# Fabricate the copper rod for the metalworking step.
+collect cave copperOre 1 tconBronzePick
+smelt copper 1
+@after 10
+take furnace copper 1
+craft manual_rod_file_copperRod
+inventory copperRod
+status
+speed

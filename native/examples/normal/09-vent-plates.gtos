@@ -1,0 +1,56 @@
+disconnect e964
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 4
+take lvFluidSolidifier moldIngot 1 in
+transfer moldPlate 1 stockB inventory
+put lvFluidSolidifier moldPlate 1
+stash stockB
+order lvFluidSolidifier nativePlate_Aluminium_117_moltenAluminium 32
+casting smeltery feed aluminiumGravelOre 32
+collect river clay 408
+craft woodDustMortar 8
+craft paperWoodWater 2
+craft blankPattern
+craft woodenBrickForm
+craft bootstrapBrickBatch 51
+stash warehouse
+order furnace brick 408
+order lvMacerator lv_crush_Cryolite 9
+order lvAlloySmelter lv_nativeAlloy_4ingotingot 16
+craft sticks 4
+craft file 2
+craft steelRod 32
+craft lv_hand_ring_Steel
+stash parts
+order lvPolarizer lv_polarize_Steelstick 16
+collect desert lava 1000
+casting smeltery lava
+@after 190
+collect desert lava 1000
+casting smeltery lava
+@after 190
+collect desert lava 1000
+casting smeltery lava
+@after 190
+collect desert lava 1000
+casting smeltery lava
+@after 190
+order lvMacerator lv_dirty_Cryolite 18
+order lvCentrifuge lv_clean_cryoliteImpureDust 18
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Cupronickel 32
+@after 3740
+connect collector west pipe fluid=water
+info EBF
+info furnace
+info mvElectrolyzer
+info lvElectrolyzer
+info lvFluidSolidifier
+info lvWiremill
+info lvPolarizer
+info west
+info dig
+inventory aluminiumPlate
+inventory cryoliteDust
+flows
+status
+speed

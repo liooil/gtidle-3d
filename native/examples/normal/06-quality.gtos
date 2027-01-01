@@ -1,0 +1,26 @@
+craft lv_craft_GT_CraftingRecipeLoader_546 7
+craft steelCasing 2
+craft lv_craft_GT_CraftingRecipeLoader_539 2
+order lvBender lv_plate_Tin 12
+order furnace zinc 28
+@after 510
+order furnace copper 256
+order smelter brass 28
+craft tinRod 8
+craft tinRing 3
+craft tinBolt 5
+craft tinScrew 5
+craft tinRotor 3
+craft lv_craft_MTERecipeLoader_409
+deploy lvChemicalReactor
+connect d140 lvChemicalReactor wire wire
+config lvChemicalReactor feed=order
+@after 3290
+info dig
+info furnace
+info smelter
+inventory goodCircuit
+inventory brass
+flows
+status
+speed

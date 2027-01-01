@@ -1,0 +1,18 @@
+# Eleven plates leave five for the brick hull and six for a fresh pipe batch.
+collect cave stone 5 tconBronzePick
+collect river gravel 6
+craft flint 2
+smelt smoothStone 5
+@after 50
+take furnace smoothStone 5
+craft mortar
+craft copperDust 24
+craft tinDust 8
+craft bronzeDust 8
+smelt bronze 24
+@after 240
+take furnace bronze 24
+craft bronzePlate 11
+craft bronzePipeSmall
+status
+speed

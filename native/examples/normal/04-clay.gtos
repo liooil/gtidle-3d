@@ -1,0 +1,20 @@
+# 85 clay blocks give 170 dust on the steam line. The furnace starts bricks in parallel.
+probe cave coal
+collect cave coal 64 tconBronzePick
+probe cave off
+collect river clay 340
+craft clayBlock 85
+collect river clay 424
+craft bootstrapBrickBatch 53
+stash warehouse
+put boiler coal 2 warehouse
+order macerator nativeSteamMacerate_clayBlock 85
+smelt brick 64
+@after 640
+take furnace brick 64
+craft brickBlock 16
+flows
+inventory clayDust
+info boiler
+status
+speed

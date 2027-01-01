@@ -1,0 +1,36 @@
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 12
+order purifier lv_gt_ChemicalRecipes_208 12
+disconnect e1737
+order lvFluidExtractor lv_melt_SolderingAlloy 41
+connect lvFluidExtractor lvCircuitAssembler pipe steelPipeSmall fluid=moltenSolderingAlloy
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_592 44
+take mvExtruder shapeExtruderSmallGear 1 in
+stash parts
+transfer shapeExtruderRod 1 parts inventory
+put mvExtruder shapeExtruderRod 1
+order mvExtruder mv_extrude_stickSilver 9
+order mvCutter lv_bolt_Silver 18
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Gold 9
+take lvAlloySmelter moldBall 1 in
+stash stockB
+order lvAlloySmelter lv_nativeAlloy_16ingotingot 16
+craft lv_craft_GT_CraftingRecipeLoader_546 19
+stash parts
+@after 4180
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_625 18
+order lvWiremill mv_fine_Electrum 26
+order mvExtruder mv_extrude_stickCopper 18
+order mvCutter lv_bolt_Copper 36
+@after 4390
+info lvCircuitAssembler
+info lvWiremill
+info mvCutter
+info lvFluidExtractor
+info dig
+inventory circuitIntegratedGood
+inventory copperBolt
+inventory electrumFineWire
+flows
+status
+speed

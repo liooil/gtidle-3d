@@ -1,0 +1,39 @@
+disconnect e997
+disconnect e1179
+disconnect e1180
+connect stockA splitter item
+config splitter circuit=3
+order splitter lv_crack_GasSeverelySteam 16
+config cracking circuit=3
+order cracking lv_distill_1029_3 12
+connect splitter cracking pipe fluid=severelySteamCrackedGas
+connect stockB lvCompressor item
+order lvCompressor lv_gt_CompressorRecipes_75 25
+config mvChemicalReactor circuit=1
+order mvChemicalReactor lv_polymer_airCell 25
+connect cracking mvChemicalReactor pipe fluid=ethylene
+order lvCentrifuge lv_gt_CentrifugeRecipes_825 1
+order EBF lv_core_BlastFurnaceRecipes_798 1
+connect ingots lvForgeHammer item
+order lvForgeHammer lv_core_ForgeHammerRecipes_39 1
+@after 2430
+order lvCentrifuge lv_gt_CentrifugeRecipes_667 48
+disconnect e1004
+channel trashGas fluid carbonMonoxide
+order EBF lv_gt_BlastFurnaceRecipes_223 32
+connect EBF trashGas pipe fluid=carbonMonoxide
+order lvMacerator mv_grind_Silicon 32
+@after 5040
+info EBF
+info lvCentrifuge
+info lvForgeHammer
+info lvMacerator
+info splitter
+info mvChemicalReactor
+info cracking
+info dig
+inventory siliconDust
+inventory galliumArsenideCrystalSmallPart
+flows
+status
+speed

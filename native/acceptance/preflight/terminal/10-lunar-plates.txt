@@ -1,0 +1,7 @@
+GTIdle 0.13.11 demo overworld 游戏 1720398.0 秒 clear  {"clicks":21731,"gathered":134694,"crafted":481952}
+官方进度 43/51（非可选）  主线 29/34  全节点 45/64  moonLanded=false  下一目标 nasa NASA 工作台
+d1342 implosionCompressor 内爆压缩机 #imploder 空转 {"x":6160,"y":720,"w":300,"h":640,"fitted":true}
+{"order":null,"buffer":{"steam":0,"water":0},"itemBuffer":{"in":{},"out":{}},"energy":80000.0,"progress":0,"paused":false,"status":"空转","output":"machine","id":"d1342","type":"implosionCompressor","dim":"overworld","deployed":true,"storage":null,"origin":"工厂建造 · 内爆压缩机","structureId":"build_implosionCompressor","label":"imploder","nativeOrderFeed":true,"config":{"counts":{},"overclock":false},"lastRecipe":"hv_lv_gt_ImplosionCompressorRecipes_43","consumedRate":0,"active":null,"generatedRate":0}
+终端仅查询，不打开画布或弹窗
+heavyDutyPlateT1 重型装甲板 ×37
+stainlessSteelTinyDust 不锈钢小撮粉 ×37

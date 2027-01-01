@@ -1,0 +1,30 @@
+# The two steel boilers are supplied before starting heat.
+@after 5761
+take brickBlast steel 16
+craft steelPlate 9
+craft lvCasing
+craft lvHull
+craft lv_craft_MTERecipeLoader_3048
+deploy lvMiner name=dig
+connect dig mineStock item
+connect turbine dig wire tinCable
+order brickBlast steel 16
+put brickBlast iron 16 all
+put brickBlast coal 64 all
+@after 5761
+take brickBlast steel 16
+craft steelPlate 6
+craft steelPipeSmall
+stash warehouse
+order lvWiremill hv_lv_core_ScriptIndustrialCraft_1722 1
+put west coal 5 warehouse
+put east coal 5 warehouse
+@after 120
+put dig miningPipe 1 all
+power dig
+info dig
+info west
+info east
+flows
+status
+speed

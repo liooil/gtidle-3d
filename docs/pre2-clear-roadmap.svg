@@ -1,0 +1,1556 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1800" height="8526" viewBox="0 0 1800 8526" role="img" aria-labelledby="title desc"><title id="title">从新存档到新巨像 · pre2 通关路线图</title><desc id="desc">纯原生 GTOS 普通档开发时钟实测。按顺序列出 29 阶段的玩家用时（wait 推进加正常离线）、非查询操作数和各阶段新完成的任务。</desc><defs>
+<linearGradient id="sky" x2=".3" y2="1"><stop stop-color="#071732"/><stop offset="1" stop-color="#125971"/></linearGradient>
+<linearGradient id="moon" x2=".3" y2="1"><stop stop-color="#fff6ce"/><stop offset="1" stop-color="#e8af65"/></linearGradient>
+<linearGradient id="earth" x2=".3" y2="1"><stop stop-color="#61e7e6"/><stop offset="1" stop-color="#166197"/></linearGradient>
+<linearGradient id="end" x2=".3" y2="1"><stop stop-color="#142044"/><stop offset="1" stop-color="#092e41"/></linearGradient>
+</defs><g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" stroke-linejoin="round" stroke-linecap="round">
+<rect x="0" y="0" width="1800" height="8526" rx="0" fill="#fffefa" />
+<clipPath id="header"><rect width="1800" height="564"/></clipPath><g clip-path="url(#header)">
+<rect x="0" y="0" width="1800" height="564" rx="0" fill="url(#sky)" />
+<circle cx="1147" cy="293" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<path d="M1147 281l3 9 8 3 -8 3 -3 9 -3 -9 -8 -3 8 -3Z" fill="#fffefa" stroke="none" stroke-width="1" />
+<circle cx="1733" cy="34" r="1.5" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1189" cy="175" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1320" cy="26" r="1.5" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1128" cy="177" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1741" cy="92" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1352" cy="22" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1249" cy="259" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1647" cy="224" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1320" cy="282" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1554" cy="290" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1516" cy="12" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1662" cy="264" r="1.5" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1388" cy="11" r="1.5" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1623" cy="84" r="1.5" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1165" cy="123" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1697" cy="290" r="1.5" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<path d="M1697 278l3 9 8 3 -8 3 -3 9 -3 -9 -8 -3 8 -3Z" fill="#fffefa" stroke="none" stroke-width="1" />
+<circle cx="1634" cy="63" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1495" cy="86" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1303" cy="10" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1621" cy="229" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1499" cy="177" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1516" cy="222" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1495" cy="268" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1040" cy="76" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1369" cy="133" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1411" cy="153" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1522" cy="251" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1500" cy="193" r="1.5" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1113" cy="186" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1741" cy="51" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1655" cy="65" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1075" cy="312" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<path d="M1075 300l3 9 8 3 -8 3 -3 9 -3 -9 -8 -3 8 -3Z" fill="#fffefa" stroke="none" stroke-width="1" />
+<circle cx="1046" cy="136" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1175" cy="310" r="1.5" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1269" cy="43" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1715" cy="40" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1049" cy="87" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1478" cy="310" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1539" cy="211" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1132" cy="119" r="1.5" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1473" cy="171" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1231" cy="152" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1595" cy="123" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1445" cy="151" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1186" cy="92" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1290" cy="289" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1711" cy="321" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1700" cy="76" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<path d="M1700 64l3 9 8 3 -8 3 -3 9 -3 -9 -8 -3 8 -3Z" fill="#fffefa" stroke="none" stroke-width="1" />
+<circle cx="1393" cy="67" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1598" cy="214" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1492" cy="293" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1175" cy="299" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1587" cy="79" r="1.5" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1512" cy="305" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1169" cy="133" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1759" cy="219" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1678" cy="247" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1344" cy="276" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1232" cy="154" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1133" cy="195" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1424" cy="92" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1575" cy="203" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1116" cy="313" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1115" cy="303" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<path d="M1115 291l3 9 8 3 -8 3 -3 9 -3 -9 -8 -3 8 -3Z" fill="#fffefa" stroke="none" stroke-width="1" />
+<circle cx="1102" cy="246" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1174" cy="321" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1610" cy="41" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1772" cy="318" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1575" cy="287" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1473" cy="174" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1479" cy="270" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1546" cy="165" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1505" cy="304" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1789" cy="266" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1636" cy="216" r="1.5" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<path d="M1090 384 Q1150 56 1808 84" fill="none" stroke="#7fbac9" stroke-width="2" stroke-dasharray="9 14"/>
+<circle cx="1657" cy="103" r="93" fill="none" stroke="#6a99a9" stroke-width="2"/>
+<circle cx="1657" cy="103" r="81" fill="url(#moon)" stroke="none" stroke-width="1"/>
+<circle cx="1611.64" cy="115.96000000000001" r="13.770000000000001" fill="#cd9356" stroke="none" stroke-width="1"/>
+<circle cx="1648.9" cy="62.5" r="18.630000000000003" fill="#cd9356" stroke="none" stroke-width="1"/>
+<circle cx="1699.93" cy="116.77" r="20.25" fill="#cd9356" stroke="none" stroke-width="1"/>
+<circle cx="1652.95" cy="145.93" r="8.1" fill="#cd9356" stroke="none" stroke-width="1"/>
+<circle cx="1703.98" cy="70.6" r="6.48" fill="#cd9356" stroke="none" stroke-width="1"/>
+<circle cx="1624.6" cy="79.51" r="5.670000000000001" fill="#cd9356" stroke="none" stroke-width="1"/>
+<path d="M945 620 Q1360 303 1800 345 V620Z" fill="url(#earth)" stroke="#aaf4ee" stroke-width="9" />
+<path d="M1100 558 Q1480 313 1810 390 M1370 420Q1500 401 1600 423T1810 448" fill="none" stroke="#b7f5eb" stroke-width="9" opacity=".4"/>
+<g transform="translate(1414 183) rotate(-14)">
+<path d="M0 -300 L0 645" stroke="#052037" stroke-width="20" />
+<path d="M-5 -300 L-5 645" stroke="#c1e8dd" stroke-width="4" />
+<path d="M5 -300 L5 645" stroke="#c1e8dd" stroke-width="4" />
+<g transform="scale(-1 1)">
+<path d="M20 0 L245 0" stroke="#8ebdd8" stroke-width="15" />
+<rect x="66" y="-55" width="56" height="110" rx="4" fill="#3262a3" stroke="#a2e2eb" stroke-width="4"/>
+<path d="M66 -33 L122 -33" stroke="#90bad4" stroke-width="2" />
+<path d="M66 -11 L122 -11" stroke="#90bad4" stroke-width="2" />
+<path d="M66 11 L122 11" stroke="#90bad4" stroke-width="2" />
+<path d="M66 33 L122 33" stroke="#90bad4" stroke-width="2" />
+<path d="M94 -55 L94 55" stroke="#90bad4" stroke-width="2" />
+<rect x="128" y="-55" width="56" height="110" rx="4" fill="#3262a3" stroke="#a2e2eb" stroke-width="4"/>
+<path d="M128 -33 L184 -33" stroke="#90bad4" stroke-width="2" />
+<path d="M128 -11 L184 -11" stroke="#90bad4" stroke-width="2" />
+<path d="M128 11 L184 11" stroke="#90bad4" stroke-width="2" />
+<path d="M128 33 L184 33" stroke="#90bad4" stroke-width="2" />
+<path d="M156 -55 L156 55" stroke="#90bad4" stroke-width="2" />
+<rect x="190" y="-55" width="56" height="110" rx="4" fill="#3262a3" stroke="#a2e2eb" stroke-width="4"/>
+<path d="M190 -33 L246 -33" stroke="#90bad4" stroke-width="2" />
+<path d="M190 -11 L246 -11" stroke="#90bad4" stroke-width="2" />
+<path d="M190 11 L246 11" stroke="#90bad4" stroke-width="2" />
+<path d="M190 33 L246 33" stroke="#90bad4" stroke-width="2" />
+<path d="M218 -55 L218 55" stroke="#90bad4" stroke-width="2" />
+</g>
+<g transform="scale(1 1)">
+<path d="M20 0 L245 0" stroke="#8ebdd8" stroke-width="15" />
+<rect x="66" y="-55" width="56" height="110" rx="4" fill="#3262a3" stroke="#a2e2eb" stroke-width="4"/>
+<path d="M66 -33 L122 -33" stroke="#90bad4" stroke-width="2" />
+<path d="M66 -11 L122 -11" stroke="#90bad4" stroke-width="2" />
+<path d="M66 11 L122 11" stroke="#90bad4" stroke-width="2" />
+<path d="M66 33 L122 33" stroke="#90bad4" stroke-width="2" />
+<path d="M94 -55 L94 55" stroke="#90bad4" stroke-width="2" />
+<rect x="128" y="-55" width="56" height="110" rx="4" fill="#3262a3" stroke="#a2e2eb" stroke-width="4"/>
+<path d="M128 -33 L184 -33" stroke="#90bad4" stroke-width="2" />
+<path d="M128 -11 L184 -11" stroke="#90bad4" stroke-width="2" />
+<path d="M128 11 L184 11" stroke="#90bad4" stroke-width="2" />
+<path d="M128 33 L184 33" stroke="#90bad4" stroke-width="2" />
+<path d="M156 -55 L156 55" stroke="#90bad4" stroke-width="2" />
+<rect x="190" y="-55" width="56" height="110" rx="4" fill="#3262a3" stroke="#a2e2eb" stroke-width="4"/>
+<path d="M190 -33 L246 -33" stroke="#90bad4" stroke-width="2" />
+<path d="M190 -11 L246 -11" stroke="#90bad4" stroke-width="2" />
+<path d="M190 11 L246 11" stroke="#90bad4" stroke-width="2" />
+<path d="M190 33 L246 33" stroke="#90bad4" stroke-width="2" />
+<path d="M218 -55 L218 55" stroke="#90bad4" stroke-width="2" />
+</g>
+<path d="M-22 -76h44l24 42v77l-24 25h-44l-24 -25v-77Z" fill="#cfe2ef" stroke="#0c2540" stroke-width="6" />
+<rect x="-43" y="-40" width="86" height="22" rx="0" fill="#ee8545" />
+<rect x="-44" y="16" width="88" height="20" rx="0" fill="#f5aa50" />
+<rect x="-23" y="-14" width="46" height="24" rx="7" fill="#0c2540" />
+<path d="M-14 -3 L14 -3" stroke="#70f1d4" stroke-width="6" />
+<rect x="-22" y="130" width="44" height="64" rx="8" fill="#f7b24c" stroke="#092540" stroke-width="5"/>
+<rect x="-20" y="140" width="40" height="17" rx="0" fill="#0c2540" />
+<rect x="-22" y="285" width="44" height="64" rx="8" fill="#f7b24c" stroke="#092540" stroke-width="5"/>
+<rect x="-20" y="295" width="40" height="17" rx="0" fill="#0c2540" />
+</g>
+<rect x="1180" y="506" width="25" height="190" rx="0" fill="#163b57" />
+<rect x="1187" y="512" width="8" height="11" rx="0" fill="#ffca6f" />
+<rect x="1206" y="537" width="25" height="190" rx="0" fill="#163b57" />
+<rect x="1213" y="543" width="8" height="11" rx="0" fill="#ffca6f" />
+<rect x="1232" y="511" width="25" height="190" rx="0" fill="#163b57" />
+<rect x="1239" y="517" width="8" height="11" rx="0" fill="#ffca6f" />
+<rect x="1258" y="542" width="25" height="190" rx="0" fill="#163b57" />
+<rect x="1265" y="548" width="8" height="11" rx="0" fill="#ffca6f" />
+<rect x="1690" y="405" width="25" height="190" rx="0" fill="#163b57" />
+<rect x="1697" y="411" width="8" height="11" rx="0" fill="#ffca6f" />
+<rect x="1716" y="436" width="25" height="190" rx="0" fill="#163b57" />
+<rect x="1723" y="442" width="8" height="11" rx="0" fill="#ffca6f" />
+<rect x="1742" y="410" width="25" height="190" rx="0" fill="#163b57" />
+<rect x="1749" y="416" width="8" height="11" rx="0" fill="#ffca6f" />
+<rect x="1768" y="441" width="25" height="190" rx="0" fill="#163b57" />
+<rect x="1775" y="447" width="8" height="11" rx="0" fill="#ffca6f" />
+<rect x="1620" y="471" width="25" height="190" rx="0" fill="#163b57" />
+<rect x="1627" y="477" width="8" height="11" rx="0" fill="#ffca6f" />
+<rect x="1646" y="502" width="25" height="190" rx="0" fill="#163b57" />
+<rect x="1653" y="508" width="8" height="11" rx="0" fill="#ffca6f" />
+<rect x="1672" y="476" width="25" height="190" rx="0" fill="#163b57" />
+<rect x="1679" y="482" width="8" height="11" rx="0" fill="#ffca6f" />
+<rect x="1698" y="507" width="25" height="190" rx="0" fill="#163b57" />
+<rect x="1705" y="513" width="8" height="11" rx="0" fill="#ffca6f" />
+<rect x="1279" y="447" width="25" height="190" rx="0" fill="#163b57" />
+<rect x="1286" y="453" width="8" height="11" rx="0" fill="#ffca6f" />
+<rect x="1305" y="478" width="25" height="190" rx="0" fill="#163b57" />
+<rect x="1312" y="484" width="8" height="11" rx="0" fill="#ffca6f" />
+<rect x="1331" y="452" width="25" height="190" rx="0" fill="#163b57" />
+<rect x="1338" y="458" width="8" height="11" rx="0" fill="#ffca6f" />
+<rect x="1357" y="483" width="25" height="190" rx="0" fill="#163b57" />
+<rect x="1364" y="489" width="8" height="11" rx="0" fill="#ffca6f" />
+<rect x="1503" y="514" width="25" height="190" rx="0" fill="#163b57" />
+<rect x="1510" y="520" width="8" height="11" rx="0" fill="#ffca6f" />
+<rect x="1529" y="545" width="25" height="190" rx="0" fill="#163b57" />
+<rect x="1536" y="551" width="8" height="11" rx="0" fill="#ffca6f" />
+<rect x="1555" y="519" width="25" height="190" rx="0" fill="#163b57" />
+<rect x="1562" y="525" width="8" height="11" rx="0" fill="#ffca6f" />
+<rect x="1581" y="550" width="25" height="190" rx="0" fill="#163b57" />
+<rect x="1588" y="556" width="8" height="11" rx="0" fill="#ffca6f" />
+<path d="M1403 559L1488 409H1530L1663 568Z" fill="#254867" stroke="#0c2540" stroke-width="6" />
+<path d="M1430 546 L1493 425" stroke="#7fb7c8" stroke-width="6" />
+<path d="M1447 546 L1506 425" stroke="#7fb7c8" stroke-width="6" />
+<path d="M1464 546 L1519 425" stroke="#7fb7c8" stroke-width="6" />
+<rect x="1453" y="453" width="130" height="27" rx="5" fill="#ffca6f" />
+</g>
+<text x="78" y="86" font-size="39" font-weight="700" text-anchor="start" fill="#70f1d4" data-end="1720">GTOS   /   放置格雷：新巨像    ·    v1.0.0-pre2</text>
+<text x="72" y="226" font-size="112" font-weight="800" text-anchor="start" fill="#fffefa" data-end="1720">从新存档到</text>
+<text x="646" y="226" font-size="112" font-weight="800" text-anchor="start" fill="#ffca6f" data-end="1720">新巨像</text>
+<text x="80" y="306" font-size="36" font-weight="500" text-anchor="start" fill="#c0dfef" data-end="1720">普通新档    /    29 个阶段    /    188 项任务    /    开发时钟快进</text>
+<path d="M80 351 L1010 351" stroke="#46728b" stroke-width="2" />
+<path d="M625 391 L625 512" stroke="#46728b" stroke-width="3" />
+<text x="80" y="398" font-size="36" font-weight="700" text-anchor="start" fill="#ffca6f" data-end="1720">实测总用时（秒）</text>
+<text x="76" y="521" font-size="87" font-weight="800" text-anchor="start" fill="#ffca6f" data-end="605">21,023,382</text>
+<text x="686" y="398" font-size="36" font-weight="700" text-anchor="start" fill="#70f1d4" data-end="1720">GTOS 操作（条）</text>
+<text x="681" y="521" font-size="87" font-weight="800" text-anchor="start" fill="#70f1d4" data-end="1028">26,885</text>
+<rect x="0" y="564" width="1800" height="104" rx="0" fill="#0c2540" />
+<circle cx="130" cy="616" r="20" fill="#70f1d4" stroke="none" stroke-width="1"/>
+<circle cx="130" cy="616" r="8" fill="#0c2540" stroke="none" stroke-width="1"/>
+<text x="231" y="630" font-size="36" font-weight="700" text-anchor="start" fill="#fffefa" data-end="1720">编号</text>
+<text x="367" y="630" font-size="36" font-weight="700" text-anchor="start" fill="#fffefa" data-end="1720">阶段名称</text>
+<path d="M550 597 L550 635" stroke="#54708a" stroke-width="2" />
+<text x="584" y="627" font-size="29" font-weight="500" text-anchor="start" fill="#c0dfef" data-end="1720">新增任务</text>
+<circle cx="748" cy="616" r="7" fill="#70f1d4" stroke="none" stroke-width="1"/>
+<text x="768" y="627" font-size="30" font-weight="600" text-anchor="start" fill="#fffefa" data-end="1720">主线</text>
+<path d="M865 606l10 10 -10 10 -10 -10Z" fill="#ffca6f" stroke="none" stroke-width="1" />
+<text x="885" y="627" font-size="30" font-weight="600" text-anchor="start" fill="#fffefa" data-end="1720">支线</text>
+<circle cx="982" cy="616" r="7" fill="none" stroke="#fffefa" stroke-width="3"/>
+<text x="1002" y="627" font-size="30" font-weight="600" text-anchor="start" fill="#fffefa" data-end="1720">可选</text>
+<circle cx="1148" cy="616" r="18" fill="none" stroke="#ffca6f" stroke-width="4"/>
+<path d="M1148 604v13l8 5" fill="none" stroke="#ffca6f" stroke-width="4" />
+<text x="1412" y="630" font-size="36" font-weight="700" text-anchor="end" fill="#fffefa" data-end="1720">玩家用时</text>
+<rect x="1516" y="599" width="48" height="34" rx="6" fill="#70f1d4" />
+<path d="M1527 609l7 7 -7 7 M1540 623h12" fill="none" stroke="#0c2540" stroke-width="4" />
+<text x="1720" y="630" font-size="36" font-weight="700" text-anchor="end" fill="#fffefa" data-end="1720">操作数</text>
+<g id="S01" data-item="bench" data-top="668" data-bottom="914">
+<rect x="0" y="668" width="1800" height="246" rx="0" fill="#fffaf2" />
+<path d="M130 668 L130 914" stroke="#c05d19" stroke-width="6" />
+<circle cx="130" cy="740" r="59" fill="#fffefa" stroke="#c05d19" stroke-width="4"/>
+<circle cx="130" cy="740" r="52" fill="#ffe9ca" stroke="none" stroke-width="1"/>
+<image x="90.0" y="700.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR42n2TvUpDQRCFUwpRwZAo/hANCUGRoGIQE4wiFoI/jVhEhRSx0U4IYqOdD2CplY2PkNv5IPdtVr7Fs+7kBi+c7O7M7JmZs5PcfHHSfb6eGzRqc274dOpuNpZct7Hg99i+3/sG3M3xw2H4du0GvZZfQX2l4C8D9hBj15ohUPaX7lYIWq+WTGYlyVRwf7ntcbJX8yAILM5OebA/2qm41XI+AFsgGM2uDJROBfJx8eFqN6yGAEYc0kAEtMH5465tKri92LQaAByxyhBIQFpL09QjSRL32Ov8EZAdDSCQHiDWgDOfCI7b1fEV4OSC5sHPxG9b9D22AoIxxk49o1qQTnzEGA3EDkTAhXIpb4YIKIl5BfrT2x82lz2wzUxPBA2EtUrRExCT0eBrcBCmkjWuQOA5+TIawC6C0UFS+SKh/8wc/DeJ8mvAzH8h7vG5vx9mgD0BsR/7Wadu5uQHddwR4XpIgYAAAAAASUVORK5CYII="/>
+<text x="230" y="756" font-size="44" font-weight="700" text-anchor="start" fill="#98420d" data-end="352">S01</text>
+<text x="367" y="756" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">石器与工坊</text>
+<text x="1412" y="741" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">2 小时 02 分</text>
+<rect x="1100" y="766" width="312" height="10" rx="5" fill="#e6daca" />
+<rect x="1100" y="766" width="0.5436" height="10" rx="5" fill="#c05d19" />
+<text x="1720" y="741" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">87 条</text>
+<rect x="1500" y="766" width="220" height="10" rx="5" fill="#e6daca" />
+<rect x="1500" y="766" width="2.3052" height="10" rx="5" fill="#c05d19" />
+<g class="tasks">
+<g data-task="gather" data-kind="main">
+<circle cx="239" cy="813" r="7" fill="#c05d19" stroke="none" stroke-width="1"/>
+<text x="263" y="825" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">从双手开始</text>
+</g>
+<g data-task="furnace" data-kind="main">
+<circle cx="615" cy="813" r="7" fill="#c05d19" stroke="none" stroke-width="1"/>
+<text x="639" y="825" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">工作台与普通熔炉</text>
+</g>
+<g data-task="clay" data-kind="side">
+<path d="M991 803l10 10 -10 10 -10 -10Z" fill="#97621e" stroke="none" stroke-width="1" />
+<text x="1015" y="825" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="1341">盛水的黏土桶</text>
+</g>
+<g data-task="paper" data-kind="main">
+<circle cx="1367" cy="813" r="7" fill="#c05d19" stroke="none" stroke-width="1"/>
+<text x="1391" y="825" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">研钵、黏土桶与纸</text>
+</g>
+<g data-task="workshop" data-kind="main">
+<circle cx="239" cy="868" r="7" fill="#c05d19" stroke="none" stroke-width="1"/>
+<text x="263" y="880" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">匠魂工坊</text>
+</g>
+<g data-task="flint" data-kind="main">
+<circle cx="615" cy="868" r="7" fill="#c05d19" stroke="none" stroke-width="1"/>
+<text x="639" y="880" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">燧石采矿与锻造</text>
+</g>
+</g></g>
+<g id="S02" data-item="hammer" data-top="914" data-bottom="1160">
+<rect x="0" y="914" width="1800" height="246" rx="0" fill="#fffaf2" />
+<path d="M230 914 L1720 914" stroke="#e6daca" stroke-width="2" />
+<path d="M130 914 L130 1160" stroke="#c05d19" stroke-width="6" />
+<circle cx="130" cy="986" r="59" fill="#fffefa" stroke="#c05d19" stroke-width="4"/>
+<circle cx="130" cy="986" r="52" fill="#ffe9ca" stroke="none" stroke-width="1"/>
+<image x="90.0" y="946.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAs0lEQVR4nGNgIBIsXrz4PzZxJmI1y8jIYDWEiVjNnJycDDBDzKQZ4AYxEtIsJCQEZnNxcTF8+/YNzH737h1DbGwsI0ED0A1BBjBDGBmIAPgMYSKk2V2Z4f/B/liwYmwuYCKkWYCDgeHSSwawYpghyGGAV3OKEQNKiIMAelQy4rP5/gcGhlNP8Qc0EzbNsvzEacZwgTsJNmO4wJ1Em1EMgGkGhTYpmkGABUS8/wHBpGqmCgAAXt5ijZc004EAAAAASUVORK5CYII="/>
+<text x="230" y="1002" font-size="44" font-weight="700" text-anchor="start" fill="#98420d" data-end="352">S02</text>
+<text x="367" y="1002" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">铜铁与修理</text>
+<text x="1412" y="987" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">2 小时 39 分</text>
+<rect x="1100" y="1012" width="312" height="10" rx="5" fill="#e6daca" />
+<rect x="1100" y="1012" width="0.7076" height="10" rx="5" fill="#c05d19" />
+<text x="1720" y="987" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">254 条</text>
+<rect x="1500" y="1012" width="220" height="10" rx="5" fill="#e6daca" />
+<rect x="1500" y="1012" width="6.7301" height="10" rx="5" fill="#c05d19" />
+<g class="tasks">
+<g data-task="lava" data-kind="side">
+<path d="M239 1049l10 10 -10 10 -10 -10Z" fill="#97621e" stroke="none" stroke-width="1" />
+<text x="263" y="1071" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="589">为炉子供热</text>
+</g>
+<g data-task="casting" data-kind="main">
+<circle cx="615" cy="1059" r="7" fill="#c05d19" stroke="none" stroke-width="1"/>
+<text x="639" y="1071" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">第一座匠魂冶炼炉</text>
+</g>
+<g data-task="copper-pick" data-kind="main">
+<circle cx="991" cy="1059" r="7" fill="#c05d19" stroke="none" stroke-width="1"/>
+<text x="1015" y="1071" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">铜镐打开铁矿</text>
+</g>
+<g data-task="iron-pick" data-kind="main">
+<circle cx="1367" cy="1059" r="7" fill="#c05d19" stroke="none" stroke-width="1"/>
+<text x="1391" y="1071" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">铁镐与金属工具</text>
+</g>
+<g data-task="diamond" data-kind="main">
+<circle cx="239" cy="1114" r="7" fill="#c05d19" stroke="none" stroke-width="1"/>
+<text x="263" y="1126" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">深层的钻石宝石</text>
+</g>
+</g></g>
+<g id="S03" data-item="boiler" data-top="1160" data-bottom="1406">
+<rect x="0" y="1160" width="1800" height="246" rx="0" fill="#fffaf2" />
+<path d="M230 1160 L1720 1160" stroke="#e6daca" stroke-width="2" />
+<path d="M130 1160 L130 1406" stroke="#c05d19" stroke-width="6" />
+<circle cx="130" cy="1232" r="59" fill="#fffefa" stroke="#c05d19" stroke-width="4"/>
+<circle cx="130" cy="1232" r="52" fill="#ffe9ca" stroke="none" stroke-width="1"/>
+<image x="90.0" y="1192.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAB8klEQVR4nI2RPU9UURCGn3v2LPshKBIIwRgKSzFRFqUyJkaJUtgZWf0HNrbS+AMs/QV2Bo2FlcaS2KqVmlBYqDHBwC6Xc+7H3o/da+ayu1yiASaZe87MmeedyVynMU5WL4H4yTKMaqiq/tnPi0ssXozrGrQEH968IPN3cfwd8NrQ8cF3yQIXx3fBa0FgyXyXNAppx+AmMKL6AgKvPnrI4mlYnICzN1cgNDiByYUG8OrncFjjxjBbByVjS+chPDO9D3ttMvF+52KNTCDNlXwI7T58rnEAJjA5LB2LNSbd24POBXz34Nj/gdsJmAS+bfzBfH2X51SlhhKVvPgYsIwtnSUnJyNVtPyqIry3tH9h2XwRFjGnOorzvLmUpb0eYpO37rL59hW6pKiWNaeqFVp+SPF9+/3r/D49doKPPzfR31u7DGwi7dHNMn7v2GGuXtaUlIMbxownMje0gpAf/Ro9Viljo4TRiqZWr3Hl8VOMNXjWwxiDtRZrDFiP9S8bXAS8KM2FgyRFT11bZgpIkoSZCw3m5y9xmDWbK9xeXiKJk3wynX1aRzlw9ckz5ubOHwqLra29ZGtrmweTijN37qN6WQ/ZQxR3joQHFkcxv1xLGEUoSbSDDlEnPrZAFEfDuy5dvs7CgkNcSB4pEHWYvXGPbtrlLz2AMkHjz/HHAAAAAElFTkSuQmCC"/>
+<text x="230" y="1248" font-size="44" font-weight="700" text-anchor="start" fill="#98420d" data-end="352">S03</text>
+<text x="367" y="1248" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">锡、蒸汽与研磨</text>
+<text x="1412" y="1233" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">3 小时 46 分</text>
+<rect x="1100" y="1258" width="312" height="10" rx="5" fill="#e6daca" />
+<rect x="1100" y="1258" width="1.0067" height="10" rx="5" fill="#c05d19" />
+<text x="1720" y="1233" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">272 条</text>
+<rect x="1500" y="1258" width="220" height="10" rx="5" fill="#e6daca" />
+<rect x="1500" y="1258" width="7.207" height="10" rx="5" fill="#c05d19" />
+<g class="tasks">
+<g data-task="bronze" data-kind="main">
+<circle cx="239" cy="1305" r="7" fill="#c05d19" stroke="none" stroke-width="1"/>
+<text x="263" y="1317" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">铜锡合金与管道</text>
+</g>
+<g data-task="metal-parts" data-kind="side">
+<path d="M615 1295l10 10 -10 10 -10 -10Z" fill="#97621e" stroke="none" stroke-width="1" />
+<text x="639" y="1317" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="965">金属加工工具</text>
+</g>
+<g data-task="steam" data-kind="main">
+<circle cx="991" cy="1305" r="7" fill="#c05d19" stroke="none" stroke-width="1"/>
+<text x="1015" y="1317" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">接通蒸汽</text>
+</g>
+<g data-task="steam-workshop" data-kind="main">
+<circle cx="1367" cy="1305" r="7" fill="#c05d19" stroke="none" stroke-width="1"/>
+<text x="1391" y="1317" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">从合金炉到活塞</text>
+</g>
+<g data-task="grinding" data-kind="main">
+<circle cx="239" cy="1360" r="7" fill="#c05d19" stroke="none" stroke-width="1"/>
+<text x="263" y="1372" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">蒸汽研磨</text>
+</g>
+</g></g>
+<g id="S04" data-item="circuitBoard" data-top="1406" data-bottom="1652">
+<rect x="0" y="1406" width="1800" height="246" rx="0" fill="#fffaf2" />
+<path d="M230 1406 L1720 1406" stroke="#e6daca" stroke-width="2" />
+<path d="M130 1406 L130 1652" stroke="#c05d19" stroke-width="6" />
+<circle cx="130" cy="1478" r="59" fill="#fffefa" stroke="#c05d19" stroke-width="4"/>
+<circle cx="130" cy="1478" r="52" fill="#ffe9ca" stroke="none" stroke-width="1"/>
+<image x="90.0" y="1438.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAiElEQVR4nGNgoBAwgogod7H/5GhetvMVIwsSB0yvmOAIVxBRsB+nWJS7GJhmYqAQsMAYt6sDwfRZhg8M2MVAvmSEi9WfOUqqCxixijIxUMsLqq3rMQIMnxjVApERatp/P09tojQYvxaAByIoHTBR6gImqgViBDSFweIZBOgbiORoBgUipQ5gAACFlTRm43muEgAAAABJRU5ErkJggg=="/>
+<text x="230" y="1494" font-size="44" font-weight="700" text-anchor="start" fill="#98420d" data-end="352">S04</text>
+<text x="367" y="1494" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">黄铜与首批电路</text>
+<text x="1412" y="1479" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">7 小时 54 分</text>
+<rect x="1100" y="1504" width="312" height="10" rx="5" fill="#e6daca" />
+<rect x="1100" y="1504" width="2.1149" height="10" rx="5" fill="#c05d19" />
+<text x="1720" y="1479" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">348 条</text>
+<rect x="1500" y="1504" width="220" height="10" rx="5" fill="#e6daca" />
+<rect x="1500" y="1504" width="9.2208" height="10" rx="5" fill="#c05d19" />
+<g class="tasks">
+<g data-task="red-alloy" data-kind="side">
+<path d="M239 1541l10 10 -10 10 -10 -10Z" fill="#97621e" stroke="none" stroke-width="1" />
+<text x="263" y="1563" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="589">红合金导线</text>
+</g>
+<g data-task="rubber" data-kind="side">
+<path d="M615 1541l10 10 -10 10 -10 -10Z" fill="#97621e" stroke="none" stroke-width="1" />
+<text x="639" y="1563" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="965">橡胶与绝缘</text>
+</g>
+<g data-task="steel" data-kind="main">
+<circle cx="991" cy="1551" r="7" fill="#c05d19" stroke="none" stroke-width="1"/>
+<text x="1015" y="1563" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">砖高炉炼钢</text>
+</g>
+<g data-task="circuits" data-kind="main">
+<circle cx="1367" cy="1551" r="7" fill="#c05d19" stroke="none" stroke-width="1"/>
+<text x="1391" y="1563" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">基础电路</text>
+</g>
+<g data-task="logistics" data-kind="optional">
+<circle cx="239" cy="1606" r="7" fill="none" stroke="#637995" stroke-width="3"/>
+<text x="263" y="1618" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="589">连接生产线</text>
+</g>
+</g></g>
+<g id="S05" data-item="lvBender" data-top="1652" data-bottom="1843">
+<rect x="0" y="1652" width="1800" height="191" rx="0" fill="#f0fbf9" />
+<path d="M130 1652 L130 1843" stroke="#128a80" stroke-width="6" />
+<circle cx="130" cy="1724" r="59" fill="#fffefa" stroke="#128a80" stroke-width="4"/>
+<circle cx="130" cy="1724" r="52" fill="#d0f1eb" stroke="none" stroke-width="1"/>
+<image x="90.0" y="1684.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABp0lEQVR4nNVXzYqDMBCOqb5JaUsV6dtIL14qPZVCqaDgxUOFXvpz8FT6UL6NUDS77ODAZkjU7aXZuXwm+ZL4TWbGaD0ejy/GGLNt+wfYZDJhv9ucc6Yapzh2nK7H2YfNbtsWHmazGaAQAhD7EXX9r9cLsK5rJU83b7lcGuYB0b1p0zRSO01TaUKe573KzuezxD8cDtI43YczUzzQaJRXVaX0QJZlSuWUf7vdAHe7nbQPzuPsw2Zdr1eoA67rQkeSJJKS1WoltdGwH20sf7vdAi4WC0NjgBpVMmRDfHOzQHRvhlGOqDvLOI4lJff7vZe/2WwA6X6cfdis0+kEWeB5nrLCFUUhTTgej0oetsuylPhRFEk8xPl8blgMtEQJKqdnerlcAPf7vVI55T+fT8AwDP9JFogOh0ynnFZC6pH1em3Wt8CmMYCI0Y5njoZfNeS9WwmN8YCVpinUAd/3R93ldPmP0a6rhEEQSPOm06kZHrDpTUiXFUMewDynRpVT5MzUO2GrOfshpHmuW8f8StiOzIa//kmZ64Gqy993/44RHcfpHcd1jMmCb73czNIS1kfaAAAAAElFTkSuQmCC"/>
+<text x="230" y="1740" font-size="44" font-weight="700" text-anchor="start" fill="#096862" data-end="352">S05</text>
+<text x="367" y="1740" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">LV 生产线</text>
+<text x="1412" y="1725" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">57 小时 18 分</text>
+<rect x="1100" y="1750" width="312" height="10" rx="5" fill="#cde6e1" />
+<rect x="1100" y="1750" width="15.339" height="10" rx="5" fill="#128a80" />
+<text x="1720" y="1725" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">687 条</text>
+<rect x="1500" y="1750" width="220" height="10" rx="5" fill="#cde6e1" />
+<rect x="1500" y="1750" width="18.2031" height="10" rx="5" fill="#128a80" />
+<g class="tasks">
+<g data-task="lv-power" data-kind="main">
+<circle cx="239" cy="1797" r="7" fill="#128a80" stroke="none" stroke-width="1"/>
+<text x="263" y="1809" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">进入 LV 电力</text>
+</g>
+<g data-task="lv-processing" data-kind="main">
+<circle cx="615" cy="1797" r="7" fill="#128a80" stroke="none" stroke-width="1"/>
+<text x="639" y="1809" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">电动加工与组装</text>
+</g>
+</g></g>
+<g id="S06" data-item="mvAssembler" data-top="1843" data-bottom="2089">
+<rect x="0" y="1843" width="1800" height="246" rx="0" fill="#f0fbf9" />
+<path d="M230 1843 L1720 1843" stroke="#cde6e1" stroke-width="2" />
+<path d="M130 1843 L130 2089" stroke="#128a80" stroke-width="6" />
+<circle cx="130" cy="1915" r="59" fill="#fffefa" stroke="#128a80" stroke-width="4"/>
+<circle cx="130" cy="1915" r="52" fill="#d0f1eb" stroke="none" stroke-width="1"/>
+<image x="90.0" y="1875.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAB30lEQVR4nNWXv2vCQBTHz+SytaugkNXB1T+gWTvYvUM3BwMFW+pQcJEWSgW3OlhJ/hCxg39ABxeHDoUOxUGc7GCJ+VH6cg96j8QfRfD8Lp/c5S537917l7tMr9eLGGOMc/4Lpus6+1vWNI0lvafc9D39nsb2LB4EATwUCgVgGIZArEem1XueB1wsFont0voVi0XFPBCKmbZarcSGs9lMKjcaDSD2dxxno362bQN931fMA76YEerz+00qj48/gLl3M3FNUf1+Xx6hGSPnmtI42E9jqnggiiJ5zY5ijDOx5VQ0drDfcDiUaFkW8Ny9kNqr5wGfxECa5aj5fB5/gBtSPbUcyyj0gHpZEIqZoUpfpcQOEzYFGgaX9nQUtRzLz64LpONpbM/iNC9Rr+Wy3LIZJ3TeNKW158Z2MUD3D42pEgMB8QC1nMoQlmMMTKZTaa2RVIeTBSzFchRmgS484HS7wEq1Cryt14GP7TbwplY7kBiYiLXEaE/T5dX1yvc0pizrBDgYvCjqgVDEwMPdPdDg8WnWWy5XnvHSyvTfgtmiXgz4YqY4807naacD5LNZ4Gn5DFitVA7kPDAR2bBrqb8T2uTcvu6mtO1NinpcY6p4YDQaAf97O0biX3LdLVmZLPgBRUxwsCruoRQAAAAASUVORK5CYII="/>
+<text x="230" y="1931" font-size="44" font-weight="700" text-anchor="start" fill="#096862" data-end="352">S06</text>
+<text x="367" y="1931" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">下界与 MV</text>
+<text x="1412" y="1916" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">96 小时 32 分</text>
+<rect x="1100" y="1941" width="312" height="10" rx="5" fill="#cde6e1" />
+<rect x="1100" y="1941" width="25.8412" height="10" rx="5" fill="#128a80" />
+<text x="1720" y="1916" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">1,009 条</text>
+<rect x="1500" y="1941" width="220" height="10" rx="5" fill="#cde6e1" />
+<rect x="1500" y="1941" width="26.7349" height="10" rx="5" fill="#128a80" />
+<g class="tasks">
+<g data-task="nether" data-kind="main">
+<circle cx="239" cy="1988" r="7" fill="#128a80" stroke="none" stroke-width="1"/>
+<text x="263" y="2000" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">通向下界</text>
+</g>
+<g data-task="lv-chemistry" data-kind="side">
+<path d="M615 1978l10 10 -10 10 -10 -10Z" fill="#97621e" stroke="none" stroke-width="1" />
+<text x="639" y="2000" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="965">电解与基础化学</text>
+</g>
+<g data-task="lv-insulation" data-kind="side">
+<path d="M991 1978l10 10 -10 10 -10 -10Z" fill="#97621e" stroke="none" stroke-width="1" />
+<text x="1015" y="2000" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="1341">高炉线圈绝缘</text>
+</g>
+<g data-task="lv-blast" data-kind="main">
+<circle cx="1367" cy="1988" r="7" fill="#128a80" stroke="none" stroke-width="1"/>
+<text x="1391" y="2000" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">工业高炉与铝</text>
+</g>
+<g data-task="lv-diodes" data-kind="side">
+<path d="M239 2033l10 10 -10 10 -10 -10Z" fill="#97621e" stroke="none" stroke-width="1" />
+<text x="263" y="2055" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="589">二极管与电路基板</text>
+</g>
+<g data-task="lv-circuit-assembly" data-kind="main">
+<circle cx="615" cy="2043" r="7" fill="#128a80" stroke="none" stroke-width="1"/>
+<text x="639" y="2055" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">高炉后的电路装配</text>
+</g>
+<g data-task="mv-entry" data-kind="main">
+<circle cx="991" cy="2043" r="7" fill="#128a80" stroke="none" stroke-width="1"/>
+<text x="1015" y="2055" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">进入 MV 工业</text>
+</g>
+</g></g>
+<g id="S07" data-item="circuitWaferCPU" data-top="2089" data-bottom="2280">
+<rect x="0" y="2089" width="1800" height="191" rx="0" fill="#f0fbf9" />
+<path d="M230 2089 L1720 2089" stroke="#cde6e1" stroke-width="2" />
+<path d="M130 2089 L130 2280" stroke="#128a80" stroke-width="6" />
+<circle cx="130" cy="2161" r="59" fill="#fffefa" stroke="#128a80" stroke-width="4"/>
+<circle cx="130" cy="2161" r="52" fill="#d0f1eb" stroke="none" stroke-width="1"/>
+<image x="90.0" y="2121.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABWElEQVR4AbXBQWvbMACA0U8i2LGZ7MPobl1NwVhsIEPOIffSfz12HljQRo6huPS2nLKU7KhF4IAIyS5j7/GvBFdUdeOJjEMvuEBwpqobz9E8SzlJE8lu95tgHHpBRBKp6sbPs5SyzOjXG9JE0q83BK/jK1++3qKN8UQkk6pu/DxLSRPJNfv9gfv7T2hjPBNJpF9vsJ0jMK0mMK0mMK0m2O8PxARHVd34eZaSJpIT2zliptXYzhEsVwu223ectWJGxHaOwLSaS0yrKcocpXK223eCGRHTav7Gdo7g4XHJyYxJmkhs5whMq7lkuVpwTjCp6sbffv7Ir92BS4oy5/u3HwR31R3j0AuOJBGlcooyx3aOwHaOosyxnSNYrhY8PC6JSSbj0IuXl58olRMUZc45pXKen94Yh14wEZzRxniObm4+oFTOyfPTG8E49IKI4AptjCfirBX8D38AixlqjVSQAzAAAAAASUVORK5CYII="/>
+<text x="230" y="2177" font-size="44" font-weight="700" text-anchor="start" fill="#096862" data-end="352">S07</text>
+<text x="367" y="2177" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">实验室与晶圆</text>
+<text x="1412" y="2162" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">86 小时 51 分</text>
+<rect x="1100" y="2187" width="312" height="10" rx="5" fill="#cde6e1" />
+<rect x="1100" y="2187" width="23.2519" height="10" rx="5" fill="#128a80" />
+<text x="1720" y="2162" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">810 条</text>
+<rect x="1500" y="2187" width="220" height="10" rx="5" fill="#cde6e1" />
+<rect x="1500" y="2187" width="21.4621" height="10" rx="5" fill="#128a80" />
+<g class="tasks">
+<g data-task="mv-processing" data-kind="main">
+<circle cx="239" cy="2234" r="7" fill="#128a80" stroke="none" stroke-width="1"/>
+<text x="263" y="2246" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">中压供电与化工</text>
+</g>
+<g data-task="silicon-chemistry" data-kind="side">
+<path d="M615 2224l10 10 -10 10 -10 -10Z" fill="#97621e" stroke="none" stroke-width="1" />
+<text x="639" y="2246" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="965">提纯太阳能级硅</text>
+</g>
+<g data-task="silicon" data-kind="main">
+<circle cx="991" cy="2234" r="7" fill="#128a80" stroke="none" stroke-width="1"/>
+<text x="1015" y="2246" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">硅晶圆与芯片</text>
+</g>
+</g></g>
+<g id="S08" data-item="circuitHV" data-top="2280" data-bottom="2526">
+<rect x="0" y="2280" width="1800" height="246" rx="0" fill="#f0fbf9" />
+<path d="M230 2280 L1720 2280" stroke="#cde6e1" stroke-width="2" />
+<path d="M130 2280 L130 2526" stroke="#128a80" stroke-width="6" />
+<circle cx="130" cy="2352" r="59" fill="#fffefa" stroke="#128a80" stroke-width="4"/>
+<circle cx="130" cy="2352" r="52" fill="#d0f1eb" stroke="none" stroke-width="1"/>
+<image x="90.0" y="2312.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAA2klEQVR4nO2XgQnDIBBFPXGKc4TMkYmcw4kyhyPoAg6QksBZG3vFNkIs5oPwNReVe6egEKMLyKzrWnwMIeyDiAic/yYuLQrPrhQXS3aJYJqmksdJOeegSwSKDBVMLkQ8vUCMcW+H+aHYAL5WanMEx5PQDQJJZksRtXeBxhi2z/lc3PxKjI5AkeFSn4tLb42anAJr7c+b6RaB/Ksa4LShISQ5ppoaADLe+xQwz3Pzq3hZljSmte7nKlYtENSIQyDFxVJidATq009b9V6KIDbcAIcA0or3u+DWqHoA8eypJJkatOcAAAAASUVORK5CYII="/>
+<text x="230" y="2368" font-size="44" font-weight="700" text-anchor="start" fill="#096862" data-end="352">S08</text>
+<text x="367" y="2368" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">油化与高级电路</text>
+<text x="1412" y="2353" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">70 小时 24 分</text>
+<rect x="1100" y="2378" width="312" height="10" rx="5" fill="#cde6e1" />
+<rect x="1100" y="2378" width="18.8445" height="10" rx="5" fill="#128a80" />
+<text x="1720" y="2353" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">956 条</text>
+<rect x="1500" y="2378" width="220" height="10" rx="5" fill="#cde6e1" />
+<rect x="1500" y="2378" width="25.3306" height="10" rx="5" fill="#128a80" />
+<g class="tasks">
+<g data-task="mv-metallurgy" data-kind="main">
+<circle cx="239" cy="2425" r="7" fill="#128a80" stroke="none" stroke-width="1"/>
+<text x="263" y="2437" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">升级 MV 能源仓</text>
+</g>
+<g data-task="mv-cooling" data-kind="side">
+<path d="M615 2415l10 10 -10 10 -10 -10Z" fill="#97621e" stroke="none" stroke-width="1" />
+<text x="639" y="2437" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="965">热锭的第一种冷却方式</text>
+</g>
+<g data-task="kanthal" data-kind="main">
+<circle cx="991" cy="2425" r="7" fill="#128a80" stroke="none" stroke-width="1"/>
+<text x="1015" y="2437" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">坎塔尔线圈</text>
+</g>
+<g data-task="stainless" data-kind="side">
+<path d="M1367 2415l10 10 -10 10 -10 -10Z" fill="#97621e" stroke="none" stroke-width="1" />
+<text x="1391" y="2437" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="1717">不锈钢冶金</text>
+</g>
+<g data-task="mv-circuits" data-kind="side">
+<path d="M239 2470l10 10 -10 10 -10 -10Z" fill="#97621e" stroke="none" stroke-width="1" />
+<text x="263" y="2492" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="589">晶体管与集成芯片</text>
+</g>
+<g data-task="advanced" data-kind="main">
+<circle cx="615" cy="2480" r="7" fill="#128a80" stroke="none" stroke-width="1"/>
+<text x="639" y="2492" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">向 HV 迈进</text>
+</g>
+</g></g>
+<g id="S09" data-item="oxygenCell" data-top="2526" data-bottom="2772">
+<rect x="0" y="2526" width="1800" height="246" rx="0" fill="#f0fbf9" />
+<path d="M230 2526 L1720 2526" stroke="#cde6e1" stroke-width="2" />
+<path d="M130 2526 L130 2772" stroke="#128a80" stroke-width="6" />
+<circle cx="130" cy="2598" r="59" fill="#fffefa" stroke="#128a80" stroke-width="4"/>
+<circle cx="130" cy="2598" r="52" fill="#d0f1eb" stroke="none" stroke-width="1"/>
+<image x="90.0" y="2558.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABEklEQVR4nO2XPQ6DMAyFbUPL1IUTlKk7W1cWVg7Ahbp26jE4QY7A3gmJAzB3o1J+kEyRmrBQt32LA4RI/uK8JAC/LvTtWFXVGDJw0zReYxNsrNg387Is9XNRFOy7UkpHRJ5w3/f6v7ZtUTYBp3nmp/pqGslBh1t91HEcg0oF5BBwyrLMNKIdjytFIIUAzqocosRE2i/OvW8tEEghMM4zmmrAEEjTVMdhGJaJiSeQ2ervuo5l7kj4ZiyXwIsmAnY1rBSBFAKdnfvJCYk7YegeII8Azqs8TlgtuPX/Q05IfBUgPli/73NCp8kJY+6Ea0UghYCyp193Nrxfzuy9u2KE7gkEGwt9O+Z5HmR17+4DH0PgrycJ70ZbpdLjQAAAAABJRU5ErkJggg=="/>
+<text x="230" y="2614" font-size="44" font-weight="700" text-anchor="start" fill="#096862" data-end="352">S09</text>
+<text x="367" y="2614" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">制氧与航电</text>
+<text x="1412" y="2599" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">107 小时 01 分</text>
+<rect x="1100" y="2624" width="312" height="10" rx="5" fill="#cde6e1" />
+<rect x="1100" y="2624" width="28.6476" height="10" rx="5" fill="#128a80" />
+<text x="1720" y="2599" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">1,490 条</text>
+<rect x="1500" y="2624" width="220" height="10" rx="5" fill="#cde6e1" />
+<rect x="1500" y="2624" width="39.4797" height="10" rx="5" fill="#128a80" />
+<g class="tasks">
+<g data-task="hv-power" data-kind="main">
+<circle cx="239" cy="2671" r="7" fill="#128a80" stroke="none" stroke-width="1"/>
+<text x="263" y="2683" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">高压工业平台</text>
+</g>
+<g data-task="hv-cleanroom" data-kind="main">
+<circle cx="615" cy="2671" r="7" fill="#128a80" stroke="none" stroke-width="1"/>
+<text x="639" y="2683" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">洁净加工</text>
+</g>
+<g data-task="hv-chips" data-kind="side">
+<path d="M991 2661l10 10 -10 10 -10 -10Z" fill="#97621e" stroke="none" stroke-width="1" />
+<text x="1015" y="2683" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="1341">塑料电路与工作站</text>
+</g>
+<g data-task="hv-computers" data-kind="main">
+<circle cx="1367" cy="2671" r="7" fill="#128a80" stroke="none" stroke-width="1"/>
+<text x="1391" y="2683" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">航天所需计算能力</text>
+</g>
+<g data-task="hv-components" data-kind="side">
+<path d="M239 2716l10 10 -10 10 -10 -10Z" fill="#97621e" stroke="none" stroke-width="1" />
+<text x="263" y="2738" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="589">高压零件</text>
+</g>
+</g></g>
+<g id="S10" data-item="heavyDutyPlateT1" data-top="2772" data-bottom="2963">
+<rect x="0" y="2772" width="1800" height="191" rx="0" fill="#f0fbf9" />
+<path d="M230 2772 L1720 2772" stroke="#cde6e1" stroke-width="2" />
+<path d="M130 2772 L130 2963" stroke="#128a80" stroke-width="6" />
+<circle cx="130" cy="2844" r="59" fill="#fffefa" stroke="#128a80" stroke-width="4"/>
+<circle cx="130" cy="2844" r="52" fill="#d0f1eb" stroke="none" stroke-width="1"/>
+<image x="90.0" y="2804.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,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"/>
+<text x="230" y="2860" font-size="44" font-weight="700" text-anchor="start" fill="#096862" data-end="352">S10</text>
+<text x="367" y="2860" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">登月板材</text>
+<text x="1412" y="2845" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">186 小时 04 分</text>
+<rect x="1100" y="2870" width="312" height="10" rx="5" fill="#cde6e1" />
+<rect x="1100" y="2870" width="49.8122" height="10" rx="5" fill="#128a80" />
+<text x="1720" y="2845" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">1,667 条</text>
+<rect x="1500" y="2870" width="220" height="10" rx="5" fill="#cde6e1" />
+<rect x="1500" y="2870" width="44.1696" height="10" rx="5" fill="#128a80" />
+<g class="tasks">
+<g data-task="hv-metallurgy" data-kind="main">
+<circle cx="239" cy="2917" r="7" fill="#128a80" stroke="none" stroke-width="1"/>
+<text x="263" y="2929" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">航天冶金</text>
+</g>
+</g></g>
+<g id="S11" data-item="rocket" data-top="2963" data-bottom="3209">
+<rect x="0" y="2963" width="1800" height="246" rx="0" fill="#f0fbf9" />
+<path d="M230 2963 L1720 2963" stroke="#cde6e1" stroke-width="2" />
+<path d="M130 2963 L130 3209" stroke="#128a80" stroke-width="6" />
+<circle cx="130" cy="3035" r="59" fill="#fffefa" stroke="#128a80" stroke-width="4"/>
+<circle cx="130" cy="3035" r="52" fill="#d0f1eb" stroke="none" stroke-width="1"/>
+<image x="90.0" y="2995.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAEnRFWHRBdXRob3IARlRCV2lraS5vcmf46H58AAAAGXRFWHRDb3B5cmlnaHQAQ0MgQlktTkMtU0EgMy4wpYAz1wAAAk1JREFUeNrtVslqIlEUddV/4Hc0dIgYFYeAII1aggOOKDhDBxxwiCOdjavowg64EHcigpiF0Y0fdzr3dW5hF2bRViXS3XlweVWv4J1zzz33vdLpPsbH+NdGJBIBhV6vR7lchtfrxbsAE+BiscD6cQ2r1Qqf5Hsf8G63i+l0it1uh/X6F3g0GkUgENCegMlkAmdbr9cxGo3wtH3CdrvFZDIR0udyORSLRYTDYRGagTudTnmzwWCA5XKJzWaD+XyOh4cf+HZzI7Kv1WqCXLVaRSaTQTAYhCbglD3Nw+EQ+/0eq9UK4/EYnU4H8XhcgOfzebRaLbTbbTGXSiVBQhV4LBYDBRHgmM1muPt+h1QqBZ/PJ6T3P9e8UCgIIjabDeSNbq+LSqWCZDKpPQm/349QKIR+vy9APR4PMumMaD+KZrOJXq+H29smGo2G+jJQ3ZmIy+UStaZMKYiQ3W4X64lEQhCgdSoDfaPzIJvNnk6Cakl1drvdoqa0uSRJclxcfIHFYhFKEAkiQH5h75A36NvJJ5vkk0SdlcC0OT8bDAZcma5kYAZnX5ycPcvMQGazWcT9509i5nUC4RKxX+hAUgVO4xjwve0lnp8PVWBgo9EoPEEdotp8MugL8ONXnRz0rlSBgC8vL3HtuFaf/W8kFOAyCUUp0uk0HA6HduBkJlbhKIEjKmgiPTuZTfUnKqjOnluIgA+74VCFQyOyQbljVIOzm1/zApuSs+bT8M1/PlgFZbavEX4zEscuK76kzvIjqrwpz0Li7Aocdsz/R+CvHj8Bjx0zJ3z0bqMAAAAASUVORK5CYII="/>
+<text x="230" y="3051" font-size="44" font-weight="700" text-anchor="start" fill="#096862" data-end="352">S11</text>
+<text x="367" y="3051" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">发射与燃料</text>
+<text x="1412" y="3036" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">89 小时 18 分</text>
+<rect x="1100" y="3061" width="312" height="10" rx="5" fill="#cde6e1" />
+<rect x="1100" y="3061" width="23.9063" height="10" rx="5" fill="#128a80" />
+<text x="1720" y="3036" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">1,095 条</text>
+<rect x="1500" y="3061" width="220" height="10" rx="5" fill="#cde6e1" />
+<rect x="1500" y="3061" width="29.0136" height="10" rx="5" fill="#128a80" />
+<g class="tasks">
+<g data-task="wither-star" data-kind="main">
+<circle cx="239" cy="3108" r="7" fill="#128a80" stroke="none" stroke-width="1"/>
+<text x="263" y="3120" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">凋零与下界之星板</text>
+</g>
+<g data-task="nasa" data-kind="main">
+<circle cx="615" cy="3108" r="7" fill="#128a80" stroke="none" stroke-width="1"/>
+<text x="639" y="3120" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">NASA 工作台</text>
+</g>
+<g data-task="rocket-parts" data-kind="side">
+<path d="M991 3098l10 10 -10 10 -10 -10Z" fill="#97621e" stroke="none" stroke-width="1" />
+<text x="1015" y="3120" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="1341">箭体、尾鳍与引擎</text>
+</g>
+<g data-task="lander" data-kind="side">
+<path d="M1367 3098l10 10 -10 10 -10 -10Z" fill="#97621e" stroke="none" stroke-width="1" />
+<text x="1391" y="3120" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="1717">着陆舱与控制电脑</text>
+</g>
+<g data-task="space-assembly" data-kind="main">
+<circle cx="239" cy="3163" r="7" fill="#128a80" stroke="none" stroke-width="1"/>
+<text x="263" y="3175" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">NASA 与一级火箭</text>
+</g>
+<g data-task="fuel" data-kind="main">
+<circle cx="615" cy="3163" r="7" fill="#128a80" stroke="none" stroke-width="1"/>
+<text x="639" y="3175" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">航天燃料</text>
+</g>
+<g data-task="launch-pad" data-kind="side">
+<path d="M991 3153l10 10 -10 10 -10 -10Z" fill="#97621e" stroke="none" stroke-width="1" />
+<text x="1015" y="3175" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="1341">准备发射平台</text>
+</g>
+</g></g>
+<g id="S12" data-item="rocketLander" data-top="3209" data-bottom="3455">
+<rect x="0" y="3209" width="1800" height="246" rx="0" fill="#f4f6ff" />
+<path d="M130 3209 L130 3455" stroke="#6266c1" stroke-width="6" />
+<circle cx="130" cy="3281" r="59" fill="#fffefa" stroke="#6266c1" stroke-width="4"/>
+<circle cx="130" cy="3281" r="52" fill="#dfe5ff" stroke="none" stroke-width="1"/>
+<image x="90.0" y="3241.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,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"/>
+<text x="230" y="3297" font-size="44" font-weight="700" text-anchor="start" fill="#45488f" data-end="352">S12</text>
+<text x="367" y="3297" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">月面着陆与返航</text>
+<text x="1412" y="3282" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">44 秒</text>
+<rect x="1100" y="3307" width="312" height="10" rx="5" fill="#dadff2" />
+<rect x="1100" y="3307" width="0.0033" height="10" rx="5" fill="#6266c1" />
+<text x="1720" y="3282" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">33 条</text>
+<rect x="1500" y="3307" width="220" height="10" rx="5" fill="#dadff2" />
+<rect x="1500" y="3307" width="0.8744" height="10" rx="5" fill="#6266c1" />
+<g class="tasks">
+<g data-task="launch" data-kind="main">
+<circle cx="239" cy="3354" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="3366" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">部署与加注</text>
+</g>
+<g data-task="moon" data-kind="main">
+<circle cx="615" cy="3354" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="3366" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">月球着陆</text>
+</g>
+<g data-task="moon-outpost" data-kind="main">
+<circle cx="991" cy="3354" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="3366" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">第一批月球矿石</text>
+</g>
+<g data-task="map-2" data-kind="main">
+<circle cx="1367" cy="3354" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="3366" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">月球地下城</text>
+</g>
+<g data-task="moon-rare" data-kind="optional">
+<circle cx="239" cy="3409" r="7" fill="none" stroke="#637995" stroke-width="3"/>
+<text x="263" y="3421" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="589">留一箱稀土矿</text>
+</g>
+</g></g>
+<g id="S13" data-item="titanium" data-top="3455" data-bottom="3646">
+<rect x="0" y="3455" width="1800" height="191" rx="0" fill="#f4f6ff" />
+<path d="M230 3455 L1720 3455" stroke="#dadff2" stroke-width="2" />
+<path d="M130 3455 L130 3646" stroke="#6266c1" stroke-width="6" />
+<circle cx="130" cy="3527" r="59" fill="#fffefa" stroke="#6266c1" stroke-width="4"/>
+<circle cx="130" cy="3527" r="52" fill="#dfe5ff" stroke="none" stroke-width="1"/>
+<image x="90.0" y="3487.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABOklEQVR4AdXBsUsCUQDA4d8Dt5aamhyC4MA3Rog9OB4NLdHS4CK4+Ec5BSK0CNESgUuIIEaEiGkiwulth2NK2XKvO7gHx2HtfR//h5LaKKkNGYI/KKkNibJbJdbqNulNOoKEIENJbUiU3SqXxWu8YI419d9odZv0Jh1BRBBRUhsSZbfKZfGamBfM2WXqv9HqNulNOkIoqc3FyRWV8xqWF8zZpdGukzZeDskRqZzXuH26oVRwyWq061hOXpI2Xg7JkSgVXPrvXUoFl0a7juXkJVn+ysPKEfGCObH9vQMenu9w8pIsf+WxS47I48s9saPDY7L8lYe1/f5ivBxijRYDIYgoqc2pc0YsDEM22zVpr7M+1mgxEKQIEkpqc+qcEYYhm+2a11kfa7QYCH4hSFFSm/XnB7HRYiD4F34AwXN2PemMBxEAAAAASUVORK5CYII="/>
+<text x="230" y="3543" font-size="44" font-weight="700" text-anchor="start" fill="#45488f" data-end="352">S13</text>
+<text x="367" y="3543" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">月矿与 EV</text>
+<text x="1412" y="3528" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">1 小时 16 分</text>
+<rect x="1100" y="3553" width="312" height="10" rx="5" fill="#dadff2" />
+<rect x="1100" y="3553" width="0.3406" height="10" rx="5" fill="#6266c1" />
+<text x="1720" y="3528" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">64 条</text>
+<rect x="1500" y="3553" width="220" height="10" rx="5" fill="#dadff2" />
+<rect x="1500" y="3553" width="1.6958" height="10" rx="5" fill="#6266c1" />
+<g class="tasks">
+<g data-task="titanium" data-kind="main">
+<circle cx="239" cy="3600" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="3612" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">第一锭钛</text>
+</g>
+</g></g>
+<g id="S14" data-item="desh" data-top="3646" data-bottom="4057">
+<rect x="0" y="3646" width="1800" height="411" rx="0" fill="#f4f6ff" />
+<path d="M230 3646 L1720 3646" stroke="#dadff2" stroke-width="2" />
+<path d="M130 3646 L130 4057" stroke="#6266c1" stroke-width="6" />
+<circle cx="130" cy="3718" r="59" fill="#fffefa" stroke="#6266c1" stroke-width="4"/>
+<circle cx="130" cy="3718" r="52" fill="#dfe5ff" stroke="none" stroke-width="1"/>
+<image x="90.0" y="3678.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAzklEQVR4AdXB0Y0DIQxF0fsM9OD+q4MSQMHeiTQjjaJN8p1z+B3unu6evBAfuHtyaq1hZsw56b2Lk3jh7smptYaZ8WrOSe9dHMTB3ZNTaw0z45s5J713yd2z1kophW/WWtxFBJWDJPbelFJ4tdbiYmZI4hIRVE6S2HtTSmGtxcXMkMQ7lRtJPB4PzAxJfBIRPFUOmYkkLpL4z96biOAyxpA4uHvWWpFERCCJS0Sw9+YyxhA34uTuWWslM8lM9t5cxhjiDXHj7nngaYwhfsIfQn5gglHn7EEAAAAASUVORK5CYII="/>
+<text x="230" y="3734" font-size="44" font-weight="700" text-anchor="start" fill="#45488f" data-end="352">S14</text>
+<text x="367" y="3734" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">火星往返</text>
+<text x="1412" y="3719" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">174 小时 20 分</text>
+<rect x="1100" y="3744" width="312" height="10" rx="5" fill="#dadff2" />
+<rect x="1100" y="3744" width="46.6678" height="10" rx="5" fill="#6266c1" />
+<text x="1720" y="3719" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">586 条</text>
+<rect x="1500" y="3744" width="220" height="10" rx="5" fill="#dadff2" />
+<rect x="1500" y="3744" width="15.5269" height="10" rx="5" fill="#6266c1" />
+<g class="tasks">
+<g data-task="ev-power" data-kind="main">
+<circle cx="239" cy="3791" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="3803" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">供电升到 EV</text>
+</g>
+<g data-task="ev-assembler" data-kind="main">
+<circle cx="615" cy="3791" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="3803" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">升级装配工位</text>
+</g>
+<g data-task="epoxy-board" data-kind="main">
+<circle cx="991" cy="3791" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="3803" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">环氧电路板</text>
+</g>
+<g data-task="nano-chip" data-kind="main">
+<circle cx="1367" cy="3791" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="3803" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">纳米处理器</text>
+</g>
+<g data-task="nano-mainframe" data-kind="main">
+<circle cx="239" cy="3846" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="3858" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">两代之后的电路</text>
+</g>
+<g data-task="moon-tungsten" data-kind="main">
+<circle cx="615" cy="3846" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="3858" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">火星之前的钨</text>
+</g>
+<g data-task="tungsten-steel" data-kind="main">
+<circle cx="991" cy="3846" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="3858" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">保留一罐熔融钨钢</text>
+</g>
+<g data-task="plating-2" data-kind="main">
+<circle cx="1367" cy="3846" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="3858" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">二阶装甲</text>
+</g>
+<g data-task="high-speed-steel" data-kind="main">
+<circle cx="239" cy="3901" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="3913" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">高速钢 G</text>
+</g>
+<g data-task="ev-field" data-kind="main">
+<circle cx="615" cy="3901" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="3913" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">给控制电脑供料</text>
+</g>
+<g data-task="computer-2" data-kind="main">
+<circle cx="991" cy="3901" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="3913" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">二阶控制电脑</text>
+</g>
+<g data-task="rocket-2" data-kind="main">
+<circle cx="1367" cy="3901" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="3913" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">二阶火箭</text>
+</g>
+<g data-task="visit-mars" data-kind="main">
+<circle cx="239" cy="3956" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="3968" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">火星着陆</text>
+</g>
+<g data-task="ev-rig" data-kind="optional">
+<circle cx="615" cy="3956" r="7" fill="none" stroke="#637995" stroke-width="3"/>
+<text x="639" y="3968" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="965">部署钻井机</text>
+</g>
+<g data-task="iv-decay" data-kind="optional">
+<circle cx="991" cy="3956" r="7" fill="none" stroke="#637995" stroke-width="3"/>
+<text x="1015" y="3968" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="1341">谷神星之前的氡</text>
+</g>
+<g data-task="iv-radon" data-kind="main">
+<circle cx="1367" cy="3956" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="3968" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">让氡不断供</text>
+</g>
+<g data-task="map-3" data-kind="main">
+<circle cx="239" cy="4011" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="4023" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">火星地下城</text>
+</g>
+<g data-task="iv-bastnasite" data-kind="optional">
+<circle cx="615" cy="4011" r="7" fill="none" stroke="#637995" stroke-width="3"/>
+<text x="639" y="4023" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="965">另一条稀土路线</text>
+</g>
+</g></g>
+<g id="S15" data-item="rocket3" data-top="4057" data-bottom="4468">
+<rect x="0" y="4057" width="1800" height="411" rx="0" fill="#f4f6ff" />
+<path d="M230 4057 L1720 4057" stroke="#dadff2" stroke-width="2" />
+<path d="M130 4057 L130 4468" stroke="#6266c1" stroke-width="6" />
+<circle cx="130" cy="4129" r="59" fill="#fffefa" stroke="#6266c1" stroke-width="4"/>
+<circle cx="130" cy="4129" r="52" fill="#dfe5ff" stroke="none" stroke-width="1"/>
+<image x="90.0" y="4089.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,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"/>
+<text x="230" y="4145" font-size="44" font-weight="700" text-anchor="start" fill="#45488f" data-end="352">S15</text>
+<text x="367" y="4145" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">IV、谷神星、木卫二与木卫四</text>
+<text x="1412" y="4130" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">193 小时 35 分</text>
+<rect x="1100" y="4155" width="312" height="10" rx="5" fill="#dadff2" />
+<rect x="1100" y="4155" width="51.8216" height="10" rx="5" fill="#6266c1" />
+<text x="1720" y="4130" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">176 条</text>
+<rect x="1500" y="4155" width="220" height="10" rx="5" fill="#dadff2" />
+<rect x="1500" y="4155" width="4.6634" height="10" rx="5" fill="#6266c1" />
+<g class="tasks">
+<g data-task="forestry-tubes" data-kind="optional">
+<circle cx="239" cy="4202" r="7" fill="none" stroke="#637995" stroke-width="3"/>
+<text x="263" y="4214" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="589">农场电子管</text>
+</g>
+<g data-task="forestry-farm" data-kind="optional">
+<circle cx="615" cy="4202" r="7" fill="none" stroke="#637995" stroke-width="3"/>
+<text x="639" y="4214" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="965">多方块农场</text>
+</g>
+<g data-task="twilight-entry" data-kind="main">
+<circle cx="991" cy="4202" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="4214" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">通往暮色森林</text>
+</g>
+<g data-task="mars-ore" data-kind="main">
+<circle cx="1367" cy="4202" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="4214" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">戴斯与钨钢</text>
+</g>
+<g data-task="iv-power" data-kind="main">
+<circle cx="239" cy="4257" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="4269" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">搭起 IV 工位</text>
+</g>
+<g data-task="iv-hatches" data-kind="main">
+<circle cx="615" cy="4257" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="4269" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">给多方块升压</text>
+</g>
+<g data-task="iv-iridium" data-kind="main">
+<circle cx="991" cy="4257" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="4269" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">先取铱杆</text>
+</g>
+<g data-task="iv-star" data-kind="main">
+<circle cx="1367" cy="4257" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="4269" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">量子之星</text>
+</g>
+<g data-task="iv-sensors" data-kind="main">
+<circle cx="239" cy="4312" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="4324" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">对准火星轨道</text>
+</g>
+<g data-task="plating-3" data-kind="main">
+<circle cx="615" cy="4312" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="4324" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">三阶装甲</text>
+</g>
+<g data-task="computer-3" data-kind="main">
+<circle cx="991" cy="4312" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="4324" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">三级控制电脑</text>
+</g>
+<g data-task="rocket-3" data-kind="main">
+<circle cx="1367" cy="4312" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="4324" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">三级火箭</text>
+</g>
+<g data-task="iv-chemplant" data-kind="main">
+<circle cx="239" cy="4367" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="4379" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">化工厂与催化剂</text>
+</g>
+<g data-task="iv-hydrazine" data-kind="main">
+<circle cx="615" cy="4367" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="4379" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">建立肼生产线</text>
+</g>
+<g data-task="iv-fuel" data-kind="main">
+<circle cx="991" cy="4367" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="4379" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">换用浓缩肼</text>
+</g>
+<g data-task="visit-ceres" data-kind="main">
+<circle cx="1367" cy="4367" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="4379" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">谷神星前哨</text>
+</g>
+<g data-task="map-4" data-kind="main">
+<circle cx="239" cy="4422" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="4434" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">谷神星地下城</text>
+</g>
+<g data-task="visit-europa" data-kind="main">
+<circle cx="615" cy="4422" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="4434" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">木卫二的蓝晶</text>
+</g>
+<g data-task="visit-callisto" data-kind="main">
+<circle cx="991" cy="4422" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="4434" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">木卫四的寒冰</text>
+</g>
+</g></g>
+<g id="S16" data-item="rocket4" data-top="4468" data-bottom="4824">
+<rect x="0" y="4468" width="1800" height="356" rx="0" fill="#f4f6ff" />
+<path d="M230 4468 L1720 4468" stroke="#dadff2" stroke-width="2" />
+<path d="M130 4468 L130 4824" stroke="#6266c1" stroke-width="6" />
+<circle cx="130" cy="4540" r="59" fill="#fffefa" stroke="#6266c1" stroke-width="4"/>
+<circle cx="130" cy="4540" r="52" fill="#dfe5ff" stroke="none" stroke-width="1"/>
+<image x="90.0" y="4500.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAL1ElEQVR4Ae3BW2yU5brA8f/zvO/3zdBOR20dWmA8YcgO8cIgRkIrIEWTnX2ziHHmZt8YL7ZXxsBKiujaWcukeuEFBmLilfEApWbGmBiRuBHjhRiyL5QEE4yhuG1pRKjMTA/0QGfeZ/dLaGKIB3RxaHX9fvzLn9Sw6jbmeP5k1q1bl1/t/S539GiZOcqfyJYtW/KZTObo6XSaZSGUmeP5k9iwYUNBVXeFEE5//PHHRS7x/MF98skn28xs+6uvvpqvVqvDQJEfEf6ADh48mE+lUttvueWWQnNzcz6VSlGtVnnjjTeKu3fvLvMjnj+QQ4cO5ev1+va2trZtt9xyC2ZGHMd473HO8fjjjx/dvXs3P+b5A/jwww/zwPZMJrMtm80SRRFmxpIlS0hMTU0xOzv78tq1a4e5jGeRa21tLdx0002lm266CeccqoqZkU6nERFmZ2cZHx9nzi5+gmcRa2trK+zcubPU1NSE956EqhLHMQkzo1arYWYvr127dpifoCxSra2thZ07d5Y2bNjA9PQ0MzMzOOeIoggzw8yYmJjAzFDVXfwMZRFqa2srPPnkk6UNGzZgZiQOHTrEkSNHUFVEhNnZWaampnDOHV2zZs0wP0NZZFpbWwsiUnrvvfcwMxKfffYZL730Ej09PRw6dAgzY3x8HBFhzl/5BY5FpLW1teC9L4kIk5OTnD59GhHhpZdeQkRQVQ4fPszGjRtJp9OIyNE1a9Y8zy/wLBJtbW0FVS2ZGSJC4siRIxw5cgQRQUQwM55++mmcc4yPj5PNZv/Kr1AWgf7+/oKIlEQEEcHMEBFUFRFBRAgh8NRTT7Fu3ToSIYTifffdd5RfoSxw/f392zo6OkrPPfccIkJCVRERzAwRQURYtWoVq1atImFmxe7u7jJXwLGA9ff3l5YtW7a9paWF22+/naamJj7//HPMDBFBRBARzIwffviBgwcPks/ni48//niZK+RYoPr7+0vt7e2FTCZDQlW55557+O677xgcHEREMDNCCDQaDUQEESm+//77ZX4DxwL09ttvl5YtW1Zobm7GOYeZoaqkUik2btzI9PQ0X331FSEEQggkVLV47ty5Mr+RsID09/fn4zguLV++fH0URYgIZoZzjiiKEBESIsLhw4fp7e0lhICIFEdGRsr8Do4F4u23385774/m8/l7oigiYWZ474njGFVFREjMzMxw8803093dzQcffFAcGRkp8zt5FoD9+/fnnXNHV6xYkffeM897TyqVImFmmBkXL16kVquhqrS2tpZHRkbK/BM8N9g777xTAHatWLEi771nnnOOOI4REUIIiAgzMzOMjY2hqphZefPmzUX+SZ4b6N13393V3Ny8benSpdTrdVSVhHOOOI4REcwMM2NmZoaxsTHMDBEpb968uchV4LkB3n333XwIoXTrrbeuz2azJESEEAJRFBHHMYkQAiJCYmJigkuGH3rooSJXiec6a2trK5w6dWpXZ2dnPpPJYGYknHNEUYSIYGaICIlGo0G1WqXRaCAiw6q6nqvIcR319fUVvv/++9LXX3+d/ctf/oKZISKYGel0miiKEBESIkK9XqdWqxFCQESGRWT9pk2bhrmKHNfJ/v37C5lMprR69Wr6+/sZGhpi06ZNJNLpNN57zAwRITE7O0u1WsXMSKjqv2/atOkEV5njOti3b18hk8mUOjo6aGtr44477qCvr4877riDVatW4b1nnoggIlSrVRqNBiLCnOKmTZv+h2vAcY319fUVstlsqaOjAzMjcfvttzM4OMj+/fu5++67ufPOO5lnZoyPj1Ov1xERQgjFzZs3l7lGHNfQ3r17Cy0tLaX29nZEBBFBVRERuru7GR4e5q233uLOO+9k5cqVJMbGxpieniahquWNGzc+zzXkuEb6+voKLS0tpWXLljHPzEikUimiKGLjxo0MDQ3x+uuvc9ddd9HR0cGFCxe4ZPjBBx/s5BpzXAN9fX0F732pvb0dEUFEmJdOp3HOYWaICBs2bGBycpJXXnmFkydPsnr1apYsWYJz7p7XXnttjGtMuMr6+voK3vvSihUr8N4zT1WJ4xjvPSEERIR5MzMzHDp0iL1795J45JFHtu/Zs+dlrgPhKtq3b18hiqJSPp/HOYeqEkJARIjjmCiKMDPmiQghBM6fP08IgUqlwptvvlk+cOBAkevEc5Xs27evEMdxafny5XjvSZgZiTiO8d5jZiTMDBGh0WhQqVRoNBqICK2treUDBw4UuY48v8PSpUsL3nsSIQRWrlyZP378+K6tW7ciIiTMDBEhlUrhvUdEMDNEhES9XqdWqxFCQESYU96yZUuR68zzG+VyuRJQqNfrJMyMkydP8thjj+GcIyEimBmpVArnHKpKo9FAVTEzGo0Go6OjmBmXlLds2VLkBvD8BkuXLi2pasHMSIgIZkZPTw9dXV2ICGaGmZFKpVBVEmaGiBBCwMyoVCqYGQkRKXd3dxe5QTxXKJfLlUSkYGaICGZGCIFnnnmGrq4uEiKCmRHHMVEUYWaYGSJCYnR0lAsXLhBFEWaGiJS7u7uL3ECeK5DL5UqqWjAzRIRECIGdO3fS1dVFwsxoNBqk02lUFREhhICIYGaMjIyQUFUuKW/ZsqXIDSb8ilwuV1LVAj8iIvT09NDZ2UlCREikUilUFVUlhICqMj09zfj4OCLC5OQkURThnCt3d3cXWQCUX5DL5UoiUjAzEiKCiNDT00NnZyciwrwoinDOISLMm5yc5OzZsyTq9TpxHCMi5e7u7iILhONn5HK5kqoWzAxVJWFm7Nixg87OTkSEeXEcE0URZoaqUqvVGBgYoNFo0NzcTAiBRqOBqpYffvjhIguI5yfkcrnSf05NFc55z+E4JhFCYOfOnTz44IOEEAghoKqkUimiKCKEgIhQq9UYHBxEVUmlUogIk5OTfPnllzz77LNFFhjlMrlcruScK+xvaiKxbWICM2PHjh10dnYSQkBEUFXiOCaKIswMEWF0dJShoSGcc7S0tDA7O8v4+DjHjx9nz549LESOH8nlciURKZgZZsb/ec8FEXb19PBvDz2EiGBmmBnpdBrvPSJColarMTQ0hHOO5uZmVJVEpVKht7cXMyObzZ6YmJg4wQLiuSSXy5VEpMAcVSWEgKryH3/7G9muLhIhBBJLlixBVUmYGaOjowwODuK9p6WlhXnVapUXX3wRM8PMCCGw0ChzcrlcyTlXYI6qYmaICD09PXR1dSEihBAQEdLpNM45VJXE6Ogog4ODqCqZTAYRIVGr1XjhhReoVCokVJUQwjALjGfOyMhIkcts3bo1n81mdwEFLomiCFUlYWbMzMzw7bffoqq0tLQgIoQQqNVq9Pb2UqlUmCcixZGRkaMsMJ7LPProo+tFpKCq2z799FOamppYuXIl6XQaVWXexYsX+eabb3DOkclk8N5jZlQqFXp7e6lWq4gICVUtnjlzpswCpFwmjuNtTU1N2zKZDKrKRx99xNTUFM45RAQzY3Z2llOnTjE7O0s6ncY5h5lRrVZ58cUXqVarqCohBESkeObMmTILlOMyDzzwwFHnXFFEssxRVQYGBshms7S1tdFoNBgYGODixYs0NzcTxzFmRrVapbe3l/Pnz+Ocw8wQkeLZs2fLLGCOyxw7dmzsvvvuGzazgoigqjQaDQYGBshms1QqFer1Os3NzURRRKJarfK/f/87n4+NMc/MiufOnSuzwDl+wrFjx07cf//9J1S1oKokRIRTp06xfPlystkscRyTqNVq9Pb2cvPICP81NcXhOEZEiufOnSuzCDh+xhdffHFi7dq1J1S1YGYkpqenmZ6eJp/P472nUqnQ29tLtVrl2yjiS+/57wsXivtrtTKLhOMXfPHFFyfWrFlzQlUL9XqdRqPBxMTE8MTExD9uu+227HPPPXdbpVJBVUlMeV/sq1bLLCLCFXjiiScKs7Ozu8wsr6rb33rrrZeZ097eblyiqsUzZ86UWWQcV+DYsWMn7r333jIge/fufZ5Lmpub/yEiqGrxzJkzZf5s2tvbT7e3t+/iz2r9+vUF/mVx+39oy9kTxnmvZwAAAABJRU5ErkJggg=="/>
+<text x="230" y="4556" font-size="44" font-weight="700" text-anchor="start" fill="#45488f" data-end="352">S16</text>
+<text x="367" y="4556" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">木卫一与金星</text>
+<text x="1412" y="4541" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">239 小时 48 分</text>
+<rect x="1100" y="4566" width="312" height="10" rx="5" fill="#dadff2" />
+<rect x="1100" y="4566" width="64.1966" height="10" rx="5" fill="#6266c1" />
+<text x="1720" y="4541" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">187 条</text>
+<rect x="1500" y="4566" width="220" height="10" rx="5" fill="#dadff2" />
+<rect x="1500" y="4566" width="4.9548" height="10" rx="5" fill="#6266c1" />
+<g class="tasks">
+<g data-task="iv-platinum" data-kind="main">
+<circle cx="239" cy="4613" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="4625" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">铂族的入口</text>
+</g>
+<g data-task="iv-alloys" data-kind="main">
+<circle cx="615" cy="4613" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="4625" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">两种关键合金</text>
+</g>
+<g data-task="ice-supply" data-kind="main">
+<circle cx="991" cy="4613" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="4625" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">合成致密寒冰板</text>
+</g>
+<g data-task="radon-loop" data-kind="optional">
+<circle cx="1367" cy="4613" r="7" fill="none" stroke="#637995" stroke-width="3"/>
+<text x="1391" y="4625" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="1717">把钚送回入口</text>
+</g>
+<g data-task="quantum-chip" data-kind="main">
+<circle cx="239" cy="4668" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="4680" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">从纳米到量子</text>
+</g>
+<g data-task="quantum-mainframe" data-kind="main">
+<circle cx="615" cy="4668" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="4680" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">量子主机</text>
+</g>
+<g data-task="assembly-line" data-kind="main">
+<circle cx="991" cy="4668" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="4680" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">第一条装配线</text>
+</g>
+<g data-task="indalloy" data-kind="main">
+<circle cx="1367" cy="4668" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="4680" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">更高等级的焊料</text>
+</g>
+<g data-task="scan-unit" data-kind="main">
+<circle cx="239" cy="4723" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="4735" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">把样品交给扫描仪</text>
+</g>
+<g data-task="scan-plate-3" data-kind="main">
+<circle cx="615" cy="4723" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="4735" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">留板研究</text>
+</g>
+<g data-task="plating-4" data-kind="main">
+<circle cx="991" cy="4723" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="4735" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">四阶装甲</text>
+</g>
+<g data-task="rocket-4" data-kind="main">
+<circle cx="1367" cy="4723" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="4735" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">四阶火箭</text>
+</g>
+<g data-task="visit-io" data-kind="main">
+<circle cx="239" cy="4778" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="4790" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">木卫一的地下城</text>
+</g>
+<g data-task="visit-venus" data-kind="main">
+<circle cx="615" cy="4778" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="4790" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">金星的矿带</text>
+</g>
+<g data-task="map-5" data-kind="main">
+<circle cx="991" cy="4778" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="4790" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">木卫一地下城</text>
+</g>
+</g></g>
+<g id="S17" data-item="rareEarthDust" data-top="4824" data-bottom="5070">
+<rect x="0" y="4824" width="1800" height="246" rx="0" fill="#f4f6ff" />
+<path d="M230 4824 L1720 4824" stroke="#dadff2" stroke-width="2" />
+<path d="M130 4824 L130 5070" stroke="#6266c1" stroke-width="6" />
+<circle cx="130" cy="4896" r="59" fill="#fffefa" stroke="#6266c1" stroke-width="4"/>
+<circle cx="130" cy="4896" r="52" fill="#dfe5ff" stroke="none" stroke-width="1"/>
+<image x="90.0" y="4856.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABNUlEQVR4Ad3Bz0rjQBzA8e/8SSrSQ3AFPSp4mIIeFubgzVdL3i8P0CeY0xwqljRNZubnFioEqXte9vPhP+e9E++d8BeGH3jv5OXlibu7G6zVbQix4wLDBW9vv8W5B+Y5oZTi9rahrm0bQuz4xvCN906ce6AUQWvN4TAyTTNVZWmadRtC7FgwLLy+Pstm84hSipQyWmtKKZRSsNZQ1xVNs25DiB1nhjPvnWw2j5zkXFBKMQwj85zIuTBNCRHh+vqKplm3IcSOPzQL8zzz5XicyDlzUkqhqiyXWBZWq5pSBBFBa01KmRNrDYfDkUsMZyHEzlrd3t//YhhGShHG8YgxmtWqJqWCiBDjjr7fKs4MCyHEzlrd7nYfWGs4SSkzjhPv73v2+4G+3yoWFD/w3gkLfb9V/JM+AST0kHEXRoHSAAAAAElFTkSuQmCC"/>
+<text x="230" y="4912" font-size="44" font-weight="700" text-anchor="start" fill="#45488f" data-end="352">S17</text>
+<text x="367" y="4912" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">稀土与净化</text>
+<text x="1412" y="4897" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">136 小时 07 分</text>
+<rect x="1100" y="4922" width="312" height="10" rx="5" fill="#dadff2" />
+<rect x="1100" y="4922" width="36.4403" height="10" rx="5" fill="#6266c1" />
+<text x="1720" y="4897" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">191 条</text>
+<rect x="1500" y="4922" width="220" height="10" rx="5" fill="#dadff2" />
+<rect x="1500" y="4922" width="5.0608" height="10" rx="5" fill="#6266c1" />
+<g class="tasks">
+<g data-task="iv-rare" data-kind="optional">
+<circle cx="239" cy="4969" r="7" fill="none" stroke="#637995" stroke-width="3"/>
+<text x="263" y="4981" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="589">第一批钇</text>
+</g>
+<g data-task="iv-digest" data-kind="main">
+<circle cx="615" cy="4969" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="4981" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">稀土的两座塔</text>
+</g>
+<g data-task="iv-samarium" data-kind="main">
+<circle cx="991" cy="4969" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="4981" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">磁化钐杆</text>
+</g>
+<g data-task="naq-first" data-kind="main">
+<circle cx="1367" cy="4969" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="4981" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">第一批硅岩</text>
+</g>
+<g data-task="scan-motor" data-kind="main">
+<circle cx="239" cy="5024" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="5036" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">研究 IV 马达</text>
+</g>
+<g data-task="luv-motor" data-kind="main">
+<circle cx="615" cy="5024" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="5036" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">首台 LuV 马达</text>
+</g>
+<g data-task="luv-power" data-kind="main">
+<circle cx="991" cy="5024" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="5036" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">装配线升压</text>
+</g>
+<g data-task="venus-metals" data-kind="main">
+<circle cx="1367" cy="5024" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="5036" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">两种硅岩矿</text>
+</g>
+</g></g>
+<g id="S18" data-item="circuitZPM" data-top="5070" data-bottom="5481">
+<rect x="0" y="5070" width="1800" height="411" rx="0" fill="#f4f6ff" />
+<path d="M230 5070 L1720 5070" stroke="#dadff2" stroke-width="2" />
+<path d="M130 5070 L130 5481" stroke="#6266c1" stroke-width="6" />
+<circle cx="130" cy="5142" r="59" fill="#fffefa" stroke="#6266c1" stroke-width="4"/>
+<circle cx="130" cy="5142" r="52" fill="#dfe5ff" stroke="none" stroke-width="1"/>
+<image x="90.0" y="5102.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABeklEQVR4AX3BwYrUMACA4T/TNJDOUCoi7k0Ej4uCZ8lZevcRfYOlDxDE614XFEH0ooKO48yEzSRmG2igDN39PsEDjOkTC6wdBBPByJg+MWPtIBgZ0yepKuaCj2TWDoKRYGRMn6SqKIKPZFJVZEoLiuPfgFQVwUesHcSKM0oLCqUFSgs+XF7RdjVtV5MpLShWTJQWfHx5RSFVRdvVtF3N63dPadaaZq05J5m5fNvR/qrxLpE1a0326uIZTlUskUzarkZfNDRrDXgyqSqySkiCjyyRTJq1pnvynL2qKIKPZCsEx4Oj8C5RSCZSVezDP4KPFMeDI/v8/ROb7SOWSCbBR765Pzw+OIrd9kSWYiLzLpEFHykkk+PB8ftmS709MeddIvqId4klkslue6Le1BTBR6Aii7f/uc+KmS/XDu8SwUfmbnee+0gm3iXURrLk5w9B5yNz1g6CkWQSfOTF+zcEItYOgpExfWK0+7pnztpBMBE8wJg+ccbaQTBzB7AXlmIc24SgAAAAAElFTkSuQmCC"/>
+<text x="230" y="5158" font-size="44" font-weight="700" text-anchor="start" fill="#45488f" data-end="352">S18</text>
+<text x="367" y="5158" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">ZPM 与土卫二</text>
+<text x="1412" y="5143" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">728 小时 40 分</text>
+<rect x="1100" y="5168" width="312" height="10" rx="5" fill="#dadff2" />
+<rect x="1100" y="5168" width="195.0678" height="10" rx="5" fill="#6266c1" />
+<text x="1720" y="5143" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">853 条</text>
+<rect x="1500" y="5168" width="220" height="10" rx="5" fill="#dadff2" />
+<rect x="1500" y="5168" width="22.6015" height="10" rx="5" fill="#6266c1" />
+<g class="tasks">
+<g data-task="farming" data-kind="optional">
+<circle cx="239" cy="5215" r="7" fill="none" stroke="#637995" stroke-width="3"/>
+<text x="263" y="5227" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="589">一小片农田</text>
+</g>
+<g data-task="twilight-ores" data-kind="main">
+<circle cx="615" cy="5215" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="5227" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">四种元素粉</text>
+</g>
+<g data-task="naq-wafer" data-kind="optional">
+<circle cx="991" cy="5215" r="7" fill="none" stroke="#637995" stroke-width="3"/>
+<text x="1015" y="5227" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="1341">掺硅岩晶圆</text>
+</g>
+<g data-task="luv-automation" data-kind="optional">
+<circle cx="1367" cy="5215" r="7" fill="none" stroke="#637995" stroke-width="3"/>
+<text x="1391" y="5227" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="1717">批量生产</text>
+</g>
+<g data-task="naq-advanced" data-kind="main">
+<circle cx="239" cy="5270" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="5282" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">富集线分出凯金</text>
+</g>
+<g data-task="naq-alloy" data-kind="main">
+<circle cx="615" cy="5270" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="5282" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">硅岩合金</text>
+</g>
+<g data-task="pure-water" data-kind="main">
+<circle cx="991" cy="5270" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="5282" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">净水厂开始运转</text>
+</g>
+<g data-task="nether-distillation" data-kind="main">
+<circle cx="1367" cy="5270" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="5282" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">下界气体与重地狱泥</text>
+</g>
+<g data-task="fine-grinding" data-kind="main">
+<circle cx="239" cy="5325" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="5337" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">研磨、浮选、真空干燥</text>
+</g>
+<g data-task="flotation-routes" data-kind="optional">
+<circle cx="615" cy="5325" r="7" fill="none" stroke="#637995" stroke-width="3"/>
+<text x="639" y="5337" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="965">从泡沫里回收金属</text>
+</g>
+<g data-task="nether-scrap" data-kind="main">
+<circle cx="991" cy="5325" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="5337" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">从碎片到纳米颗粒</text>
+</g>
+<g data-task="nether-dense" data-kind="main">
+<circle cx="1367" cy="5325" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="5337" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">先有致密板</text>
+</g>
+<g data-task="fusion-1" data-kind="main">
+<circle cx="239" cy="5380" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="5392" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">第一次聚变</text>
+</g>
+<g data-task="europium" data-kind="main">
+<circle cx="615" cy="5380" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="5392" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">从钕到铕</text>
+</g>
+<g data-task="plating-5" data-kind="main">
+<circle cx="991" cy="5380" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="5392" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">五阶装甲</text>
+</g>
+<g data-task="rocket-5" data-kind="main">
+<circle cx="1367" cy="5380" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="5392" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">五阶火箭</text>
+</g>
+<g data-task="visit-enceladus" data-kind="main">
+<circle cx="239" cy="5435" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="5447" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">土卫二的水晶</text>
+</g>
+<g data-task="map-6" data-kind="main">
+<circle cx="615" cy="5435" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="5447" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">土卫二地下城</text>
+</g>
+</g></g>
+<g id="S19" data-item="rocket6" data-top="5481" data-bottom="5892">
+<rect x="0" y="5481" width="1800" height="411" rx="0" fill="#f4f6ff" />
+<path d="M230 5481 L1720 5481" stroke="#dadff2" stroke-width="2" />
+<path d="M130 5481 L130 5892" stroke="#6266c1" stroke-width="6" />
+<circle cx="130" cy="5553" r="59" fill="#fffefa" stroke="#6266c1" stroke-width="4"/>
+<circle cx="130" cy="5553" r="52" fill="#dfe5ff" stroke="none" stroke-width="1"/>
+<image x="90.0" y="5513.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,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"/>
+<text x="230" y="5569" font-size="44" font-weight="700" text-anchor="start" fill="#45488f" data-end="352">S19</text>
+<text x="367" y="5569" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">高压科研与海卫一</text>
+<text x="1412" y="5554" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">1,165 小时 28 分</text>
+<rect x="1100" y="5579" width="312" height="10" rx="5" fill="#dadff2" />
+<rect x="1100" y="5579" width="312.0" height="10" rx="5" fill="#6266c1" />
+<text x="1720" y="5554" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">1,495 条</text>
+<rect x="1500" y="5579" width="220" height="10" rx="5" fill="#dadff2" />
+<rect x="1500" y="5579" width="39.6122" height="10" rx="5" fill="#6266c1" />
+<g class="tasks">
+<g data-task="iv-osmium" data-kind="optional">
+<circle cx="239" cy="5626" r="7" fill="none" stroke="#637995" stroke-width="3"/>
+<text x="263" y="5638" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="589">锇与锇铱</text>
+</g>
+<g data-task="iv-lutetium" data-kind="optional">
+<circle cx="615" cy="5626" r="7" fill="none" stroke="#637995" stroke-width="3"/>
+<text x="639" y="5638" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="965">提前储备镥</text>
+</g>
+<g data-task="naq-reactor" data-kind="main">
+<circle cx="991" cy="5626" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="5638" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">硅岩乳液</text>
+</g>
+<g data-task="naq-active" data-kind="main">
+<circle cx="1367" cy="5626" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="5638" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">中子活化</text>
+</g>
+<g data-task="plasma" data-kind="main">
+<circle cx="239" cy="5681" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="5693" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">为下一座聚变堆备料</text>
+</g>
+<g data-task="crystal-chip" data-kind="main">
+<circle cx="615" cy="5681" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="5693" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">结晶的核心</text>
+</g>
+<g data-task="crystal-mainframe" data-kind="main">
+<circle cx="991" cy="5681" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="5693" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">首块 UV 电路</text>
+</g>
+<g data-task="zpm-power" data-kind="main">
+<circle cx="1367" cy="5681" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="5693" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">ZPM 能源仓</text>
+</g>
+<g data-task="fusion-2" data-kind="main">
+<circle cx="239" cy="5736" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="5748" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">聚变 MK II</text>
+</g>
+<g data-task="naquadria" data-kind="main">
+<circle cx="615" cy="5736" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="5748" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">超能硅岩</text>
+</g>
+<g data-task="uv-lutetium" data-kind="main">
+<circle cx="991" cy="5736" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="5748" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">回收镥</text>
+</g>
+<g data-task="americium" data-kind="main">
+<circle cx="1367" cy="5736" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="5748" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">聚变出镅</text>
+</g>
+<g data-task="duranium" data-kind="main">
+<circle cx="239" cy="5791" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="5803" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">准备杜兰合金</text>
+</g>
+<g data-task="tritanium" data-kind="main">
+<circle cx="615" cy="5791" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="5803" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">三钛合金</text>
+</g>
+<g data-task="plating-6" data-kind="main">
+<circle cx="991" cy="5791" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="5803" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">六阶装甲</text>
+</g>
+<g data-task="rocket-6" data-kind="main">
+<circle cx="1367" cy="5791" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="5803" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">六阶火箭</text>
+</g>
+<g data-task="visit-triton" data-kind="main">
+<circle cx="239" cy="5846" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="5858" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">海卫一的黑钚</text>
+</g>
+<g data-task="insulation" data-kind="optional">
+<circle cx="615" cy="5846" r="7" fill="none" stroke="#637995" stroke-width="3"/>
+<text x="639" y="5858" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="965">高温线圈的绝缘层</text>
+</g>
+<g data-task="lift-adhesive" data-kind="main">
+<circle cx="991" cy="5846" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="5858" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">为主缆制备胶黏剂</text>
+</g>
+</g></g>
+<g id="S20" data-item="sensorUV" data-top="5892" data-bottom="6248">
+<rect x="0" y="5892" width="1800" height="356" rx="0" fill="#f4f6ff" />
+<path d="M230 5892 L1720 5892" stroke="#dadff2" stroke-width="2" />
+<path d="M130 5892 L130 6248" stroke="#6266c1" stroke-width="6" />
+<circle cx="130" cy="5964" r="59" fill="#fffefa" stroke="#6266c1" stroke-width="4"/>
+<circle cx="130" cy="5964" r="52" fill="#dfe5ff" stroke="none" stroke-width="1"/>
+<image x="90.0" y="5924.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABuUlEQVR4Aa3BQUhTYQDA8f/33ptZ+56bYWM5Bx46FV06dAs6NRbSMUIIqaBjB4/z4PeNyC6Kh2JE4CWZUCYkGxRBnZeYDsLjiMCQ2kFTBra39/WCF42VltTvx3/h+Z7hb5kZEzMVQ8jiAGKmYvz102y++0DMVAwBhwMY4QSsP4ZGnS22+c4iUKOG53uGfaTTafPy1Dl6z55BnE+BuC4I2ASGbw2r5uEmU+NTKq/zmg6pVMpIKXFdSe2mFuhnmpBD4Et9ByEExPlF//F+I6NRZFSy9GZJ0MEmMHvvkb5y47JCQO7umJrW05pAMpk0UVfiSpflt8uC37AJXbiaUZaxaTmGsTs5NVcoKldKpJSsrK4I9mATWni4oLMjWWX5Nq2Ix2hulCczT6lWq4J9WLRpfGxQ3/zE1udtNnY2eL5a5k9s2izOLerMpYxqRTyclsPX7ib6tlaTelKzB8FPhlDhRYHeY0dJxBP0JFwGjgzQRx+O5Qg62ARKayVTvF8kIABdni2r+QfzXLyWJeI77B7apcvpYmJ8QuV1XtNG0Ka0VjJDJ4cICUKv378ybqKHwe5B4sT5wbEcwb/6Bi7sk7m+TCe+AAAAAElFTkSuQmCC"/>
+<text x="230" y="5980" font-size="44" font-weight="700" text-anchor="start" fill="#45488f" data-end="352">S20</text>
+<text x="367" y="5980" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">海卫八、UV 研究站与装配</text>
+<text x="1412" y="5965" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">501 小时 16 分</text>
+<rect x="1100" y="5990" width="312" height="10" rx="5" fill="#dadff2" />
+<rect x="1100" y="5990" width="134.1896" height="10" rx="5" fill="#6266c1" />
+<text x="1720" y="5965" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">1,842 条</text>
+<rect x="1500" y="5990" width="220" height="10" rx="5" fill="#dadff2" />
+<rect x="1500" y="5990" width="48.8065" height="10" rx="5" fill="#6266c1" />
+<g class="tasks">
+<g data-task="visit-proteus" data-kind="optional">
+<circle cx="239" cy="6037" r="7" fill="none" stroke="#637995" stroke-width="3"/>
+<text x="263" y="6049" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="589">海卫八的地下城</text>
+</g>
+<g data-task="map-7" data-kind="optional">
+<circle cx="615" cy="6037" r="7" fill="none" stroke="#637995" stroke-width="3"/>
+<text x="639" y="6049" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="965">七阶图纸</text>
+</g>
+<g data-task="uv-lab" data-kind="main">
+<circle cx="991" cy="6037" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="6049" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">生物实验室</text>
+</g>
+<g data-task="uv-vat" data-kind="main">
+<circle cx="1367" cy="6037" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="6049" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">获得培养液</text>
+</g>
+<g data-task="uv-stem" data-kind="main">
+<circle cx="239" cy="6092" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="6104" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">湿件原料</text>
+</g>
+<g data-task="uv-neuro" data-kind="main">
+<circle cx="615" cy="6092" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="6104" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">首个神经处理器</text>
+</g>
+<g data-task="neutronium" data-kind="main">
+<circle cx="991" cy="6092" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="6104" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">从矿石得到中子锭</text>
+</g>
+<g data-task="uv-power" data-kind="main">
+<circle cx="1367" cy="6092" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="6104" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">UV 级部件</text>
+</g>
+<g data-task="orbital-computer" data-kind="main">
+<circle cx="239" cy="6147" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="6159" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">准备算力</text>
+</g>
+<g data-task="orbital-research" data-kind="main">
+<circle cx="615" cy="6147" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="6159" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">量子计算机联机</text>
+</g>
+<g data-task="wetware-research" data-kind="main">
+<circle cx="991" cy="6147" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="6159" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">研究湿件主机</text>
+</g>
+<g data-task="base-research" data-kind="main">
+<circle cx="1367" cy="6147" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1391" y="6159" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">研究基座</text>
+</g>
+<g data-task="support-research" data-kind="main">
+<circle cx="239" cy="6202" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="263" y="6214" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">研究支撑结构</text>
+</g>
+<g data-task="inside-research" data-kind="main">
+<circle cx="615" cy="6202" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="639" y="6214" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">研究内部结构</text>
+</g>
+<g data-task="controller-research" data-kind="main">
+<circle cx="991" cy="6202" r="7" fill="#6266c1" stroke="none" stroke-width="1"/>
+<text x="1015" y="6214" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">升降机的研究样品</text>
+</g>
+</g></g>
+<g id="S21" data-item="quantumComputer" data-top="6248" data-bottom="6439">
+<rect x="0" y="6248" width="1800" height="191" rx="0" fill="#f0f8fc" />
+<path d="M130 6248 L130 6439" stroke="#2876a2" stroke-width="6" />
+<circle cx="130" cy="6320" r="59" fill="#fffefa" stroke="#2876a2" stroke-width="4"/>
+<circle cx="130" cy="6320" r="52" fill="#daeefb" stroke="none" stroke-width="1"/>
+<image x="90.0" y="6280.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABdUlEQVR4AY3BQU4UQQBA0T+kdUFm0QljggkLwsKL6CG4j2u3xiNwqrEXLCbQnVRIWZZMU9+phprgwoT3Vj/voxyoNEUWKlXhmUpVZKHScbBZv6fIP1SKHKk0hWd3D5mOgyJcfH1HfASf9kCElGCVICWYMxghJ5gzmLi/uaYInUoVH8FvK97k83dUqo4Xnvzhtf7sktfCNHA0Z5quCCrMmaY/u6TfXHC67qlSDFRhGliYKIJKR/MrUvVnl/SbC07XPZvzK6pxt6UJ0wA50nQqRWCVaE7XPZvzKz58/EQz7raE8ZbFPqFShBOa35k3M9N0hRf7RJNiYNxtacbdlhQDRznSdByoYKQK00Az7rZUKQbCeEuYBhZPmSKodCqLnGjCNFCF8ZYmTANHc0al6mjmzGthGvivfaQqQleEwoEJvvyAfQIT5AhzhjnBY4SnDHOGOcE+0XS8uL+5RqUqslBpiqDSFEGl4+DuIVMVWag0RVBpiixUqr+RQQeAT2WklAAAAABJRU5ErkJggg=="/>
+<text x="230" y="6336" font-size="44" font-weight="700" text-anchor="start" fill="#18577c" data-end="352">S21</text>
+<text x="367" y="6336" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">电梯研究与供料</text>
+<text x="1412" y="6321" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">205 小时 07 分</text>
+<rect x="1100" y="6346" width="312" height="10" rx="5" fill="#cee2ef" />
+<rect x="1100" y="6346" width="54.9089" height="10" rx="5" fill="#2876a2" />
+<text x="1720" y="6321" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">2,085 条</text>
+<rect x="1500" y="6346" width="220" height="10" rx="5" fill="#cee2ef" />
+<rect x="1500" y="6346" width="55.2451" height="10" rx="5" fill="#2876a2" />
+<g class="tasks">
+<g data-task="uv-wetware" data-kind="main">
+<circle cx="239" cy="6393" r="7" fill="#2876a2" stroke="none" stroke-width="1"/>
+<text x="263" y="6405" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">湿件主机</text>
+</g>
+<g data-task="cosmic-dust" data-kind="main">
+<circle cx="615" cy="6393" r="7" fill="#2876a2" stroke="none" stroke-width="1"/>
+<text x="639" y="6405" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">黑钚与宇宙中子态素</text>
+</g>
+<g data-task="lift-base" data-kind="main">
+<circle cx="991" cy="6393" r="7" fill="#2876a2" stroke="none" stroke-width="1"/>
+<text x="1015" y="6405" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">基座机械方块</text>
+</g>
+<g data-task="track-research" data-kind="main">
+<circle cx="1367" cy="6393" r="7" fill="#2876a2" stroke="none" stroke-width="1"/>
+<text x="1391" y="6405" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">研究加速轨道</text>
+</g>
+</g></g>
+<g id="S22" data-item="fusionComputer3" data-top="6439" data-bottom="6630">
+<rect x="0" y="6439" width="1800" height="191" rx="0" fill="#f0f8fc" />
+<path d="M230 6439 L1720 6439" stroke="#cee2ef" stroke-width="2" />
+<path d="M130 6439 L130 6630" stroke="#2876a2" stroke-width="6" />
+<circle cx="130" cy="6511" r="59" fill="#fffefa" stroke="#2876a2" stroke-width="4"/>
+<circle cx="130" cy="6511" r="52" fill="#daeefb" stroke="none" stroke-width="1"/>
+<image x="90.0" y="6471.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAABGdBTUEAALGPC/xhBQAAAAFzUkdCAK7OHOkAAACrUExURYCAgJ+prKCrrp6oq8LCwuLi4p2nqgAAgJmZmWhoaP///6u3urG9wKioqKOusZ+qrZylqaiztqy4u9rs7cTT1bC8v5mippWeoqSvspKantbn6Nnr7L7Mzq66vbO/wrTBw7K+wcPS1K25vNvb25SdoZihpbjGyKm0t8HP0aGsr8LR08LQ0tXm56+7vqq2ucbV18jX2X6EibnHydvt7nuBhpukqNjp6oCGi4mRlc89H7IAAAC0SURBVBjTNY9VEsMwEEMVdBzmBtsmZWa4/8m6m0z14/FbWSvj9vx8S+XeHbZNtPOLDV6O02fp+5EkR0EyofGBQftT7IRQMtcFPE9KgEYhO4CFRSLSthq0Od9tW9eZCA2KgGfZumEMJKbQKQODxIAyyCEt/Q+iHIHL4P+EegS0hMkY6qygzmZMxrVCTKAORaXkYoWqEpjO3ctYnT+xHByiSuq6WvuKaZbI4nPUp9cubfyAQP4DHyUMLbWUzNIAAAAASUVORK5CYII="/>
+<text x="230" y="6527" font-size="44" font-weight="700" text-anchor="start" fill="#18577c" data-end="352">S22</text>
+<text x="367" y="6527" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">极温净水与三级聚变</text>
+<text x="1412" y="6512" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">346 小时 07 分</text>
+<rect x="1100" y="6537" width="312" height="10" rx="5" fill="#cee2ef" />
+<rect x="1100" y="6537" width="92.6551" height="10" rx="5" fill="#2876a2" />
+<text x="1720" y="6512" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">2,144 条</text>
+<rect x="1500" y="6537" width="220" height="10" rx="5" fill="#cee2ef" />
+<rect x="1500" y="6537" width="56.8084" height="10" rx="5" fill="#2876a2" />
+<g class="tasks">
+<g data-task="uv-drive" data-kind="main">
+<circle cx="239" cy="6584" r="7" fill="#2876a2" stroke="none" stroke-width="1"/>
+<text x="263" y="6596" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">驱动与力场</text>
+</g>
+</g></g>
+<g id="S23" data-item="nanotubeSpool" data-top="6630" data-bottom="6876">
+<rect x="0" y="6630" width="1800" height="246" rx="0" fill="#f0f8fc" />
+<path d="M230 6630 L1720 6630" stroke="#cee2ef" stroke-width="2" />
+<path d="M130 6630 L130 6876" stroke="#2876a2" stroke-width="6" />
+<circle cx="130" cy="6702" r="59" fill="#fffefa" stroke="#2876a2" stroke-width="4"/>
+<circle cx="130" cy="6702" r="52" fill="#daeefb" stroke="none" stroke-width="1"/>
+<image x="90.0" y="6662.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAACAklEQVR4AaXBsUrrUACA4f8kqdKmaofWRWgpDkEHlwyC1cVSLLhInyh9EReh7yEIKjg5KBG0Je3SglDB02hOwrkJRChyrwj3+/hfgm9s29bklFKYpkkYhoJ/MFli27Ym1+v1UErx9vaGEMJLkqRPynEcvb6+7s3n8z4pg5xt25rc1tYWlUqFh4cHMru7u2Sazab2fV8Mh0PR6XQ0KYuUbduanOu67OzscH5+TqFQILO9vU0Yhtr3fUEuCAIyBkva7TaNRoOLiwsylmXhui6bm5vM53NarZYm5/u+IGWS0lp7JycnvLy8cH19jRCCzOnpKc/PzyRJQrfbZW1tjY2NDW80GvXJmaSKxaKnlCIIAr4cHR2xWCzY39/n5uaGKIq4v7/HcRzG47EnhPDiOO4b5CaTCV/Ozs4YDoesrq7y9PTE8fExQRDQ7Xa5u7tDKUUYhmQMUlJKQe7g4IDZbMbh4SGGYTAajXh8fKRWq7FYLJhMJkRRRLlcJmOQk1IKKaUIgoB6vc7V1RXVapUoiqhUKuzt7TEYDMgUCgW01mRMvnl9fe0rpbx2u83t7S2O41CtVhkMBmQ+Pz+xLAsppSBl8hez2azvuq6nlGI6nXJ5eUmSJHx8fFAsFpFSCnKCH5TLZZ0iiiJKpRJxHCOlFCwx+MH7+zuZlZUV4jhGSin4JYNf+gOOk+fP6w9a0AAAAABJRU5ErkJggg=="/>
+<text x="230" y="6718" font-size="44" font-weight="700" text-anchor="start" fill="#18577c" data-end="352">S23</text>
+<text x="367" y="6718" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">主缆与首批塔材</text>
+<text x="1412" y="6703" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">326 小时 28 分</text>
+<rect x="1100" y="6728" width="312" height="10" rx="5" fill="#cee2ef" />
+<rect x="1100" y="6728" width="87.3977" height="10" rx="5" fill="#2876a2" />
+<text x="1720" y="6703" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">68 条</text>
+<rect x="1500" y="6728" width="220" height="10" rx="5" fill="#cee2ef" />
+<rect x="1500" y="6728" width="1.8018" height="10" rx="5" fill="#2876a2" />
+<g class="tasks">
+<g data-task="fusion-3" data-kind="optional">
+<circle cx="239" cy="6775" r="7" fill="none" stroke="#637995" stroke-width="3"/>
+<text x="263" y="6787" font-size="32" font-weight="400" text-anchor="start" fill="#385873" data-end="589">聚变 MK III</text>
+</g>
+<g data-task="lift-support" data-kind="main">
+<circle cx="615" cy="6775" r="7" fill="#2876a2" stroke="none" stroke-width="1"/>
+<text x="639" y="6787" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">塔架支撑</text>
+</g>
+<g data-task="lift-internal" data-kind="main">
+<circle cx="991" cy="6775" r="7" fill="#2876a2" stroke="none" stroke-width="1"/>
+<text x="1015" y="6787" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">内部结构方块</text>
+</g>
+<g data-task="lift-floor" data-kind="main">
+<circle cx="1367" cy="6775" r="7" fill="#2876a2" stroke="none" stroke-width="1"/>
+<text x="1391" y="6787" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">八百块地基</text>
+</g>
+<g data-task="lift-tube" data-kind="main">
+<circle cx="239" cy="6830" r="7" fill="#2876a2" stroke="none" stroke-width="1"/>
+<text x="263" y="6842" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">纺出线轴</text>
+</g>
+<g data-task="lift-cable" data-kind="main">
+<circle cx="615" cy="6830" r="7" fill="#2876a2" stroke="none" stroke-width="1"/>
+<text x="639" y="6842" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">主缆总成</text>
+</g>
+</g></g>
+<g id="S24" data-item="witherSkull" data-top="6876" data-bottom="7067">
+<rect x="0" y="6876" width="1800" height="191" rx="0" fill="#f0f8fc" />
+<path d="M230 6876 L1720 6876" stroke="#cee2ef" stroke-width="2" />
+<path d="M130 6876 L130 7067" stroke="#2876a2" stroke-width="6" />
+<circle cx="130" cy="6948" r="59" fill="#fffefa" stroke="#2876a2" stroke-width="4"/>
+<circle cx="130" cy="6948" r="52" fill="#daeefb" stroke="none" stroke-width="1"/>
+<image x="90.0" y="6908.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAA3UlEQVR42sWUTQqDMBCFXXkCV+JKEBSFilJstdRGBakiLlx146l6gZ70dSaQUgoaEKGBR37IfG/ya9xfT0NpU9kcuBtg9xKGITzPQxRFcBwHlmXBtm055rouTNPEKqBuWxyzTIoDGSTqWvZvTSMBpGUAOyVJgiAIZB3H8aedpqke0I0jUnLLSBxwEQIVZdUOA3qSHtB1apIEfLlCEEwLeMwzKlorB3LqClIUBQbKTgvwfV9unHJVYhifihZwLkscaMNOeS5r1b5SVv006QG/zgtav0w8Qaf/vqPvL+AN/QuFG6HyyYwAAAAASUVORK5CYII="/>
+<text x="230" y="6964" font-size="44" font-weight="700" text-anchor="start" fill="#18577c" data-end="352">S24</text>
+<text x="367" y="6964" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">凋灵与末影原料</text>
+<text x="1412" y="6949" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">72 小时 00 分</text>
+<rect x="1100" y="6974" width="312" height="10" rx="5" fill="#cee2ef" />
+<rect x="1100" y="6974" width="19.2746" height="10" rx="5" fill="#2876a2" />
+<text x="1720" y="6949" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">8,303 条</text>
+<rect x="1500" y="6974" width="220" height="10" rx="5" fill="#cee2ef" />
+<rect x="1500" y="6974" width="220.0" height="10" rx="5" fill="#2876a2" />
+<g class="tasks">
+<text x="230" y="7033" font-size="33" font-weight="400" text-anchor="start" fill="#385873" data-end="1720">本段无新完成任务（采集/生产）</text>
+</g></g>
+<g id="S25" data-item="circuitWetwarecomputer" data-top="7067" data-bottom="7258">
+<rect x="0" y="7067" width="1800" height="191" rx="0" fill="#f0f8fc" />
+<path d="M230 7067 L1720 7067" stroke="#cee2ef" stroke-width="2" />
+<path d="M130 7067 L130 7258" stroke="#2876a2" stroke-width="6" />
+<circle cx="130" cy="7139" r="59" fill="#fffefa" stroke="#2876a2" stroke-width="4"/>
+<circle cx="130" cy="7139" r="52" fill="#daeefb" stroke="none" stroke-width="1"/>
+<image x="90.0" y="7099.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABhUlEQVR4AaXBMYoaURzA4d9L3jgXGLyBncVWOwwDUxg7i5RutQcIQbbYA+wRxEMELC220y22EBIYSCHDgK0gOFPZPd/Iy39wJCEo2SXfp2hEYey44mgq/vbj53eF0Pzh9fmF2mG9o9Vpc1jvqLU6bQ7rHa1Om1rcTzjTtjQOkQx61PTdPZoTzW8aKLKc/dMjNVsah9Be4CtEFMaORpHlXLLcbuhy4gW+QmhbGodIBj3ew5bGIbQX+AoRhbFDzBZz/uVYVXiBrxDalsYhkkGP2udPfa4pspw9J7Y0DqG9wFeIKIwdjSLLuWS53dDlxAt8hfjAf9K2NA6RDHrUZos5b2FL4xCKRhTG7vX5BX13zzVFlrN/emQ4GZOuUoXQtjQOkQx6nBVZziXL7YYuJ7Y0DqG9wFeIKIwd7+AFvkJoWxqHiPsJtdlizlvY0jiEonF7E7pvX75SG07GTEcPDCdjatPRA8PJmOnogdpwMiZdpQqhaNzehI4LjlXF2UetOVYVtXSVKsQviJWYGLkQUMQAAAAASUVORK5CYII="/>
+<text x="230" y="7155" font-size="44" font-weight="700" text-anchor="start" fill="#18577c" data-end="352">S25</text>
+<text x="367" y="7155" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">湿件基板与超导</text>
+<text x="1412" y="7140" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">301 小时 35 分</text>
+<rect x="1100" y="7165" width="312" height="10" rx="5" fill="#cee2ef" />
+<rect x="1100" y="7165" width="80.7349" height="10" rx="5" fill="#2876a2" />
+<text x="1720" y="7140" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">55 条</text>
+<rect x="1500" y="7165" width="220" height="10" rx="5" fill="#cee2ef" />
+<rect x="1500" y="7165" width="1.4573" height="10" rx="5" fill="#2876a2" />
+<g class="tasks">
+<text x="230" y="7224" font-size="33" font-weight="400" text-anchor="start" fill="#385873" data-end="1720">本段无新完成任务（采集/生产）</text>
+</g></g>
+<g id="S26" data-item="circuitUHV" data-top="7258" data-bottom="7449">
+<rect x="0" y="7258" width="1800" height="191" rx="0" fill="#f0f8fc" />
+<path d="M230 7258 L1720 7258" stroke="#cee2ef" stroke-width="2" />
+<path d="M130 7258 L130 7449" stroke="#2876a2" stroke-width="6" />
+<circle cx="130" cy="7330" r="59" fill="#fffefa" stroke="#2876a2" stroke-width="4"/>
+<circle cx="130" cy="7330" r="52" fill="#daeefb" stroke="none" stroke-width="1"/>
+<image x="90.0" y="7290.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABZ0lEQVR4AY3BMWrdMACA4V+WLJANxkuGQCBryAUKgeoAPkmnHqWnKd66CPqOEDp0DGTI8mp4zyBLqDaVwDxe036f4B3WDokrnBsFmWBl7ZDYcW4UrKwdktKSveAjG+dGwUqwsnZISkuK4CMbpSUbbQTF+VdAaUnwEedGUXFBG0GhjUAbwaev3+n6mq6v2WgjKCoybQSfvx0olJZ0fU3X1zzd3tG0hqY1XKrYebq9o+trlJZsmtbQtIabxweUligtuaTIur7m5vGBpq0Bz0ZpyR8LwUeuUWRNa4AFpSVF8JHifJop/JwoFJnSElgIPlKcTzObt+efTOaeayqy4CNvzz84n2aK6bgwHRcKPyc2wUeKiux8mtlMx4U9Pyc2fk5co8im48Je8BGQ/EvFzuH1BT8ngo/8r4rMz4m/Oby+EHwk+Ejh3ChYKbLgI18+fgAfcW4UrKwdElc4NwoywTusHRIXnBsFO78B6YWIu5W1/aoAAAAASUVORK5CYII="/>
+<text x="230" y="7346" font-size="44" font-weight="700" text-anchor="start" fill="#18577c" data-end="352">S26</text>
+<text x="367" y="7346" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">处理器与 UHV 电路</text>
+<text x="1412" y="7331" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">258 小时 15 分</text>
+<rect x="1100" y="7356" width="312" height="10" rx="5" fill="#cee2ef" />
+<rect x="1100" y="7356" width="69.1344" height="10" rx="5" fill="#2876a2" />
+<text x="1720" y="7331" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">24 条</text>
+<rect x="1500" y="7356" width="220" height="10" rx="5" fill="#cee2ef" />
+<rect x="1500" y="7356" width="0.6359" height="10" rx="5" fill="#2876a2" />
+<g class="tasks">
+<text x="230" y="7415" font-size="33" font-weight="400" text-anchor="start" fill="#385873" data-end="1720">本段无新完成任务（采集/生产）</text>
+</g></g>
+<g id="S27" data-item="heavyDutyPlateT7" data-top="7449" data-bottom="7640">
+<rect x="0" y="7449" width="1800" height="191" rx="0" fill="#f0f8fc" />
+<path d="M230 7449 L1720 7449" stroke="#cee2ef" stroke-width="2" />
+<path d="M130 7449 L130 7640" stroke="#2876a2" stroke-width="6" />
+<circle cx="130" cy="7521" r="59" fill="#fffefa" stroke="#2876a2" stroke-width="4"/>
+<circle cx="130" cy="7521" r="52" fill="#daeefb" stroke="none" stroke-width="1"/>
+<image x="90.0" y="7481.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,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"/>
+<text x="230" y="7537" font-size="44" font-weight="700" text-anchor="start" fill="#18577c" data-end="352">S27</text>
+<text x="367" y="7537" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">基座与七阶重型板</text>
+<text x="1412" y="7522" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">244 小时 48 分</text>
+<rect x="1100" y="7547" width="312" height="10" rx="5" fill="#cee2ef" />
+<rect x="1100" y="7547" width="65.5353" height="10" rx="5" fill="#2876a2" />
+<text x="1720" y="7522" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">37 条</text>
+<rect x="1500" y="7547" width="220" height="10" rx="5" fill="#cee2ef" />
+<rect x="1500" y="7547" width="0.9804" height="10" rx="5" fill="#2876a2" />
+<g class="tasks">
+<g data-task="uv-crystal" data-kind="main">
+<circle cx="239" cy="7594" r="7" fill="#2876a2" stroke="none" stroke-width="1"/>
+<text x="263" y="7606" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">完整水晶与粉末</text>
+</g>
+<g data-task="plating-7" data-kind="main">
+<circle cx="615" cy="7594" r="7" fill="#2876a2" stroke="none" stroke-width="1"/>
+<text x="639" y="7606" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">七阶板可以先造</text>
+</g>
+</g></g>
+<g id="S28" data-item="electricMotorUV" data-top="7640" data-bottom="7831">
+<rect x="0" y="7640" width="1800" height="191" rx="0" fill="#f0f8fc" />
+<path d="M230 7640 L1720 7640" stroke="#cee2ef" stroke-width="2" />
+<path d="M130 7640 L130 7831" stroke="#2876a2" stroke-width="6" />
+<circle cx="130" cy="7712" r="59" fill="#fffefa" stroke="#2876a2" stroke-width="4"/>
+<circle cx="130" cy="7712" r="52" fill="#daeefb" stroke="none" stroke-width="1"/>
+<image x="90.0" y="7672.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABbUlEQVR4Ac3BsWpTURjA8f9NMihRCeQFdHCNZi10cKjWTgFbOgl5BfEBvDd0sQ/Q2UnEyaG6d9C1uLhnDfcWkvOdc757erhHxTuE0Bbc+vtx+8UmJm7Q5QaxiamiZPpump8UJ8VoNEqDwSCvqqqg1eUasYmppOSCBVY8T3fH+Y8v31FVlstlQavDFWITU0nJggVuFQiiiBoO3x8yn88z1nTZEJuYSkouWOBEqa3HidK/+4B7d/rsvH6ef/vwtaDVpbU33UuPHj/MXxzsUlLixeNFUesRtRg1iDfYWtja38rPPp0V/NGhdWkvCT6yv/MKJw5dBVQU8QbjDdZbnDqst8wms4xWxprtZ9spuICGwPHnY6w3GF0h3iIqWG+ZTWYZazI2PBmPU1BFg5J/zBEVxAmmdhxNiowNHTb8PD/PggZqX/P25RtEBVtbjiYF/2U4HKZ+/37q9XqJfxJX6HCNqqqyuvbEGPnr9Ncpt9NvjAbYtmm2100AAAAASUVORK5CYII="/>
+<text x="230" y="7728" font-size="44" font-weight="700" text-anchor="start" fill="#18577c" data-end="352">S28</text>
+<text x="367" y="7728" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">驱动与控制器</text>
+<text x="1412" y="7713" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">190 小时 57 分</text>
+<rect x="1100" y="7738" width="312" height="10" rx="5" fill="#cee2ef" />
+<rect x="1100" y="7738" width="51.1165" height="10" rx="5" fill="#2876a2" />
+<text x="1720" y="7713" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">15 条</text>
+<rect x="1500" y="7738" width="220" height="10" rx="5" fill="#cee2ef" />
+<rect x="1500" y="7738" width="0.3974" height="10" rx="5" fill="#2876a2" />
+<g class="tasks">
+<g data-task="cosmic-parts" data-kind="main">
+<circle cx="239" cy="7785" r="7" fill="#2876a2" stroke="none" stroke-width="1"/>
+<text x="263" y="7797" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">分流环和螺丝</text>
+</g>
+</g></g>
+<g id="S29" data-item="spaceElevator" data-top="7831" data-bottom="8022">
+<rect x="0" y="7831" width="1800" height="191" rx="0" fill="#f0f8fc" />
+<path d="M230 7831 L1720 7831" stroke="#cee2ef" stroke-width="2" />
+<path d="M130 7831 L130 8022" stroke="#2876a2" stroke-width="6" />
+<circle cx="130" cy="7903" r="59" fill="#fffefa" stroke="#2876a2" stroke-width="4"/>
+<circle cx="130" cy="7903" r="52" fill="#daeefb" stroke="none" stroke-width="1"/>
+<image x="90.0" y="7863.0" width="80" height="80" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABI0lEQVR4AY3BsW0VQQAFwPmnC4wsBxQABdAGJAR0QxukiCpI3IsLsY5l8b99D8kFwJ+5+PqzWhoaElq6aMmiJYuWhoaWLruWNw/kpCWLloaEhoaEhoaELsazXRc5PfSz44WuKw7G4DIYg3PSgzk4Jx28L41dS+t4od8ubvLxO9lJ7BKydPvj1Ycv/unpkXPSexq7hpZzevX06L86yB2tTUMWvw43mwctjU1Cy2W42XXQ0Ng0dPF7ulknDVk2DS3X4WbzIIvWJiGLHm62JgmNTUvLHG52Thpamy6yOKebXQ8asuxaGjr49IProIN5cE7OwcvBmpyTc3AdNLR2DQ3vQjd6T+7oW7poyaIli5YuWrLsEsYzDQkNLV20ZNHSkNDQkkXrL3taKk1BKrc3AAAAAElFTkSuQmCC"/>
+<text x="230" y="7919" font-size="44" font-weight="700" text-anchor="start" fill="#18577c" data-end="352">S29</text>
+<text x="367" y="7919" font-size="48" font-weight="700" text-anchor="start" fill="#122d47" data-end="1050">扩地、建塔与试车</text>
+<text x="1412" y="7904" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">44 小时 14 分</text>
+<rect x="1100" y="7929" width="312" height="10" rx="5" fill="#cee2ef" />
+<rect x="1100" y="7929" width="11.8415" height="10" rx="5" fill="#2876a2" />
+<text x="1720" y="7904" font-size="46" font-weight="700" text-anchor="end" fill="#122d47" data-end="1720">52 条</text>
+<rect x="1500" y="7929" width="220" height="10" rx="5" fill="#cee2ef" />
+<rect x="1500" y="7929" width="1.3778" height="10" rx="5" fill="#2876a2" />
+<g class="tasks">
+<g data-task="lift-drives" data-kind="main">
+<circle cx="239" cy="7976" r="7" fill="#2876a2" stroke="none" stroke-width="1"/>
+<text x="263" y="7988" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="589">八十八段加速轨道</text>
+</g>
+<g data-task="lift-controller" data-kind="main">
+<circle cx="615" cy="7976" r="7" fill="#2876a2" stroke="none" stroke-width="1"/>
+<text x="639" y="7988" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="965">太空电梯控制器</text>
+</g>
+<g data-task="lift-build" data-kind="main">
+<circle cx="991" cy="7976" r="7" fill="#2876a2" stroke="none" stroke-width="1"/>
+<text x="1015" y="7988" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1341">合拢塔身</text>
+</g>
+<g data-task="lift-online" data-kind="main">
+<circle cx="1367" cy="7976" r="7" fill="#2876a2" stroke="none" stroke-width="1"/>
+<text x="1391" y="7988" font-size="32" font-weight="500" text-anchor="start" fill="#122d47" data-end="1717">新巨像</text>
+</g>
+</g></g>
+<rect x="0" y="8022" width="1800" height="504" rx="0" fill="url(#end)" />
+<circle cx="1766" cy="8322" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<path d="M1766 8310l3 9 8 3 -8 3 -3 9 -3 -9 -8 -3 8 -3Z" fill="#fffefa" stroke="none" stroke-width="1" />
+<circle cx="1767" cy="8044" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1553" cy="8468" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1472" cy="8480" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1306" cy="8319" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1640" cy="8491" r="1.5" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1468" cy="8335" r="1.5" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1743" cy="8500" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1310" cy="8209" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1781" cy="8302" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1706" cy="8092" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1385" cy="8457" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1521" cy="8133" r="1.5" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1305" cy="8386" r="1.5" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1320" cy="8041" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1376" cy="8478" r="1.5" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1591" cy="8423" r="1.5" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<path d="M1591 8411l3 9 8 3 -8 3 -3 9 -3 -9 -8 -3 8 -3Z" fill="#fffefa" stroke="none" stroke-width="1" />
+<circle cx="1743" cy="8303" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1759" cy="8476" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1612" cy="8101" r="1.5" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1386" cy="8140" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1417" cy="8107" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1321" cy="8307" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1293" cy="8268" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1639" cy="8310" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1625" cy="8243" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1332" cy="8319" r="1.5" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1607" cy="8455" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1665" cy="8440" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1291" cy="8180" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1466" cy="8430" r="1.5" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1430" cy="8062" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1649" cy="8079" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<path d="M1649 8067l3 9 8 3 -8 3 -3 9 -3 -9 -8 -3 8 -3Z" fill="#fffefa" stroke="none" stroke-width="1" />
+<circle cx="1308" cy="8192" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1557" cy="8496" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1657" cy="8282" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1719" cy="8373" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1751" cy="8171" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1694" cy="8402" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1627" cy="8475" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1618" cy="8246" r="1" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1543" cy="8136" r="2" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<circle cx="1472" cy="8083" r="3" fill="#85bfcd" stroke="none" stroke-width="1"/>
+<path d="M130 8022 L130 8112" stroke="#70f1d4" stroke-width="6" />
+<circle cx="130" cy="8122" r="47" fill="#70f1d4" stroke="none" stroke-width="1"/>
+<path d="M108 8121l16 17 30 -34" fill="none" stroke="#0c2540" stroke-width="10" />
+<text x="228" y="8141" font-size="65" font-weight="800" text-anchor="start" fill="#fffefa" data-end="1720">太空电梯正式通航</text>
+<text x="820" y="8141" font-size="65" font-weight="800" text-anchor="start" fill="#ffca6f" data-end="1720">新巨像</text>
+<text x="228" y="8221" font-size="39" font-weight="600" text-anchor="start" fill="#70f1d4" data-end="1720">29 / 29 阶段    ·    科研 52 项    ·    交付 2,711 件</text>
+<path d="M82 8276 L1256 8276" stroke="#477089" stroke-width="2" />
+<text x="82" y="8346" font-size="40" font-weight="700" text-anchor="start" fill="#fffefa" data-end="1720">共 30,893 条指令   =   26,885 条操作   +   4,008 条查询</text>
+<text x="82" y="8414" font-size="31" font-weight="500" text-anchor="start" fill="#d1e5f2" data-end="1256">用时 = 推进 20,252,982 秒 + 正常离线 770,400 秒。满 1 小时取整到分。</text>
+<text x="82" y="8472" font-size="31" font-weight="500" text-anchor="start" fill="#bad7eb" data-end="1256">操作 = 非查询指令，含 1,477 条等待。查询另计。横条按各列最大值等比缩放。</text>
+<g transform="translate(1516 8266)">
+<circle cx="83" cy="-119" r="82" fill="none" stroke="#567d98" stroke-width="2"/>
+<circle cx="83" cy="-119" r="70" fill="url(#earth)" stroke="#8bded9" stroke-width="4"/>
+<path d="M30 -140l19 -21 31 -9 15 14 -18 12 -8 21 -35 -1Z M89 -103l12 -22 31 9 -4 15 -32 24 -8 -5Z" fill="#9beece" stroke="none" stroke-width="1" />
+<path d="M-221 245Q-71 73 310 51V276H-221Z" fill="#426b89" stroke="#9ac9db" stroke-width="7" />
+<path d="M-112 248Q27 120 312 102V276H-112Z" fill="#244866" stroke="none" stroke-width="1" />
+<path d="M-84 160L-61 -78H-44L-14 160Z" fill="#9cb5c6" stroke="#0c2540" stroke-width="6" />
+<path d="M-53 -205 L-53 111" stroke="#bdfeee" stroke-width="5" />
+<path d="M-61 -30 L-41 5" stroke="#0c2540" stroke-width="5" />
+<path d="M-66 22 L-36 57" stroke="#0c2540" stroke-width="5" />
+<path d="M-71 74 L-31 109" stroke="#0c2540" stroke-width="5" />
+<path d="M-76 126 L-26 161" stroke="#0c2540" stroke-width="5" />
+<rect x="-76" y="-131" width="46" height="53" rx="5" fill="#ffca6f" stroke="#112a43" stroke-width="5"/>
+<rect x="-69" y="-119" width="32" height="13" rx="2" fill="#0c2540" />
+<path d="M-163 181l56 -54H-8l41 54Z" fill="#72a5c0" stroke="#0c2540" stroke-width="6" />
+<rect x="-155" y="174" width="190" height="38" rx="6" fill="#0c2540" />
+<rect x="-144" y="185" width="17" height="9" rx="0" fill="#ffca6f" />
+<rect x="-115" y="185" width="17" height="9" rx="0" fill="#ffca6f" />
+<rect x="-86" y="185" width="17" height="9" rx="0" fill="#ffca6f" />
+<rect x="-57" y="185" width="17" height="9" rx="0" fill="#ffca6f" />
+<rect x="-28" y="185" width="17" height="9" rx="0" fill="#ffca6f" />
+<rect x="1" y="185" width="17" height="9" rx="0" fill="#ffca6f" />
+</g></g></svg>

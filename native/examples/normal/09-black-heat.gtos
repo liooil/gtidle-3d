@@ -1,0 +1,23 @@
+order lvMacerator lv_grind_Steel 60
+order lvMixer lv_gt_MixerRecipes_170 20
+order EBF lv_core_BlastFurnaceRecipes_609 140
+take lvExtruder shapeExtruderRod 1 in
+put mvExtruder shapeExtruderRod 1
+order mvExtruder mv_extrude_stickBlackSteel 140
+config lvBender circuit=1
+order lvBender lv_plate_Brass 96
+order furnace iron 240
+@after 7360
+craft itemPipe 16
+info EBF
+info mvExtruder
+info lvChemicalReactor
+info deepGas
+info mvElectrolyzer
+info lvMixer
+info brickBlast
+info dig
+inventory blackSteelRod
+flows
+status
+speed

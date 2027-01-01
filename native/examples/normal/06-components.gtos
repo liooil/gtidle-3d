@@ -1,0 +1,44 @@
+craft ironNugget 5
+craft woodDustMortar 8
+stash stockB
+order smelter rubber 20
+order lvWiremill lv_wire_Tin 2
+order compressor woodPlate 2
+order furnace wroughtIron 36
+@after 1320
+order smelter rubberPlate 10
+order compressor wroughtIronIngot 4
+@after 180
+take smelter moldPlate 1 in
+order smelter redAlloy 6
+@after 300
+order lvWiremill lv_wire_RedAlloy 3
+@after 90
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Copper 2
+@after 100
+craft redAlloyRod 2
+craft redAlloyBolt 2
+craft redAlloyCable 6
+craft tinCable 4
+craft lv_wirePack_Copper4 4
+craft steelRod 8
+craft steelCasing 2
+craft vacuumTube 4
+craft coalDust 4
+craft resistor 4
+craft coatedBoard 2
+craft circuitBoard 2
+craft circuit 2
+craft wroughtIronPlate 2
+order lvBender lv_plate_Steel 1
+@after 100
+craft lvHull
+craft lv_craft_MTERecipeLoader_99
+deploy lvAlloySmelter
+connect turbine lvAlloySmelter wire
+info dig
+info brickBlast
+flows
+status
+speed

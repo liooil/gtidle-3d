@@ -1,0 +1,38 @@
+put boiler coal 3
+put smelter copper 12 all
+put smelter tin 4 all
+order smelter bronzeAlloy 4
+craft ironNugget 5
+smelt wroughtIron 36
+@after 440
+take furnace wroughtIronNugget 36
+take smelter bronze 16
+stash warehouse
+order compressor wroughtIronIngot 4
+craft bronzePlate 6
+craft bronzePipeMedium
+craft tinPlate 15
+craft tinWire 7
+craft tinCable 7
+craft tinRod 4
+craft tinRing 2
+craft tinBolt 2
+craft tinScrew 2
+craft tinRotor 2
+craft ironRod 6
+craft magneticIronRod 2
+craft motor 2
+@after 4841
+inventory wroughtIron
+take brickBlast steel 16
+craft wroughtIronPlate 2
+craft steelPlate 9
+craft lvCasing
+craft lvHull
+craft turbine
+deploy turbine
+# Keep the third tank full as a disconnected reserve until the next pipe batch.
+disconnect e101
+connect boiler turbine pipe
+status
+speed

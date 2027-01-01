@@ -1,0 +1,23 @@
+# Continue after enough real offline income. See fees and speed before starting.
+collect cave stone 4
+collect cave coal 2
+collect river gravel 3
+craft flint
+smelt smoothStone 4
+@after 40
+take furnace smoothStone 4
+craft mortar
+collect river clay 20
+craft clayBlock 5
+craft clayDust 5
+craft unfiredClayBucket
+smelt clayBucket
+@after 10
+take furnace clayBucket
+bucket clayBucket
+collect forest log 4
+craft woodDustMortar 4
+collect ocean water 1000
+craft paperWoodWater
+status
+speed

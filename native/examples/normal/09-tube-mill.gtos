@@ -1,0 +1,44 @@
+config boiler fuelItem=diamond fuelLimit=1
+order smelter bronzeAlloy 4
+@after 600
+config boiler fuelItem=coal fuelLimit=6
+craft wrench 2
+disconnect e1009
+pour c917 assembler glue
+disconnect e256
+disconnect e268
+connect lvAlloySmelter ingots item
+connect lvWiremill parts item
+connect ingots lvFluidExtractor item
+connect driveGas lvFluidExtractor wire wire
+order lvFluidExtractor lv_melt_RedAlloy 7
+config assembler circuit=5
+order assembler lv_core_AssemblerRecipes_4110 14
+connect lvFluidExtractor assembler pipe steelPipeSmall fluid=moltenRedAlloy
+order lvMacerator lv_crush_Stibnite 6
+enable deepmine
+@after 1260
+order lvMacerator lv_dirty_Stibnite 12
+order lvCentrifuge lv_clean_stibniteImpureDust 12
+connect lab lvElectricFurnace item
+order lvElectricFurnace lv_mineralSmelt_Stibnite 12
+order lvAlloySmelter lv_nativeAlloy_14ingotingot 12
+order smelter redAlloy 48
+@after 5370
+disable deepmine
+craft hammer 2
+craft itemPipe 14
+info lvCentrifuge
+info lvMacerator
+info lvElectricFurnace
+info lvAlloySmelter
+info smelter
+info assembler
+info lvFluidExtractor
+info dig
+info clean
+inventory solderingAlloy
+inventory vacuumTube
+flows
+status
+speed

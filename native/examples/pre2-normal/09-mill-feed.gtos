@@ -1,0 +1,41 @@
+repair t3 full
+probe cave coal
+collect cave coal 300 tconIronPick
+probe cave off
+stash sumpX coal
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 6
+config lvWiremill circuit=3
+order lvWiremill annealed_mv_fine_Copper 32
+collect desert sand 16
+collect forest log 48
+craft flint 8
+stash lab
+order lvMacerator lv_core_MaceratorRecipes_85 16
+order furnace silver 160
+wait 1680
+order lvMacerator lv_core_MaceratorRecipes_60 4
+config lvMixer circuit=4
+order lvMixer lv_core_MixerRecipes_698 4
+take smelter moldBall 1 in
+put lvAlloySmelter moldBall 1
+order lvAlloySmelter lv_core_AlloySmelterRecipes_144 64
+wait 1950
+order lvMacerator lv_upgrade_woodDust 16
+order furnace gold 96
+connect warehouse lvCentrifuge item
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Gold 104
+wait 4260
+info EBF
+info lvAlloySmelter
+info lvMacerator
+info lvWiremill
+info lvMixer
+info dig
+info clean
+inventory annealedCopperFineWire
+inventory glassTube
+inventory woodDust
+flows
+status
+speed

@@ -1,0 +1,10 @@
+# Already paid first batch. Both iron and coal are now committed to the machine.
+@after 5584
+info brickBlast
+inventory steel
+info west
+info east
+info dig
+flows
+status
+speed

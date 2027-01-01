@@ -1,0 +1,55 @@
+order purifier lv_gt_ChemicalRecipes_208 9
+craft sawPlank 6
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpBF
+connect dig sumpBF item
+connect sumpBF north item
+connect sumpBF west item
+connect sumpBF east item
+connect sumpBF south item
+connect sumpBF boiler item
+connect sumpBF furnace item
+deploy largeChest name=sumpBG
+connect dig sumpBG item
+connect sumpBG north item
+connect sumpBG west item
+connect sumpBG east item
+connect sumpBG south item
+connect sumpBG boiler item
+connect sumpBG furnace item
+connect deepmine sumpBF item
+connect deepmine sumpBG item
+order mvExtruder mv_extrude_stickStainlessSteel 2
+order mvCutter nativeParts_cut_bolt_StainlessSteel_water 4
+connect electronics lvLathe item
+order lvLathe mv_screw_StainlessSteel 16
+connect parts lvForgeHammer item
+order lvForgeHammer hv_form_longRod_StainlessSteel 6
+order lvPolarizer lv_polarize_Steelstick 16
+order furnace gold 160
+@after 2250
+take mvExtruder shapeExtruderRod 1 in
+stash parts
+transfer shapeExtruderSmallGear 1 parts inventory
+put mvExtruder shapeExtruderSmallGear 1
+order mvExtruder mv_extrude_gearGtSmallStainlessSteel 6
+order lvAlloySmelter lv_nativeAlloy_16ingotingot 64
+config lvWiremill circuit=1
+order lvWiremill mv_wire_Electrum 128
+@after 4620
+disable deepmine
+info mvExtruder
+info lvLathe
+info lvForgeHammer
+info lvAlloySmelter
+info lvWiremill
+info lvPolarizer
+info dig
+inventory stainlessSteel
+inventory electrumWire1
+inventory steelMagneticRod
+flows
+status
+speed

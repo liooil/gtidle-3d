@@ -1,0 +1,37 @@
+disable dig
+enable north
+config west fuelItem=coal fuelLimit=8
+craft ironRod 24
+craft ironRing 8
+craft ironBolt 16
+craft ironScrew 16
+craft glassTank 4
+deploy glassTank name=returnA
+deploy glassTank name=returnB
+deploy glassTank name=spentA
+deploy glassTank name=spentB
+disconnect e726
+disconnect e774
+config mvMixer circuit=4
+order mvMixer lv_gt_MixerRecipes_698 256
+connect collector mvMixer pipe fluid=water
+order mvChemicalBath lv_core_ChemicalBathRecipes_70 128
+connect mvMixer mvChemicalBath pipe fluid=ic2Coolant
+connect mvChemicalBath spentA pipe fluid=ic2Hotcoolant
+connect mvChemicalBath spentB pipe fluid=ic2Hotcoolant
+connect deepGas mvChemicalBath wire copperCable
+config EBF circuit=11
+order EBF lv_core_BlastFurnaceRecipes_1095 128
+connect EBF mvChemicalBath item
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 34
+connect lvElectrolyzer EBF pipe fluid=oxygen
+@after 4580
+info deepGas
+info mvMixer
+info lvChemicalReactor
+info lvElectrolyzer
+info mvChemicalBath
+info EBF
+flows
+status
+speed

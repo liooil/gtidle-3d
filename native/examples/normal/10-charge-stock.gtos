@@ -1,0 +1,20 @@
+craft itemPipe 23
+order LCR hv_lv_gt_ChemicalRecipes_5454 24
+connect washTower LCR pipe fluid=water
+connect oreLab LCR item
+@after 1520
+disconnect e1516
+config LCR circuit=1
+order LCR hv_lv_gt_ChemicalRecipes_167_lcr 192
+connect alloys imploder item
+@after 3410
+info LCR
+info washTower
+info dig
+info west
+info peakGas
+inventory gelledToluene
+inventory tnt
+flows
+status
+speed

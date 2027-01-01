@@ -1,0 +1,9 @@
+GTIdle 0.13.11 demo overworld 游戏 2024884.0 秒 clear  {"clicks":25636,"gathered":136613,"crafted":583497}
+官方进度 51/51（非可选）  主线 34/34  全节点 53/64  moonLanded=true
+{"phase":"landed","fuel":597,"rocketInstalled":true,"padInstalled":true,"countdown":0,"ticks":1211,"height":1200.5,"fraction":0,"moonLanded":true,"wither":null}
+库存 平台 0/9 火箭 0/1 燃料 9000 mB
+c1835 glassTank 储罐 #propellant 空转 {"x":8480,"y":160,"w":240,"h":460,"fitted":true}
+{"inventory":{},"fluids":{"nitroFuel":9000},"id":"c1835","type":"glassTank","dim":"overworld","deployed":true,"storage":null,"origin":"制造 · 主世界","status":"空转","label":"propellant"}
+终端仅查询，不打开画布或弹窗
+moon 月球着陆  启动倒计时并完成登月，着陆后达成最终任务。
+✓ rocket 1阶火箭（货舱 0 格）

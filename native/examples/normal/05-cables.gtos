@@ -1,0 +1,24 @@
+order smelter rubberPlate 81
+@after 300
+take smelter moldPlate 1 in
+craft redAlloyCable 18
+craft tinCable 51
+craft motor 14
+collect desert sand 12
+craft flint 12
+craft tinyFlintDust 12
+craft quartzSandDust 12
+craft glassDust 12
+collect forest log 20
+craft sawSticks 1
+craft hammer
+stash stockB
+order smelter glassTube 12
+@after 900
+take smelter moldBall 1 in
+flows
+info dig
+inventory motor
+inventory glassTube
+status
+speed

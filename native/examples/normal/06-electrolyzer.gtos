@@ -1,0 +1,37 @@
+order macerator grindsaltpeter 2
+order lvWiremill lv_fine_Steel 8
+order lvBender lv_plate_Tin 44
+order smelter bronzeAlloy 12
+@after 180
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Copper 32
+craft handCrushedsaltpeter 4
+craft cauldronsaltpeter 4
+craft strengthGlass
+craft ironRod 50
+craft ironBolt 8
+craft ironScrew 8
+craft ironRing 4
+craft glassTank 2
+craft flint 2
+craft sawPlank 3
+craft chest 2
+@after 540
+order lvWiremill lv_wire_Gold 2
+craft magneticIronRod 14
+craft motor 10
+stash stockA
+config assembler circuit=1
+order assembler lv_gt_AssemblerRecipes_2160 4
+@after 240
+craft lv_craft_MTERecipeLoader_680
+deploy lvElectrolyzer
+connect turbine lvElectrolyzer wire
+craft lv_craft_MTERecipeLoader_2355
+inventory lVCoil
+info dig
+info assembler
+info lvBender
+flows
+status
+speed

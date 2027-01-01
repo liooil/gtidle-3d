@@ -1,0 +1,39 @@
+disconnect e739
+disconnect e740
+craft bucket
+pour c741 assembler moltenGlass
+connect stockB mvChemicalReactor item
+config mvChemicalReactor circuit=1 overclock=off
+order mvChemicalReactor lv_gt_ChemicalRecipes_745 4
+config assembler circuit=24
+order assembler lv_cable_Copper1 36
+connect mvChemicalReactor assembler pipe fluid=moltenRubber
+config lvBender circuit=1
+order lvBender lv_plate_Bronze 8
+order lvWiremill lv_wire_Silver 2
+craft ironNugget 8
+stash warehouse
+order furnace wroughtIron 72
+order compressor wroughtIronIngot 8
+@after 2150
+order lvBender lv_plate_WroughtIron 8
+craft bronzeRod 4
+craft lv_hand_ring_Bronze 2
+craft hv_form_bolt_Bronze 2
+stash stockB
+order lvLathe lv_screw_Bronze 4
+@after 940
+craft lv_hand_rotor_Bronze 2
+craft rubberRing 2
+craft steelPipeMedium
+craft lv_craft_MetaGeneratedItem01_4140 6
+craft lv_craft_MetaGeneratedItem01_4215
+craft lv_craft_MetaGeneratedItem01_4254 2
+stash stockB
+info mvChemicalReactor
+info assembler
+info lvBender
+inventory copperCable
+flows
+status
+speed

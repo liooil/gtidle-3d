@@ -1,0 +1,16 @@
+@after 5910
+inventory aluminoSilicateWool
+disconnect e263
+disconnect e259
+connect warehouse lvAlloySmelter item
+connect stockA lvWiremill item
+config lvWiremill circuit=1
+order lvAlloySmelter lv_nativeAlloy_4ingotingot 64
+order lvWiremill lv_wire_Cupronickel 128
+@after 2000
+info lvAlloySmelter
+info lvWiremill
+flows
+inventory cupronickelWire1
+status
+speed

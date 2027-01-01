@@ -1,0 +1,24 @@
+disconnect e425
+pour c290 assembler moltenGlass
+craft woodDustMortar 8
+stash stockB
+config assembler circuit=1
+order assembler lv_core_AssemblerRecipes_4061 2
+order lvCentrifuge lv_gt_CentrifugeRecipes_385 6
+connect lvCentrifuge assembler pipe fluid=glue
+order furnace gold 43
+@after 610
+disconnect e426
+order lvCentrifuge lv_gt_CentrifugeRecipes_385 42
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Gold 30
+@after 3630
+inventory rawRubber
+info lvCentrifuge
+info assembler
+info dig
+inventory phenolicBoard
+inventory goldWire1
+flows
+status
+speed

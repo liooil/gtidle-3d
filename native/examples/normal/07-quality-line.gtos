@@ -1,0 +1,19 @@
+disconnect e528
+disconnect e474
+connect warehouse smeltery item
+config assembler circuit=4
+order assembler lv_core_AssemblerRecipes_4289 1
+connect smeltery assembler pipe fluid=moltenGlass
+casting smeltery feed glass 1
+craft lv_craft_GT_CraftingRecipeLoader_546 4
+stash lab
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_603 8
+@after 1780
+inventory circuit
+inventory goodCircuit
+info lvCircuitAssembler
+info assembler
+info dig
+flows
+status
+speed

@@ -1,0 +1,27 @@
+# Distill dark ash from the steel furnace before reducing the silica.
+disconnect e555
+disconnect e557
+connect warehouse lvCentrifuge item
+order lvCentrifuge lv_gt_CentrifugeRecipes_667 64
+order lvBender lv_plate_Iron 18
+collect encounter ender 3
+@after 580
+craft ironRod 12
+craft ironBolt 6
+craft ironScrew 6
+craft ironRing 2
+craft glassTank
+craft trashItem
+order assembler trashFluid 1
+put assembler trashItem 1
+put assembler glassTank 1
+@after 2080
+craft trashGas
+deploy trashGas
+channel trashGas fluid carbonMonoxide
+info lvCentrifuge
+info dig
+inventory carbonDust
+flows
+status
+speed

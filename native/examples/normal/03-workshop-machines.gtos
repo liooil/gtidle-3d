@@ -1,0 +1,20 @@
+# One new smelt. The low-pressure boiler and collector stay connected.
+collect desert sand 1
+collect cave stone 10 tconBronzePick
+smelt glass
+@after 10
+take furnace glass 1
+craft piston 5
+craft compressor
+craft extractor
+craft macerator
+deploy compressor
+deploy extractor
+deploy macerator
+connect boiler macerator pipe fluid=steam
+connect boiler compressor pipe fluid=steam
+connect boiler extractor pipe fluid=steam
+flows
+goal steam-workshop
+status
+speed

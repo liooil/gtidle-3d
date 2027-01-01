@@ -1,0 +1,39 @@
+connect dig sumpAQ item
+connect dig sumpAO item
+connect dig sumpAM item
+config south fuelItem=coal fuelLimit=6
+connect sumpAL south item
+connect sumpAN south item
+connect sumpAP south item
+connect sumpAR south item
+connect sumpAT south item
+connect sumpAU south item
+connect sumpAS south item
+connect sumpAQ south item
+connect sumpAO south item
+connect sumpAM south item
+order mvElectrolyzer lv_gt_ElectrolyzerRecipes_27 24
+connect washTower mvElectrolyzer pipe fluid=water
+order can lv_unfill_oxygenCell 24
+config LCR circuit=4
+order LCR hv_lv_gt_ChemicalRecipes_280_lcr 24
+order castShop hv_lv_gt_FluidSolidifierRecipes_228 768
+enable oilStill
+enable polish
+@after 6210
+info can
+info mvElectrolyzer
+info south
+info oilwell
+info oilStill
+info polish
+info castShop
+info LCR
+info dig
+info west
+info north
+info peakGas
+inventory gelledToluene
+flows
+status
+speed

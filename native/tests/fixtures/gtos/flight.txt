@@ -1,0 +1,14 @@
+# batch 0 launch-countdown
+launch
+wait 9
+space
+status
+# batch 0 launch-ascent
+wait 71.5
+space
+status
+# batch 0 launch-moon
+wait 0.05
+space
+goal moon
+status

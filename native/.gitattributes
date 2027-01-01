@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.z binary
+*.gz binary
+*.json -text whitespace=cr-at-eol
+*.gtos -text whitespace=cr-at-eol
+*.txt -text whitespace=cr-at-eol

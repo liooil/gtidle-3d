@@ -1,0 +1,44 @@
+craft ironRod 2
+craft magneticIronRod 2
+craft manual_goldRod
+craft lv_hand_ring_Gold
+craft ifuProbe
+repair t3 full
+probe cave coal
+collect cave coal 300 tconIronPick
+probe cave off
+stash warehouse coal
+order brickBlast steel 68
+wait 24800
+transfer redstone 384 sumpL lab
+repair t3 full
+probe cave coal
+collect cave coal 300 tconIronPick
+probe cave off
+stash sumpL coal
+wait 800
+transfer copperOre 384 sumpN ingots
+transfer coal 128 sumpL sumpN
+config south fuelItem=coal fuelLimit=3
+config furnace fuelItem=coal
+order furnace tin 112
+config lvBender circuit=1
+order lvBender lv_plate_Steel 56
+config assembler circuit=8
+order assembler lv_gt_AssemblerRecipes_2574 7
+wait 1650
+craft ironNugget 22
+stash warehouse
+order furnace wroughtIron 180
+order compressor wroughtIronIngot 20
+wait 2260
+order lvBender lv_plate_WroughtIron 20
+wait 670
+info dig
+info furnace
+info lvBender
+info assembler
+info compressor
+flows
+status
+speed

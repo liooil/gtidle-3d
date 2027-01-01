@@ -1,0 +1,19 @@
+# Feed only ordered materials. Output returns to the warehouse through a second pipe.
+probe cave coal
+collect cave coal 24 tconBronzePick
+probe cave calcite
+collect cave calcite 36 tconIronPick
+probe cave off
+stash warehouse
+config macerator feed=order
+connect warehouse macerator item
+connect macerator warehouse item
+put boiler coal 6 warehouse
+order macerator grindcalcite 36
+@after 1460
+flows
+info macerator
+info boiler
+inventory calciteCrushed
+status
+speed

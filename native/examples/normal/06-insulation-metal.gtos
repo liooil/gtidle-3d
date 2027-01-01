@@ -1,0 +1,16 @@
+# Reserve iron for the new machines and the RC fireboxes. Feed both boilers before diverting fuel.
+disconnect e241
+disconnect e242
+disconnect e243
+connect mineStock brickBlast item
+connect sumpA brickBlast item
+connect warehouse brickBlast item
+order furnace iron 128
+order brickBlast steel 32
+@after 1360
+flows
+info brickBlast
+info dig
+inventory iron
+status
+speed

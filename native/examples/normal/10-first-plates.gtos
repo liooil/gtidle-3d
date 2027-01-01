@@ -1,0 +1,19 @@
+config hvAssembler circuit=1
+order mvFluidExtractor mv_melt_StainlessSteel 6
+order hvAssembler hv_lv_gt_AssemblerRecipes_6869 12
+order imploder hv_lv_gt_ImplosionCompressorRecipes_43 12
+connect mvFluidExtractor hvAssembler pipe steelPipeSmall fluid=moltenStainlessSteel
+connect alloys hvAssembler item
+@after 2680
+info hvAssembler
+info imploder
+info mvFluidExtractor
+info peakGas
+info dig
+inventory heavyDutyPlateT1
+inventory stainlessSteelTinyDust
+inventory tnt
+goal hv-metallurgy
+flows
+status
+speed

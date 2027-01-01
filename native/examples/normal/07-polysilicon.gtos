@@ -1,0 +1,16 @@
+disconnect e531
+disconnect e405
+connect sumpL north item
+connect sumpM north item
+config north fuelItem=coal fuelLimit=4
+@after 9890
+info dig
+info lvElectrolyzer
+info lvChemicalReactor
+info mvChemicalReactor
+info north
+inventory siliconSGDust
+inventory saltDust
+flows
+status
+speed

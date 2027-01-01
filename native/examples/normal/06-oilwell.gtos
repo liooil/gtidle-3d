@@ -1,0 +1,28 @@
+# Produce oil before the first pair of energy hatches.
+order lvBender lv_plate_Bronze 12
+craft ironRod 12
+craft ironRing 4
+craft ironBolt 8
+craft ironScrew 8
+craft glassTank 2
+deploy glassTank name=crude
+deploy glassTank name=heavy
+craft tinRod 4
+craft tinBolt 4
+craft tinScrew 4
+craft rubberRing 8
+craft lv_craft_MetaGeneratedItem01_4207 4
+@after 380
+craft bronzePipeLarge 2
+craft lv_craft_MTERecipeLoader_3273
+deploy pumpLV name=oilwell
+connect turbine oilwell wire wire
+order oilwell lv_pump_oil infinite
+connect oilwell crude pipe fluid=oil
+@after 210
+info oilwell
+info crude
+info dig
+flows
+status
+speed

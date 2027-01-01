@@ -1,0 +1,25 @@
+craft sawSticks 1
+craft hammer 2
+craft handCrushedsulfur 162
+craft cauldronsulfur 64
+craft cauldronsulfur 64
+craft cauldronsulfur 34
+collect forest resin 200
+stash stockB
+disconnect e226
+disconnect e227
+disconnect e228
+config extractor feed=order
+connect stockB extractor item
+connect extractor smelter item
+connect stockB smelter item
+order extractor rawRubber 162
+order smelter rubber 162
+@after 6200
+flows
+inventory rubber
+info smelter
+info extractor
+info dig
+status
+speed

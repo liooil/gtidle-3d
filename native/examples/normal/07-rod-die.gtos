@@ -1,0 +1,21 @@
+# Cast the extrusion die using the existing table and real warehouse feeds.
+disconnect e530
+collect desert lava 1000
+casting smeltery lava
+casting smeltery feed brass 1
+@after 28
+casting smeltery pour 1
+@after 17
+casting smeltery take cast 1
+craft lv_craft_GT_CraftingRecipeLoader_1861
+casting smeltery feed steel 4
+@after 50
+casting smeltery put cast 1=shapeRod
+casting smeltery pour 1
+@after 25
+casting smeltery take item 1
+info dig
+inventory shapeExtruderRod
+flows
+status
+speed

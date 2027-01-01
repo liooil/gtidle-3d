@@ -1,0 +1,24 @@
+order lvMacerator lv_crush_Cryolite 28
+@after 850
+order lvMacerator lv_dirty_Cryolite 56
+@after 1640
+craft lv_cauldron_cryoliteImpureDust 56
+stash stockB
+connect deepGas EBF wire copperCable
+connect warehouse lvMacerator item
+connect ingots lvMacerator item
+order lvMacerator lv_grind_Iron 44
+order EBF lv_core_BlastFurnaceRecipes_693 11
+@after 170
+order lvMacerator lv_grind_Aluminium 44
+@after 1370
+info EBF
+info lvMacerator
+info deepGas
+info dig
+inventory chromeDust
+inventory ironDust
+inventory aluminiumDust
+flows
+status
+speed

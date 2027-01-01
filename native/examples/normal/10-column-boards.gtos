@@ -1,0 +1,53 @@
+collect forest resin 18
+collect desert sand 16
+craft flint 16
+craft tinyFlintDust 16
+craft quartzSandDust 16
+craft glassDust 16
+stash lab
+craft ironNugget 7
+stash stockB
+order lvElectricFurnace lv_upgrade_steam_wroughtIron 54
+order lvCompressor lv_core_CompressorRecipes_91 6
+order lvAlloySmelter lv_core_AlloySmelterRecipes_144 16
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Copper 32
+config lvBender circuit=10
+order lvBender nativeParts_bend_foil_ingot_Copper 6
+order lvCentrifuge lv_gt_CentrifugeRecipes_385 18
+config assembler circuit=6
+order assembler lv_core_AssemblerRecipes_4010 1
+connect lvCentrifuge assembler pipe steelPipeSmall fluid=glue
+disconnect e1459
+take lvFluidSolidifier moldIngot 1 in
+stash stockB
+transfer moldPlate 1 stockB inventory
+put lvFluidSolidifier moldPlate 1
+order mvChemicalReactor lv_gt_ChemicalRecipes_745 3
+order lvFluidSolidifier nativeRubber_solid_plate 27
+connect mvChemicalReactor lvFluidSolidifier pipe steelPipeSmall fluid=moltenRubber
+@after 2380
+config lvBender circuit=1
+order lvBender lv_plate_Iron 36
+config assembler circuit=3
+order assembler lv_core_AssemblerRecipes_4138 4
+order lvWiremill lv_wire_RedAlloy 4
+order furnace copper 144
+@after 3100
+order lvBender lv_plate_WroughtIron 6
+config hvAssembler circuit=8
+order hvAssembler lv_gt_AssemblerRecipes_2556 3
+@after 1140
+info lvBender
+info lvElectricFurnace
+info lvCompressor
+info lvFluidSolidifier
+info assembler
+info hvAssembler
+info dig
+inventory lvCasing
+inventory circuitBoard
+inventory resistor
+flows
+status
+speed

@@ -1,0 +1,16 @@
+take mvExtruder shapeExtruderBolt 1 in
+stash parts shapeExtruderBolt
+transfer shapeExtruderRod 1 parts inventory
+put mvExtruder shapeExtruderRod 1
+order mvExtruder mv_extrude_stickIron 26
+order lvForgeHammer hv_form_longRod_Iron 26
+order lvBender hv_ironSpring 26
+order mvCutter hv_efrStoneSlabCutter 26
+connect mineStock mvCutter item
+order assembler hv_lv_core_ScriptMinecraft_1600 26
+@after 2380
+craft hv_shape_ScriptMinecraft_1951 52
+stash stockB stoneButton
+info assembler
+inventory stoneButton
+status

@@ -1,0 +1,28 @@
+# Start the second steel lot. The furnace and steam line can run during the blast.
+probe cave coal
+collect cave coal 88 tconIronPick
+probe cave ironOre
+collect cave ironOre 32 tconIronPick
+probe cave off
+smelt iron 32
+@after 320
+take furnace iron 32
+put brickBlast iron 16
+put brickBlast coal 64
+order brickBlast steel 16
+probe cave tinOre
+collect cave tinOre 40 tconIronPick
+probe cave copperOre
+collect cave copperOre 8 tconIronPick
+probe cave redstone
+collect cave redstone 8 tconIronPick
+probe cave off
+smelt tin 40
+@after 400
+take furnace tin 40
+smelt copper 8
+@after 80
+take furnace copper 8
+info brickBlast
+status
+speed

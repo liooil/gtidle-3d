@@ -1,0 +1,39 @@
+disconnect e1380
+craft hv_shape_ScriptIndustrialCraft_1011
+pour c1381 assembler glue
+disconnect e1326
+order lvFluidExtractor lv_melt_RedAlloy 6
+config assembler circuit=5
+order assembler lv_core_AssemblerRecipes_4091 12
+connect lvFluidExtractor assembler pipe steelPipeSmall fluid=moltenRedAlloy
+order can lv_fill_steamCell 18
+order splitter lv_crack_GasSeverelySteam 18
+order cracking lv_distill_1029_3 14
+order lvCompressor lv_gt_CompressorRecipes_75 28
+order mvChemicalReactor lv_polymer_airCell 28
+@after 2300
+order lvFluidExtractor lv_melt_SolderingAlloy 24
+connect lvFluidExtractor lvCircuitAssembler pipe steelPipeSmall fluid=moltenSolderingAlloy
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_592 24
+config assembler circuit=4
+order assembler lv_core_AssemblerRecipes_4281 14
+connect mvChemicalReactor assembler pipe steelPipeSmall fluid=moltenPlastic
+craft lv_craft_GT_CraftingRecipeLoader_546 12
+stash parts
+@after 3470
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_603 2
+@after 530
+info lvCircuitAssembler
+info assembler
+info splitter
+info cracking
+info lvCompressor
+info mvChemicalReactor
+info can
+info dig
+inventory diode
+inventory goodCircuit
+inventory circuit
+flows
+status
+speed

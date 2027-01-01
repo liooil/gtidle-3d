@@ -1,0 +1,38 @@
+probe cave saltpeter
+collect cave saltpeter 1 tconIronPick
+probe cave tinOre
+collect cave tinOre 1 tconBronzePick
+probe cave off
+collect desert sand 6
+collect river clay 20
+craft clayBlock 5
+craft clayDust 5
+craft unfiredClayBucket
+put macerator saltpeter 1
+order macerator grindsaltpeter 1
+smelt tin
+@after 10
+take furnace tin 1
+smelt glass 6
+@after 60
+take furnace glass 6
+smelt clayBucket
+@after 10
+take furnace clayBucket
+take macerator saltpeterCrushed 2
+craft handCrushedsaltpeter 2
+bucket clayBucket
+collect ocean water 1000
+craft cauldronsaltpeter 2
+collect ocean water 1000
+craft strengthGlass
+craft glassTank 3
+deploy glassTank name=limewater
+deploy glassTank name=mortarwater
+deploy glassTank name=washwater
+connect collector limewater pipe fluid=water
+connect collector mortarwater pipe fluid=water
+connect collector washwater pipe fluid=water
+flows
+status
+speed

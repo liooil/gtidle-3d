@@ -1,0 +1,26 @@
+craft lv_wirePack_Cupronickel2 128
+stash stockA
+craft ironPlate 9
+craft bucket 3
+bucket bucket
+collect desert lava 3000
+casting smeltery lava
+casting smeltery lava
+casting smeltery lava
+config assembler circuit=3 feed=order
+order assembler lv_core_AssemblerRecipes_9429 16
+slots smeltery pipe:moltenTin:out 1
+connect smeltery assembler pipe fluid=moltenTin
+connect warehouse smeltery item
+connect stockA assembler item
+connect assembler stockB item
+casting smeltery feed tin 32
+@after 650
+info assembler
+info smeltery
+info dig
+flows
+inventory casingCoilCupronickel
+goal lv-insulation
+status
+speed

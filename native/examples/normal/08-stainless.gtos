@@ -1,0 +1,36 @@
+order lvChemicalReactor lv_gt_ChemicalRecipes_208 8
+order furnace zinc 32
+order lvBender lv_plate_Brass 48
+@after 770
+order smelter brass 30
+order furnace copper 240
+@after 3510
+craft itemPipe 8
+craft sawPlank 6
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpS
+deploy largeChest name=sumpT
+connect dig sumpS item
+connect deepmine sumpT item
+connect sumpS furnace item
+connect sumpT furnace item
+connect sumpS west item
+connect sumpT west item
+connect sumpS north item
+connect sumpT north item
+connect sumpS boiler item
+connect sumpT boiler item
+connect sumpS brickBlast item
+connect sumpT brickBlast item
+enable dig
+enable deepmine
+@after 1210
+info dig
+info deepmine
+info lvChemicalReactor
+info EBF
+inventory stainlessSteel
+flows
+status
+speed

@@ -1,0 +1,29 @@
+order smelter brass 40
+order lvWiremill lv_wire_RedAlloy 5
+@after 120
+order lvWiremill lv_wire_Copper 30
+@after 460
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Copper 3
+@after 100
+craft redAlloyRod 3
+craft redAlloyBolt 3
+craft redAlloyCable 9
+craft tinCable 2
+craft steelRod 12
+craft steelCasing 3
+craft vacuumTube 6
+craft coalDust 6
+craft resistor 6
+craft coatedBoard 3
+craft circuitBoard 3
+craft circuit 3
+craft hv_lv_craft_MTERecipeLoader_3067
+@after 4160
+info brickBlast
+info smelter
+info dig
+parts buildElectricBlastFurnace
+flows
+status
+speed

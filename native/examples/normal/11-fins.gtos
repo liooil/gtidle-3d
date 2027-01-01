@@ -1,0 +1,32 @@
+order mvFluidExtractor mv_melt_StainlessSteel 2
+config hvAssembler circuit=1
+order hvAssembler hv_lv_core_AssemblerRecipes_7003 4
+order imploder hv_lv_core_ImplosionCompressorRecipes_44 4
+order lvBender lv_plate_Iron 24
+connect warehouse lvCompressor item
+order lvCompressor lv_upgrade_ironBlock 9
+order lvAlloySmelter lv_nativeAlloy_2ingotingot 5
+@after 1730
+config hvAssembler circuit=5
+order hvAssembler hv_lv_core_AssemblerRecipes_7129 4
+order lvBender lv_plate_Bronze 16
+@after 1640
+craft steelFrame 1
+craft lv_hand_ring_Steel 16
+stash parts
+config hvAssembler circuit=off
+order hvAssembler hv_lv_core_ScriptGalacticraft_1714 4
+@after 1220
+info hvAssembler
+info imploder
+info lvBender
+info lvCompressor
+info lvAlloySmelter
+info dig
+inventory ironBlock
+inventory rocketFin
+inventory CompressedSDHD
+inventory heavyDutyPlateT1
+flows
+status
+speed

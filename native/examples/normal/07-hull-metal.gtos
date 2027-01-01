@@ -1,0 +1,23 @@
+config south fuelItem=coal fuelLimit=3
+config furnace fuelItem=coal
+order furnace tin 112
+config lvBender circuit=1
+order lvBender lv_plate_Iron 56
+config assembler circuit=8
+order assembler lv_gt_AssemblerRecipes_2556 7
+@after 1650
+craft ironNugget 22
+stash warehouse
+order furnace wroughtIron 180
+order compressor wroughtIronIngot 20
+@after 2260
+order lvBender lv_plate_WroughtIron 20
+@after 670
+info dig
+info furnace
+info lvBender
+info assembler
+info compressor
+flows
+status
+speed

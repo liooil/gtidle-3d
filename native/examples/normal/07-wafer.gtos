@@ -1,0 +1,41 @@
+config south fuelItem=coal fuelLimit=3
+disconnect e638
+disconnect e639
+disconnect e640
+disconnect e641
+disconnect e642
+disconnect e643
+# Reuse the pipes from the exhausted sump before the next brass batch.
+disconnect e499
+disconnect e500
+disconnect e503
+disconnect e505
+connect sumpO north item
+connect sumpO boiler item
+connect stockB lvLathe item
+connect lvLathe stockB item
+config lvLathe feed=order
+order lvLathe mv_lensExquisite_Emerald 1
+@after 740
+config lvLaserEngraver feed=order
+connect stockB lvLaserEngraver item
+connect stockA lvLaserEngraver item
+connect lvLaserEngraver stockB item
+connect stockB mvCutter item
+order lvLaserEngraver mv_wafer_ULPIC 2
+order mvCutter lv_core_CuttingMachineRecipes_61 4
+config lvDistillery circuit=24
+order lvDistillery lv_gt_DistilleryRecipes_59 300
+connect crude lvDistillery pipe fluid=oil
+@after 4640
+info lvLathe
+info lvLaserEngraver
+info mvCutter
+info lvDistillery
+info oilwell
+info dig
+flows
+inventory circuitChipULPIC
+goal
+status
+speed

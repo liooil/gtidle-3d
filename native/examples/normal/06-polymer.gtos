@@ -1,0 +1,50 @@
+craft bucket
+pour c429 assembler glue
+craft brassPlate 54
+craft itemPipe 9
+craft flint 6
+craft sawPlank 6
+craft chest 6
+craft largeChest 3
+deploy largeChest name=sumpJ
+deploy largeChest name=sumpK
+deploy largeChest name=sumpL
+connect dig sumpJ item
+connect dig sumpK item
+connect dig sumpL item
+connect sumpJ west item
+connect sumpJ east item
+connect sumpK west item
+connect sumpK east item
+connect sumpL west item
+connect sumpL east item
+connect sumpJ brickBlast item
+connect sumpK brickBlast item
+connect sumpL brickBlast item
+connect sumpL boiler item
+connect stockB lvChemicalReactor item
+connect sumpJ boiler item
+connect sumpJ furnace item
+connect sumpK furnace item
+connect sumpL furnace item
+order brickBlast steel 128
+order furnace tin 128
+disconnect e250
+connect sumpB macerator item
+order macerator grindsulfur 16
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Tin 30
+order lvChemicalReactor lv_gt_ChemicalRecipes_745 6
+config assembler circuit=24
+order assembler nativeRubber_tinCable1 36
+connect lvChemicalReactor assembler pipe fluid=moltenRubber
+@after 1680
+info dig
+info assembler
+info lvChemicalReactor
+info brickBlast
+inventory tinCable
+inventory sulfurCrushed
+flows
+status
+speed

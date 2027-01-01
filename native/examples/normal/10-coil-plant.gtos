@@ -1,0 +1,30 @@
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 15
+order purifier lv_gt_ChemicalRecipes_208 15
+take mvExtruder shapeExtruderPipeMedium 1 in
+transfer shapeExtruderRod 1 stockB inventory
+put mvExtruder shapeExtruderRod 1
+craft hv_form_bolt_Steel 8
+craft lv_hand_ring_Steel 8
+stash stockB
+order lvLathe lv_screw_Steel 16
+craft hv_lv_craft_MTERecipeLoader_1875 5
+stash parts
+config hvAssembler circuit=1
+order hvAssembler lv_gt_AssemblerRecipes_2850 5
+connect ingots hvAssembler item
+@after 4320
+order hvAssembler hv_lv_gt_AssemblerRecipes_2180 10
+@after 6960
+info hvAssembler
+info lvWiremill
+info lvElectrolyzer
+info lvLathe
+info purifier
+info EBF
+info dig
+inventory hullHV
+inventory hVCoil
+inventory steelScrew
+flows
+status
+speed

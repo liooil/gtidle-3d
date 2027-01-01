@@ -1,0 +1,31 @@
+# Scale up storage and leave the mine running. Feed the brass smelter from the warehouse.
+collect forest log 60
+craft sawPlank 12
+craft flint 4
+craft chest 8
+craft largeChest 4
+deploy largeChest name=sumpA
+deploy largeChest name=sumpB
+deploy largeChest name=stockA
+deploy largeChest name=stockB
+craft hammer 2
+put smelter copper 60 warehouse
+put smelter zinc 20 warehouse
+put boiler coal 6 warehouse
+order smelter brass 20
+@after 2320
+take smelter brass 64
+@after 360
+take smelter brass 16
+craft brassPlate 36
+craft itemPipe 6
+connect dig sumpA item
+connect dig sumpB item
+connect sumpA west item
+connect sumpA east item
+connect sumpB west item
+connect sumpB east item
+flows
+info dig
+status
+speed

@@ -1,0 +1,20 @@
+# Replace the worn mortar before mixing the next 32 ingots.
+collect cave stone 5 tconBronzePick
+collect river gravel 3
+craft flint
+smelt smoothStone 5
+@after 50
+take furnace smoothStone 5
+craft mortar
+craft copperDust 24
+craft tinDust 8
+craft bronzeDust 8
+smelt bronze 24
+@after 240
+take furnace bronze 24
+craft bronzePlate 14
+craft bronzeHull
+craft bronzePipeSmall
+inventory bronze
+status
+speed

@@ -1,0 +1,9 @@
+put smelter copper 9
+put smelter zinc 3
+order smelter brass 3
+@after 360
+take smelter brass 12
+craft brassPlate 6
+craft itemPipe
+status
+speed

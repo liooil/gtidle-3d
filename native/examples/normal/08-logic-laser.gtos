@@ -1,0 +1,24 @@
+craft lv_craft_MetaGeneratedItem01_4140 2
+craft lv_hand_smallGear_Aluminium 2
+craft lv_craft_MetaGeneratedItem01_4176 2
+craft lv_craft_MTERecipeLoader_2164
+craft lv_craft_MetaGeneratedItem01_4323
+craft lv_craft_MTERecipeLoader_1138
+deploy mvLaserEngraver
+connect deepGas mvLaserEngraver wire copperCable
+config mvLaserEngraver feed=order overclock=off
+connect stockB mvLaserEngraver item
+connect stockA mvLaserEngraver item
+connect mvLaserEngraver parts item
+order mvLaserEngraver mv_wafer_ILC 3
+order mvCutter lv_core_CuttingMachineRecipes_31 3
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_625 2
+@after 1250
+info mvLaserEngraver
+info mvCutter
+info lvCircuitAssembler
+inventory circuitChipILC
+inventory circuitIntegratedGood
+flows
+status
+speed

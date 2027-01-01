@@ -1,0 +1,38 @@
+order mvChemicalReactor lv_polymer_airCell 1
+config assembler circuit=4
+order assembler lv_core_AssemblerRecipes_4281 1
+order mvExtruder mv_extrude_stickStainlessSteel 4
+order lvFluidExtractor lv_melt_SolderingAlloy 1
+collect forest resin 8
+craft hv_lv_craft_GT_CraftingRecipeLoader_555 4
+craft lv_craft_GT_CraftingRecipeLoader_546 1
+stash parts
+@after 1020
+disconnect e1000
+craft hv_form_bolt_StainlessSteel
+craft hv_form_ring_StainlessSteel 2
+stash stockB
+order lvLathe mv_screw_StainlessSteel 2
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_625 1
+craft lv_wirePack_Silver2 4
+craft mv_packWire_Electrum4 8
+stash parts
+order mvChemicalReactor lv_gt_ChemicalRecipes_745 1
+config assembler circuit=24
+order assembler lv_cable_Silver2 4
+connect mvChemicalReactor assembler pipe fluid=moltenRubber
+@after 1250
+order assembler lv_cable_Gold1 5
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_650 1
+@after 1570
+info assembler
+info lvCircuitAssembler
+info lvLathe
+info dig
+info mvExtruder
+inventory advancedCircuit
+inventory stainlessSteelScrew
+inventory goldCable1
+flows
+status
+speed

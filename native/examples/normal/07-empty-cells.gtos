@@ -1,0 +1,26 @@
+disconnect e591
+disconnect e592
+connect stockA lvElectricFurnace item
+order lvElectricFurnace lv_upgrade_steam_smeltzincDust 12
+order lvBender lv_plate_Tin 40
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Steel 16
+@after 1520
+config lvBender circuit=12
+order lvBender lv_gt_BenderRecipes_264 20
+@after 360
+config lvBender circuit=10
+order lvBender nativeParts_bend_foil_ingot_Zinc 12
+connect stockA lvElectrolyzer item
+config lvElectrolyzer circuit=3
+order lvElectrolyzer lv_gt_ElectrolyzerRecipes_45 1
+connect collector lvElectrolyzer pipe fluid=water
+@after 1140
+info dig
+info lvWiremill
+info lvElectricFurnace
+info lvBender
+info lvElectrolyzer
+flows
+status
+speed

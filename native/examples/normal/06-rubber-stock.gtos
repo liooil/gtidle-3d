@@ -1,0 +1,21 @@
+# Free a set of idle pipes while the coil station is stopped.
+disconnect e296
+disconnect e261
+disconnect e282
+disconnect e297
+disconnect e334
+connect sumpF boiler item
+connect sumpG boiler item
+connect sumpB macerator item
+connect sumpG furnace item
+connect warehouse lvBender item
+order macerator grindsulfur 80
+order furnace iron 176
+@after 4760
+info boiler
+info furnace
+info dig
+inventory sulfurCrushed
+flows
+status
+speed

@@ -1,0 +1,24 @@
+order purifier lv_gt_ChemicalRecipes_208 12
+order lavaPump lv_pump_lava 288
+order quench hv_lv_gt_FluidSolidifierRecipes_92 288
+order lvMacerator storage_obsidianDust 288
+order mvElectrolyzer community_obsidian_electrolysis 24
+order mvExtruder mv_extrude_stickSteel 48
+order lvBender lv_plate_Steel 90
+@after 7960
+disable deepmine
+@after 18010
+info EBF
+info lvMacerator
+info mvElectrolyzer
+info quench
+info lavaPump
+info mvExtruder
+info lvBender
+info dig
+info purifier
+inventory steelRod
+inventory steelPlate
+flows
+status
+speed

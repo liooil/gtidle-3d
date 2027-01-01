@@ -1,0 +1,28 @@
+transfer coal 12 sumpB inventory
+put boiler coal 12
+order furnace nickel_smelt_ore 64
+order macerator nativeOre_steam_recycle_Ruby_gem 7
+wait 120
+order macerator nativeOre_steam_recycle_CertusQuartz_gem 22
+wait 640
+order furnace copper 48
+repair t3 full
+probe deep certusQuartzOre
+collect deep certusQuartzOre 11 tconIronPick
+probe deep off
+order macerator oreFlow_steam_lv_crush_CertusQuartz 35
+put macerator certusQuartzOre 11
+wait 1600
+disconnect e258
+connect stockB macerator item
+order macerator nativeOre_steam_grind_CertusQuartz_crushed 70
+wait 2860
+craft lv_cauldron_certusQuartzImpureDust 64
+craft lv_cauldron_certusQuartzImpureDust 6
+stash stockB
+info macerator
+info furnace
+inventory certusQuartzDust
+flows
+status
+speed

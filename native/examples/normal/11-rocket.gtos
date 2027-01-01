@@ -1,0 +1,6 @@
+assemble-rocket
+inventory rocket
+inventory launchPad
+goal space-assembly
+space
+status

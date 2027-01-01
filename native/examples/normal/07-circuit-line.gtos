@@ -1,0 +1,14 @@
+disconnect e527
+order lvFluidExtractor lv_melt_SolderingAlloy 28
+order lvCircuitAssembler lv_core_CircuitAssemblerRecipes_592 48
+connect lvFluidExtractor lvCircuitAssembler pipe fluid=moltenSolderingAlloy
+order lvWiremill lv_wire_Gold 14
+@after 5800
+inventory circuit
+inventory goldWire1
+info lvCircuitAssembler
+info dig
+info brickBlast
+flows
+status
+speed

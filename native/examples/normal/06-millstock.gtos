@@ -1,0 +1,15 @@
+craft wrench 2
+disconnect e358
+disconnect e343
+connect sumpC brickBlast item
+connect sumpG brickBlast item
+order brickBlast steel 84
+@after 31800
+info dig
+info east
+info west
+info brickBlast
+inventory steel
+flows
+status
+speed

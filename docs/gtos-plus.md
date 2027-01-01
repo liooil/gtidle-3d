@@ -61,5 +61,5 @@
 运行 `npm ci` 安装依赖，`npm run build:all` 生成三个发布脚本，`npm test` 验证源码和打包结果。只构建 GTOS+ 可用 `npm run build:gtos`，产物为 `dist/gtos-plus.user.js`。
 
 - **独立回归**：`npm test -- tests/gtos-plus.test.ts tests/gtos-release.test.js`。后者在 Node VM 中以模拟宿主加载打包脚本，测试重复注入、表单提交、原版倍率和生命周期事件，不需浏览器或真实存档。
-- **可选浏览器测试**：`npm run verify:gtos` 需要同级仓库 `gtidle-multiplayer/public/` 的页面、游戏脚本和资源，以及本地 Chromium（可设置 `CHROME_PATH`）。可传入 `-- <游戏脚本路径> <静态资源目录>` 指定受支持的 0.13.11 或 0.13.12 版本。使用临时浏览器配置，覆盖单装、两种加载顺序、桌面和触控；如有 `gtos-cli/acceptance/route18` 测试夹具，还会验证普通档后期流程。
-- **MP 同步**　只更新 GTOS+ 时，从 `gtidle-gtos-release/dist/gtos-plus.user.js` 去掉油猴头后写入 `gtidle-multiplayer/public/gtos-plus.js`，同步 `scripts/prepare-assets.mjs` 的 SHA-256 和版本。MP 自带定制 3D 文件，`npm run sync:userscripts` 会一并覆盖它，请勿用于单独更新 GTOS+。MP 首页保留按需加载方式。
+- **可选浏览器测试**：`npm run verify:gtos` 需要显式提供旧版的页面、游戏脚本和资源，以及本地 Chromium（可设置 `CHROME_PATH`）。可传入 `-- <游戏脚本路径> <静态资源目录>` 指定受支持的 0.13.11 或 0.13.12 版本。使用临时浏览器配置，覆盖单装、两种加载顺序、桌面和触控；如有 `gtos-cli/acceptance/route18` 测试夹具，还会验证普通档后期流程。
+- `npm run sync:userscripts` 仅导出候选输入到 `dist/site-input/`。新巨像适配与固定摘要校验完成后，用 `../gtidle/site` 从默认 Web 包生成站点。

@@ -1,0 +1,41 @@
+disable deepmine
+disable dig
+craft chest 2
+craft largeChest
+deploy largeChest name=parts
+disconnect e294
+connect assembler parts item
+connect parts assembler item
+connect parts lvCircuitAssembler item
+connect parts mvCutter item
+connect ingots lvAlloySmelter item
+connect lab assembler item
+connect parts smelter item
+connect deepGas mvCutter wire copperCable
+order EBF lv_core_BlastFurnaceRecipes_928 8
+order lvAlloySmelter lv_nativeAlloy_14ingotingot 3
+order lvWiremill lv_wire_Copper 80
+order lvBender lv_plate_Brass 60
+@after 2020
+craft itemPipe 10
+order lvAlloySmelter lv_nativeAlloy_16ingotingot 16
+config lvWiremill circuit=3
+order lvWiremill lv_fine_Tin 4
+@after 490
+order lvWiremill lv_fine_Copper 8
+config assembler circuit=2
+order assembler lv_core_AssemblerRecipes_4395 4
+pour c471 assembler moltenPlastic
+@after 820
+config assembler circuit=4
+order assembler lv_core_AssemblerRecipes_4281 2
+order lvWiremill mv_fine_Electrum 8
+@after 590
+info lvWiremill
+info assembler
+info EBF
+inventory circuitPartsTransistor
+inventory diode
+flows
+status
+speed

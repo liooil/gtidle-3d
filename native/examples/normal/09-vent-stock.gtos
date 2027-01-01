@@ -1,0 +1,30 @@
+craft brickBlock 102
+craft lv_wirePack_Cupronickel2 32
+stash lab
+order lvMacerator brickBlockDust 102
+order lvElectrolyzer lv_core_ElectrolyzerRecipes_87 6
+order EBF lv_core_BlastFurnaceRecipes_693 3
+order mvExtruder mv_extrude_stickAluminium 12
+config mvAssembler circuit=3
+connect parts mvAssembler item
+order mvAssembler lv_core_AssemblerRecipes_380 5
+config lvBender circuit=1
+order lvBender lv_plate_Iron 28
+@after 4620
+craft hv_shape_ScriptMinecraft_4073
+order brickBlast steel 80
+order mvExtruder mv_extrude_stickStainlessSteel 16
+@after 2310
+info EBF
+info lvElectrolyzer
+info mvExtruder
+info lvMacerator
+info mvAssembler
+info brickBlast
+info dig
+inventory aluminiumRod
+inventory stainlessSteelRod
+inventory steelBars
+flows
+status
+speed

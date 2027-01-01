@@ -1,0 +1,41 @@
+craft mv_handFrame_Steel 12
+stash parts
+config assembler circuit=1
+order assembler lv_gt_AssemblerRecipes_2664 21
+collect river clay 4
+collect desert sand 1
+craft clayBlock
+craft clayDust
+craft quartzSandDust
+stash lab
+order lvMacerator lv_upgrade_grindcalcite 1
+order lvCentrifuge flowVerified_Calcite_clean_dustImpure 2
+disconnect e962
+connect alloys mvMixer item
+config mvMixer circuit=2
+order mvMixer lv_core_MixerRecipes_788 1
+@after 480
+order lvMacerator flowVerified_Calcite_grind_crushed 2
+connect parts mvChemicalBath item
+order mvChemicalBath lv_gt_ChemicalBathRecipes_52 3
+connect mvMixer mvChemicalBath pipe fluid=moltenConcrete
+@after 990
+craft bronzeRod
+craft lv_hand_ring_Bronze
+craft lv_hand_rotor_Bronze
+craft ironRod 3
+craft magneticIronRod
+craft motor
+craft lv_craft_MTERecipeLoader_2382
+info assembler
+info lvMacerator
+info lvCentrifuge
+info mvMixer
+info mvChemicalBath
+info dig
+inventory reinforcedStone
+inventory steelMultiCasing
+inventory hatch
+flows
+status
+speed

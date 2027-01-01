@@ -1,0 +1,27 @@
+order brickBlast steel 32
+transfer iron 32 warehouse inventory
+put brickBlast iron 32
+transfer coal 64 sumpB inventory
+put brickBlast coal 64
+wait 5760
+transfer coal 64 sumpA inventory
+put brickBlast coal 64
+wait 5760
+info brickBlast
+disconnect e234
+disconnect e235
+disconnect e236
+connect warehouse lvBender item
+connect lvBender assembler item
+connect assembler stockA item
+order lvBender lv_plate_Steel 32
+order assembler lv_gt_AssemblerRecipes_2574 4
+wait 1080
+info lvBender
+info assembler
+info stockA
+info dig
+flows
+power assembler
+status
+speed

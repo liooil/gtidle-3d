@@ -1,0 +1,28 @@
+craft mv_packWire_Electrum4 64
+stash parts
+order lvWiremill lv_wire_Silver 32
+order furnace silver 192
+order mvChemicalReactor lv_gt_ChemicalRecipes_745 6
+@after 2180
+craft lv_wirePack_Silver2 32
+stash parts
+config assembler circuit=24
+order assembler lv_cable_Silver2 32
+order lvWiremill lv_wire_Gold 11
+@after 1700
+order assembler lv_cable_Gold1 22
+@after 1820
+craft hv_lv_craft_MetaGeneratedItem01_4147 16
+craft hv_lv_craft_MetaGeneratedItem01_4183 6
+stash parts
+info lvWiremill
+info assembler
+info mvChemicalReactor
+info furnace
+info dig
+inventory electricMotorHV
+inventory electricPistonHV
+inventory goldCable1
+flows
+status
+speed

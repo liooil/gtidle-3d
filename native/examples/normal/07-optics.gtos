@@ -1,0 +1,40 @@
+collect plains dirt 420
+expand right 42
+disconnect e593
+craft lvHull 7
+craft steelRod 36
+config north fuelItem=diamond fuelLimit=1
+order lvWiremill lv_wire_Copper 20
+order smelter bronzeAlloy 8
+@after 10
+config north fuelItem=coal fuelLimit=4
+@after 1130
+order lvBender lv_plate_Bronze 18
+@after 720
+craft ironRod 42
+craft magneticIronRod 14
+craft motor 14
+craft lv_hand_smallGear_Steel 8
+craft lv_craft_MetaGeneratedItem01_4169 8
+craft rubberRing 2
+craft bronzePipeMedium
+craft bronzePipeSmall 2
+craft lv_craft_MetaGeneratedItem01_4207
+craft lv_craft_MTERecipeLoader_1373
+deploy lvOreWasher
+connect d140 lvOreWasher wire wire
+craft lv_craft_MTERecipeLoader_1169
+deploy lvLathe
+connect d140 lvLathe wire wire
+craft manual_rod_file_brassRod 4
+craft lv_craft_MetaGeneratedItem01_4316
+craft lv_craft_MTERecipeLoader_1131
+deploy lvLaserEngraver
+connect powerB lvLaserEngraver wire wire
+stash stockB
+info dig
+info smelter
+info lvBender
+flows
+status
+speed

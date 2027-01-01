@@ -1,0 +1,20 @@
+disconnect e766
+connect sumpP lvMacerator item
+connect lab lvSifter item
+connect lvSifter lab item
+connect lab lvLathe item
+connect driveGas lvSifter wire wire
+order lvMacerator mv_gemCrush_Ruby 32
+order lvOreWasher mv_gemWash_Ruby 64
+connect collector lvOreWasher pipe fluid=water
+order lvSifter mv_sift_Ruby 64
+@after 5880
+info lvMacerator
+info lvOreWasher
+info lvSifter
+info dig
+info deepmine
+inventory rubyExquisiteGem
+flows
+status
+speed

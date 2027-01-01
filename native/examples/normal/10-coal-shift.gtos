@@ -1,0 +1,36 @@
+collect forest log 64
+craft sawPlank 6
+craft flint 4
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpAX
+connect dig sumpAX item
+connect sumpAX north item
+connect sumpAX west item
+connect sumpAX east item
+connect sumpAX south item
+connect sumpAX boiler item
+connect sumpAX furnace item
+deploy largeChest name=sumpAY
+connect dig sumpAY item
+connect sumpAY north item
+connect sumpAY west item
+connect sumpAY east item
+connect sumpAY south item
+connect sumpAY boiler item
+connect sumpAY furnace item
+connect deepmine sumpAW item
+connect deepmine sumpAX item
+connect deepmine sumpAY item
+enable deepmine
+@after 8450
+info dig
+info deepmine
+info purifier
+info deepGas
+info west
+info south
+inventory coal
+flows
+status
+speed

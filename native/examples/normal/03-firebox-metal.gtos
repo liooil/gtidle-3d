@@ -1,0 +1,24 @@
+# Use the existing bronze stock and two more alloy batches for the boiler.
+probe cave tinOre
+collect cave tinOre 2 tconBronzePick
+probe cave copperOre
+collect cave copperOre 6 tconBronzePick
+probe cave off
+smelt tin 2
+@after 20
+take furnace tin 2
+smelt copper 6
+@after 60
+take furnace copper 6
+craft copperDust 6
+craft tinDust 2
+craft bronzeDust 2
+smelt bronze 6
+@after 60
+take furnace bronze 6
+craft bronzePlate 5
+craft boiler
+deploy boiler
+info boiler
+status
+speed

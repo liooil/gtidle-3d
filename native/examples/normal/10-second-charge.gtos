@@ -1,0 +1,21 @@
+order LCR hv_lv_gt_ChemicalRecipes_5454 24
+@after 1930
+config LCR circuit=1
+order LCR hv_lv_gt_ChemicalRecipes_167_lcr 192
+@after 3430
+order furnace iron 196
+order lvMacerator lv_grind_Iron 96
+config EBF circuit=11
+order EBF lv_core_BlastFurnaceRecipes_719 96
+disconnect e1515
+connect mvElectrolyzer EBF pipe steelPipeSmall fluid=oxygen
+@after 2240
+info LCR
+info EBF
+info dig
+info lvMacerator
+inventory tnt
+inventory gelledToluene
+flows
+status
+speed

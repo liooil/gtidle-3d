@@ -1,0 +1,32 @@
+# Run the sulfur mill and the resin extractor while copper smelts.
+probe cave sulfur
+collect cave sulfur 10 tconIronPick
+probe cave copperOre
+collect cave copperOre 56 tconIronPick
+probe cave off
+collect forest resin 26
+collect forest log 8
+collect desert sand 2
+craft tinyFlintDust 2
+craft quartzSandDust 2
+craft glassDust 2
+put boiler coal 4
+put smelter moldBall 1
+put smelter glassDust 2
+order smelter glassTube 2
+put extractor resin 20
+order extractor rawRubber 20
+put macerator sulfur 10
+order macerator grindsulfur 10
+smelt copper 56
+@after 820
+take furnace copper 56
+take smelter glassTube 2
+take smelter moldBall 1 in
+take extractor rawRubber 60
+take macerator sulfurCrushed 20
+craft handCrushedsulfur 20
+craft cauldronsulfur 20
+flows
+status
+speed

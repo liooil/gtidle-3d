@@ -1,0 +1,38 @@
+# Keep coal for the brick furnace while several prepaid fuel intervals finish.
+config boiler fuelItem=coal fuelLimit=6
+config west fuelItem=coal fuelLimit=8
+config east fuelItem=coal fuelLimit=8
+order brickBlast steel 160
+order furnace zinc 40
+config lvWiremill circuit=1
+order lvWiremill lv_wire_Copper 72
+@after 1280
+order smelter brass 40
+order furnace copper 280
+@after 5350
+craft brassPlate 78
+craft itemPipe 13
+craft flint 4
+craft sawPlank 6
+craft chest 4
+craft largeChest 2
+deploy largeChest name=sumpM
+deploy largeChest name=sumpN
+connect dig sumpM item
+connect dig sumpN item
+connect sumpM west item
+connect sumpM east item
+connect sumpN west item
+connect sumpN east item
+connect sumpM boiler item
+connect sumpN boiler item
+connect sumpM brickBlast item
+connect sumpN brickBlast item
+connect sumpM furnace item
+connect sumpN furnace item
+info dig
+info brickBlast
+info furnace
+flows
+status
+speed

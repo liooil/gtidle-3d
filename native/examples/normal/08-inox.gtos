@@ -1,0 +1,25 @@
+# Reuse the nine chrome coproducts. Pyrolusite electrolysis supplies oxygen.
+enable dig
+connect lab lvElectrolyzer item
+order lvMacerator lv_crush_Pyrolusite 12
+order furnace nickel_smelt_ore 8
+@after 500
+order lvMacerator lv_dirty_Pyrolusite 24
+order lvCentrifuge lv_clean_pyrolusiteImpureDust 24
+order lvElectrolyzer nativeOre_electrolyze_Pyrolusite 8
+@after 1210
+order lvMacerator lv_grind_Nickel 8
+@after 180
+order lvMacerator lv_grind_Iron 48
+config mvMixer circuit=2
+order mvMixer lv_core_MixerRecipes_739 8
+@after 1780
+info mvMixer
+info lvElectrolyzer
+info lvMacerator
+info lvCentrifuge
+inventory stainlessSteelDust
+inventory chromeDust
+flows
+status
+speed

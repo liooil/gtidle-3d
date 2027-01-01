@@ -1,0 +1,39 @@
+put boiler coal 6
+put smelter copper 6 warehouse
+put smelter tin 2 warehouse
+order smelter bronzeAlloy 2
+@after 280
+take smelter bronze 8
+craft bronzePlate 6
+craft bronzePipeSmall
+connect collector west pipe fluid=water
+connect collector washwater pipe fluid=water
+probe cave redstone
+collect cave redstone 92 tconIronPick
+probe cave off
+put smelter redstone 48
+put smelter copper 12 warehouse
+order smelter redAlloy 12
+@after 480
+take smelter redAlloy 12
+put smelter redstone 36
+put smelter copper 9 warehouse
+order smelter redAlloy 9
+@after 360
+take smelter redAlloy 9
+craft redAlloyPlate 9
+craft redAlloyWire 9
+craft redAlloyCable 9
+craft redAlloyRod 3
+craft redAlloyBolt 3
+craft copperPlate 12
+craft copperFoil 12
+craft copperFineWire 24
+craft tinCable 11
+craft ironRod 9
+craft magneticIronRod 3
+craft motor 3
+flows
+info west
+status
+speed
