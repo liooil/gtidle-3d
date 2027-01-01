@@ -1,0 +1,1 @@
+{"name":"gtidle-newcolossus","version":"1.0.0-pre.2","private":true,"scripts":{"package:web":"node tools/prepare.mjs && node tools/package-web.mjs","tauri":"tauri","prepare:web":"node tools/prepare.mjs","package:release":"node tools/package-release.mjs"},"devDependencies":{"@tauri-apps/cli":"^2.13.1"}}
